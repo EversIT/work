@@ -47,7 +47,7 @@ url = "2"
 object_store = { version = "0.14", default-features = false, features = ["aws", "azure", "fs"] }
 bytes = "1"
 ciborium = "0.2"
-p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 yrs = "0.28"
 bcrypt = "0.17"
 saml = { version = "0.1.0-alpha.1", default-features = false, features = ["rsa-sha", "ecdsa-sha", "xmlenc", "slo", "metadata-emit", "xsd-validate"] }
