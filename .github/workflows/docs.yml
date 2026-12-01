@@ -40,7 +40,7 @@ jobs:
       - run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
       - run: npx nx run docs:build
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/apps/docs
       - id: deployment
