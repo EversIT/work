@@ -228,21 +228,29 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
         if !trigger_matches(&kind, &cfg, &payload) {
             continue;
         }
-        if !card_in_scope(s, id, card_id).await? {
-            continue;
+        // One automation failing must not keep the others that match this event from running.
+        let ran = async {
+            if !card_in_scope(s, id, card_id).await? {
+                return Ok(());
+            }
+            run(
+                s,
+                RunInput {
+                    automation: id,
+                    creator,
+                    card_id: Some(card_id),
+                    workspace_id,
+                    trigger: payload.clone(),
+                    depth,
+                },
+            )
+            .await
+            .map(|_| ())
         }
-        run(
-            s,
-            RunInput {
-                automation: id,
-                creator,
-                card_id: Some(card_id),
-                workspace_id,
-                trigger: payload.clone(),
-                depth,
-            },
-        )
-        .await?;
+        .await;
+        if let Err(e) = ran {
+            tracing::warn!(error = %e, automation = %id, %card_id, "automation run failed");
+        }
     }
     Ok(())
 }
