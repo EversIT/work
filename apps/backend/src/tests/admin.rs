@@ -363,3 +363,26 @@ async fn only_admins_get_in_and_everything_they_change_is_logged(db: PgPool) {
     assert_eq!(log[0]["actor_email"], "admin@example.test");
     let _: Value = log;
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_last_administrator_cannot_delete_their_account(db: PgPool) {
+    let c = Client::new(db);
+    let (admin, _, _) = c.register("first@example.test").await;
+    let (_, _, second) = c.register("second@example.test").await;
+    let leave = json!({"password": "correct-horse-battery"});
+    let (st, _) = c.api("DELETE", "/me", &admin, Some(leave.clone())).await;
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "the instance would have no administrator"
+    );
+    c.ok(
+        "PATCH",
+        &format!("/admin/users/{second}"),
+        &admin,
+        Some(json!({"is_instance_admin": true})),
+    )
+    .await;
+    c.ok("DELETE", "/me", &admin, Some(leave)).await;
+}

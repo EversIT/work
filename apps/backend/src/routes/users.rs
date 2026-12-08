@@ -147,6 +147,20 @@ async fn delete_me(
         return Err(ApiError::Conflict);
     }
     let mut tx = s.db.begin().await?;
+    // The last administrator cannot leave: the instance would have nobody to run it.
+    crate::security::authz::lock_instance_admins(&mut tx).await?;
+    let (last_admin,): (bool,) = sqlx::query_as(
+        "SELECT u.is_instance_admin AND NOT EXISTS (
+                  SELECT 1 FROM users o WHERE o.is_instance_admin AND o.id <> u.id
+                     AND o.disabled_at IS NULL AND o.deleted_at IS NULL)
+           FROM users u WHERE u.id = $1",
+    )
+    .bind(user.id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if last_admin {
+        return Err(ApiError::Conflict);
+    }
     // Projects only this user belongs to disappear with them.
     sqlx::query("DELETE FROM projects p WHERE EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1)
                  AND NOT EXISTS (SELECT 1 FROM project_members o WHERE o.project_id = p.id AND o.user_id <> $1)").bind(user.id).execute(&mut *tx).await?;

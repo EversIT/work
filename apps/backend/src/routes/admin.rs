@@ -496,6 +496,7 @@ async fn update_user(
         return Err(ApiError::Conflict);
     }
     let mut tx = s.db.begin().await?;
+    crate::security::authz::lock_instance_admins(&mut tx).await?;
     let exists: Option<(bool,)> = sqlx::query_as(
         "SELECT is_instance_admin FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
     )

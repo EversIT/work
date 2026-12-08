@@ -204,6 +204,7 @@ pub(crate) async fn create_account(
     let user_id = Uuid::new_v4();
     let project_id = Uuid::new_v4();
     // The first account of an instance administers it; `work-backend make-admin <e-mail>` adds more.
+    crate::security::authz::lock_instance_admins(&mut *tx).await?;
     sqlx::query(
         "INSERT INTO users (id, email, password_hash, first_name, last_name, is_instance_admin)
                  VALUES ($1,$2,$3,$4,$5, NOT EXISTS (SELECT 1 FROM users WHERE is_instance_admin))",
