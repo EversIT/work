@@ -33,7 +33,8 @@ export async function apiFetchStream(
   for (;;) {
     const { value, done } = await reader.read();
     if (done) return;
-    buffer += value;
+    // SSE allows \r\n and \r as line ends too (a proxy may rewrite them).
+    buffer += value.replace(/\r\n?/g, '\n');
     let idx: number;
     while ((idx = buffer.indexOf('\n\n')) >= 0) {
       const frame = buffer.slice(0, idx);

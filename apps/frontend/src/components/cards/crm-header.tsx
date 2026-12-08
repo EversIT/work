@@ -66,7 +66,7 @@ export function CrmHeader({
             {email && (
               <a
                 className="flex items-center gap-1 text-accent hover:underline"
-                href={`mailto:${encodeURI(email)}`}
+                href={mailto(email)}
               >
                 <Mail size={14} />
                 {email}
@@ -131,7 +131,14 @@ export function CrmHeader({
     const probability = num(d.probability);
     const close = str(d.expected_close);
     const days = close
-      ? Math.ceil((new Date(close).getTime() - now) / 86_400_000)
+      ? // `2026-03-01` is midnight here, not in UTC (which is the day before west of it).
+        Math.ceil(
+          (new Date(
+            /^\d{4}-\d{2}-\d{2}$/.test(close) ? `${close}T00:00:00` : close,
+          ).getTime() -
+            now) /
+            86_400_000,
+        )
       : null;
     return (
       <section
@@ -181,4 +188,13 @@ export function CrmHeader({
     );
   }
   return null;
+}
+
+/** A mailto link to exactly this address: `?cc=` or `&` in the value cannot add recipients. */
+function mailto(address: string) {
+  const at = address.lastIndexOf('@');
+  const enc = encodeURIComponent;
+  return at < 0
+    ? `mailto:${enc(address)}`
+    : `mailto:${enc(address.slice(0, at))}@${enc(address.slice(at + 1))}`;
 }

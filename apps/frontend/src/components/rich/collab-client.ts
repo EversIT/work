@@ -92,6 +92,19 @@ export class CollabClient {
     this.stopped = true;
     this.abort.abort();
     clearTimeout(this.pushTimer);
+    // Leaving the card while the last keystrokes still wait for their batch must not lose them:
+    // send them one last time (`keepalive` lets the request outlive a closing page).
+    const last = this.pending.splice(0);
+    if (last.length > 0) {
+      void syncCollab(
+        this.cardId,
+        this.slug,
+        { update: b64(Y.mergeUpdates(last)) },
+        { keepalive: true },
+      ).catch(() => {
+        /* best effort: the page is going away */
+      });
+    }
     this.doc.destroy();
   }
 

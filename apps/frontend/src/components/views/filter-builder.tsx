@@ -3,6 +3,7 @@
 import { Button } from '@heroui/react';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { newId } from '../../lib/ids';
 import { useTranslations } from 'next-intl';
 import type { FieldOut, StageOut } from '../../api/generated/model';
 import { fullName } from '../../lib/format';
@@ -167,6 +168,22 @@ export function FilterBuilder({
   const set = (i: number, patch: Partial<FilterRow>) =>
     onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
+  // Stable keys for the rows: keyed by index, removing a row handed its field and value
+  // inputs to the row below. Kept next to the rows, as the rows themselves have no id.
+  const [keys, setKeys] = useState<string[]>([]);
+  const rowKeys =
+    keys.length === rows.length
+      ? keys
+      : [
+          ...keys.slice(0, rows.length),
+          ...rows.slice(keys.length).map(() => newId()),
+        ];
+  if (rowKeys !== keys) setKeys(rowKeys);
+  const remove = (i: number) => {
+    setKeys(rowKeys.filter((_, j) => j !== i));
+    onChange(rows.filter((_, j) => j !== i));
+  };
+
   return (
     <div
       className="flex w-[min(92vw,36rem)] flex-col gap-3 p-3"
@@ -285,7 +302,7 @@ export function FilterBuilder({
         }
         return (
           <div
-            key={i}
+            key={rowKeys[i]}
             className="grid grid-cols-[1fr_1fr_1fr_auto] items-end gap-2"
           >
             <SimpleSelect
@@ -307,7 +324,7 @@ export function FilterBuilder({
               isIconOnly
               variant="ghost"
               aria-label={t('removeFilter')}
-              onPress={() => onChange(rows.filter((_, j) => j !== i))}
+              onPress={() => remove(i)}
             >
               <Trash2 size={14} />
             </Button>

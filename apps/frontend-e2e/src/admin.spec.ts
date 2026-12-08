@@ -16,28 +16,21 @@ async function testAiConnectionUntilReady(
   page: Page,
   ai: Locator,
   url: string,
-  attempts = 5,
 ) {
-  for (let i = 0; i < attempts; i++) {
+  // The model server may still be loading its model, and a test answer takes a few seconds:
+  // test again until it answers. The result field still holds the previous answer at first,
+  // so each attempt waits for the expected text itself, not just for any text.
+  test.setTimeout(120_000);
+  await expect(async () => {
     await ai.getByLabel('Server address').fill(url);
     await ai.getByTestId('ai-test').click();
-
-    const result = ai.getByTestId('ai-test-result');
-    await expect(result).not.toBeEmpty();
-
-    const text = (await result.textContent())?.trim();
-    if (text === 'The model answered.') {
-      return;
-    }
-
-    if (i < attempts - 1) {
-      await page.waitForTimeout(500);
-    }
-  }
-
-  await expect(ai.getByTestId('ai-test-result')).toHaveText(
-    'The model answered.',
-  );
+    await expect(ai.getByTestId('ai-test-result')).toHaveText(
+      'The model answered.',
+      { timeout: 10_000 },
+    );
+  }).toPass({ intervals: [1_000, 2_000], timeout: 60_000 });
+  // The page itself is not needed any more; kept for the callers' signature.
+  void page;
 }
 
 test('the administrator sees the instance and changes its name, colour and favicon', async ({
