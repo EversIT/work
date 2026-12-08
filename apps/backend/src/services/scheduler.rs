@@ -166,6 +166,16 @@ pub async fn tick(s: &AppState, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
     .bind(now)
     .execute(&mut *tx)
     .await?;
+    // A run is written as `running` and finished when its steps are done. If the process died in
+    // between, it would stay `running` for good; a run takes minutes at most.
+    sqlx::query(
+        "UPDATE automation_runs SET status = 'failed', error = 'interrupted (the server stopped during the run)',
+                finished_at = now()
+          WHERE status = 'running' AND started_at < $1",
+    )
+    .bind(now - ChronoDuration::hours(1))
+    .execute(&mut *tx)
+    .await?;
     // Fired rows of dates that are long past are of no use any more.
     sqlx::query("DELETE FROM automation_date_fires WHERE fire_at < $1")
         .bind(now - ChronoDuration::days(60))
