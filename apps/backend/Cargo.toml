@@ -15,7 +15,7 @@ path = "src/main.rs"
 axum = { version = "0.8", features = ["macros", "multipart"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net"] }
 tower = { version = "0.5", features = ["util"] }
-tower-http = { version = "0.6", features = ["cors", "trace", "set-header", "limit", "timeout", "compression-gzip", "compression-br"] }
+tower-http = { version = "0.7", features = ["cors", "trace", "set-header", "limit", "timeout", "compression-gzip", "compression-br"] }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "migrate", "macros"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -29,10 +29,10 @@ base64 = "0.23"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-validator = { version = "0.19", features = ["derive"] }
+validator = { version = "0.21", features = ["derive"] }
 subtle = "2"
-utoipa = { version = "5", features = ["uuid", "chrono"] }
-utoipa-axum = "0.2"
+utoipa = { version = "6", features = ["uuid", "chrono"] }
+utoipa-axum = "0.3"
 tokio-stream = { version = "0.1", features = ["sync"] }
 lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder", "hostname"] }
 aes-gcm = "0.11"

@@ -29,7 +29,7 @@ use crate::{
 /// which is the prefix the frontend proxy forwards. The backend itself is never exposed
 /// directly: it binds to loopback and is reached only through the frontend.
 pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
-    OpenApiRouter::with_openapi(crate::openapi::ApiDoc::openapi())
+    let (router, spec) = OpenApiRouter::with_openapi(crate::openapi::ApiDoc::openapi())
         .merge(crate::routes::auth::router())
         .merge(crate::routes::admin::router())
         .merge(crate::routes::ai::router())
@@ -56,7 +56,42 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(domain::automations::router())
         .merge(services::integrations::router())
         .merge(identity::oauth::router())
-        .split_for_parts()
+        .split_for_parts();
+    (router, with_response_descriptions(spec))
+}
+
+/// OpenAPI requires a description on every response; utoipa leaves it out when the route gives
+/// none. The status text is a fair one ("OK", "Not Found").
+fn with_response_descriptions(mut spec: utoipa::openapi::OpenApi) -> utoipa::openapi::OpenApi {
+    use utoipa::openapi::RefOr;
+    for item in spec.paths.paths.values_mut() {
+        let operations = [
+            &mut item.get,
+            &mut item.put,
+            &mut item.post,
+            &mut item.delete,
+            &mut item.options,
+            &mut item.head,
+            &mut item.patch,
+            &mut item.trace,
+        ];
+        for op in operations.into_iter().flatten() {
+            for (status, response) in &mut op.responses.responses {
+                if let RefOr::T(r) = response {
+                    if r.description.is_empty() {
+                        r.description = status
+                            .parse::<u16>()
+                            .ok()
+                            .and_then(|c| StatusCode::from_u16(c).ok())
+                            .and_then(|c| c.canonical_reason())
+                            .unwrap_or("Response")
+                            .to_owned();
+                    }
+                }
+            }
+        }
+    }
+    spec
 }
 
 /// Request bodies larger than this are refused, except where a route sets its own limit.
