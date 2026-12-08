@@ -28,6 +28,9 @@ pub const RECHECK: Duration = Duration::from_secs(60);
 pub struct Hub {
     channels: Mutex<HashMap<Uuid, broadcast::Sender<String>>>,
     open: Arc<Mutex<HashMap<Uuid, usize>>>,
+    /// Set once the relay to the other instances runs (see `relay`); without it, messages stay
+    /// in this process (tests, one-off commands).
+    relay: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<(Uuid, String)>>,
 }
 
 /// One open stream of a user; dropping it frees the slot.
@@ -56,7 +59,16 @@ impl Hub {
             .subscribe()
     }
 
+    /// Sends to the readers of `channel` on this instance and, through the relay, on all others.
     pub fn publish(&self, channel: Uuid, message: String) {
+        if let Some(relay) = self.relay.get() {
+            let _ = relay.send((channel, message.clone()));
+        }
+        self.deliver(channel, message);
+    }
+
+    /// Sends to the readers of `channel` on this instance only.
+    fn deliver(&self, channel: Uuid, message: String) {
         let mut map = self.channels.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(tx) = map.get(&channel) {
             if tx.send(message).is_err() {
@@ -87,6 +99,126 @@ impl Hub {
             map.remove(&channel);
         }
     }
+}
+
+/// Postgres channel the instances exchange live messages on.
+const NOTIFY_CHANNEL: &str = "work_hub";
+/// Room for the JSON envelope below a NOTIFY payload's 8000-byte limit.
+const MAX_INLINE: usize = 7500;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Envelope {
+    /// The sending instance, which delivered the message itself already.
+    i: Uuid,
+    /// The hub channel.
+    c: Uuid,
+    /// The message, or `None` when it is parked in `hub_messages` under `r`.
+    m: Option<String>,
+    r: Option<Uuid>,
+}
+
+/// Connects this instance's hub with every other instance on the same database, so a reader
+/// gets a message wherever it was published: Postgres `LISTEN/NOTIFY` on `work_hub`. Runs until
+/// the process ends; a lost connection is re-established by the listener (messages sent in the
+/// gap are lost, as they would be for a reader that reconnects).
+pub async fn relay(hub: Arc<Hub>, db: sqlx::PgPool) {
+    let me = Uuid::new_v4();
+    let (tx, mut outbox) = tokio::sync::mpsc::unbounded_channel::<(Uuid, String)>();
+    if hub.relay.set(tx).is_err() {
+        return; // already running
+    }
+    let mut listener = loop {
+        match sqlx::postgres::PgListener::connect_with(&db).await {
+            Ok(mut l) => match l.listen(NOTIFY_CHANNEL).await {
+                Ok(()) => break l,
+                Err(e) => tracing::warn!(error = %e, "live relay: cannot listen"),
+            },
+            Err(e) => tracing::warn!(error = %e, "live relay: cannot connect"),
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    };
+
+    let sender_db = db.clone();
+    tokio::spawn(async move {
+        let mut sent = 0u32;
+        while let Some((channel, message)) = outbox.recv().await {
+            if let Err(e) = send(&sender_db, me, channel, message).await {
+                tracing::warn!(error = %e, "live relay: a message did not reach the other instances");
+            }
+            sent = sent.wrapping_add(1);
+            if sent % 500 == 0 {
+                let _ = sqlx::query(
+                    "DELETE FROM hub_messages WHERE created_at < now() - interval '1 minute'",
+                )
+                .execute(&sender_db)
+                .await;
+            }
+        }
+    });
+
+    loop {
+        let note = match listener.recv().await {
+            Ok(n) => n,
+            Err(e) => {
+                tracing::warn!(error = %e, "live relay: listener interrupted");
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                continue;
+            }
+        };
+        let Ok(env) = serde_json::from_str::<Envelope>(note.payload()) else {
+            continue;
+        };
+        if env.i == me {
+            continue;
+        }
+        let message = match (env.m, env.r) {
+            (Some(m), _) => m,
+            (None, Some(r)) => {
+                let row: Result<Option<(String,)>, _> =
+                    sqlx::query_as("SELECT payload FROM hub_messages WHERE id = $1")
+                        .bind(r)
+                        .fetch_optional(&db)
+                        .await;
+                match row {
+                    Ok(Some((m,))) => m,
+                    _ => continue,
+                }
+            }
+            (None, None) => continue,
+        };
+        hub.deliver(env.c, message);
+    }
+}
+
+async fn send(
+    db: &sqlx::PgPool,
+    me: Uuid,
+    channel: Uuid,
+    message: String,
+) -> Result<(), sqlx::Error> {
+    let mut env = Envelope {
+        i: me,
+        c: channel,
+        m: Some(message),
+        r: None,
+    };
+    let mut payload = serde_json::to_string(&env).unwrap_or_default();
+    if payload.len() > MAX_INLINE {
+        let id = Uuid::new_v4();
+        sqlx::query("INSERT INTO hub_messages (id, payload) VALUES ($1, $2)")
+            .bind(id)
+            .bind(env.m.take())
+            .execute(db)
+            .await?;
+        env.r = Some(id);
+        payload = serde_json::to_string(&env).unwrap_or_default();
+    }
+    sqlx::query("SELECT pg_notify($1, $2)")
+        .bind(NOTIFY_CHANNEL)
+        .bind(payload)
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 /// The server-sent events of one channel for one reader.

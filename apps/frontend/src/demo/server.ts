@@ -972,7 +972,8 @@ on('GET', '/cards/{id}/activities', ({ p }) =>
 );
 on('POST', '/cards/{id}/activities', ({ p, b }) => {
   const a: ActivityOut = {
-    id: crypto.randomUUID(),
+    // Like the server: the client may choose the id (it shows the comment before the answer).
+    id: typeof b.id === 'string' ? b.id : crypto.randomUUID(),
     card_id: p[0],
     type: String(b.type ?? 'comment'),
     content: (b.content as Json) ?? {},

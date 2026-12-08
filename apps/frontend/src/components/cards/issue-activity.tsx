@@ -6,6 +6,7 @@ import { Paperclip, Pencil, Trash2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import {
+  getListCardActivitiesQueryKey,
   useCreateCardActivity,
   useDeleteActivity,
   useListCardActivities,
@@ -27,7 +28,12 @@ import {
   ToneCheck,
 } from './ai-comments';
 import { downloadFile } from './files';
-import { invalidateActivities } from '../../lib/query';
+import {
+  patchActivities,
+  upsertActivity,
+  useActivityStream,
+} from '../../lib/activity-live';
+import { newId } from '../../lib/ids';
 
 type Member = { user_id: string; first_name: string; last_name: string };
 type Tab = 'all' | 'comments' | 'history';
@@ -75,24 +81,51 @@ export function IssueActivity({
           : a.type === 'update',
     );
 
+  // Live: other people's comments appear while the issue is open.
+  useActivityStream(cardId);
+
+  /**
+   * Shows the comment at once and sends it in the background. The id is chosen here, so the
+   * server's copy (from the answer or the live stream) replaces it instead of appearing twice.
+   * If sending fails, the comment disappears again and the draft comes back.
+   */
   const post = async () => {
     if (isEmptyDoc(doc) && files.length === 0) return;
+    const id = newId();
+    const content = { content: isEmptyDoc(doc) ? '' : doc, files };
+    const draft = { doc, mentions, files };
+    await qc.cancelQueries({ queryKey: getListCardActivitiesQueryKey(cardId) });
+    patchActivities(qc, cardId, (l) =>
+      upsertActivity(l, {
+        id,
+        card_id: cardId,
+        type: 'comment',
+        content,
+        created_by: ctx.me?.id ?? null,
+        created_by_type: 'user',
+        created_at: new Date().toISOString(),
+      }),
+    );
+    setDoc(null);
+    setEditorKey((k) => k + 1);
+    setMentions([]);
+    setFiles([]);
+    setComposing(false);
     try {
-      await create.mutateAsync({
-        id: cardId,
-        data: {
-          type: 'comment',
-          content: { content: isEmptyDoc(doc) ? '' : doc, files },
-          mentions,
-        },
-      });
-      setDoc(null);
-      setEditorKey((k) => k + 1);
-      setMentions([]);
-      setFiles([]);
-      setComposing(false);
-      await invalidateActivities(qc, cardId);
+      const saved = body(
+        await create.mutateAsync({
+          id: cardId,
+          data: { id, type: 'comment', content, mentions: draft.mentions },
+        }),
+      );
+      if (saved) patchActivities(qc, cardId, (l) => upsertActivity(l, saved));
     } catch (e) {
+      patchActivities(qc, cardId, (l) => l.filter((a) => a.id !== id));
+      setDoc(draft.doc);
+      setMentions(draft.mentions);
+      setFiles(draft.files);
+      setComposing(true);
+      setEditorKey((k) => k + 1);
       fail(e);
     }
   };
@@ -273,23 +306,36 @@ export function IssueActivity({
               a.type === 'comment' && (a.created_by === ctx.me?.id || moderator)
             }
             onSave={async (content) => {
+              // Shown at once; put back if the server refuses.
+              const edited = {
+                ...a,
+                content: { ...(a.content as object), content },
+              };
+              patchActivities(qc, cardId, (l) => upsertActivity(l, edited));
               try {
-                await update.mutateAsync({
-                  id: a.id,
-                  data: { content: { ...(a.content as object), content } },
-                });
-                await invalidateActivities(qc, cardId);
+                const saved = body(
+                  await update.mutateAsync({
+                    id: a.id,
+                    data: { content: edited.content },
+                  }),
+                );
+                if (saved)
+                  patchActivities(qc, cardId, (l) => upsertActivity(l, saved));
                 return true;
               } catch (e) {
+                patchActivities(qc, cardId, (l) => upsertActivity(l, a));
                 fail(e);
                 return false;
               }
             }}
             onDelete={async () => {
+              patchActivities(qc, cardId, (l) =>
+                l.filter((x) => x.id !== a.id),
+              );
               try {
                 await del.mutateAsync({ id: a.id });
-                await invalidateActivities(qc, cardId);
               } catch (e) {
+                patchActivities(qc, cardId, (l) => upsertActivity(l, a));
                 fail(e);
               }
             }}
@@ -435,6 +481,7 @@ function ActivityItem({
             size="sm"
             variant="ghost"
             aria-label={t('deleteActivity')}
+            data-testid="delete-comment"
             onPress={onDelete}
           >
             <Trash2 size={12} />

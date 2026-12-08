@@ -117,6 +117,8 @@ pub fn app(state: AppState) -> Router {
 pub async fn serve(state: AppState, events: EventReceiver) {
     let bind = state.config.bind_addr;
     tokio::spawn(events::run_worker(state.clone(), events));
+    // Live updates reach readers connected to any instance.
+    tokio::spawn(services::hub::relay(state.hub.clone(), state.db.clone()));
     if state.config.scheduler {
         tokio::spawn(services::scheduler::run(state.clone()));
     }

@@ -273,6 +273,7 @@ async fn log(
             .bind(user.id)
             .execute(&s.db)
             .await?;
+        crate::routes::activities::publish_changed(s, on);
     }
     Ok(())
 }

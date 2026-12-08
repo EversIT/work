@@ -499,6 +499,7 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                 let aid = Uuid::new_v4();
                 sqlx::query("INSERT INTO card_activities (id, card_id, type, content, created_by_type) VALUES ($1,$2,'comment',$3,'system')")
                     .bind(aid).bind(card_id).bind(SqlJson(json!({"content": content}))).execute(&s.db).await?;
+                crate::routes::activities::publish_changed(s, card_id);
                 emit(
                     s,
                     Event::CommentCreated {
