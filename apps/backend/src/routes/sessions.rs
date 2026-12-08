@@ -56,14 +56,14 @@ async fn list_sessions(
     user: AuthUser,
 ) -> ApiResult<Json<Vec<SessionOut>>> {
     let family = current_family(&s, &user).await?;
-    // Only the newest token of a family is unrevoked, so this yields one row per sign-in.
+    // Only the newest token of a family is not rotated, so this yields one row per sign-in.
     let rows = sqlx::query_as(
         "SELECT s.family_id AS id, s.family_id = $2 AS current, s.user_agent, s.ip,
                 f.started AS created_at, s.created_at AS last_active_at, s.expires_at
          FROM sessions s
          JOIN (SELECT family_id, min(created_at) AS started FROM sessions WHERE user_id = $1 GROUP BY family_id) f
            ON f.family_id = s.family_id
-         WHERE s.user_id = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+         WHERE s.user_id = $1 AND s.revoked_at IS NULL AND s.rotated_at IS NULL AND s.expires_at > now()
          ORDER BY current DESC, s.created_at DESC",
     )
     .bind(user.id)

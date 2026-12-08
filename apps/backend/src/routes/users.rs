@@ -110,7 +110,15 @@ async fn change_password(
         .bind(hash)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL").bind(user.id).bind(session).execute(&mut *tx).await?;
+    // Every other sign-in; this browser's (all its tabs) stays.
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
+                   AND family_id <> (SELECT family_id FROM sessions WHERE id = $2)",
+    )
+    .bind(user.id)
+    .bind(session)
+    .execute(&mut *tx)
+    .await?;
     // Like the other sessions, API tokens were issued under the old password and end with it.
     sqlx::query(
         "UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",

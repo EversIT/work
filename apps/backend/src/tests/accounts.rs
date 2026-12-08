@@ -260,7 +260,7 @@ async fn sessions_rotate_revoke_and_detect_reuse(db: PgPool) {
     assert_eq!(st, StatusCode::OK);
     let (left,): (f64,) = sqlx::query_as(
         "SELECT (extract(epoch FROM max(expires_at) - now()) / 3600)::float8 FROM sessions
-          WHERE revoked_at IS NULL AND user_id = (SELECT id FROM users WHERE email = 'long@example.test')",
+          WHERE rotated_at IS NULL AND user_id = (SELECT id FROM users WHERE email = 'long@example.test')",
     )
     .fetch_one(&db)
     .await
@@ -310,4 +310,57 @@ async fn login_does_not_leak_account_existence_or_accept_wildcards(db: PgPool) {
     // Weak passwords are rejected at registration.
     let (s, _, _) = c.call("POST", "/auth/register", None, None, Some(json!({"email":"w@example.test","password":"short","first_name":"a","last_name":"b"}))).await;
     assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn two_tabs_of_one_browser_keep_each_other_signed_in(db: PgPool) {
+    let c = Client::new(db);
+    let (tab_a, cookie, _) = c.register("tabs@example.test").await;
+    let cookie_of = |resp: &axum::response::Response| {
+        resp.headers()["set-cookie"]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    };
+    let me = |token: String| {
+        let c = &c;
+        async move { c.call("GET", "/me", Some(&token), None, None).await.0 }
+    };
+
+    // Tab B opens and refreshes with the shared cookie; tab A keeps working with its token.
+    let (st, body, resp) = c
+        .call("POST", "/auth/refresh", None, Some(&cookie), None)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let tab_b = body["access_token"].as_str().unwrap().to_owned();
+    let cookie = cookie_of(&resp);
+    assert_eq!(
+        me(tab_a.clone()).await,
+        StatusCode::OK,
+        "tab A is not signed out"
+    );
+
+    // Later tab A refreshes with the cookie the browser holds now; tab B keeps working.
+    let (st, body, _) = c
+        .call("POST", "/auth/refresh", None, Some(&cookie), None)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let tab_a = body["access_token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        me(tab_b.clone()).await,
+        StatusCode::OK,
+        "tab B is not signed out"
+    );
+
+    // One sign-in, one session in the list.
+    let sessions = c.ok("GET", "/me/sessions", &tab_a, None).await;
+    assert_eq!(sessions.as_array().unwrap().len(), 1, "{sessions}");
+
+    // Signing out in one tab signs the whole browser out.
+    c.ok("POST", "/auth/logout", &tab_a, None).await;
+    assert_eq!(me(tab_b).await, StatusCode::UNAUTHORIZED);
 }

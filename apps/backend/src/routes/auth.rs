@@ -706,6 +706,9 @@ async fn mfa_verify(
     Ok((cookie_headers(&state, &refresh), Json(pair.into())))
 }
 
+/// The session id, family, user, and whether it is revoked, expired, rotated, rotated a moment ago.
+type RefreshRow = (Uuid, Uuid, Uuid, bool, bool, bool, bool);
+
 /// Rotating refresh tokens. Presenting an already-used token means it leaked (or was
 /// replayed), so the whole token family is revoked; except within 10 seconds of its rotation,
 /// which is another tab refreshing at the same moment: that gets `409` and retries with the new
@@ -723,9 +726,9 @@ async fn refresh(
     .await?;
     let presented = read_refresh_cookie(&headers).ok_or(ApiError::Unauthorized)?;
     let mut tx = state.db.begin().await?;
-    let row: Option<(Uuid, Uuid, Uuid, bool, bool, bool)> = sqlx::query_as(
+    let row: Option<RefreshRow> = sqlx::query_as(
         "SELECT s.id, s.family_id, s.user_id, s.revoked_at IS NOT NULL, s.expires_at <= now(),
-                COALESCE(s.rotated_at > now() - make_interval(secs => $2), false)
+                s.rotated_at IS NOT NULL, COALESCE(s.rotated_at > now() - make_interval(secs => $2), false)
          FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = $1 AND u.deleted_at IS NULL AND u.disabled_at IS NULL FOR UPDATE OF s",
     )
@@ -733,15 +736,15 @@ async fn refresh(
     .bind(ROTATION_GRACE_SECS)
     .fetch_optional(&mut *tx)
     .await?;
-    let (id, family, user_id, revoked, expired, rotated_just_now) =
+    let (id, family, user_id, revoked, expired, rotated, rotated_just_now) =
         row.ok_or(ApiError::Unauthorized)?;
 
-    if revoked && rotated_just_now {
+    if rotated && rotated_just_now && !revoked {
         // Another tab refreshed with the same cookie a moment ago and the browser holds the new
         // one already: no theft, the caller just retries.
         return Err(ApiError::Conflict);
     }
-    if revoked {
+    if revoked || rotated {
         sqlx::query(
             "UPDATE sessions SET revoked_at = now() WHERE family_id = $1 AND revoked_at IS NULL",
         )
@@ -754,7 +757,10 @@ async fn refresh(
     if expired {
         return Err(ApiError::Unauthorized);
     }
-    sqlx::query("UPDATE sessions SET revoked_at = now(), rotated_at = now() WHERE id = $1")
+    // The old refresh token is used up, but the session stays valid: other tabs of this browser
+    // still hold access tokens issued for it (for at most their 15 minutes). Revoking it here
+    // signed those tabs out, and their refreshes then signed this one out in turn.
+    sqlx::query("UPDATE sessions SET rotated_at = now() WHERE id = $1")
         .bind(id)
         .execute(&mut *tx)
         .await?;
@@ -779,11 +785,16 @@ async fn logout(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> ApiResult<(HeaderMap, Json<OkOut>)> {
-    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2")
-        .bind(user.require_session()?)
-        .bind(user.id)
-        .execute(&state.db)
-        .await?;
+    // Every tab of this browser shares the sign-in: end all of it.
+    sqlx::query(
+        "UPDATE sessions SET revoked_at = now()
+          WHERE user_id = $2 AND revoked_at IS NULL
+            AND family_id = (SELECT family_id FROM sessions WHERE id = $1)",
+    )
+    .bind(user.require_session()?)
+    .bind(user.id)
+    .execute(&state.db)
+    .await?;
     let mut h = HeaderMap::new();
     h.insert(SET_COOKIE, refresh_cookie(&state, "", 0));
     Ok((h, Json(OkOut { ok: true })))
