@@ -66,47 +66,19 @@
       }
     },
     "container": {
-      "executor": "@nx-tools/nx-container:build",
+      "executor": "nx:run-commands",
       "dependsOn": ["build", "build-arm64"],
       "options": {
-        "engine": "docker",
-        "file": "{workspaceRoot}/packages/docker/rust.Dockerfile",
-        "build-args": ["APP_NAME=work-backend", "GIT_HASH=${GITHUB_SHA}"],
-        "platforms": ["linux/amd64", "linux/arm64"],
-        "cache-from": ["type=registry,ref=${EVERSIT_WORK_BACKEND}:buildcache"],
-        "cache-to": [
-          "type=registry,ref=${EVERSIT_WORK_BACKEND}:buildcache,mode=max"
-        ],
-        "metadata": {
-          "images": ["${EVERSIT_WORK_BACKEND}"],
-          "tags": [
-            "latest",
-            "type=schedule",
-            "type=ref,event=pr",
-            "type=semver,pattern={{version}}",
-            "type=semver,pattern={{major}}",
-            "type=semver,pattern={{major}}.{{minor}}",
-            "type=sha,prefix=sha-"
-          ]
-        }
+        "command": "node scripts/container-build.mjs --file packages/docker/rust.Dockerfile --image-env EVERSIT_WORK_BACKEND --platform linux/amd64,linux/arm64 --build-arg APP_NAME=work-backend --build-arg GIT_HASH={revision} --cache",
+        "cwd": "{workspaceRoot}"
       }
     },
     "container:local": {
-      "executor": "@nx-tools/nx-container:build",
+      "executor": "nx:run-commands",
       "dependsOn": ["build-linux"],
       "options": {
-        "engine": "docker",
-        "file": "{workspaceRoot}/packages/docker/rust.Dockerfile",
-        "build-args": [
-          "APP_NAME=work-backend",
-          "BIN_AMD64=dist/target-linux/release/work-backend",
-          "BIN_ARM64=dist/target-linux/release/work-backend"
-        ],
-        "metadata": {
-          "images": ["work-backend"],
-          "load": "true",
-          "tags": ["latest"]
-        }
+        "command": "node scripts/container-build.mjs --file packages/docker/rust.Dockerfile --image work-backend --tag latest --load --build-arg APP_NAME=work-backend --build-arg BIN_AMD64=dist/target-linux/release/work-backend --build-arg BIN_ARM64=dist/target-linux/release/work-backend --build-arg GIT_HASH={revision}",
+        "cwd": "{workspaceRoot}"
       }
     },
     "build-linux": {

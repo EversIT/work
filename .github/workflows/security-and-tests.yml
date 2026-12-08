@@ -105,11 +105,7 @@ jobs:
         with:
           workspaces: '. -> dist/target'
       - run: npm ci --ignore-scripts
-      # The container plugin detects GitHub Actions and asks for the workflow's token (it only reads
-      # repository metadata for the image labels); the publish workflow passes it the same way.
       - run: npx nx run-many -t container:local
-        env:
-          INPUT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Start the stack with throw-away secrets
         run: |
           {

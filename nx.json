@@ -56,13 +56,6 @@
         "testMode": "watch"
       }
     },
-    {
-      "plugin": "@nx-tools/nx-container",
-      "options": {
-        "defaultEngine": "docker",
-        "defaultRegistry": "docker.io"
-      }
-    },
     "@monodon/rust"
   ],
   "analytics": false,

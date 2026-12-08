@@ -147,7 +147,9 @@ jobs:
           main-branch-name: 'main'
 
       # Registries want a lowercase namespace. Resolve every image ref once, into $GITHUB_ENV, so
-      # the `container` targets (which read these EVERSIT_* vars) pick them up.
+      # the `container` targets (scripts/container-build.mjs, which reads these EVERSIT_* vars)
+      # pick them up. The script also computes the tags: latest, sha-<commit> and, for a release,
+      # the version tags.
       - name: Resolve image refs
         run: |
           owner=$(echo "${IMAGE_NAMESPACE}" | tr '[:upper:]' '[:lower:]')
@@ -180,12 +182,8 @@ jobs:
 
       - name: Build & push all app images
         if: steps.scope.outputs.all == 'true'
-        env:
-          INPUT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx nx run-many -t container -- --push=true
 
       - name: Build & push affected app images
         if: steps.scope.outputs.all != 'true'
-        env:
-          INPUT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx nx affected -t container -- --push=true

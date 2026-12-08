@@ -9,7 +9,6 @@
   "private": true,
   "devDependencies": {
     "@monodon/rust": "^3.0.0",
-    "@nx-tools/nx-container": "^7.3.0",
     "@nx/js": "24.1.1",
     "@nx/next": "24.1.1",
     "@nx/oxlint": "24.1.1",
@@ -67,13 +66,7 @@
     "@monodon/rust": {
       "@nx/devkit": "$nx"
     },
-    "@nx-tools/nx-container": {
-      "@nx/js": "$@nx/js",
-      "nx": "$nx",
-      "@nx/devkit": "$nx"
-    },
     "minimatch@>=11.0.0 <11.0.10": "^11.0.11",
-    "csv-parse@<7.0.2": "^7.0.3",
     "@swc/cli": {
       "minimatch": "^11.0.11"
     }

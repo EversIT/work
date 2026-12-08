@@ -84,5 +84,9 @@ cp packages/deploy/.env.example .env                               # fill in the
 docker compose -f packages/deploy/docker-compose.yml --env-file .env up
 ```
 
+The `container` and `container:local` targets run `scripts/container-build.mjs`, a thin wrapper around
+`docker buildx build`. The publish workflow and `scripts/publish-local.sh` call `container` with `-- --push=true`;
+the script tags each image `latest`, `sha-<commit>` and, on a release tag `vX.Y.Z`, `X.Y.Z`, `X.Y` and `X`.
+
 Compose refuses to start when a secret is missing. Only `127.0.0.1:3000` is published; put a TLS-terminating
 reverse proxy in front for production. `--profile dev` adds Mailpit.
