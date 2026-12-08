@@ -18,7 +18,8 @@ Reviewers hold changes to these:
 4. **All SQL uses bound parameters.** Sort and filter columns come from closed enums or allow-lists.
 5. **Short-lived access tokens in memory; the refresh token is an `HttpOnly; SameSite=Strict` cookie**, rotated
    on use, with reuse detection (a second tab refreshing at the same moment is not mistaken for reuse) and an
-   absolute end 90 days after sign-in.
+   absolute end 90 days after sign-in. A rotation retires the old refresh token only; access tokens other tabs
+   still hold stay valid for their 15 minutes, and signing out ends the sign-in in every tab.
 6. **The backend is never published.** It is reached only through the frontend's `/api/v1` proxy.
 7. **Untrusted content is rendered by React from a validated structure, never as HTML.** Uploaded files are
    sniffed, served as attachments with a sandboxing policy, and only through the authenticated API.

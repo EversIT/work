@@ -374,7 +374,7 @@ async fn overview(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<O
            (SELECT count(*) FROM files) AS files,
            (SELECT COALESCE(sum(size), 0)::bigint FROM files) AS file_bytes,
            (SELECT count(*) FROM automations WHERE is_enabled AND deleted_at IS NULL) AS automations_enabled,
-           (SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND expires_at > now()) AS active_sessions,
+           (SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND rotated_at IS NULL AND expires_at > now()) AS active_sessions,
            (SELECT count(*) FROM api_tokens WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())) AS api_tokens",
     )
     .fetch_one(&s.db)
