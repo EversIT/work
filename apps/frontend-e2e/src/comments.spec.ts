@@ -46,7 +46,8 @@ test('comments appear and disappear live for everybody who has the issue open', 
   // A second tab on the same issue; it never reloads below.
   const other = await page.context().newPage();
   await other.goto(url);
-  await expect(other.getByTestId('activities')).toBeVisible();
+  // The issue is open there (its activity list is still empty, so it has no height).
+  await expect(other.getByTestId('add-comment')).toBeVisible();
 
   await page.getByTestId('add-comment').click();
   await page
