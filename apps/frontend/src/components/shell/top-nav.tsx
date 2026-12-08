@@ -14,7 +14,7 @@ import { Bell, ChevronDown, Menu, Plus, Search, Settings } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLogout } from '../../api/generated/auth/auth';
 import { useListNotifications } from '../../api/generated/notifications/notifications';
 import { body } from '../../lib/api';
@@ -29,6 +29,7 @@ import { useCreateProject } from './create-project-context';
 import { useOptionalWorkspaceCtx } from './workspace-context';
 import { useAllWorkspaces } from '../../lib/hooks';
 import { readRecentProjects } from '../../lib/recent';
+import { prefetchList } from '../../lib/query';
 
 type ListLink = { slug: string; name: string; spaceName: string };
 
@@ -69,6 +70,28 @@ export function TopNav({
         { query: { refetchInterval: 30_000 } },
       ).data,
     ) ?? [];
+
+  // The projects opened last are likely next: load their settings while nothing else happens.
+  const recentSlugs = ctx
+    ? recent(ctx)
+        .slice(0, 3)
+        .map((l) => l.slug)
+        .join(',')
+    : '';
+  const workspaceId = ctx?.workspaceId;
+  useEffect(() => {
+    if (!workspaceId || !recentSlugs) return;
+    const run = () =>
+      recentSlugs
+        .split(',')
+        .forEach((slug) => prefetchList(qc, workspaceId, slug));
+    const idle =
+      window.requestIdleCallback?.(run) ?? window.setTimeout(run, 1500);
+    return () =>
+      window.cancelIdleCallback
+        ? window.cancelIdleCallback(idle)
+        : clearTimeout(idle);
+  }, [qc, workspaceId, recentSlugs]);
 
   const reloadNotifications = () =>
     void qc.invalidateQueries({ queryKey: [`/api/v1/notifications`] });
@@ -175,6 +198,9 @@ export function TopNav({
                         key={l.slug}
                         id={`go:${routes.project(wsKey ?? '', l.slug)}`}
                         textValue={l.name}
+                        onHoverStart={() =>
+                          ctx && prefetchList(qc, ctx.workspaceId, l.slug)
+                        }
                       >
                         <span className="flex flex-col">
                           <span>{l.name}</span>

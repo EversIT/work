@@ -17,11 +17,14 @@ import { IssueTypeIcon, PriorityIcon } from '../jira/issue-ui';
 import { CatchMeUp } from './catch-me-up';
 import { useCreateProject } from './create-project-context';
 import { useWorkspaceCtx } from './workspace-context';
+import { useQueryClient } from '@tanstack/react-query';
+import { prefetchList } from '../../lib/query';
 
 /** "Your work": issues assigned to you, and the projects of the workspace. */
 export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations('workspace');
   const ctx = useWorkspaceCtx();
+  const qc = useQueryClient();
   const mine = body(useListMyIssues(workspaceId).data) ?? [];
   const router = useRouter();
   const createProject = useCreateProject();
@@ -83,6 +86,8 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
               <li key={l.id} className="w-56 shrink-0 snap-start md:w-auto">
                 <Link
                   href={routes.project(wsKey, l.slug)}
+                  onMouseEnter={() => prefetchList(qc, ctx.workspaceId, l.slug)}
+                  onFocus={() => prefetchList(qc, ctx.workspaceId, l.slug)}
                   className="flex h-full items-center gap-3 rounded-xl border border-border bg-surface p-3 transition-colors hover:bg-surface-secondary"
                 >
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent-hover to-accent text-sm font-bold text-white">
@@ -197,6 +202,8 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
               <li key={l.id}>
                 <Link
                   href={routes.project(wsKey, l.slug)}
+                  onMouseEnter={() => prefetchList(qc, ctx.workspaceId, l.slug)}
+                  onFocus={() => prefetchList(qc, ctx.workspaceId, l.slug)}
                   className="flex min-h-14 items-center gap-3 px-3 py-2 hover:bg-surface-secondary"
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent-hover to-accent text-xs font-bold text-white">

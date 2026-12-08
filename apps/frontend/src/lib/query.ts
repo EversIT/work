@@ -7,6 +7,7 @@ import {
   type getCardResponse,
 } from '../api/generated/cards/cards';
 import { getListCardActivitiesQueryOptions } from '../api/generated/activities/activities';
+import { getGetListBySlugQueryOptions } from '../api/generated/lists/lists';
 import type { CardOut } from '../api/generated/model';
 
 /**
@@ -109,4 +110,13 @@ export function prefetchCard(qc: QueryClient, cardId: string) {
 /** Every query whose request path starts with `prefix`, e.g. `/api/v1/watchers`. */
 export function invalidatePath(qc: QueryClient, prefix: string) {
   return qc.invalidateQueries({ predicate: (q) => path(q).startsWith(prefix) });
+}
+
+/** Loads a project's settings and views ahead, so opening it starts with the issues at once. */
+export function prefetchList(
+  qc: QueryClient,
+  workspaceId: string,
+  slug: string,
+) {
+  void qc.prefetchQuery(getGetListBySlugQueryOptions(workspaceId, slug));
 }
