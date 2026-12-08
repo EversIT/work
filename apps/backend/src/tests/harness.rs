@@ -34,6 +34,14 @@ impl Client {
         }
     }
 
+    /// The same server, seen from another client address (`10.0.0.<peer>`).
+    pub(crate) fn from_peer(&self, peer: u8) -> Client {
+        Client {
+            peer,
+            ..self.clone_client()
+        }
+    }
+
     /// Request with a raw `Authorization` header value (used for Basic auth).
     pub(crate) async fn basic(&self, method: &str, uri: &str, authorization: &str) -> StatusCode {
         let mut req = Request::builder()

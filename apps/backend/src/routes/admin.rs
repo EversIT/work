@@ -455,7 +455,7 @@ async fn list_users(
         .await?;
     let users = sqlx::query_as(&format!(
         "SELECT u.id, u.email::text AS email, u.first_name, u.last_name, u.created_at, u.is_instance_admin,
-                u.disabled_at IS NOT NULL AS disabled, COALESCE(u.locked_until > now(), false) AS locked,
+                u.disabled_at IS NOT NULL AS disabled, EXISTS (SELECT 1 FROM login_locks l WHERE l.user_id = u.id AND l.locked_until > now()) AS locked,
                 u.mfa_enabled_at IS NOT NULL AS mfa_enabled,
                 (SELECT count(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
                 u.password_hash <> '' AS has_password,
@@ -543,7 +543,7 @@ async fn update_user(
         None => {}
     }
     if b.unlock == Some(true) {
-        sqlx::query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1")
+        sqlx::query("DELETE FROM login_locks WHERE user_id = $1")
             .bind(id)
             .execute(&mut *tx)
             .await?;

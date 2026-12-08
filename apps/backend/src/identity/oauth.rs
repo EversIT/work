@@ -542,7 +542,7 @@ pub(crate) async fn finish(
     }
 
     let linked: Option<(Uuid, bool)> = sqlx::query_as(
-        "SELECT u.id, COALESCE(u.locked_until > now(), false) OR u.disabled_at IS NOT NULL FROM sso_identities i JOIN users u ON u.id = i.user_id
+        "SELECT u.id, u.disabled_at IS NOT NULL FROM sso_identities i JOIN users u ON u.id = i.user_id
          WHERE i.provider = $1 AND i.subject = $2 AND u.deleted_at IS NULL",
     )
     .bind(&identity.provider)

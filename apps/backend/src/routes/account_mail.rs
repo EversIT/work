@@ -184,9 +184,13 @@ async fn confirm_password_reset(
     let (user_id,) = redeemed
         .ok_or_else(|| ApiError::BadRequest("this reset link is invalid or has expired".into()))?;
     // Proof of the mailbox also ends a lock-out; MFA stays required.
-    sqlx::query("UPDATE users SET password_hash = $2, failed_logins = 0, locked_until = NULL WHERE id = $1 AND deleted_at IS NULL")
+    sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1 AND deleted_at IS NULL")
         .bind(user_id)
         .bind(hash)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM login_locks WHERE user_id = $1")
+        .bind(user_id)
         .execute(&mut *tx)
         .await?;
     sqlx::query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")

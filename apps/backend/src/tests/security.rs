@@ -104,8 +104,9 @@ async fn repeated_failures_lock_the_account_without_revealing_it(db: PgPool) {
     let (st, body) = login(&c, &email, PASSWORD).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
     assert_eq!(body, json!({"error": "unauthorized"}));
+    let lock = "FROM login_locks WHERE user_id = (SELECT id FROM users WHERE email = $1)";
     let (until,): (Option<chrono::DateTime<chrono::Utc>>,) =
-        sqlx::query_as("SELECT locked_until FROM users WHERE email = $1")
+        sqlx::query_as(&format!("SELECT locked_until {lock}"))
             .bind(&email)
             .fetch_one(&db)
             .await
@@ -113,26 +114,42 @@ async fn repeated_failures_lock_the_account_without_revealing_it(db: PgPool) {
     let minutes = (until.unwrap() - chrono::Utc::now()).num_minutes();
     assert!((13..=15).contains(&minutes), "locked for {minutes} min");
 
+    // Only for the address that guessed: the owner signs in from anywhere else.
+    assert_eq!(
+        login(&c.from_peer(2), &email, PASSWORD).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        login(&c, &email, PASSWORD).await.0,
+        StatusCode::UNAUTHORIZED,
+        "still locked for the guesser"
+    );
+
     // The lock runs out by itself.
-    sqlx::query("UPDATE users SET locked_until = now() - interval '1 minute' WHERE email = $1")
-        .bind(&email)
-        .execute(&db)
-        .await
-        .unwrap();
+    sqlx::query(&format!(
+        "UPDATE login_locks SET locked_until = now() - interval '1 minute' WHERE user_id = (SELECT id FROM users WHERE email = $1)"
+    ))
+    .bind(&email)
+    .execute(&db)
+    .await
+    .unwrap();
     assert_eq!(login(&c, &email, PASSWORD).await.0, StatusCode::OK);
-    let (failed,): (i32,) = sqlx::query_as("SELECT failed_logins FROM users WHERE email = $1")
+    let (left,): (i64,) = sqlx::query_as(&format!("SELECT count(*) {lock}"))
         .bind(&email)
         .fetch_one(&db)
         .await
         .unwrap();
-    assert_eq!(failed, 0, "a successful sign-in clears the counter");
+    assert_eq!(left, 0, "a successful sign-in clears the counter");
 
     // Old failures are forgotten once the lock is over, so typos never add up across weeks.
-    sqlx::query("UPDATE users SET failed_logins = 4, last_failed_at = now() - interval '2 hours' WHERE email = $1")
-        .bind(&email)
-        .execute(&db)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO login_locks (user_id, source, failed_logins, last_failed_at)
+         SELECT id, '10.0.0.1', 4, now() - interval '2 hours' FROM users WHERE email = $1",
+    )
+    .bind(&email)
+    .execute(&db)
+    .await
+    .unwrap();
     assert_eq!(
         login(&c, &email, "wrong-password-here").await.0,
         StatusCode::UNAUTHORIZED

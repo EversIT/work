@@ -411,40 +411,74 @@ const MAX_FAILURES: i32 = 5;
 const MFA_CHALLENGE_MINUTES: i64 = 5;
 const MFA_CHALLENGE_ATTEMPTS: i32 = 5;
 
-/// Counts a failed password or second-factor attempt. After 5 failures in a row the account is
-/// locked for 15 minutes, doubling with every further failure up to a day. The counter forgets
-/// failures older than an hour once the lock has run out, so occasional typos never add up.
-/// Returns true when this failure locked the account.
-async fn record_failure(state: &AppState, user_id: Uuid) -> ApiResult<bool> {
+/// Counts a failed password or second-factor attempt from one source address. After 5 failures
+/// in a row that address is locked out of the account for 15 minutes, doubling with every further
+/// failure up to a day. Other addresses are not affected, so a guesser cannot lock the owner out.
+/// The counter forgets failures older than an hour once the lock has run out, so occasional typos
+/// never add up. Returns true when this failure locked the first source of the account, which is
+/// when the owner is told.
+async fn record_failure(state: &AppState, user_id: Uuid, source: &str) -> ApiResult<bool> {
     let (failed,): (i32,) = sqlx::query_as(
-        "UPDATE users SET
-           failed_logins = CASE WHEN last_failed_at < now() - interval '1 hour'
-                                 AND (locked_until IS NULL OR locked_until < now())
-                                THEN 1 ELSE failed_logins + 1 END,
+        "INSERT INTO login_locks (user_id, source, failed_logins, last_failed_at) VALUES ($1, $2, 1, now())
+         ON CONFLICT (user_id, source) DO UPDATE SET
+           failed_logins = CASE WHEN login_locks.last_failed_at < now() - interval '1 hour'
+                                 AND (login_locks.locked_until IS NULL OR login_locks.locked_until < now())
+                                THEN 1 ELSE login_locks.failed_logins + 1 END,
            last_failed_at = now()
-         WHERE id = $1
          RETURNING failed_logins",
     )
     .bind(user_id)
+    .bind(source)
     .fetch_one(&state.db)
+    .await?;
+    // Rows of sources that stopped guessing long ago are of no use any more.
+    sqlx::query(
+        "DELETE FROM login_locks WHERE last_failed_at < now() - interval '2 days'
+           AND (locked_until IS NULL OR locked_until < now())",
+    )
+    .execute(&state.db)
     .await?;
     if failed < MAX_FAILURES {
         return Ok(false);
     }
     let minutes = (15i64 << (failed - MAX_FAILURES).min(7)).min(24 * 60);
-    sqlx::query(
-        "UPDATE users SET locked_until = now() + make_interval(mins => $2::int) WHERE id = $1",
+    let (others,): (i64,) = sqlx::query_as(
+        "WITH locked AS (
+           UPDATE login_locks SET locked_until = now() + make_interval(mins => $3::int)
+            WHERE user_id = $1 AND source = $2
+         )
+         SELECT count(*) FROM login_locks
+          WHERE user_id = $1 AND source <> $2 AND locked_until > now()",
     )
     .bind(user_id)
+    .bind(source)
     .bind(minutes as i32)
-    .execute(&state.db)
+    .fetch_one(&state.db)
     .await?;
-    Ok(failed == MAX_FAILURES)
+    // One mail per wave of guessing, not one per address.
+    Ok(failed == MAX_FAILURES && others == 0)
 }
 
-async fn clear_failures(state: &AppState, user_id: Uuid) -> ApiResult<()> {
-    sqlx::query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1 AND (failed_logins <> 0 OR locked_until IS NOT NULL)")
+/// Whether this source is locked out of the account, or the account is disabled.
+async fn is_locked(state: &AppState, user_id: Uuid, source: &str) -> ApiResult<bool> {
+    let (locked,): (bool,) = sqlx::query_as(
+        "SELECT u.disabled_at IS NOT NULL OR EXISTS (
+                  SELECT 1 FROM login_locks l
+                   WHERE l.user_id = u.id AND l.source = $2 AND l.locked_until > now())
+           FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(source)
+    .fetch_optional(&state.db)
+    .await?
+    .unwrap_or((true,));
+    Ok(locked)
+}
+
+async fn clear_failures(state: &AppState, user_id: Uuid, source: &str) -> ApiResult<()> {
+    sqlx::query("DELETE FROM login_locks WHERE user_id = $1 AND source = $2")
         .bind(user_id)
+        .bind(source)
         .execute(&state.db)
         .await?;
     Ok(())
@@ -480,22 +514,25 @@ async fn login(
     Json(body): Json<LoginBody>,
 ) -> ApiResult<Authed> {
     let email = body.email.trim().to_lowercase();
-    // Two buckets: per source address and per target account (slows distributed guessing).
-    throttle(
-        &state,
-        &format!("login-ip:{}", client_ip(&state, &headers, peer)),
-    )
-    .await?;
-    throttle(&state, &format!("login-acct:{email}")).await?;
+    // Per source address only. A budget per account would let anybody block an account's
+    // sign-in by spending it; guessing an account from many addresses runs into the lock-out
+    // of each address instead.
+    let source = client_ip(&state, &headers, peer);
+    throttle(&state, &format!("login-ip:{source}")).await?;
     if body.password.len() > MAX_PASSWORD_LEN * 4 {
         return Err(ApiError::Unauthorized);
     }
 
     let row: Option<(Uuid, String, bool, bool)> = sqlx::query_as(
-        "SELECT id, password_hash, COALESCE(locked_until > now(), false) OR disabled_at IS NOT NULL, mfa_enabled_at IS NOT NULL
-         FROM users WHERE email = $1 AND deleted_at IS NULL",
+        "SELECT u.id, u.password_hash,
+                u.disabled_at IS NOT NULL OR EXISTS (
+                  SELECT 1 FROM login_locks l
+                   WHERE l.user_id = u.id AND l.source = $2 AND l.locked_until > now()),
+                u.mfa_enabled_at IS NOT NULL
+         FROM users u WHERE u.email = $1 AND u.deleted_at IS NULL",
     )
     .bind(&email)
+    .bind(&source)
     .fetch_optional(&state.db)
     .await?;
 
@@ -526,7 +563,7 @@ async fn login(
         return Err(ApiError::Unauthorized);
     }
     if !ok {
-        if record_failure(&state, id).await? {
+        if record_failure(&state, id, &source).await? {
             notify_locked(&state, id);
         }
         return Err(ApiError::Unauthorized);
@@ -563,7 +600,7 @@ async fn login(
             .execute(&state.db)
             .await?;
     }
-    clear_failures(&state, id).await?;
+    clear_failures(&state, id, &source).await?;
     let (pair, refresh) = start_session(
         &state,
         id,
@@ -591,11 +628,8 @@ async fn mfa_verify(
     headers: HeaderMap,
     Json(body): Json<MfaVerifyBody>,
 ) -> ApiResult<Authed> {
-    throttle(
-        &state,
-        &format!("mfa-ip:{}", client_ip(&state, &headers, peer)),
-    )
-    .await?;
+    let source = client_ip(&state, &headers, peer);
+    throttle(&state, &format!("mfa-ip:{source}")).await?;
     let hash = hash_token(body.mfa_token.trim());
     // Take one attempt atomically; a challenge that is used up or expired is gone.
     let claimed: Option<(Uuid, i32)> = sqlx::query_as(
@@ -607,15 +641,11 @@ async fn mfa_verify(
     .fetch_optional(&state.db)
     .await?;
     let (user_id, _attempts) = claimed.ok_or(ApiError::Unauthorized)?;
-    let locked: (bool,) = sqlx::query_as("SELECT COALESCE(locked_until > now(), false) OR disabled_at IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL")
-        .bind(user_id)
-        .fetch_one(&state.db)
-        .await?;
-    if locked.0 {
+    if is_locked(&state, user_id, &source).await? {
         return Err(ApiError::Unauthorized);
     }
     if !second_factor_ok(&state, user_id, &body.code).await? {
-        if record_failure(&state, user_id).await? {
+        if record_failure(&state, user_id, &source).await? {
             notify_locked(&state, user_id);
         }
         return Err(ApiError::Unauthorized);
@@ -624,7 +654,7 @@ async fn mfa_verify(
         .bind(&hash)
         .execute(&state.db)
         .await?;
-    clear_failures(&state, user_id).await?;
+    clear_failures(&state, user_id, &source).await?;
     let (pair, refresh) = start_session(
         &state,
         user_id,
