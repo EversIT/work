@@ -58,7 +58,7 @@ import { SimpleSelect } from '../ui/inputs';
 import { AiAssistant } from './ai-assistant';
 import { InlineSuggestion, SuggestFieldsButton } from './ai-details';
 import { CrmHeader } from './crm-header';
-import { CollabField } from '../rich/collab-field';
+import { CollabField } from '../rich/lazy';
 import { FieldEditor } from './field-editor';
 import { IssueActivity } from './issue-activity';
 import { InlineTitle } from './inline-title';

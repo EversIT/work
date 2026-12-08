@@ -25,7 +25,7 @@ import {
   useGetListBySlug,
   useUpdateView,
 } from '../../api/generated/lists/lists';
-import type { CardOut, SearchBody } from '../../api/generated/model';
+import type { CardOut, CardPage, SearchBody } from '../../api/generated/model';
 import { useListSprints } from '../../api/generated/sprints/sprints';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { useCards } from '../../lib/cards';
@@ -217,16 +217,41 @@ export function ListPage({
     onOpen: (id: string) => setParam('card', id),
     onPeek: (id: string) => prefetchCard(qc, id),
     onMove: async (card: CardOut, stageId: string) => {
+      // The card moves at once; if the server refuses, it goes back.
+      const key = ['cards', list.id, search];
+      const before = qc.getQueryData<CardPage>(key);
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueryData<CardPage>(
+        key,
+        (page) =>
+          page && {
+            ...page,
+            cards: page.cards.map((c) =>
+              c.id !== card.id
+                ? c
+                : {
+                    ...c,
+                    lists: c.lists.map((l) =>
+                      l.list_id === list.id
+                        ? { ...l, list_stage_id: stageId }
+                        : l,
+                    ),
+                  },
+            ),
+          },
+      );
       try {
         await putList.mutateAsync({
           id: card.id,
           listId: list.id,
           data: { stage_id: stageId },
         });
-        await invalidateCards(qc); // cards, sprint counters and the issue view all change
       } catch (e) {
+        qc.setQueryData(key, before);
         fail(e);
       }
+      // Sprint counters, the issue view and other views follow the server.
+      await invalidateCards(qc);
     },
     onQuickCreate: async () => undefined,
   };

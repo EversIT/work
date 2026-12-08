@@ -8,7 +8,10 @@ use axum::{
     http::{HeaderName, HeaderValue, StatusCode},
     Json, Router,
 };
-use tower_http::{set_header::SetResponseHeaderLayer, timeout::TimeoutLayer, trace::TraceLayer};
+use tower_http::{
+    compression::CompressionLayer, set_header::SetResponseHeaderLayer, timeout::TimeoutLayer,
+    trace::TraceLayer,
+};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
@@ -101,6 +104,10 @@ pub fn app(state: AppState) -> Router {
         // `Multipart`), so a route can raise it with its own `DefaultBodyLimit`, as the upload
         // route does. A `RequestBodyLimitLayer` here would win over every route and cap uploads too.
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        // gzip or brotli, as the browser asks. The default predicate leaves out what must not or
+        // need not be compressed: server-sent events (they would be buffered), images, and
+        // bodies of a few bytes.
+        .layer(CompressionLayer::new())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
@@ -266,6 +273,27 @@ mod tests {
             .await,
             StatusCode::UNAUTHORIZED
         );
+    }
+
+    #[tokio::test]
+    async fn responses_are_compressed_when_the_client_asks() {
+        let get = |encoding: Option<&'static str>| async move {
+            let mut req = Request::builder().uri("/api/v1/openapi.json");
+            if let Some(e) = encoding {
+                req = req.header("accept-encoding", e);
+            }
+            app(test_state())
+                .oneshot(req.body(Body::empty()).unwrap())
+                .await
+                .unwrap()
+        };
+        let plain = get(None).await;
+        assert!(plain.headers().get("content-encoding").is_none());
+        for enc in ["br", "gzip"] {
+            let resp = get(Some(enc)).await;
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(resp.headers()["content-encoding"], enc);
+        }
     }
 
     #[tokio::test]

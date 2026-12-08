@@ -146,7 +146,7 @@ pub async fn relay(hub: Arc<Hub>, db: sqlx::PgPool) {
                 tracing::warn!(error = %e, "live relay: a message did not reach the other instances");
             }
             sent = sent.wrapping_add(1);
-            if sent % 500 == 0 {
+            if sent.is_multiple_of(500) {
                 let _ = sqlx::query(
                     "DELETE FROM hub_messages WHERE created_at < now() - interval '1 minute'",
                 )
