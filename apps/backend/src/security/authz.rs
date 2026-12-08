@@ -270,7 +270,7 @@ pub async fn require_card_role(
            LEFT JOIN project_members m ON m.project_id = w.project_id AND m.user_id = $2
           WHERE c.id = $1 AND c.deleted_at IS NULL"
     );
-    let row: Option<CardAccessRow> = sqlx::query_as(&sql)
+    let row: Option<CardAccessRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(card_id)
         .bind(user_id)
         .fetch_optional(db)
@@ -313,7 +313,10 @@ pub async fn require_workspace_scoped(
     let sql = format!(
         "SELECT w.project_id, t.workspace_id FROM {table} t JOIN workspaces w ON w.id = t.workspace_id WHERE t.id = $1"
     );
-    let row: Option<(Uuid, Uuid)> = sqlx::query_as(&sql).bind(id).fetch_optional(db).await?;
+    let row: Option<(Uuid, Uuid)> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
     let (project_id, workspace_id) = row.ok_or(ApiError::NotFound)?;
     require_role(db, user_id, project_id, min).await?;
     Ok(Scope {

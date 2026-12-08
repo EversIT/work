@@ -75,30 +75,33 @@ impl Export {
     async fn read(source: &PgPool, schema: &str) -> Result<Self, sqlx::Error> {
         let q = |view: &str, cols: &str| format!("SELECT {cols} FROM {schema}.{view}");
         // Read the whole export up front: a bad contract fails before anything is written.
-        let users = sqlx::query(&q("users", "id::text AS id, email::text AS email, first_name::text AS first_name, last_name::text AS last_name, password_hash::text AS password_hash, created_at::timestamptz AS created_at")).fetch_all(source).await?;
-        let projects = sqlx::query(&q("projects", "id::text AS id, name::text AS name"))
-            .fetch_all(source)
-            .await?;
-        let members = sqlx::query(&q(
+        let users = sqlx::query(sqlx::AssertSqlSafe(q("users", "id::text AS id, email::text AS email, first_name::text AS first_name, last_name::text AS last_name, password_hash::text AS password_hash, created_at::timestamptz AS created_at"))).fetch_all(source).await?;
+        let projects = sqlx::query(sqlx::AssertSqlSafe(q(
+            "projects",
+            "id::text AS id, name::text AS name",
+        )))
+        .fetch_all(source)
+        .await?;
+        let members = sqlx::query(sqlx::AssertSqlSafe(q(
             "project_members",
             "project_id::text AS project_id, user_id::text AS user_id, role::text AS role",
-        ))
+        )))
         .fetch_all(source)
         .await?;
-        let workspaces = sqlx::query(&q("workspaces", "id::text AS id, project_id::text AS project_id, name::text AS name, key_prefix::text AS key_prefix")).fetch_all(source).await?;
-        let spaces = sqlx::query(&q("spaces", "id::text AS id, workspace_id::text AS workspace_id, name::text AS name, COALESCE(is_private, false) AS is_private")).fetch_all(source).await?;
-        let lists = sqlx::query(&q("lists", "id::text AS id, space_id::text AS space_id, name::text AS name, methodology::text AS methodology")).fetch_all(source).await?;
-        let stages = sqlx::query(&format!("{} ORDER BY sort_order, id", q("stages", "id::text AS id, list_id::text AS list_id, name::text AS name, sort_order::int AS sort_order, COALESCE(is_completed, false) AS is_completed"))).fetch_all(source).await?;
-        let card_types = sqlx::query(&q("card_types", "id::text AS id, workspace_id::text AS workspace_id, name::text AS name, layout::text AS layout")).fetch_all(source).await?;
-        let fields = sqlx::query(&q("fields", "id::text AS id, workspace_id::text AS workspace_id, card_type_id::text AS card_type_id, name::text AS name, slug::text AS slug, type::text AS type, items::jsonb AS items, COALESCE(multiple, false) AS multiple, COALESCE(required, false) AS required")).fetch_all(source).await?;
-        let cards = sqlx::query(&format!("{} ORDER BY created_at, id", q("cards", "id::text AS id, workspace_id::text AS workspace_id, card_type_id::text AS card_type_id, parent_id::text AS parent_id, COALESCE(data::jsonb, '{}'::jsonb) AS data, created_by::text AS created_by, created_at::timestamptz AS created_at"))).fetch_all(source).await?;
-        let card_lists = sqlx::query(&q(
+        let workspaces = sqlx::query(sqlx::AssertSqlSafe(q("workspaces", "id::text AS id, project_id::text AS project_id, name::text AS name, key_prefix::text AS key_prefix"))).fetch_all(source).await?;
+        let spaces = sqlx::query(sqlx::AssertSqlSafe(q("spaces", "id::text AS id, workspace_id::text AS workspace_id, name::text AS name, COALESCE(is_private, false) AS is_private"))).fetch_all(source).await?;
+        let lists = sqlx::query(sqlx::AssertSqlSafe(q("lists", "id::text AS id, space_id::text AS space_id, name::text AS name, methodology::text AS methodology"))).fetch_all(source).await?;
+        let stages = sqlx::query(sqlx::AssertSqlSafe(format!("{} ORDER BY sort_order, id", q("stages", "id::text AS id, list_id::text AS list_id, name::text AS name, sort_order::int AS sort_order, COALESCE(is_completed, false) AS is_completed")))).fetch_all(source).await?;
+        let card_types = sqlx::query(sqlx::AssertSqlSafe(q("card_types", "id::text AS id, workspace_id::text AS workspace_id, name::text AS name, layout::text AS layout"))).fetch_all(source).await?;
+        let fields = sqlx::query(sqlx::AssertSqlSafe(q("fields", "id::text AS id, workspace_id::text AS workspace_id, card_type_id::text AS card_type_id, name::text AS name, slug::text AS slug, type::text AS type, items::jsonb AS items, COALESCE(multiple, false) AS multiple, COALESCE(required, false) AS required"))).fetch_all(source).await?;
+        let cards = sqlx::query(sqlx::AssertSqlSafe(format!("{} ORDER BY created_at, id", q("cards", "id::text AS id, workspace_id::text AS workspace_id, card_type_id::text AS card_type_id, parent_id::text AS parent_id, COALESCE(data::jsonb, '{}'::jsonb) AS data, created_by::text AS created_by, created_at::timestamptz AS created_at")))).fetch_all(source).await?;
+        let card_lists = sqlx::query(sqlx::AssertSqlSafe(q(
             "card_lists",
             "card_id::text AS card_id, list_id::text AS list_id, stage_id::text AS stage_id",
-        ))
+        )))
         .fetch_all(source)
         .await?;
-        let comments = sqlx::query(&format!("{} ORDER BY created_at, id", q("comments", "id::text AS id, card_id::text AS card_id, user_id::text AS user_id, content::text AS content, created_at::timestamptz AS created_at"))).fetch_all(source).await?;
+        let comments = sqlx::query(sqlx::AssertSqlSafe(format!("{} ORDER BY created_at, id", q("comments", "id::text AS id, card_id::text AS card_id, user_id::text AS user_id, content::text AS content, created_at::timestamptz AS created_at")))).fetch_all(source).await?;
         Ok(Self {
             users,
             projects,

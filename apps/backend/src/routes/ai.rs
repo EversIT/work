@@ -315,7 +315,7 @@ async fn corpus(
          ORDER BY c.updated_at DESC LIMIT $4"
     );
     type CorpusRow = (Uuid, String, String, Option<SqlJson<Value>>, SqlJson<Value>);
-    let rows: Vec<CorpusRow> = sqlx::query_as(&sql)
+    let rows: Vec<CorpusRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(workspace_id)
         .bind(admin)
         .bind(user.id)

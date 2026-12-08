@@ -195,7 +195,7 @@ const COLS: &str = "id, workspace_id, name, is_enabled, trigger_type, trigger_co
 
 async fn load(s: &AppState, id: Uuid) -> ApiResult<AutomationOut> {
     let sql = format!("SELECT {COLS} FROM automations WHERE id = $1 AND deleted_at IS NULL");
-    let automation: AutomationRow = sqlx::query_as(&sql)
+    let automation: AutomationRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_optional(&s.db)
         .await?

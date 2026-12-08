@@ -77,7 +77,7 @@ pub const CARD_COLS: &str = "c.id, c.number, (SELECT w.key_prefix || '-' || c.nu
 
 pub async fn load_card(s: &AppState, id: Uuid) -> ApiResult<CardOut> {
     let sql = format!("SELECT {CARD_COLS} FROM cards c WHERE c.id = $1 AND c.deleted_at IS NULL");
-    sqlx::query_as(&sql)
+    sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_optional(&s.db)
         .await?
@@ -432,8 +432,8 @@ pub struct CardPage {
     pub cards: Vec<CardOut>,
 }
 
-fn push_list_base<'a>(
-    qb: &mut QueryBuilder<'a, Postgres>,
+fn push_list_base(
+    qb: &mut QueryBuilder<Postgres>,
     list_id: Uuid,
     b: &SearchBody,
     ctx: &Ctx<'_>,
@@ -582,7 +582,7 @@ pub(crate) async fn card_children(
     let vis = crate::security::authz::visible_cards_sql("c", 2, 3);
     let sql = format!("SELECT {CARD_COLS} FROM cards c WHERE c.parent_id = $1 AND c.deleted_at IS NULL AND {vis} ORDER BY c.created_at LIMIT 500");
     Ok(Json(
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .bind(role >= Role::Admin)
             .bind(user.id)
@@ -969,7 +969,7 @@ pub(crate) async fn workspace_card_search(
            AND (EXISTS (SELECT 1 FROM fields tf WHERE (tf.card_type_id = c.card_type_id OR tf.card_type_id IS NULL) AND tf.is_title AND tf.deleted_at IS NULL AND (c.data ->> tf.slug) ILIKE $3 ESCAPE '\\') OR (SELECT w.key_prefix || '-' || c.number FROM workspaces w WHERE w.id = c.workspace_id) ILIKE $3 ESCAPE '\\')
            AND {vis}
          ORDER BY c.updated_at DESC LIMIT 20");
-    let rows = sqlx::query_as(&sql)
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(wid)
         .bind(q.card_type_id)
         .bind(pat)
@@ -1137,7 +1137,7 @@ async fn my_issues(
            AND {vis}
          ORDER BY c.updated_at DESC LIMIT 100"
     );
-    let rows = sqlx::query_as(&sql)
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(wid)
         .bind(user.id)
         .bind(role >= Role::Admin)

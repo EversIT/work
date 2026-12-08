@@ -127,7 +127,7 @@ async fn list_rows(s: &AppState, user: &AuthUser, list_id: Uuid) -> ApiResult<Ve
          WHERE c.deleted_at IS NULL AND {vis}
          ORDER BY cl.sort_order, c.created_at LIMIT 3000"
     );
-    let raw: Vec<Raw> = sqlx::query_as(&sql)
+    let raw: Vec<Raw> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(list_id)
         .bind(user.id)
         .bind(admin)
@@ -651,43 +651,46 @@ async fn catch_up(
         )
     };
     let not_done = "AND NOT EXISTS (SELECT 1 FROM card_lists cl JOIN list_stages st ON st.id = cl.list_stage_id WHERE cl.card_id = c.id AND st.is_completed)";
-    let (assigned_open,): (i64,) = sqlx::query_as(&format!("SELECT count(*) {}", open(not_done)))
-        .bind(wid)
-        .bind(user.id)
-        .bind(admin)
-        .fetch_one(&s.db)
-        .await?;
-    let finished: Vec<IssueTitle> = sqlx::query_as(&format!(
+    let (assigned_open,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) {}",
+        open(not_done)
+    )))
+    .bind(wid)
+    .bind(user.id)
+    .bind(admin)
+    .fetch_one(&s.db)
+    .await?;
+    let finished: Vec<IssueTitle> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id AS card_id, {KEY} AS key, {TITLE} AS title {} \
          AND EXISTS (SELECT 1 FROM card_lists cl JOIN list_stages st ON st.id = cl.list_stage_id WHERE cl.card_id = c.id AND st.is_completed) \
          AND c.updated_at > $4 ORDER BY c.updated_at DESC LIMIT 10",
         open("")
-    ))
+    )))
     .bind(wid)
     .bind(user.id)
     .bind(admin)
     .bind(since)
     .fetch_all(&s.db)
     .await?;
-    let commented: Vec<Commented> = sqlx::query_as(&format!(
+    let commented: Vec<Commented> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT c.id AS card_id, {KEY} AS key, {TITLE} AS title, \
             (SELECT count(*) FROM card_activities a WHERE a.card_id = c.id AND a.type = 'comment' AND a.created_at > $4 AND a.created_by IS DISTINCT FROM $2) AS count \
          {} AND EXISTS (SELECT 1 FROM card_activities a WHERE a.card_id = c.id AND a.type = 'comment' AND a.created_at > $4 AND a.created_by IS DISTINCT FROM $2) \
          ORDER BY c.updated_at DESC LIMIT 10",
         open("")
-    ))
+    )))
     .bind(wid)
     .bind(user.id)
     .bind(admin)
     .bind(since)
     .fetch_all(&s.db)
     .await?;
-    let mentioned: Vec<IssueTitle> = sqlx::query_as(&format!(
+    let mentioned: Vec<IssueTitle> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT ON (c.id) c.id AS card_id, {KEY} AS key, {TITLE} AS title \
          FROM notifications n JOIN cards c ON c.id = n.related_resource_id \
          WHERE n.recipient_id = $2 AND n.workspace_id = $1 AND n.type = 'mention' AND n.related_resource_type = 'card' \
            AND n.created_at > $4 AND c.deleted_at IS NULL AND {vis} LIMIT 10"
-    ))
+    )))
     .bind(wid)
     .bind(user.id)
     .bind(admin)

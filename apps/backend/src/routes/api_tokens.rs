@@ -49,7 +49,10 @@ async fn list_tokens(
     user.require_session()?;
     let sql = format!("SELECT {COLS} FROM api_tokens WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC");
     Ok(Json(
-        sqlx::query_as(&sql).bind(user.id).fetch_all(&s.db).await?,
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(user.id)
+            .fetch_all(&s.db)
+            .await?,
     ))
 }
 
@@ -98,7 +101,7 @@ async fn create_token(
     let sql = format!(
         "INSERT INTO api_tokens (id, user_id, name, token_hash, token_prefix, scope, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING {COLS}"
     );
-    let info: ApiTokenOut = sqlx::query_as(&sql)
+    let info: ApiTokenOut = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(Uuid::new_v4())
         .bind(user.id)
         .bind(b.name.trim())

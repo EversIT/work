@@ -70,7 +70,7 @@ async fn list_activities(
     let sql = format!("SELECT * FROM (SELECT {COLS} FROM card_activities a WHERE a.card_id = $1 AND ($2::text IS NULL OR a.type = $2)
                        ORDER BY a.created_at DESC LIMIT 1000) recent ORDER BY created_at");
     Ok(Json(
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .bind(q.r#type)
             .fetch_all(&s.db)
@@ -185,7 +185,7 @@ async fn create_activity(
     let aid = b.id.unwrap_or_else(Uuid::new_v4);
     let sql = format!("INSERT INTO card_activities AS a (id, card_id, type, content, created_by) VALUES ($1,$2,$3,$4,$5)
                        ON CONFLICT (id) DO NOTHING RETURNING {COLS}");
-    let inserted: Option<ActivityOut> = sqlx::query_as(&sql)
+    let inserted: Option<ActivityOut> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(aid)
         .bind(id)
         .bind(&b.r#type)
@@ -197,7 +197,7 @@ async fn create_activity(
         // A retry of a request that went through: answer with what was stored. Anybody else's
         // entry under that id is not theirs to see.
         let sql = format!("SELECT {COLS} FROM card_activities a WHERE a.id = $1 AND a.card_id = $2 AND a.created_by = $3");
-        let existing: Option<ActivityOut> = sqlx::query_as(&sql)
+        let existing: Option<ActivityOut> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(aid)
             .bind(id)
             .bind(user.id)
@@ -412,7 +412,7 @@ async fn workspace_activities(
            AND {vis}
          ORDER BY a.created_at DESC LIMIT $7 OFFSET $8"
     );
-    let rows = sqlx::query_as(&sql)
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(wid)
         .bind(q.r#type)
         .bind(q.assignee.map(|u| u.to_string()))
