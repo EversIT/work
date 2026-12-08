@@ -21,10 +21,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
-argon2 = "0.5"
+argon2 = "0.6"
 jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 rand = "0.10"
-sha2 = "0.10"
+sha2 = "0.11"
 base64 = "0.23"
 thiserror = "2"
 tracing = "0.1"
@@ -35,19 +35,19 @@ utoipa = { version = "5", features = ["uuid", "chrono"] }
 utoipa-axum = "0.2"
 tokio-stream = { version = "0.1", features = ["sync"] }
 lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder", "hostname"] }
-aes-gcm = "0.10"
+aes-gcm = "0.11"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 infer = "0.22"
 futures-core = "0.3"
 futures-util = { version = "0.3", default-features = false }
-hmac = "0.12"
-sha1 = "0.10"
+hmac = "0.13"
+sha1 = "0.11"
 hex = "0.4"
 url = "2"
 object_store = { version = "0.14", default-features = false, features = ["aws", "azure", "fs"] }
 bytes = "1"
 ciborium = "0.2"
-p256 = { version = "0.13", default-features = false, features = ["ecdsa", "std"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 yrs = "0.28"
 bcrypt = "0.19"
 saml = { version = "0.1.0-alpha.1", default-features = false, features = ["rsa-sha", "ecdsa-sha", "xmlenc", "slo", "metadata-emit", "xsd-validate"] }

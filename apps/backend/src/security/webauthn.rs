@@ -267,7 +267,7 @@ pub(crate) mod soft {
         }
 
         fn cose(&self) -> Vec<u8> {
-            let point = self.key.verifying_key().to_encoded_point(false);
+            let point = self.key.verifying_key().to_sec1_point(false);
             let map = Cbor::Map(vec![
                 (Cbor::Integer(1.into()), Cbor::Integer(2.into())),
                 (Cbor::Integer(3.into()), Cbor::Integer((-7).into())),
@@ -336,7 +336,7 @@ pub(crate) mod soft {
         pub fn public_key_sec1(&self) -> Vec<u8> {
             self.key
                 .verifying_key()
-                .to_encoded_point(false)
+                .to_sec1_point(false)
                 .as_bytes()
                 .to_vec()
         }

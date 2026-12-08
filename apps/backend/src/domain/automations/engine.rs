@@ -351,7 +351,7 @@ async fn run(s: &AppState, input: RunInput) -> Result<Uuid, sqlx::Error> {
 /// Key used to sign outbound webhooks of one automation. Derived from the server secret, so it
 /// needs no storage; admins can read it (session only) to verify signatures on the receiving side.
 pub fn signing_key(jwt_secret: &[u8], automation: Uuid) -> Vec<u8> {
-    use hmac::{Hmac, Mac};
+    use hmac::{Hmac, KeyInit, Mac};
     let mut mac =
         Hmac::<sha2::Sha256>::new_from_slice(jwt_secret).expect("HMAC accepts any key length");
     mac.update(format!("webhook-signing:{automation}").as_bytes());
@@ -359,7 +359,7 @@ pub fn signing_key(jwt_secret: &[u8], automation: Uuid) -> Vec<u8> {
 }
 
 pub fn sign(key: &[u8], body: &[u8]) -> String {
-    use hmac::{Hmac, Mac};
+    use hmac::{Hmac, KeyInit, Mac};
     let mut mac = Hmac::<sha2::Sha256>::new_from_slice(key).expect("HMAC accepts any key length");
     mac.update(body);
     format!("sha256={}", hex::encode(mac.finalize().into_bytes()))

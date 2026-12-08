@@ -1,7 +1,7 @@
 //! Time-based one-time passwords (RFC 6238: HMAC-SHA1, 6 digits, 30 s) for authenticator apps,
 //! plus the single-use recovery codes that go with them.
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use sha1::Sha1;
 use subtle::ConstantTimeEq;
 
