@@ -1,4 +1,5 @@
-FROM docker.io/node:alpine3.24 AS runner
+# Node 24, as in CI. The digest makes builds reproducible; Dependabot moves it forward.
+FROM docker.io/node:24-alpine3.24@sha256:da569d43a16b0fb87cfd57abdbf55e8bf7175a19683ebca4328bbddb68061a4c AS runner
 
 RUN apk add --no-cache dumb-init
 
