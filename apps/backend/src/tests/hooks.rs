@@ -179,9 +179,17 @@ async fn incoming_webhooks_trigger_automations(db: PgPool) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(cards["cards"][0]["data"]["title"], "Alert: Deploy failed");
-    let runs = c
-        .ok("GET", &format!("/automations/{aid}/runs"), &w.owner, None)
-        .await;
+    // The run is marked completed after its last step, a moment after the card exists.
+    let mut runs = Value::Null;
+    for _ in 0..60 {
+        runs = c
+            .ok("GET", &format!("/automations/{aid}/runs"), &w.owner, None)
+            .await;
+        if runs[0]["status"] != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     assert_eq!(
         (runs[0]["id"].as_str(), runs[0]["status"].as_str()),
         (Some(run_id.as_str()), Some("completed")),
