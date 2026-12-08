@@ -62,34 +62,56 @@ export function newUser() {
 }
 
 /**
- * With e-mail verification on (the default whenever the stack has SMTP) the account only exists
- * once the link in the confirmation mail was opened. Waits for `landing` to be visible.
+ * Fills and sends the sign-up form. With e-mail verification on (the default whenever the stack
+ * has SMTP) the form has no password field: the password is chosen on the confirmation page.
+ */
+export async function fillSignUp(
+  page: Page,
+  u: { first: string; last: string; email: string; password: string },
+) {
+  // The form asks the server whether sign-up needs a confirmation before it shows the password.
+  await expect(page.locator('form[data-ready="true"]')).toBeVisible();
+  await page.getByLabel('First name').fill(u.first);
+  await page.getByLabel('Last name').fill(u.last);
+  await page.getByLabel('Email').fill(u.email);
+  const password = page.getByLabel('Password');
+  if (await password.isVisible()) await password.fill(u.password);
+  await page.getByRole('button', { name: 'Create account' }).click();
+}
+
+/** Opens the confirmation link (from the mail unless given) and chooses the password there. */
+export async function confirmSignUp(
+  page: Page,
+  u: { email: string; password: string },
+  link?: string,
+) {
+  await page.goto(
+    link ?? (await mailLink(page.request, u.email, 'verify-email')),
+  );
+  await page.getByLabel('Password').fill(u.password);
+  await page.getByTestId('verify-submit').click();
+}
+
+/**
+ * With e-mail verification on the account only exists once the link in the confirmation mail
+ * was opened and a password chosen. Waits for `landing` to be visible.
  */
 export async function finishSignUp(
   page: Page,
-  email: string,
+  u: { email: string; password: string },
   landing: Locator,
 ) {
   await expect(landing.or(page.getByTestId('confirm-sent'))).toBeVisible();
   if (!(await landing.isVisible())) {
-    await page.goto(await mailLink(page.request, email, 'verify-email'));
+    await confirmSignUp(page, u);
     await expect(landing).toBeVisible();
   }
 }
 
 export async function register(page: Page, u = newUser()) {
   await page.goto('/register');
-  await page.waitForLoadState('networkidle');
-  await page.getByLabel('First name').fill(u.first);
-  await page.getByLabel('Last name').fill(u.last);
-  await page.getByLabel('Email').fill(u.email);
-  await page.getByLabel('Password').fill(u.password);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await finishSignUp(
-    page,
-    u.email,
-    page.getByText('Create your first workspace'),
-  );
+  await fillSignUp(page, u);
+  await finishSignUp(page, u, page.getByText('Create your first workspace'));
   return u;
 }
 

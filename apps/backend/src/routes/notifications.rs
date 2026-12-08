@@ -1,16 +1,14 @@
-use std::{convert::Infallible, time::Duration};
+use std::time::Duration;
 
 use axum::{
     extract::{Path, Query, State},
-    response::sse::{Event as SseEvent, KeepAlive, Sse},
+    response::sse::{KeepAlive, Sse},
     Json,
 };
 use chrono::{DateTime, Utc};
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::types::Json as SqlJson;
-use tokio_stream::wrappers::BroadcastStream;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -18,8 +16,10 @@ use uuid::Uuid;
 use super::{users::UserBrief, OkOut};
 use crate::{
     error::{ApiError, ApiResult},
+    security::auth::still_valid,
     security::auth::AuthUser,
     security::authz::{require_card_role, require_list_role, Role},
+    services::hub::live_stream,
     state::AppState,
     util::clamp_page,
 };
@@ -260,14 +260,28 @@ async fn is_watching(
 async fn events_stream(
     State(s): State<AppState>,
     user: AuthUser,
-) -> impl axum::response::IntoResponse {
-    let rx = s.hub.subscribe(user.id);
-    let stream = BroadcastStream::new(rx)
-        .filter_map(|m| async move { m.ok() })
-        .map(|m| Ok::<_, Infallible>(SseEvent::default().data(m)))
-        .take_until(tokio::time::sleep(STREAM_LIFETIME));
+) -> ApiResult<impl axum::response::IntoResponse> {
+    let permit = s
+        .hub
+        .open_stream(user.id)
+        .ok_or(ApiError::TooManyRequests)?;
+    let (db, channel) = (s.db.clone(), user.id);
+    // Signing out (or a revoked token) ends the stream.
+    let allowed = move || {
+        let db = db.clone();
+        async move { still_valid(&db, &user).await }
+    };
+    // A reader that fell behind missed notifications: it reloads them.
+    let stream = live_stream(
+        s.hub.clone(),
+        channel,
+        permit,
+        r#"{"type":"resync"}"#,
+        STREAM_LIFETIME,
+        allowed,
+    );
     // `no-transform` keeps proxies (e.g. the Next.js rewrite proxy) from compressing and thereby buffering the stream.
-    (
+    Ok((
         [
             (axum::http::header::CACHE_CONTROL, "no-store, no-transform"),
             (
@@ -276,5 +290,5 @@ async fn events_stream(
             ),
         ],
         Sse::new(stream).keep_alive(KeepAlive::default()),
-    )
+    ))
 }

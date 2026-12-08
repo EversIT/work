@@ -72,7 +72,15 @@ async fn main() {
     let (state, events) = start().await;
     // One-off commands never start the event worker: they send no notifications and run no automations.
     match command {
-        Command::Serve => app::serve(state, events).await,
+        Command::Serve => {
+            if state.config.trusted_proxy_hops == 0 {
+                tracing::warn!(
+                    "WORK_TRUSTED_PROXY_HOPS is 0: every request seems to come from the frontend \
+                     proxy, so rate limits and lock-outs are shared by all clients"
+                );
+            }
+            app::serve(state, events).await
+        }
         Command::MakeAdmin { email } => cli::make_admin(&state, &email).await,
         Command::MigrateUpstream { dry_run, schema } => {
             cli::migrate_upstream(&state, dry_run, schema).await

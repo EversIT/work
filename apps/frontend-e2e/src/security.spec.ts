@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { login, mailLink, newUser, register, totp } from './helpers';
+import {
+  confirmSignUp,
+  fillSignUp,
+  login,
+  mailLink,
+  newUser,
+  register,
+  totp,
+} from './helpers';
 
 const MAILPIT = process.env.E2E_MAILPIT_API ?? 'http://127.0.0.1:58025';
 
@@ -61,38 +69,40 @@ test('sign-up needs the confirmation link when e-mail verification is on', async
   );
   const u = newUser();
   await page.goto('/register');
-  await page.waitForLoadState('networkidle');
-  await page.getByLabel('First name').fill(u.first);
-  await page.getByLabel('Last name').fill(u.last);
-  await page.getByLabel('Email').fill(u.email);
-  await page.getByLabel('Password').fill(u.password);
-  await page.getByRole('button', { name: 'Create account' }).click();
+  await fillSignUp(page, u);
   await expect(page.getByTestId('confirm-sent')).toBeVisible();
+  // The password is not asked for yet: only the owner of the mailbox chooses it.
+  await expect(page.getByLabel('Password')).toHaveCount(0);
 
   // No account yet: signing in fails.
   await login(page, u);
   await expect(page.getByText('incorrect')).toBeVisible();
 
   const link = await mailLink(request, u.email, 'verify-email');
-  await page.goto(link);
+  // A password the policy refuses does not use up the link.
+  await confirmSignUp(page, { ...u, password: 'password1234' }, link);
+  await expect(page.getByText('too common')).toBeVisible();
+  await confirmSignUp(page, u, link);
   await expect(page.getByText('Create your first workspace')).toBeVisible();
 
   // The link works once.
   const again = await page.context().newPage();
-  await again.goto(link);
+  await confirmSignUp(again, u, link);
   await expect(again.getByTestId('verify-error')).toBeVisible();
 });
 
 test('weak passwords are refused with a reason', async ({ page }) => {
-  const u = newUser();
+  const u = { ...newUser(), password: 'password1234' };
   await page.goto('/register');
-  await page.waitForLoadState('networkidle');
-  await page.getByLabel('First name').fill(u.first);
-  await page.getByLabel('Last name').fill(u.last);
-  await page.getByLabel('Email').fill(u.email);
-  await page.getByLabel('Password').fill('password1234');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByText('too common')).toBeVisible();
+  await fillSignUp(page, u);
+  // With e-mail verification on, the password is chosen on the confirmation page instead.
+  await expect(
+    page.getByText('too common').or(page.getByTestId('confirm-sent')),
+  ).toBeVisible();
+  if (await page.getByTestId('confirm-sent').isVisible()) {
+    await confirmSignUp(page, u);
+    await expect(page.getByText('too common')).toBeVisible();
+  }
 });
 
 test('repeated wrong passwords lock the account, even for the right password', async ({

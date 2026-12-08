@@ -316,8 +316,7 @@ async fn passkey_login(
     let credential_id = unb64(&b.id).map_err(|_| denied())?;
     let row: Option<(Uuid, Uuid, Vec<u8>, i64)> = sqlx::query_as(
         "SELECT p.id, p.user_id, p.public_key, p.sign_count FROM passkeys p JOIN users u ON u.id = p.user_id
-         WHERE p.credential_id = $1 AND u.deleted_at IS NULL AND u.disabled_at IS NULL
-           AND (u.locked_until IS NULL OR u.locked_until < now())",
+         WHERE p.credential_id = $1 AND u.deleted_at IS NULL AND u.disabled_at IS NULL",
     )
     .bind(&credential_id)
     .fetch_optional(&s.db)

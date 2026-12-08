@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   createIssue,
   createWorkspaceSpaceList,
+  fillSignUp,
   finishSignUp,
   newUser,
   register,
@@ -117,12 +118,8 @@ test('linked work items: a viewer sees the links but cannot change them', async 
   await viewer.goto(invite);
   await expect(viewer).toHaveURL(/\/login\?next=/);
   await viewer.getByRole('link', { name: /Register/ }).click();
-  await viewer.getByLabel('First name').fill(vu.first);
-  await viewer.getByLabel('Last name').fill(vu.last);
-  await viewer.getByLabel('Email').fill(vu.email);
-  await viewer.getByLabel('Password').fill(vu.password);
-  await viewer.getByRole('button', { name: 'Create account' }).click();
-  await finishSignUp(viewer, vu.email, viewer.getByTestId('accept-invite'));
+  await fillSignUp(viewer, vu);
+  await finishSignUp(viewer, vu, viewer.getByTestId('accept-invite'));
   await viewer.getByTestId('accept-invite').click();
   await expect(viewer.getByTestId('workspace-title')).toBeVisible();
   await viewer.goto(`/browse/${key}-1`);

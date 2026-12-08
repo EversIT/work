@@ -565,16 +565,7 @@ async fn incoming_webhook(
     Path((id, token)): Path<(Uuid, String)>,
     body: axum::body::Bytes,
 ) -> ApiResult<(axum::http::StatusCode, Json<HookAccepted>)> {
-    let ip = if s.config.trust_forwarded_for {
-        headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit(',').next())
-            .map(|v| v.trim().to_owned())
-            .unwrap_or_else(|| peer.ip().to_string())
-    } else {
-        peer.ip().to_string()
-    };
+    let ip = crate::security::client_ip::client_ip(&s.config, &headers, peer);
     if !s.hook_limiter.check(&format!("ip:{ip}")).await
         || !s.hook_limiter.check(&format!("automation:{id}")).await
     {

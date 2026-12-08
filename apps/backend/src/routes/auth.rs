@@ -39,16 +39,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 pub(crate) fn client_ip(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
-    if state.config.trust_forwarded_for {
-        if let Some(last) = headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit(',').next())
-        {
-            return last.trim().to_owned();
-        }
-    }
-    peer.ip().to_string()
+    crate::security::client_ip::client_ip(&state.config, headers, peer)
 }
 
 pub(crate) async fn throttle(state: &AppState, key: &str) -> ApiResult<()> {
@@ -190,7 +181,10 @@ pub(crate) async fn start_session(
 struct RegisterBody {
     #[validate(email, length(max = 255))]
     email: String,
-    password: String,
+    /// Required when the instance does not confirm e-mail addresses. With confirmation (see
+    /// `email_verification_required` in `/system/info`) it is left out: the password is chosen
+    /// on the confirmation page, so only the mailbox owner ever sets it.
+    password: Option<String>,
     #[validate(length(min = 1, max = 100))]
     first_name: String,
     #[validate(length(min = 1, max = 100))]
@@ -210,6 +204,7 @@ pub(crate) async fn create_account(
     let user_id = Uuid::new_v4();
     let project_id = Uuid::new_v4();
     // The first account of an instance administers it; `work-backend make-admin <e-mail>` adds more.
+    crate::security::authz::lock_instance_admins(&mut *tx).await?;
     sqlx::query(
         "INSERT INTO users (id, email, password_hash, first_name, last_name, is_instance_admin)
                  VALUES ($1,$2,$3,$4,$5, NOT EXISTS (SELECT 1 FROM users WHERE is_instance_admin))",
@@ -261,16 +256,10 @@ async fn register(
         body.first_name.trim().to_owned(),
         body.last_name.trim().to_owned(),
     );
-    check_password(&body.password, &[&email, &first, &last])?;
-
-    // Hashing is CPU-heavy; keep it off the async workers.
-    let password = body.password.clone();
-    let hash = tokio::task::spawn_blocking(move || hash_password(&password))
-        .await
-        .map_err(|e| ApiError::Internal(Box::new(e)))??;
-
     if state.config.require_email_verification {
-        register_pending(&state, &email, &hash, &first, &last).await?;
+        // No password yet: whoever registers somebody else's address must not be the one who
+        // chooses the password the owner later confirms (pre-account hijacking).
+        register_pending(&state, &email, &first, &last).await?;
         return Ok((
             HeaderMap::new(),
             Json(AuthOut {
@@ -280,6 +269,10 @@ async fn register(
         ));
     }
 
+    let password = body
+        .password
+        .ok_or_else(|| ApiError::BadRequest("a password is required".into()))?;
+    let hash = hash_new_password(password, &email, &first, &last).await?;
     let mut tx = state.db.begin().await?;
     let user_id = create_account(&mut tx, &email, &hash, &first, &last).await?;
     let (pair, refresh) = start_session(
@@ -294,13 +287,20 @@ async fn register(
     Ok((cookie_headers(&state, &refresh), Json(pair.into())))
 }
 
-async fn register_pending(
-    state: &AppState,
+/// Checks a new password against the policy and hashes it, off the async workers.
+async fn hash_new_password(
+    password: String,
     email: &str,
-    hash: &str,
     first: &str,
     last: &str,
-) -> ApiResult<()> {
+) -> ApiResult<String> {
+    check_password(&password, &[email, first, last])?;
+    tokio::task::spawn_blocking(move || hash_password(&password))
+        .await
+        .map_err(|e| ApiError::Internal(Box::new(e)))?
+}
+
+async fn register_pending(state: &AppState, email: &str, first: &str, last: &str) -> ApiResult<()> {
     // Same cap as password reset: nobody can use sign-up to flood an inbox.
     if !state
         .reset_limiter
@@ -328,16 +328,16 @@ async fn register_pending(
     sqlx::query("DELETE FROM pending_registrations WHERE expires_at < now()")
         .execute(&mut *tx)
         .await?;
-    // The latest registration for an address wins; its predecessor's link stops working.
+    // The latest registration for an address wins; its predecessor's link stops working. The
+    // password is empty: it is set when the link is opened.
     sqlx::query(
         "INSERT INTO pending_registrations (email, password_hash, first_name, last_name, token_hash, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6)
+         VALUES ($1,'',$2,$3,$4,$5)
          ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, first_name = EXCLUDED.first_name,
            last_name = EXCLUDED.last_name, token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at,
            created_at = now()",
     )
     .bind(email)
-    .bind(hash)
     .bind(first)
     .bind(last)
     .bind(hash_token(&token))
@@ -347,7 +347,7 @@ async fn register_pending(
     tx.commit().await?;
     let link = format!("{}/verify-email?token={}", state.config.frontend_url, token);
     let html = format!(
-        "<p>Hello {},</p><p>Confirm your e-mail address to finish creating your work account (the link works for {} hours):</p><p><a href=\"{}\">Confirm e-mail address</a></p><p>If you did not sign up, you can ignore this e-mail; no account is created.</p>",
+        "<p>Hello {},</p><p>Confirm your e-mail address and choose your password to finish creating your work account (the link works for {} hours):</p><p><a href=\"{}\">Confirm and choose a password</a></p><p>If you did not sign up, you can ignore this e-mail; no account is created.</p>",
         mailer::escape_html(first),
         VERIFY_TTL_HOURS,
         mailer::escape_html(&link)
@@ -364,6 +364,9 @@ async fn register_pending(
 #[derive(Deserialize, ToSchema)]
 struct VerifyEmailBody {
     token: String,
+    /// The account's password. Required for registrations that did not send one (all of them
+    /// while e-mail confirmation is on). A password the policy refuses does not use up the link.
+    password: Option<String>,
 }
 
 /// Turns a pending registration into an account and signs the new user in. The link works once.
@@ -384,15 +387,32 @@ async fn verify_email(
     if !state.config.registration_enabled {
         return Err(ApiError::Forbidden);
     }
-    let mut tx = state.db.begin().await?;
+    let token_hash = hash_token(body.token.trim());
     let pending: Option<(String, String, String, String)> = sqlx::query_as(
-        "DELETE FROM pending_registrations WHERE token_hash = $1 AND expires_at > now()
-         RETURNING email::text, password_hash, first_name, last_name",
+        "SELECT email::text, password_hash, first_name, last_name FROM pending_registrations
+          WHERE token_hash = $1 AND expires_at > now()",
     )
-    .bind(hash_token(body.token.trim()))
-    .fetch_optional(&mut *tx)
+    .bind(&token_hash)
+    .fetch_optional(&state.db)
     .await?;
-    let (email, hash, first, last) = pending.ok_or_else(invalid)?;
+    let (email, stored, first, last) = pending.ok_or_else(invalid)?;
+    // Checked before the link is redeemed, so a refused password can be corrected.
+    let hash = match body.password {
+        Some(p) => hash_new_password(p, &email, &first, &last).await?,
+        // Registrations from before passwords moved to this step still carry one.
+        None if !stored.is_empty() => stored,
+        None => return Err(ApiError::BadRequest("choose a password".into())),
+    };
+    let mut tx = state.db.begin().await?;
+    let redeemed = sqlx::query(
+        "DELETE FROM pending_registrations WHERE token_hash = $1 AND expires_at > now()",
+    )
+    .bind(&token_hash)
+    .execute(&mut *tx)
+    .await?;
+    if redeemed.rows_affected() == 0 {
+        return Err(invalid()); // used or replaced in the meantime
+    }
     let user_id = match create_account(&mut tx, &email, &hash, &first, &last).await {
         Ok(id) => id,
         Err(ApiError::Conflict) => return Err(invalid()), // the address got an account in the meantime
@@ -420,40 +440,74 @@ const MAX_FAILURES: i32 = 5;
 const MFA_CHALLENGE_MINUTES: i64 = 5;
 const MFA_CHALLENGE_ATTEMPTS: i32 = 5;
 
-/// Counts a failed password or second-factor attempt. After 5 failures in a row the account is
-/// locked for 15 minutes, doubling with every further failure up to a day. The counter forgets
-/// failures older than an hour once the lock has run out, so occasional typos never add up.
-/// Returns true when this failure locked the account.
-async fn record_failure(state: &AppState, user_id: Uuid) -> ApiResult<bool> {
+/// Counts a failed password or second-factor attempt from one source address. After 5 failures
+/// in a row that address is locked out of the account for 15 minutes, doubling with every further
+/// failure up to a day. Other addresses are not affected, so a guesser cannot lock the owner out.
+/// The counter forgets failures older than an hour once the lock has run out, so occasional typos
+/// never add up. Returns true when this failure locked the first source of the account, which is
+/// when the owner is told.
+async fn record_failure(state: &AppState, user_id: Uuid, source: &str) -> ApiResult<bool> {
     let (failed,): (i32,) = sqlx::query_as(
-        "UPDATE users SET
-           failed_logins = CASE WHEN last_failed_at < now() - interval '1 hour'
-                                 AND (locked_until IS NULL OR locked_until < now())
-                                THEN 1 ELSE failed_logins + 1 END,
+        "INSERT INTO login_locks (user_id, source, failed_logins, last_failed_at) VALUES ($1, $2, 1, now())
+         ON CONFLICT (user_id, source) DO UPDATE SET
+           failed_logins = CASE WHEN login_locks.last_failed_at < now() - interval '1 hour'
+                                 AND (login_locks.locked_until IS NULL OR login_locks.locked_until < now())
+                                THEN 1 ELSE login_locks.failed_logins + 1 END,
            last_failed_at = now()
-         WHERE id = $1
          RETURNING failed_logins",
     )
     .bind(user_id)
+    .bind(source)
     .fetch_one(&state.db)
+    .await?;
+    // Rows of sources that stopped guessing long ago are of no use any more.
+    sqlx::query(
+        "DELETE FROM login_locks WHERE last_failed_at < now() - interval '2 days'
+           AND (locked_until IS NULL OR locked_until < now())",
+    )
+    .execute(&state.db)
     .await?;
     if failed < MAX_FAILURES {
         return Ok(false);
     }
     let minutes = (15i64 << (failed - MAX_FAILURES).min(7)).min(24 * 60);
-    sqlx::query(
-        "UPDATE users SET locked_until = now() + make_interval(mins => $2::int) WHERE id = $1",
+    let (others,): (i64,) = sqlx::query_as(
+        "WITH locked AS (
+           UPDATE login_locks SET locked_until = now() + make_interval(mins => $3::int)
+            WHERE user_id = $1 AND source = $2
+         )
+         SELECT count(*) FROM login_locks
+          WHERE user_id = $1 AND source <> $2 AND locked_until > now()",
     )
     .bind(user_id)
+    .bind(source)
     .bind(minutes as i32)
-    .execute(&state.db)
+    .fetch_one(&state.db)
     .await?;
-    Ok(failed == MAX_FAILURES)
+    // One mail per wave of guessing, not one per address.
+    Ok(failed == MAX_FAILURES && others == 0)
 }
 
-async fn clear_failures(state: &AppState, user_id: Uuid) -> ApiResult<()> {
-    sqlx::query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1 AND (failed_logins <> 0 OR locked_until IS NOT NULL)")
+/// Whether this source is locked out of the account, or the account is disabled.
+async fn is_locked(state: &AppState, user_id: Uuid, source: &str) -> ApiResult<bool> {
+    let (locked,): (bool,) = sqlx::query_as(
+        "SELECT u.disabled_at IS NOT NULL OR EXISTS (
+                  SELECT 1 FROM login_locks l
+                   WHERE l.user_id = u.id AND l.source = $2 AND l.locked_until > now())
+           FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL",
+    )
+    .bind(user_id)
+    .bind(source)
+    .fetch_optional(&state.db)
+    .await?
+    .unwrap_or((true,));
+    Ok(locked)
+}
+
+async fn clear_failures(state: &AppState, user_id: Uuid, source: &str) -> ApiResult<()> {
+    sqlx::query("DELETE FROM login_locks WHERE user_id = $1 AND source = $2")
         .bind(user_id)
+        .bind(source)
         .execute(&state.db)
         .await?;
     Ok(())
@@ -489,22 +543,25 @@ async fn login(
     Json(body): Json<LoginBody>,
 ) -> ApiResult<Authed> {
     let email = body.email.trim().to_lowercase();
-    // Two buckets: per source address and per target account (slows distributed guessing).
-    throttle(
-        &state,
-        &format!("login-ip:{}", client_ip(&state, &headers, peer)),
-    )
-    .await?;
-    throttle(&state, &format!("login-acct:{email}")).await?;
+    // Per source address only. A budget per account would let anybody block an account's
+    // sign-in by spending it; guessing an account from many addresses runs into the lock-out
+    // of each address instead.
+    let source = client_ip(&state, &headers, peer);
+    throttle(&state, &format!("login-ip:{source}")).await?;
     if body.password.len() > MAX_PASSWORD_LEN * 4 {
         return Err(ApiError::Unauthorized);
     }
 
     let row: Option<(Uuid, String, bool, bool)> = sqlx::query_as(
-        "SELECT id, password_hash, COALESCE(locked_until > now(), false) OR disabled_at IS NOT NULL, mfa_enabled_at IS NOT NULL
-         FROM users WHERE email = $1 AND deleted_at IS NULL",
+        "SELECT u.id, u.password_hash,
+                u.disabled_at IS NOT NULL OR EXISTS (
+                  SELECT 1 FROM login_locks l
+                   WHERE l.user_id = u.id AND l.source = $2 AND l.locked_until > now()),
+                u.mfa_enabled_at IS NOT NULL
+         FROM users u WHERE u.email = $1 AND u.deleted_at IS NULL",
     )
     .bind(&email)
+    .bind(&source)
     .fetch_optional(&state.db)
     .await?;
 
@@ -535,7 +592,7 @@ async fn login(
         return Err(ApiError::Unauthorized);
     }
     if !ok {
-        if record_failure(&state, id).await? {
+        if record_failure(&state, id, &source).await? {
             notify_locked(&state, id);
         }
         return Err(ApiError::Unauthorized);
@@ -572,7 +629,7 @@ async fn login(
             .execute(&state.db)
             .await?;
     }
-    clear_failures(&state, id).await?;
+    clear_failures(&state, id, &source).await?;
     let (pair, refresh) = start_session(
         &state,
         id,
@@ -600,11 +657,8 @@ async fn mfa_verify(
     headers: HeaderMap,
     Json(body): Json<MfaVerifyBody>,
 ) -> ApiResult<Authed> {
-    throttle(
-        &state,
-        &format!("mfa-ip:{}", client_ip(&state, &headers, peer)),
-    )
-    .await?;
+    let source = client_ip(&state, &headers, peer);
+    throttle(&state, &format!("mfa-ip:{source}")).await?;
     let hash = hash_token(body.mfa_token.trim());
     // Take one attempt atomically; a challenge that is used up or expired is gone.
     let claimed: Option<(Uuid, i32)> = sqlx::query_as(
@@ -616,15 +670,11 @@ async fn mfa_verify(
     .fetch_optional(&state.db)
     .await?;
     let (user_id, _attempts) = claimed.ok_or(ApiError::Unauthorized)?;
-    let locked: (bool,) = sqlx::query_as("SELECT COALESCE(locked_until > now(), false) OR disabled_at IS NOT NULL FROM users WHERE id = $1 AND deleted_at IS NULL")
-        .bind(user_id)
-        .fetch_one(&state.db)
-        .await?;
-    if locked.0 {
+    if is_locked(&state, user_id, &source).await? {
         return Err(ApiError::Unauthorized);
     }
     if !second_factor_ok(&state, user_id, &body.code).await? {
-        if record_failure(&state, user_id).await? {
+        if record_failure(&state, user_id, &source).await? {
             notify_locked(&state, user_id);
         }
         return Err(ApiError::Unauthorized);
@@ -633,7 +683,7 @@ async fn mfa_verify(
         .bind(&hash)
         .execute(&state.db)
         .await?;
-    clear_failures(&state, user_id).await?;
+    clear_failures(&state, user_id, &source).await?;
     let (pair, refresh) = start_session(
         &state,
         user_id,

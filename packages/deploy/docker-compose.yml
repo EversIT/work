@@ -34,7 +34,8 @@ services:
       WORK_JWT_SECRET: ${WORK_JWT_SECRET:?set WORK_JWT_SECRET (openssl rand -base64 48)}
       WORK_FRONTEND_URL: ${WORK_FRONTEND_URL:?set WORK_FRONTEND_URL}
       WORK_REGISTRATION_ENABLED: ${WORK_REGISTRATION_ENABLED:-true}
-      WORK_TRUST_FORWARDED_FOR: 'true' # the only client of the backend is our own frontend proxy
+      # The only client of the backend is our own frontend proxy, which passes the client address.
+      WORK_TRUSTED_PROXY_HOPS: ${WORK_TRUSTED_PROXY_HOPS:-1}
       WORK_AUTH_RATE_LIMIT: ${WORK_AUTH_RATE_LIMIT:-10}
       # `postgres` shares the rate-limit counters between several backend instances.
       WORK_RATE_LIMIT_BACKEND: ${WORK_RATE_LIMIT_BACKEND:-memory}

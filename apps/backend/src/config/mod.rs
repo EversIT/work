@@ -22,7 +22,9 @@ pub struct Config {
     pub bind_addr: SocketAddr,
     pub registration_enabled: bool,
     /// Use the last `X-Forwarded-For` entry as client IP. Enable only behind a proxy you control.
-    pub trust_forwarded_for: bool,
+    /// How many proxies in front of the backend append to `X-Forwarded-For` and are trusted to;
+    /// see `security::client_ip`. 0 uses the TCP peer address.
+    pub trusted_proxy_hops: usize,
     pub upload_dir: String,
     pub max_upload_bytes: usize,
     pub smtp: Option<SmtpConfig>,
@@ -118,9 +120,13 @@ impl Config {
             .map(|v| v != "false")
             .unwrap_or(true);
 
-        let trust_forwarded_for = env::var("WORK_TRUST_FORWARDED_FOR")
-            .map(|v| v == "true")
-            .unwrap_or(false);
+        // WORK_TRUST_FORWARDED_FOR=true is the older spelling of one trusted proxy.
+        let trusted_proxy_hops = match env::var("WORK_TRUSTED_PROXY_HOPS") {
+            Ok(v) => v.parse().map_err(|_| {
+                ConfigError::Invalid("WORK_TRUSTED_PROXY_HOPS must be a number".into())
+            })?,
+            Err(_) => usize::from(flag("WORK_TRUST_FORWARDED_FOR")),
+        };
 
         let upload_dir = env::var("WORK_UPLOAD_DIR").unwrap_or_else(|_| "uploads".into());
         let max_upload_bytes = env::var("WORK_MAX_UPLOAD_BYTES")
@@ -219,7 +225,7 @@ impl Config {
             frontend_url,
             bind_addr,
             registration_enabled,
-            trust_forwarded_for,
+            trusted_proxy_hops,
             upload_dir,
             max_upload_bytes,
             smtp,
@@ -260,7 +266,7 @@ impl Config {
             frontend_url: "https://example.test".into(),
             bind_addr: "127.0.0.1:0".parse().expect("valid address"),
             registration_enabled: true,
-            trust_forwarded_for: true,
+            trusted_proxy_hops: 1,
             upload_dir: std::env::temp_dir()
                 .join("work-test-uploads")
                 .to_string_lossy()

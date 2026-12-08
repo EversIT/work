@@ -3,6 +3,7 @@
 
 pub mod auth;
 pub mod authz;
+pub mod client_ip;
 pub mod policy;
 pub mod ratelimit;
 pub mod ssrf;

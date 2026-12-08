@@ -63,6 +63,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const register = useRegister();
   const mfaVerify = useMfaVerify();
   const info = body(useGetSystemInfo().data);
+  // Sign-up with e-mail confirmation asks for the password only once the address is confirmed.
+  const askPassword =
+    mode === 'login' || info?.email_verification_required === false;
   const pending = login.isPending || register.isPending || mfaVerify.isPending;
   // Set after the password was accepted for an account with two-factor authentication.
   const [challenge, setChallenge] = useState<string | null>(null);
@@ -141,7 +144,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
           await register.mutateAsync({
             data: {
               email,
-              password,
+              // With confirmation the password is chosen on the page the e-mail link opens.
+              password: askPassword ? password : undefined,
               first_name: String(form.get('first_name')),
               last_name: String(form.get('last_name')),
             },
@@ -242,7 +246,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
               </Button>
             </Form>
           ) : (
-            <Form onSubmit={onSubmit} className="flex flex-col gap-4">
+            <Form
+              onSubmit={onSubmit}
+              className="flex flex-col gap-4"
+              // Set once the form knows whether sign-up asks for the password here (tests wait
+              // for it instead of guessing when the server has answered).
+              data-ready={info ? 'true' : undefined}
+            >
               {error && (
                 <Alert status="danger">
                   <Alert.Content>
@@ -291,24 +301,26 @@ export function AuthForm({ mode }: { mode: Mode }) {
                 <Input />
                 <FieldError />
               </TextField>
-              <TextField
-                name="password"
-                type="password"
-                isRequired
-                minLength={mode === 'register' ? 12 : undefined}
-                maxLength={128}
-                autoComplete={
-                  mode === 'login' ? 'current-password' : 'new-password'
-                }
-                fullWidth
-              >
-                <Label>{t('password')}</Label>
-                <Input />
-                {mode === 'register' && (
-                  <p className="text-xs text-muted">{t('passwordHint')}</p>
-                )}
-                <FieldError />
-              </TextField>
+              {askPassword && (
+                <TextField
+                  name="password"
+                  type="password"
+                  isRequired
+                  minLength={mode === 'register' ? 12 : undefined}
+                  maxLength={128}
+                  autoComplete={
+                    mode === 'login' ? 'current-password' : 'new-password'
+                  }
+                  fullWidth
+                >
+                  <Label>{t('password')}</Label>
+                  <Input />
+                  {mode === 'register' && (
+                    <p className="text-xs text-muted">{t('passwordHint')}</p>
+                  )}
+                  <FieldError />
+                </TextField>
+              )}
               <Button type="submit" isPending={pending} fullWidth>
                 {mode === 'login' ? t('submitLogin') : t('submitRegister')}
               </Button>

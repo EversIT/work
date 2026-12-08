@@ -105,9 +105,10 @@ nginx works the same way: proxy to `http://127.0.0.1:3000`, pass `Host`, `X-Forw
 immediately.
 
 ::: tip Forwarded addresses
-Compose already sets `WORK_TRUST_FORWARDED_FOR=true` for the backend, because its only client is the frontend
-container. Make sure your proxy **overwrites** `X-Forwarded-For` instead of passing through what the client sent,
-or rate limiting and lock-out can be evaded.
+Compose sets `WORK_TRUSTED_PROXY_HOPS=1` for the backend, because its only client is the frontend container,
+which passes the client address on. Make sure your proxy **overwrites** `X-Forwarded-For` instead of passing through
+what the client sent, or rate limiting and lock-out can be evaded. If another proxy that appends to the header sits
+in front of yours (a CDN, a load balancer), set `WORK_TRUSTED_PROXY_HOPS=2` in `.env`.
 :::
 
 ## E-mail

@@ -304,6 +304,16 @@ pub async fn is_project_member(db: &PgPool, project_id: Uuid, user_id: Uuid) -> 
     Ok(n.0 > 0)
 }
 
+/// Serializes every change to who administers the instance (granting, revoking, disabling,
+/// deleting an administrator, and the first sign-up), so two of them at the same time cannot
+/// both see "another administrator is left" and leave none, or both become the first.
+pub async fn lock_instance_admins(tx: &mut sqlx::PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext('work:instance-admins'))")
+        .execute(tx)
+        .await?;
+    Ok(())
+}
+
 /// SQL condition (to AND into a WHERE) restricting `card_alias` to cards the user may see:
 /// cards in no list, or in at least one public list of a public space, or in a list/space they
 /// have a grant on. Project admins/owners see everything (`admin_ph` is a bool placeholder).

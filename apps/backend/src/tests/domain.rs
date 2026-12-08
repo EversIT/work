@@ -3724,3 +3724,77 @@ async fn mcp_transitions_need_a_role_in_the_list_that_changes(db: PgPool) {
         .clone();
     assert_eq!(first["list_stage_id"], todo, "unchanged");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn limited_members_get_only_the_files_of_issues_they_see(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let shared = new_list(&c, &w, "Shared").await;
+    let (guest, _, _) = join_list(&c, &w.owner, &shared, "guest@example.test", "member").await;
+
+    let png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    let upload = |token: String| {
+        let (c, w, png) = (&c, &w, png.clone());
+        async move {
+            let b = "----work-test-boundary";
+            let mut body = format!("--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\nContent-Type: image/png\r\n\r\n").into_bytes();
+            body.extend_from_slice(&png);
+            body.extend_from_slice(format!("\r\n--{b}--\r\n").as_bytes());
+            let resp = c
+                .raw(
+                    "POST",
+                    &format!("/projects/{}/files", w.project),
+                    &token,
+                    &format!("multipart/form-data; boundary={b}"),
+                    body,
+                )
+                .await;
+            assert_eq!(resp.status(), StatusCode::OK);
+            let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            id(&serde_json::from_slice::<Value>(&bytes).unwrap())
+        }
+    };
+    let download = |token: String, file: String| {
+        let c = &c;
+        async move {
+            c.api("GET", &format!("/files/{file}"), &token, None)
+                .await
+                .0
+        }
+    };
+
+    // On an issue of a list the guest cannot see: hidden, though the id is known.
+    let secret = upload(w.owner.clone()).await;
+    let hidden = card_in(&c, &w, &w.list, json!({"title": "Hidden"})).await;
+    c.ok(
+        "POST",
+        &format!("/cards/{hidden}/activities"),
+        &w.owner,
+        Some(json!({"type": "comment", "content": {"content": "", "files": [{"id": secret}]}})),
+    )
+    .await;
+    assert_eq!(
+        download(guest.clone(), secret.clone()).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(download(w.owner.clone(), secret).await, StatusCode::OK);
+
+    // Attached to an issue of the shared list: visible.
+    let open = upload(w.owner.clone()).await;
+    let visible = card_in(&c, &w, &shared, json!({"title": "Shared"})).await;
+    c.ok(
+        "POST",
+        &format!("/cards/{visible}/activities"),
+        &w.owner,
+        Some(json!({"type": "comment", "content": {"content": "", "files": [{"id": open}]}})),
+    )
+    .await;
+    assert_eq!(download(guest.clone(), open).await, StatusCode::OK);
+
+    // Their own upload, before it is attached anywhere.
+    let own = upload(guest.clone()).await;
+    assert_eq!(download(guest, own).await, StatusCode::OK);
+}

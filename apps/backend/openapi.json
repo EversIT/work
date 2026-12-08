@@ -10837,7 +10837,6 @@
         "type": "object",
         "required": [
           "email",
-          "password",
           "first_name",
           "last_name"
         ],
@@ -10852,7 +10851,11 @@
             "type": "string"
           },
           "password": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required when the instance does not confirm e-mail addresses. With confirmation (see\n`email_verification_required` in `/system/info`) it is left out: the password is chosen\non the confirmation page, so only the mailbox owner ever sets it."
           }
         }
       },
@@ -12109,6 +12112,13 @@
           "token"
         ],
         "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account's password. Required for registrations that did not send one (all of them\nwhile e-mail confirmation is on). A password the policy refuses does not use up the link."
+          },
           "token": {
             "type": "string"
           }

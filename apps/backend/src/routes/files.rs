@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::{
     error::{ApiError, ApiResult},
     security::auth::AuthUser,
-    security::authz::{require_role, require_uploader, Role},
+    security::authz::{require_membership, require_uploader, visible_cards_sql, Role},
     state::AppState,
 };
 
@@ -172,14 +172,37 @@ async fn download_file(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Response> {
-    let row: Option<(Uuid, String, String, String)> = sqlx::query_as(
-        "SELECT project_id, name, content_type, storage_key FROM files WHERE id = $1",
+    let row: Option<(Uuid, String, String, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT project_id, name, content_type, storage_key, created_by FROM files WHERE id = $1",
     )
     .bind(id)
     .fetch_optional(&s.db)
     .await?;
-    let (project_id, name, content_type, key) = row.ok_or(ApiError::NotFound)?;
-    require_role(&s.db, user.id, project_id, Role::Viewer).await?; // 404 for non-members
+    let (project_id, name, content_type, key, uploader) = row.ok_or(ApiError::NotFound)?;
+    // 404 for non-members.
+    let (role, restricted) = require_membership(&s.db, user.id, project_id, Role::Viewer).await?;
+    // A member with limited access sees only some lists, so only the files of issues they can
+    // see (in the issue's fields or its activity) or that they uploaded themselves.
+    if restricted && role < Role::Admin && uploader != Some(user.id) {
+        let vis = visible_cards_sql("c", 3, 4);
+        let (seen,): (bool,) = sqlx::query_as(&format!(
+            "SELECT EXISTS (
+               SELECT 1 FROM cards c JOIN workspaces w ON w.id = c.workspace_id
+                WHERE w.project_id = $1 AND c.deleted_at IS NULL AND {vis}
+                  AND (strpos(c.data::text, $2) > 0
+                       OR EXISTS (SELECT 1 FROM card_activities a
+                                   WHERE a.card_id = c.id AND strpos(a.content::text, $2) > 0)))"
+        ))
+        .bind(project_id)
+        .bind(id.to_string())
+        .bind(false)
+        .bind(user.id)
+        .fetch_one(&s.db)
+        .await?;
+        if !seen {
+            return Err(ApiError::NotFound);
+        }
+    }
     let key = Uuid::parse_str(&key).map_err(|e| ApiError::Internal(Box::new(e)))?;
     let bytes = s.storage.get(key).await?;
 
