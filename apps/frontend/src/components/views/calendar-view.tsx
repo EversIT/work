@@ -11,7 +11,7 @@ import type { ViewProps } from './types';
 const key = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function CalendarView({ fields, cards, onOpen }: ViewProps) {
+export function CalendarView({ fields, cards, onOpen, onPeek }: ViewProps) {
   const t = useTranslations('views');
   const ctx = useWorkspaceCtx();
   const locale = useLocale();
@@ -98,6 +98,8 @@ export function CalendarView({ fields, cards, onOpen }: ViewProps) {
                 <Button
                   key={c.id}
                   onPress={() => onOpen(c.id)}
+                  onHoverStart={() => onPeek?.(c.id)}
+                  onFocus={() => onPeek?.(c.id)}
                   variant="ghost"
                   size="sm"
                   className="mb-0.5 h-auto w-full justify-start rounded bg-accent-soft px-1 py-0 text-xs font-normal text-accent-soft-foreground"

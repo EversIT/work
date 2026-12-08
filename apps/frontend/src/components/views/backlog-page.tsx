@@ -39,6 +39,7 @@ import { useCreateIssue } from '../shell/create-issue-context';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { CompleteSprintDialog, StartSprintDialog } from './sprint-dialogs';
+import { invalidateCards, prefetchCard } from '../../lib/query';
 
 type Section = { id: string | null; sprint?: SprintOut; cards: CardOut[] };
 
@@ -119,7 +120,7 @@ export function BacklogPage({
     if (sprintOf(card) === sprintId) return;
     try {
       await putCardSprint(card.id, { list_id: list.id, sprint_id: sprintId });
-      await qc.invalidateQueries();
+      await invalidateCards(qc);
     } catch (e) {
       fail(e);
     }
@@ -171,7 +172,7 @@ export function BacklogPage({
           ),
         );
       }
-      await qc.invalidateQueries();
+      await invalidateCards(qc);
     } catch (e) {
       fail(e);
     }
@@ -208,7 +209,7 @@ export function BacklogPage({
             onPress={async () => {
               try {
                 await createSprint.mutateAsync({ id: list.id, data: {} });
-                await qc.invalidateQueries();
+                await invalidateCards(qc);
               } catch (e) {
                 fail(e);
               }
@@ -336,7 +337,7 @@ export function BacklogPage({
                             await delSprint.mutateAsync({
                               id: sec.sprint?.id ?? '',
                             });
-                            await qc.invalidateQueries();
+                            await invalidateCards(qc);
                           } catch (e) {
                             fail(e);
                           }
@@ -440,6 +441,8 @@ export function BacklogPage({
                             type="button"
                             className="min-w-0 flex-1 truncate text-left hover:text-accent hover:underline"
                             onClick={() => open(card.id)}
+                            onMouseEnter={() => prefetchCard(qc, card.id)}
+                            onFocus={() => prefetchCard(qc, card.id)}
                             onKeyDown={(e) => {
                               // Alt + arrow keys move the issue, for those who do not drag.
                               if (!e.altKey) return;

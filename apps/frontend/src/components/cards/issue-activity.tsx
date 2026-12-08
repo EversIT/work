@@ -27,6 +27,7 @@ import {
   ToneCheck,
 } from './ai-comments';
 import { downloadFile } from './files';
+import { invalidateActivities } from '../../lib/query';
 
 type Member = { user_id: string; first_name: string; last_name: string };
 type Tab = 'all' | 'comments' | 'history';
@@ -90,7 +91,7 @@ export function IssueActivity({
       setMentions([]);
       setFiles([]);
       setComposing(false);
-      await qc.invalidateQueries();
+      await invalidateActivities(qc, cardId);
     } catch (e) {
       fail(e);
     }
@@ -277,7 +278,7 @@ export function IssueActivity({
                   id: a.id,
                   data: { content: { ...(a.content as object), content } },
                 });
-                await qc.invalidateQueries();
+                await invalidateActivities(qc, cardId);
                 return true;
               } catch (e) {
                 fail(e);
@@ -287,7 +288,7 @@ export function IssueActivity({
             onDelete={async () => {
               try {
                 await del.mutateAsync({ id: a.id });
-                await qc.invalidateQueries();
+                await invalidateActivities(qc, cardId);
               } catch (e) {
                 fail(e);
               }

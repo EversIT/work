@@ -27,6 +27,7 @@ export function ListView({
   members,
   view,
   onOpen,
+  onPeek,
 }: ViewProps) {
   const locale = useLocale();
   const t = useTranslations('views');
@@ -61,6 +62,8 @@ export function ListView({
               </span>
               <Button
                 onPress={() => onOpen(card.id)}
+                onHoverStart={() => onPeek?.(card.id)}
+                onFocus={() => onPeek?.(card.id)}
                 variant="ghost"
                 size="sm"
                 className="h-auto min-w-0 justify-start px-1 py-0.5 font-normal flex-1"

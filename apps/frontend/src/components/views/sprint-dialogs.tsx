@@ -12,6 +12,7 @@ import type { SprintOut } from '../../api/generated/model';
 import { errorKind, serverMessage } from '../../lib/api';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
+import { invalidateCards } from '../../lib/query';
 
 export function StartSprintDialog({
   sprint,
@@ -46,7 +47,7 @@ export function StartSprintDialog({
             id: sprint.id,
             data: { starts_at: from.toISOString(), ends_at: to.toISOString() },
           });
-          await qc.invalidateQueries();
+          await invalidateCards(qc);
           onClose();
         } catch (e) {
           setError(
@@ -111,7 +112,7 @@ export function CompleteSprintDialog({
             id: sprint.id,
             data: { move_to: target && target !== '__backlog' ? target : null },
           });
-          await qc.invalidateQueries();
+          await invalidateCards(qc);
           onClose();
         } catch (e) {
           setError(serverMessage(e) ?? te(errorKind(e)));
