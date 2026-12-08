@@ -17,18 +17,16 @@
 //! * Rooms are in-process (like notifications), so collaborators of one card should reach the same
 //!   instance; the saved content is shared through the database either way.
 
-use std::{convert::Infallible, time::Duration};
+use std::time::Duration;
 
 use axum::{
     extract::{Path, State},
-    response::sse::{Event as SseEvent, KeepAlive, Sse},
+    response::sse::{KeepAlive, Sse},
     Json,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tokio_stream::wrappers::BroadcastStream;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -40,8 +38,10 @@ use yrs::{
 use crate::{
     error::{ApiError, ApiResult},
     routes::card_types::fields_for_card_type,
+    security::auth::still_valid,
     security::auth::AuthUser,
     security::authz::{require_card_role, Role},
+    services::hub::live_stream,
     state::AppState,
 };
 
@@ -263,11 +263,30 @@ async fn events(
 ) -> ApiResult<impl axum::response::IntoResponse> {
     let scope = require_card_role(&s.db, user.id, card, Role::Viewer).await?;
     rich_field(&s, card, &slug, scope.workspace_id).await?;
-    let rx = s.hub.subscribe(room(card, &slug));
-    let stream = BroadcastStream::new(rx)
-        .filter_map(|m| async move { m.ok() })
-        .map(|m| Ok::<_, Infallible>(SseEvent::default().data(m)))
-        .take_until(tokio::time::sleep(STREAM_LIFETIME));
+    let permit = s
+        .hub
+        .open_stream(user.id)
+        .ok_or(ApiError::TooManyRequests)?;
+    let db = s.db.clone();
+    // Losing access to the card (removed from the project or list, signed out) ends the stream.
+    let allowed = move || {
+        let db = db.clone();
+        async move {
+            still_valid(&db, &user).await
+                && require_card_role(&db, user.id, card, Role::Viewer)
+                    .await
+                    .is_ok()
+        }
+    };
+    // A reader that fell behind lost updates: it resyncs, as after an outside write.
+    let stream = live_stream(
+        s.hub.clone(),
+        room(card, &slug),
+        permit,
+        r#"{"t":"reset"}"#,
+        STREAM_LIFETIME,
+        allowed,
+    );
     Ok((
         [
             (axum::http::header::CACHE_CONTROL, "no-store, no-transform"),

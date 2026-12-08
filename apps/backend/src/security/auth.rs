@@ -254,6 +254,38 @@ async fn authenticate(
     })
 }
 
+/// Whether the credential a long-lived request (a live stream) was opened with still works: the
+/// session or API token not revoked or expired, the account active. Errors count as no.
+pub async fn still_valid(db: &sqlx::PgPool, user: &AuthUser) -> bool {
+    let row: Result<Option<(i32,)>, _> = match (user.session_id, user.token_id) {
+        (Some(session), _) => {
+            sqlx::query_as(
+                "SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
+                  WHERE s.id = $1 AND s.user_id = $2 AND s.revoked_at IS NULL AND s.expires_at > now()
+                    AND u.deleted_at IS NULL AND u.disabled_at IS NULL",
+            )
+            .bind(session)
+            .bind(user.id)
+            .fetch_optional(db)
+            .await
+        }
+        (None, Some(token)) => {
+            sqlx::query_as(
+                "SELECT 1 FROM api_tokens t JOIN users u ON u.id = t.user_id
+                  WHERE t.id = $1 AND t.user_id = $2 AND t.revoked_at IS NULL
+                    AND (t.expires_at IS NULL OR t.expires_at > now())
+                    AND u.deleted_at IS NULL AND u.disabled_at IS NULL",
+            )
+            .bind(token)
+            .bind(user.id)
+            .fetch_optional(db)
+            .await
+        }
+        (None, None) => Ok(None),
+    };
+    matches!(row, Ok(Some(_)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
