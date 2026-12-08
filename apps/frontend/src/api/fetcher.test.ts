@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hasAccessToken, refreshSession, setAccessToken } from './fetcher';
 
 const answer = (status: number, body: unknown = {}) =>
-  vi.fn(async () => new Response(JSON.stringify(body), { status }));
+  vi.fn<() => Promise<Response>>(
+    async () => new Response(JSON.stringify(body), { status }),
+  );
 
 describe('refreshSession', () => {
   afterEach(() => {
@@ -27,7 +29,7 @@ describe('refreshSession', () => {
     for (const fetch of [
       answer(502),
       answer(503),
-      vi.fn(async () => {
+      vi.fn<() => Promise<Response>>(async () => {
         throw new TypeError('network down');
       }),
     ]) {

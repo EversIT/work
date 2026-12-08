@@ -66,8 +66,7 @@ export function CrmHeader({
             {email && (
               <a
                 className="flex items-center gap-1 text-accent hover:underline"
-                // A whole address only: `?cc=` or `&` in the value must not add recipients.
-                href={`mailto:${encodeURIComponent(email)}`}
+                href={mailto(email)}
               >
                 <Mail size={14} />
                 {email}
@@ -189,4 +188,13 @@ export function CrmHeader({
     );
   }
   return null;
+}
+
+/** A mailto link to exactly this address: `?cc=` or `&` in the value cannot add recipients. */
+function mailto(address: string) {
+  const at = address.lastIndexOf('@');
+  const enc = encodeURIComponent;
+  return at < 0
+    ? `mailto:${enc(address)}`
+    : `mailto:${enc(address.slice(0, at))}@${enc(address.slice(at + 1))}`;
 }

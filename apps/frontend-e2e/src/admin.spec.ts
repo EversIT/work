@@ -16,17 +16,19 @@ async function testAiConnectionUntilReady(
   page: Page,
   ai: Locator,
   url: string,
-  attempts = 5,
 ) {
-  // The model server may still be starting: test again until it answers. Playwright's retry
-  // intervals replace the fixed waits between the attempts.
+  // The model server may still be loading its model, and a test answer takes a few seconds:
+  // test again until it answers. The result field still holds the previous answer at first,
+  // so each attempt waits for the expected text itself, not just for any text.
+  test.setTimeout(120_000);
   await expect(async () => {
     await ai.getByLabel('Server address').fill(url);
     await ai.getByTestId('ai-test').click();
-    const result = ai.getByTestId('ai-test-result');
-    await expect(result).not.toBeEmpty();
-    await expect(result).toHaveText('The model answered.', { timeout: 1_000 });
-  }).toPass({ intervals: [500, 1_000], timeout: attempts * 2_000 });
+    await expect(ai.getByTestId('ai-test-result')).toHaveText(
+      'The model answered.',
+      { timeout: 10_000 },
+    );
+  }).toPass({ intervals: [1_000, 2_000], timeout: 60_000 });
   // The page itself is not needed any more; kept for the callers' signature.
   void page;
 }
