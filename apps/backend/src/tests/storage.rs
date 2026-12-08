@@ -210,3 +210,39 @@ async fn azure_storage(db: PgPool) {
     })
     .await;
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn deleting_a_project_removes_its_stored_files(db: PgPool) {
+    let c = Client::new(db.clone());
+    let (owner, _, _) = c.register("files-owner@example.test").await;
+    let project = c.first_project(&owner).await;
+    let (ct, body) = multipart("a.png", &PNG);
+    let resp = c
+        .raw(
+            "POST",
+            &format!("/projects/{project}/files"),
+            &owner,
+            &ct,
+            body,
+        )
+        .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let (key,): (String,) = sqlx::query_as("SELECT storage_key FROM files LIMIT 1")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let key: uuid::Uuid = key.parse().unwrap();
+    assert!(c.state.storage.get(key).await.is_ok());
+
+    c.ok("DELETE", &format!("/projects/{project}"), &owner, None)
+        .await;
+    // Removed in the background, right after the response.
+    for _ in 0..50 {
+        if c.state.storage.get(key).await.is_err() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    panic!("the stored file outlived its project");
+}

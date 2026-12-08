@@ -238,17 +238,25 @@ pub fn favicon_type(b: &[u8]) -> Option<&'static str> {
 }
 
 fn has_event_handler(lower: &str) -> bool {
-    // ` onload=`, ` onclick =` ... any attribute that starts with "on" followed by letters and `=`.
+    // Any attribute that starts with "on" followed by letters and `=`: `onload=`, `onclick =`.
+    // An attribute name may follow any whitespace or a `/` (`<rect/onload=...>`), not only a space.
     let bytes = lower.as_bytes();
     let mut i = 0;
-    while let Some(pos) = lower[i..].find(" on") {
-        let start = i + pos + 3;
+    while let Some(pos) = lower[i..].find("on") {
+        let at = i + pos;
+        let start = at + 2;
+        i = start;
+        let after_separator = at > 0
+            && (bytes[at - 1].is_ascii_whitespace()
+                || matches!(bytes[at - 1], b'/' | b'"' | b'\''));
+        if !after_separator {
+            continue;
+        }
         let rest = &bytes[start..];
         let letters = rest.iter().take_while(|c| c.is_ascii_alphabetic()).count();
         if letters > 0 && rest[letters..].iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'=') {
             return true;
         }
-        i = start;
     }
     false
 }
@@ -618,6 +626,21 @@ async fn audit_log(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn event_handlers_are_found_after_any_separator() {
+        for svg in [
+            "<svg><rect onload=x>",
+            "<svg><rect\nonload=x>",
+            "<svg><rect\tonclick =x>",
+            "<svg><rect/onload=x>",
+        ] {
+            assert!(has_event_handler(svg), "{svg:?}");
+        }
+        for svg in ["<svg><text>only one</text>", "<svg data-icon=\"x\">"] {
+            assert!(!has_event_handler(svg), "{svg:?}");
+        }
+    }
 
     #[test]
     fn favicons_are_recognised_by_content() {

@@ -1230,3 +1230,47 @@ async fn only_one_scheduler_works_at_a_time_and_downtime_catches_up_a_bounded_wi
         "the recent card fired, the ancient one did not"
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn runs_interrupted_by_a_restart_end_as_failed(db: PgPool) {
+    use chrono::Utc;
+    let c = Client::new(db.clone());
+    let w = world(&c).await;
+    let auto = id(&c
+        .ok(
+            "POST",
+            &format!("/workspaces/{}/automations", w.ws),
+            &w.owner,
+            Some(json!({"name": "x", "trigger_type": "card_created",
+                "steps": [{"action_type": "create_comment", "config": {"content": "x"}}]})),
+        )
+        .await);
+    let aid: uuid::Uuid = auto.parse().unwrap();
+    for ago in ["2 hours", "1 minute"] {
+        sqlx::query(&format!(
+            "INSERT INTO automation_runs (id, automation_id, status, started_at)
+             VALUES (gen_random_uuid(), $1, 'running', now() - interval '{ago}')"
+        ))
+        .bind(aid)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    crate::services::scheduler::tick(&c.state, Utc::now())
+        .await
+        .unwrap();
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT status FROM automation_runs WHERE automation_id = $1 ORDER BY started_at",
+    )
+    .bind(aid)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    let statuses: Vec<&str> = rows.iter().map(|r| r.0.as_str()).collect();
+    assert_eq!(
+        statuses,
+        ["failed", "running"],
+        "only the stale run is ended"
+    );
+}

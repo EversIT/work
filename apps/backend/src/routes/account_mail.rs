@@ -64,7 +64,7 @@ async fn system_info(State(s): State<AppState>) -> Json<SystemInfo> {
         sso_providers: s.config.sso.names(),
         sso_oidc_name: s.config.sso.oidc_name(),
         passkeys_available: s.config.frontend_url.starts_with("https://")
-            || s.config.frontend_url.starts_with("http://localhost"),
+            || crate::config::is_local_http(&s.config.frontend_url),
     })
 }
 

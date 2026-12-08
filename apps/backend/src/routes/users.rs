@@ -162,8 +162,17 @@ async fn delete_me(
         return Err(ApiError::Conflict);
     }
     // Projects only this user belongs to disappear with them.
-    sqlx::query("DELETE FROM projects p WHERE EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1)
-                 AND NOT EXISTS (SELECT 1 FROM project_members o WHERE o.project_id = p.id AND o.user_id <> $1)").bind(user.id).execute(&mut *tx).await?;
+    // Their stored files are removed once the deletion is committed.
+    let keys: Vec<(String,)> = sqlx::query_as(
+        "WITH gone AS (
+           DELETE FROM projects p WHERE EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1)
+              AND NOT EXISTS (SELECT 1 FROM project_members o WHERE o.project_id = p.id AND o.user_id <> $1)
+           RETURNING p.id)
+         SELECT f.storage_key FROM files f JOIN gone ON gone.id = f.project_id",
+    )
+    .bind(user.id)
+    .fetch_all(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM project_members WHERE user_id = $1")
         .bind(user.id)
         .execute(&mut *tx)
@@ -187,5 +196,7 @@ async fn delete_me(
     sqlx::query("UPDATE users SET deleted_at = now(), email = 'deleted-' || id::text || '@invalid', first_name = 'Deleted', last_name = 'user', password_hash = '' WHERE id = $1")
         .bind(user.id).execute(&mut *tx).await?;
     tx.commit().await?;
+    s.storage
+        .delete_later(keys.into_iter().map(|k| k.0).collect());
     Ok(Json(OkOut { ok: true }))
 }

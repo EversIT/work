@@ -1059,7 +1059,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Rotating refresh tokens. Presenting an already-used token means it leaked (or was\nreplayed), so the whole token family is revoked.",
+        "summary": "Rotating refresh tokens. Presenting an already-used token means it leaked (or was\nreplayed), so the whole token family is revoked; except within 10 seconds of its rotation,\nwhich is another tab refreshing at the same moment: that gets `409` and retries with the new\ncookie. A family ends 90 days after its sign-in, however often it rotates.",
         "operationId": "refresh",
         "responses": {
           "200": {
@@ -1073,6 +1073,9 @@
             }
           },
           "401": {
+            "description": ""
+          },
+          "409": {
             "description": ""
           },
           "429": {

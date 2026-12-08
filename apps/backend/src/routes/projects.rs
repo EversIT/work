@@ -103,10 +103,16 @@ async fn remove(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<OkOut>> {
     require_role(&s.db, user.id, id, Role::Owner).await?;
-    sqlx::query("DELETE FROM projects WHERE id = $1")
-        .bind(id)
-        .execute(&s.db)
-        .await?;
+    // The file rows go with the project; the stored bytes must go too.
+    let keys: Vec<(String,)> = sqlx::query_as(
+        "WITH gone AS (DELETE FROM projects WHERE id = $1 RETURNING id)
+         SELECT f.storage_key FROM files f JOIN gone ON gone.id = f.project_id",
+    )
+    .bind(id)
+    .fetch_all(&s.db)
+    .await?;
+    s.storage
+        .delete_later(keys.into_iter().map(|k| k.0).collect());
     Ok(Json(OkOut { ok: true }))
 }
 

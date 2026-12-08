@@ -55,11 +55,22 @@ pub fn is_public_ip(ip: IpAddr) -> bool {
                     b as u8,
                 ));
             }
+            // 6to4 (2002::/16) carries an IPv4 address in bits 16-48; a relay would forward there.
+            if seg[0] == 0x2002 {
+                return is_public_v4(Ipv4Addr::new(
+                    (seg[1] >> 8) as u8,
+                    seg[1] as u8,
+                    (seg[2] >> 8) as u8,
+                    seg[2] as u8,
+                ));
+            }
             !(v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
                 || (seg[0] & 0xfe00) == 0xfc00          // fc00::/7 unique local
                 || (seg[0] & 0xffc0) == 0xfe80          // fe80::/10 link-local
+                || (seg[0] & 0xffc0) == 0xfec0          // fec0::/10 site-local (deprecated)
+                || (seg[0] == 0x2001 && seg[1] == 0)    // 2001::/32 Teredo, tunnels to IPv4
                 || (seg[0] == 0x2001 && seg[1] == 0x0db8) // documentation
                 || v6 == Ipv6Addr::new(0, 0, 0, 0, 0, 0, 0, 1))
         }
@@ -171,6 +182,10 @@ mod tests {
     #[test]
     fn internal_addresses_are_blocked() {
         for bad in [
+            "2002:7f00:1::1", // 6to4 of 127.0.0.1
+            "2002:a00:1::",   // 6to4 of 10.0.0.1
+            "2001:0:4136::1", // Teredo
+            "fec0::1",        // site-local
             "127.0.0.1",
             "10.1.2.3",
             "172.16.0.1",
@@ -206,6 +221,7 @@ mod tests {
     #[test]
     fn public_addresses_pass() {
         for good in [
+            "2002:5db8:d822::1", // 6to4 of 93.184.216.34
             "8.8.8.8",
             "1.1.1.1",
             "93.184.216.34",

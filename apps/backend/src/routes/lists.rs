@@ -599,7 +599,9 @@ async fn create_group(
     let row = sqlx::query_as(&sql)
         .bind(Uuid::new_v4())
         .bind(id)
-        .bind(b.field_id)
+        // Only field groups refer to a field, and only to one checked above: never store an id
+        // from another workspace that came along with another group type.
+        .bind(b.field_id.filter(|_| b.r#type == "field"))
         .bind(b.name.trim())
         .bind(&b.r#type)
         .bind(&b.color)
