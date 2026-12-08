@@ -246,7 +246,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
               </Button>
             </Form>
           ) : (
-            <Form onSubmit={onSubmit} className="flex flex-col gap-4">
+            <Form
+              onSubmit={onSubmit}
+              className="flex flex-col gap-4"
+              // Set once the form knows whether sign-up asks for the password here (tests wait
+              // for it instead of guessing when the server has answered).
+              data-ready={info ? 'true' : undefined}
+            >
               {error && (
                 <Alert status="danger">
                   <Alert.Content>

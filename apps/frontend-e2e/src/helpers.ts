@@ -70,7 +70,7 @@ export async function fillSignUp(
   u: { first: string; last: string; email: string; password: string },
 ) {
   // The form asks the server whether sign-up needs a confirmation before it shows the password.
-  await page.waitForLoadState('networkidle');
+  await expect(page.locator('form[data-ready="true"]')).toBeVisible();
   await page.getByLabel('First name').fill(u.first);
   await page.getByLabel('Last name').fill(u.last);
   await page.getByLabel('Email').fill(u.email);
