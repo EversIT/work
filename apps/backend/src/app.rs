@@ -4,13 +4,11 @@
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use axum::{
+    extract::DefaultBodyLimit,
     http::{HeaderName, HeaderValue, StatusCode},
     Json, Router,
 };
-use tower_http::{
-    limit::RequestBodyLimitLayer, set_header::SetResponseHeaderLayer, timeout::TimeoutLayer,
-    trace::TraceLayer,
-};
+use tower_http::{set_header::SetResponseHeaderLayer, timeout::TimeoutLayer, trace::TraceLayer};
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
@@ -58,6 +56,9 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .split_for_parts()
 }
 
+/// Request bodies larger than this are refused, except where a route sets its own limit.
+const MAX_BODY_BYTES: usize = 1024 * 1024;
+
 pub fn app(state: AppState) -> Router {
     let sec = |name: &'static str, value: &'static str| {
         SetResponseHeaderLayer::overriding(
@@ -96,7 +97,10 @@ pub fn app(state: AppState) -> Router {
             HeaderName::from_static("content-security-policy"),
             HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'"),
         ))
-        .layer(RequestBodyLimitLayer::new(1024 * 1024))
+        // The default cap for request bodies. It is enforced by the body extractors (`Json`, `Bytes`,
+        // `Multipart`), so a route can raise it with its own `DefaultBodyLimit`, as the upload
+        // route does. A `RequestBodyLimitLayer` here would win over every route and cap uploads too.
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
@@ -210,6 +214,51 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(resp.headers()["x-content-type-options"], "nosniff");
         assert!(resp.headers().get("access-control-allow-origin").is_none());
+    }
+
+    async fn post_big(app: Router, uri: &str, content_type: &str) -> StatusCode {
+        let body = vec![b'a'; 2 * MAX_BODY_BYTES];
+        let mut req = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("content-type", content_type)
+            .header("content-length", body.len())
+            .body(Body::from(body))
+            .unwrap();
+        // What `into_make_service_with_connect_info` provides in production.
+        req.extensions_mut()
+            .insert(axum::extract::ConnectInfo(SocketAddr::from((
+                [127, 0, 0, 1],
+                1,
+            ))));
+        app.oneshot(req).await.unwrap().status()
+    }
+
+    /// The global body limit applies to ordinary routes but must not cap uploads, which have
+    /// their own, larger limit (`WORK_MAX_UPLOAD_BYTES`).
+    #[tokio::test]
+    async fn body_limit_is_global_but_uploads_have_their_own() {
+        let mut config = Config::for_tests();
+        config.max_upload_bytes = 8 * MAX_BODY_BYTES;
+        let db =
+            sqlx::PgPool::connect_lazy("postgres://unused@127.0.0.1:1/none").expect("lazy pool");
+        let app = app(AppState::for_tests(config, db).0);
+
+        assert_eq!(
+            post_big(app.clone(), "/api/v1/auth/login", "application/json").await,
+            StatusCode::PAYLOAD_TOO_LARGE
+        );
+        // Not refused for its size: the request gets as far as authentication.
+        let id = "00000000-0000-0000-0000-000000000001";
+        assert_eq!(
+            post_big(
+                app,
+                &format!("/api/v1/projects/{id}/files"),
+                "multipart/form-data; boundary=x"
+            )
+            .await,
+            StatusCode::UNAUTHORIZED
+        );
     }
 
     #[tokio::test]
