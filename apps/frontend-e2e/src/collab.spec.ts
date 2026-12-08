@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   createIssue,
   createWorkspaceSpaceList,
+  fillSignUp,
   finishSignUp,
   newUser,
   register,
@@ -65,12 +66,8 @@ test('invite by link, assignment notifies in realtime, private spaces stay hidde
   await member.goto(link);
   await expect(member).toHaveURL(/\/login\?next=/);
   await member.getByRole('link', { name: /Register/ }).click();
-  await member.getByLabel('First name').fill(mu.first);
-  await member.getByLabel('Last name').fill(mu.last);
-  await member.getByLabel('Email').fill(mu.email);
-  await member.getByLabel('Password').fill(mu.password);
-  await member.getByRole('button', { name: 'Create account' }).click();
-  await finishSignUp(member, mu.email, member.getByTestId('accept-invite')); // `next` survives the registration (and the confirmation mail)
+  await fillSignUp(member, mu);
+  await finishSignUp(member, mu, member.getByTestId('accept-invite')); // `next` survives the registration (and the confirmation mail)
   await member.getByTestId('accept-invite').click();
   await expect(member.getByTestId('workspace-title')).toHaveText('Acme');
   // The private space and its project are not visible to the member.

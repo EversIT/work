@@ -560,19 +560,31 @@ async fn sign_up_needs_a_confirmed_address_and_hides_existing_accounts(db: PgPoo
     assert_eq!(mails.len(), 3, "{mails:?}");
     let stale = token_in(&mails[0].1);
     let fresh = token_in(&mails[2].1);
-    let confirm = |t: &str| {
-        let body = json!({"token": t});
+    let confirm_with = |t: &str, password: Option<&str>| {
+        let body = json!({"token": t, "password": password});
         let c = &c;
         async move {
             c.call("POST", "/auth/verify-email", None, None, Some(body))
                 .await
         }
     };
+    let confirm = |t: &str| confirm_with(t, Some(PASSWORD));
     assert_eq!(confirm("not-a-token").await.0, StatusCode::BAD_REQUEST);
     assert_eq!(
         confirm(&stale).await.0,
         StatusCode::BAD_REQUEST,
         "an older link stops working"
+    );
+    // The password is chosen here, by whoever owns the mailbox; a refused one keeps the link.
+    assert_eq!(
+        confirm_with(&fresh, None).await.0,
+        StatusCode::BAD_REQUEST,
+        "a password is needed"
+    );
+    assert_eq!(
+        confirm_with(&fresh, Some("Password-1234")).await.0,
+        StatusCode::BAD_REQUEST,
+        "the policy applies"
     );
     let (st, body, resp) = confirm(&fresh).await;
     assert_eq!(st, StatusCode::OK, "{body}");

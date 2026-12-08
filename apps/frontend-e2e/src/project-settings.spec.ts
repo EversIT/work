@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   createProject,
   createWorkspaceSpaceList,
+  fillSignUp,
   finishSignUp,
   newUser,
   register,
@@ -48,12 +49,8 @@ test('a project has its own settings, and someone invited to one project sees on
   await guest.goto(link);
   await expect(guest).toHaveURL(/\/login\?next=/);
   await guest.getByRole('link', { name: /Register/ }).click();
-  await guest.getByLabel('First name').fill(g.first);
-  await guest.getByLabel('Last name').fill(g.last);
-  await guest.getByLabel('Email').fill(g.email);
-  await guest.getByLabel('Password').fill(g.password);
-  await guest.getByRole('button', { name: 'Create account' }).click();
-  await finishSignUp(guest, g.email, guest.getByTestId('accept-invite'));
+  await fillSignUp(guest, g);
+  await finishSignUp(guest, g, guest.getByTestId('accept-invite'));
   await guest.getByTestId('accept-invite').click();
 
   // The invitation opens the project itself.

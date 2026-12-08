@@ -169,7 +169,10 @@ export function ResetPassword() {
   );
 }
 
-/** Landing page of the confirmation e-mail: redeems the link once and signs the new user in. */
+/**
+ * Landing page of the confirmation e-mail. The new user chooses the password here, so only the
+ * owner of the mailbox ever sets it; then the link is redeemed and the user is signed in.
+ */
 export function VerifyEmail() {
   const t = useTranslations('auth');
   const router = useRouter();
@@ -177,28 +180,53 @@ export function VerifyEmail() {
   const [error, setError] = useState<string | null>(
     token ? null : t('errors.invalidLink'),
   );
-  // Strict mode runs effects twice in development; the link must only be used once.
-  const started = useRef(false);
-  useEffect(() => {
-    if (!token || started.current) return;
-    started.current = true;
-    verifyEmail({ token })
-      .then(() => router.replace(takePendingNext()))
-      .catch((err) => setError(serverMessage(err) ?? t('errors.invalidLink')));
-  }, [token, router, t]);
+  const [pending, setPending] = useState(false);
   return (
     <Shell title={t('confirmTitle')}>
-      {error ? (
-        <Alert status="danger" data-testid="verify-error">
-          <Alert.Content>
-            <Alert.Description>{error}</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : (
-        <p className="text-sm text-muted" data-testid="verify-pending">
-          {t('confirming')}
-        </p>
-      )}
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setError(null);
+          setPending(true);
+          try {
+            await verifyEmail({
+              token,
+              password: String(new FormData(e.currentTarget).get('password')),
+            });
+            router.replace(takePendingNext());
+          } catch (err) {
+            setError(serverMessage(err) ?? t('errors.invalidLink'));
+            setPending(false);
+          }
+        }}
+      >
+        <p className="text-sm text-muted">{t('choosePasswordIntro')}</p>
+        {error && (
+          <Alert status="danger" data-testid="verify-error">
+            <Alert.Content>
+              <Alert.Description>{error}</Alert.Description>
+            </Alert.Content>
+          </Alert>
+        )}
+        <TextInput
+          label={t('password')}
+          name="password"
+          type="password"
+          required
+          maxLength={128}
+        />
+        <p className="-mt-2 text-xs text-muted">{t('passwordHint')}</p>
+        <Button
+          type="submit"
+          isPending={pending}
+          isDisabled={!token}
+          fullWidth
+          data-testid="verify-submit"
+        >
+          {t('finishSignUp')}
+        </Button>
+      </form>
       <Link
         href="/login"
         className="mt-4 block text-center text-sm text-accent hover:underline"
