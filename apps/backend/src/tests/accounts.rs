@@ -173,7 +173,7 @@ async fn invites_and_roles_cannot_escalate(db: PgPool) {
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
 async fn sessions_rotate_revoke_and_detect_reuse(db: PgPool) {
-    let c = Client::new(db);
+    let c = Client::new(db.clone());
     let (access, cookie1, _) = c.register("s@example.test").await;
 
     // Refresh rotates the cookie.
@@ -191,7 +191,22 @@ async fn sessions_rotate_revoke_and_detect_reuse(db: PgPool) {
     assert_ne!(cookie1, cookie2);
     let access2 = body["access_token"].as_str().unwrap().to_owned();
 
-    // Replaying the old cookie fails and burns the whole family, including the new one.
+    // Right after a rotation the old cookie is a second tab that refreshed at the same moment:
+    // it is told to retry, and nothing is revoked.
+    let (st, _, _) = c
+        .call("POST", "/auth/refresh", None, Some(&cookie1), None)
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _, _) = c.call("GET", "/me", Some(&access2), None, None).await;
+    assert_eq!(st, StatusCode::OK);
+
+    // Later, replaying the old cookie fails and burns the whole family, including the new one.
+    sqlx::query(
+        "UPDATE sessions SET rotated_at = now() - interval '1 minute' WHERE rotated_at IS NOT NULL",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     let (st, _, _) = c
         .call("POST", "/auth/refresh", None, Some(&cookie1), None)
         .await;
@@ -229,6 +244,31 @@ async fn sessions_rotate_revoke_and_detect_reuse(db: PgPool) {
     let (st, _, _) = c.call("GET", "/me", Some(&fresh), None, None).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
     let _ = access;
+
+    // Rotation never carries a family past 90 days from its first sign-in.
+    let (_, cookie, _) = c.register("long@example.test").await;
+    sqlx::query(
+        "UPDATE sessions SET family_started_at = now() - interval '89 days 23 hours'
+                  WHERE user_id = (SELECT id FROM users WHERE email = 'long@example.test')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let (st, _, _) = c
+        .call("POST", "/auth/refresh", None, Some(&cookie), None)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let (left,): (f64,) = sqlx::query_as(
+        "SELECT (extract(epoch FROM max(expires_at) - now()) / 3600)::float8 FROM sessions
+          WHERE revoked_at IS NULL AND user_id = (SELECT id FROM users WHERE email = 'long@example.test')",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(
+        left <= 1.0,
+        "the new session ends with the family: {left} h left"
+    );
 }
 
 #[sqlx::test(migrations = "./migrations")]

@@ -167,16 +167,23 @@ pub(crate) async fn start_session(
 ) -> ApiResult<(TokenPair, String)> {
     let session_id = Uuid::new_v4();
     let refresh = random_token();
+    // Rotation keeps a family going, but never past FAMILY_MAX_DAYS from its first sign-in: a
+    // stolen refresh token that is used again and again still runs out.
     sqlx::query(
-        "INSERT INTO sessions (id, family_id, user_id, token_hash, expires_at, user_agent, ip) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        "WITH f AS (SELECT COALESCE(min(family_started_at), now()) AS started FROM sessions WHERE family_id = $2)
+         INSERT INTO sessions (id, family_id, user_id, token_hash, family_started_at, expires_at, user_agent, ip)
+         SELECT $1, $2, $3, $4, f.started,
+                LEAST(now() + make_interval(days => $5), f.started + make_interval(days => $8)), $6, $7
+           FROM f",
     )
     .bind(session_id)
     .bind(family_id)
     .bind(user_id)
     .bind(hash_token(&refresh))
-    .bind(Utc::now() + Duration::days(REFRESH_TTL_DAYS))
+    .bind(REFRESH_TTL_DAYS as i32)
     .bind(&meta.user_agent)
     .bind(&meta.ip)
+    .bind(FAMILY_MAX_DAYS as i32)
     .execute(exec)
     .await?;
     let pair = TokenPair {
@@ -198,6 +205,10 @@ struct RegisterBody {
 }
 
 const VERIFY_TTL_HOURS: i64 = 24;
+/// No refresh token family outlives this, however often it rotates.
+const FAMILY_MAX_DAYS: i64 = 90;
+/// How long after a rotation the old token counts as a concurrent refresh, not a theft.
+const ROTATION_GRACE_SECS: f64 = 10.0;
 
 /// Account, personal project and owner membership, in the caller's transaction.
 pub(crate) async fn create_account(
@@ -646,8 +657,10 @@ async fn mfa_verify(
 }
 
 /// Rotating refresh tokens. Presenting an already-used token means it leaked (or was
-/// replayed), so the whole token family is revoked.
-#[utoipa::path(post, path="/auth/refresh", tag="auth", responses((status=200, body=TokenPair), (status=401), (status=429)))]
+/// replayed), so the whole token family is revoked; except within 10 seconds of its rotation,
+/// which is another tab refreshing at the same moment: that gets `409` and retries with the new
+/// cookie. A family ends 90 days after its sign-in, however often it rotates.
+#[utoipa::path(post, path="/auth/refresh", tag="auth", responses((status=200, body=TokenPair), (status=401), (status=409), (status=429)))]
 async fn refresh(
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -660,16 +673,24 @@ async fn refresh(
     .await?;
     let presented = read_refresh_cookie(&headers).ok_or(ApiError::Unauthorized)?;
     let mut tx = state.db.begin().await?;
-    let row: Option<(Uuid, Uuid, Uuid, bool, bool)> = sqlx::query_as(
-        "SELECT s.id, s.family_id, s.user_id, s.revoked_at IS NOT NULL, s.expires_at <= now()
+    let row: Option<(Uuid, Uuid, Uuid, bool, bool, bool)> = sqlx::query_as(
+        "SELECT s.id, s.family_id, s.user_id, s.revoked_at IS NOT NULL, s.expires_at <= now(),
+                COALESCE(s.rotated_at > now() - make_interval(secs => $2), false)
          FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = $1 AND u.deleted_at IS NULL AND u.disabled_at IS NULL FOR UPDATE OF s",
     )
     .bind(hash_token(&presented))
+    .bind(ROTATION_GRACE_SECS)
     .fetch_optional(&mut *tx)
     .await?;
-    let (id, family, user_id, revoked, expired) = row.ok_or(ApiError::Unauthorized)?;
+    let (id, family, user_id, revoked, expired, rotated_just_now) =
+        row.ok_or(ApiError::Unauthorized)?;
 
+    if revoked && rotated_just_now {
+        // Another tab refreshed with the same cookie a moment ago and the browser holds the new
+        // one already: no theft, the caller just retries.
+        return Err(ApiError::Conflict);
+    }
     if revoked {
         sqlx::query(
             "UPDATE sessions SET revoked_at = now() WHERE family_id = $1 AND revoked_at IS NULL",
@@ -683,8 +704,12 @@ async fn refresh(
     if expired {
         return Err(ApiError::Unauthorized);
     }
-    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE id = $1")
+    sqlx::query("UPDATE sessions SET revoked_at = now(), rotated_at = now() WHERE id = $1")
         .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    // Sessions that ended a month ago are of no use any more, not even for spotting reuse.
+    sqlx::query("DELETE FROM sessions WHERE expires_at < now() - interval '30 days'")
         .execute(&mut *tx)
         .await?;
     let (pair, refresh) = start_session(

@@ -52,10 +52,14 @@ export async function refreshAccessToken(): Promise<boolean> {
   }
   refreshing ??= (async () => {
     try {
-      const res = await fetch('/api/v1/auth/refresh', {
-        method: 'POST',
-        credentials: 'same-origin',
-      });
+      const call = () =>
+        fetch('/api/v1/auth/refresh', {
+          method: 'POST',
+          credentials: 'same-origin',
+        });
+      let res = await call();
+      // 409: another tab rotated the cookie a moment ago; the browser holds the new one now.
+      if (res.status === 409) res = await call();
       if (!res.ok) {
         accessToken = null;
         return false;
