@@ -34,3 +34,35 @@ test('an author edits their own comment', async ({ page }) => {
   await page.reload();
   await expect(page.getByTestId('activities')).toContainText('Second thoughts');
 });
+
+test('comments appear and disappear live for everybody who has the issue open', async ({
+  page,
+}) => {
+  await register(page);
+  await createWorkspaceSpaceList(page);
+  await createIssue(page, 'Live talk');
+  const url = `/browse/${workspaceKey(page)}-1`;
+  await page.goto(url);
+  // A second tab on the same issue; it never reloads below.
+  const other = await page.context().newPage();
+  await other.goto(url);
+  await expect(other.getByTestId('activities')).toBeVisible();
+
+  await page.getByTestId('add-comment').click();
+  await page
+    .getByTestId('comment-editor')
+    .locator('[contenteditable]')
+    .fill('Seen at once');
+  await page.getByTestId('post-comment').click();
+  // Shown right away in the writing tab, and pushed to the other.
+  await expect(page.getByTestId('activities')).toContainText('Seen at once');
+  await expect(other.getByTestId('activities')).toContainText('Seen at once');
+  await expect(
+    page.getByTestId('activities').getByText('Seen at once'),
+  ).toHaveCount(1);
+
+  await page.getByTestId('activities').getByTestId('delete-comment').click();
+  await expect(other.getByTestId('activities')).not.toContainText(
+    'Seen at once',
+  );
+});

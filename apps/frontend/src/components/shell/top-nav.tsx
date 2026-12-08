@@ -70,10 +70,13 @@ export function TopNav({
       ).data,
     ) ?? [];
 
+  const reloadNotifications = () =>
+    void qc.invalidateQueries({ queryKey: [`/api/v1/notifications`] });
   useServerEvents((e) => {
-    qc.invalidateQueries({ queryKey: [`/api/v1/notifications`] });
-    toast(e.message, { timeout: 6000 });
-  });
+    reloadNotifications();
+    // `resync`: the stream missed notifications; reload them without a toast.
+    if (e.type === 'notification') toast(e.message, { timeout: 6000 });
+  }, reloadNotifications);
 
   const wsKey = ctx?.workspace?.key_prefix;
   const home = wsKey ? routes.workspace(wsKey) : '/';

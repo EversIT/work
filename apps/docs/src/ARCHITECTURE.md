@@ -91,7 +91,9 @@ optional sprint. Issue keys are `PREFIX-n` per workspace.
 
 ### Background work
 
-Started by `app::serve`: the event worker, the scheduler (`WORK_SCHEDULER`, safe on several instances at
+Started by `app::serve`: the live relay (every message the hub publishes also goes out through Postgres
+`LISTEN/NOTIFY` on `work_hub`, so readers connected to any instance get it), the event worker, the scheduler
+(`WORK_SCHEDULER`, safe on several instances at
 once through an advisory lock) and, with the shared rate limiter, a purge of old counters. One-off commands
 (`migrate-upstream`, `make-admin`) never start the worker, so they send nothing and run no automations.
 
@@ -131,8 +133,8 @@ messages/         en.json, de.json
 
 ## Known limitations
 
-- Realtime fan-out (notifications, live editing) is in-process. With several backend instances, route one
-  card's editors to the same instance; saved content is shared through the database either way.
+- Live updates sent while an instance's listener reconnects to the database are lost; readers reload what
+  they show whenever their own stream reconnects, but not on another instance's reconnect.
 - The default rate limiter counts per instance; `WORK_RATE_LIMIT_BACKEND=postgres` shares it.
 - The SAML implementation is a pre-release crate (`saml` 0.1 alpha) without an independent audit; single
   logout and encrypted assertions are not wired up. SAML needs https (the response arrives as a cross-site POST).
