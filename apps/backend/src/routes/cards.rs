@@ -682,7 +682,10 @@ pub async fn update_card_data_keeping(
             !keep_collab.contains(k) && fields.iter().any(|f| &f.slug == k && f.r#type == "rich")
         })
         .collect();
-    crate::services::collab::discard(s, card_id, &stale).await?;
+    // The change is committed: a failure here must not turn it into an error for the caller.
+    if let Err(e) = crate::services::collab::discard(s, card_id, &stale).await {
+        tracing::warn!(error = %e, %card_id, "could not end the live editing sessions");
+    }
     for (slug, old, new) in changes {
         emit(
             s,
