@@ -19,6 +19,7 @@ export function BoardView({
   cards,
   members,
   onOpen,
+  onPeek,
   onMove,
   activeSprintId,
 }: ViewProps) {
@@ -76,6 +77,8 @@ export function BoardView({
                       e.dataTransfer.setData('text/card-id', card.id)
                     }
                     onClick={() => onOpen(card.id)}
+                    onMouseEnter={() => onPeek?.(card.id)}
+                    onFocus={() => onPeek?.(card.id)}
                     className="block w-full cursor-pointer rounded-xl border border-separator bg-surface p-3 text-left shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     <p className="text-sm text-foreground">

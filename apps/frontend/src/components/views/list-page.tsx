@@ -51,6 +51,7 @@ import { ListView } from './list-view';
 import { CompleteSprintDialog } from './sprint-dialogs';
 import { TableView } from './table-view';
 import type { ViewOptions } from './types';
+import { invalidateCards, invalidateList, prefetchCard } from '../../lib/query';
 
 const PAGE = 50;
 
@@ -186,7 +187,7 @@ export function ListPage({
         id: view.id,
         data: { options: { ...opts, ...patch } },
       });
-      await qc.invalidateQueries();
+      await invalidateList(qc, list.id);
     } catch (e) {
       fail(e);
     }
@@ -214,6 +215,7 @@ export function ListPage({
     view,
     activeSprintId: activeSprint?.id,
     onOpen: (id: string) => setParam('card', id),
+    onPeek: (id: string) => prefetchCard(qc, id),
     onMove: async (card: CardOut, stageId: string) => {
       try {
         await putList.mutateAsync({
@@ -221,7 +223,7 @@ export function ListPage({
           listId: list.id,
           data: { stage_id: stageId },
         });
-        await qc.invalidateQueries(); // cards, sprint counters and the issue view all change
+        await invalidateCards(qc); // cards, sprint counters and the issue view all change
       } catch (e) {
         fail(e);
       }
@@ -503,7 +505,7 @@ export function ListPage({
                   try {
                     await deleteView.mutateAsync({ id: view.id });
                     setParam('view', null);
-                    await qc.invalidateQueries();
+                    await invalidateList(qc, list.id);
                   } catch (e) {
                     fail(e);
                   }
@@ -583,7 +585,7 @@ export function ListPage({
                   options: {},
                 },
               });
-              await qc.invalidateQueries();
+              await invalidateList(qc, list.id);
               setNewView(false);
               if (res.status === 200) setParam('view', res.data.id);
             } catch (e) {

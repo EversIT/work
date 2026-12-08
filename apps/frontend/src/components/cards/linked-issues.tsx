@@ -29,6 +29,7 @@ import {
 } from '../jira/issue-ui';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { SimpleSelect } from '../ui/inputs';
+import { invalidateCards } from '../../lib/query';
 
 /**
  * The relationships Jira offers, each as the stored `link_type` and the direction it is read in.
@@ -122,7 +123,7 @@ export function LinkedIssues({
                 onRemove={async () => {
                   try {
                     await remove.mutateAsync({ id: cardId, linkId: l.id });
-                    await qc.invalidateQueries();
+                    await invalidateCards(qc);
                   } catch (e) {
                     fail(e);
                   }
@@ -144,7 +145,7 @@ export function LinkedIssues({
                   id: cardId,
                   data: { ...fromRelation(relation), target_id: target },
                 });
-                await qc.invalidateQueries();
+                await invalidateCards(qc);
                 setOpen(false);
               } catch (e) {
                 fail(e);

@@ -15,6 +15,7 @@ import { SimpleSelect } from '../ui/inputs';
 import { plainText } from '../../lib/rich';
 import { AiCreateHelper } from './ai-create';
 import { FieldInput } from './field-input';
+import { invalidateCards } from '../../lib/query';
 
 const ORDER = [
   'title',
@@ -121,7 +122,7 @@ export function CreateIssueDialog({
       } catch {
         /* ignore */
       }
-      await qc.invalidateQueries();
+      await invalidateCards(qc);
       toast.success(
         <span>
           {t('created')}{' '}

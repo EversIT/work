@@ -13,7 +13,7 @@ const parse = (v: unknown) =>
     : NaN;
 
 /** Timeline of cards that have a start and/or due date. Cards without any date are listed below. */
-export function GanttView({ fields, cards, onOpen }: ViewProps) {
+export function GanttView({ fields, cards, onOpen, onPeek }: ViewProps) {
   const t = useTranslations('views');
   const ctx = useWorkspaceCtx();
   const locale = useLocale();
@@ -72,6 +72,8 @@ export function GanttView({ fields, cards, onOpen }: ViewProps) {
           >
             <Button
               onPress={() => onOpen(card.id)}
+              onHoverStart={() => onPeek?.(card.id)}
+              onFocus={() => onPeek?.(card.id)}
               variant="ghost"
               size="sm"
               className="w-48 shrink-0 justify-start px-1 font-normal"

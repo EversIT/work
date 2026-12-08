@@ -10,6 +10,11 @@ import {
 } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  cardPlaceholder,
+  invalidateCards,
+  invalidatePath,
+} from '../../lib/query';
+import {
   ChevronDown,
   ChevronRight,
   Eye,
@@ -89,7 +94,13 @@ export function IssueView({
   const qc = useQueryClient();
   const ctx = useWorkspaceCtx();
   const createIssue = useCreateIssue();
-  const card = body(useGetCard(cardId).data);
+  // An issue opened from a list is already in that list's cache: show it at once while the full
+  // record loads, instead of a spinner.
+  const card = body(
+    useGetCard(cardId, {
+      query: { placeholderData: () => cardPlaceholder(qc, cardId) },
+    }).data,
+  );
   const type = card ? issueType(card, ctx.cardTypes) : undefined;
   const fields = type?.fields ?? [];
   const title = fields.find((f) => f.is_title);
@@ -140,7 +151,7 @@ export function IssueView({
           id: card.id,
           data: { data: { [slug]: value } },
         });
-        await qc.invalidateQueries();
+        await invalidateCards(qc);
       } catch (e) {
         fail(e);
       }
@@ -381,7 +392,7 @@ export function IssueView({
                         listId: list.id,
                         data: { stage_id: String(key) },
                       });
-                      await qc.invalidateQueries();
+                      await invalidateCards(qc);
                     } catch (e) {
                       fail(e);
                     }
@@ -454,7 +465,7 @@ export function IssueView({
                           list_id: primary.list_id,
                           sprint_id: !v || v === '__backlog' ? null : v,
                         });
-                        await qc.invalidateQueries();
+                        await invalidateCards(qc);
                       } catch (e) {
                         fail(e);
                       }
@@ -514,7 +525,7 @@ export function IssueView({
               await addWatcher.mutateAsync({
                 data: { resource_type: 'card', resource_id: card.id },
               });
-            await qc.invalidateQueries();
+            await invalidatePath(qc, '/api/v1/watchers');
           } catch (e) {
             fail(e);
           }
@@ -558,7 +569,7 @@ export function IssueView({
               if (!window.confirm(t('confirmDelete'))) return;
               try {
                 await del.mutateAsync({ id: card.id });
-                await qc.invalidateQueries();
+                await invalidateCards(qc);
                 onClose();
               } catch (e) {
                 fail(e);
@@ -718,7 +729,7 @@ function SubtaskAdder({
           sprint_id: sprintId,
         });
       setName('');
-      await qc.invalidateQueries();
+      await invalidateCards(qc);
     } catch (e) {
       toast.danger(serverMessage(e) ?? te(errorKind(e)));
     }
