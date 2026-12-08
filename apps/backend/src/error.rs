@@ -33,7 +33,8 @@ pub enum ApiError {
 impl From<sqlx::Error> for ApiError {
     fn from(e: sqlx::Error) -> Self {
         if let sqlx::Error::Database(db) = &e {
-            if db.is_unique_violation() {
+            // A unique key taken, or a row referenced or removed by a concurrent request.
+            if db.is_unique_violation() || db.is_foreign_key_violation() {
                 return ApiError::Conflict;
             }
         }

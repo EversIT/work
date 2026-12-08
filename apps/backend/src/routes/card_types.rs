@@ -309,6 +309,7 @@ pub struct CardTypeBody {
     pub name: String,
     /// `default`, `person`, `organization` or `deal`
     pub layout: Option<String>,
+    /// On update: left out keeps the template, an empty string removes it.
     pub title_template: Option<String>,
     pub has_children: Option<bool>,
     /// Issue type icon: `epic`, `story`, `task`, `bug`, `subtask`
@@ -407,7 +408,7 @@ async fn update_card_type(
         check_layout(l)?;
     }
     check_look(&b.icon, &b.color)?;
-    let sql = format!("UPDATE card_types SET name = $2, layout = COALESCE($3, layout), title_template = $4, has_children = COALESCE($5, has_children), icon = COALESCE($6, icon), color = COALESCE($7, color) WHERE id = $1 AND deleted_at IS NULL RETURNING {CT_COLS}");
+    let sql = format!("UPDATE card_types SET name = $2, layout = COALESCE($3, layout), title_template = CASE WHEN $4::text IS NULL THEN title_template ELSE NULLIF($4, '') END, has_children = COALESCE($5, has_children), icon = COALESCE($6, icon), color = COALESCE($7, color) WHERE id = $1 AND deleted_at IS NULL RETURNING {CT_COLS}");
     let row = sqlx::query_as(&sql)
         .bind(id)
         .bind(b.name.trim())
@@ -436,6 +437,16 @@ async fn delete_card_type(
             .fetch_one(&s.db)
             .await?;
     if in_use.0 > 0 {
+        return Err(ApiError::Conflict);
+    }
+    // A list that creates new issues with this type would refuse every new issue afterwards.
+    let (default_of,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM lists WHERE default_card_type_id = $1 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&s.db)
+    .await?;
+    if default_of > 0 {
         return Err(ApiError::Conflict);
     }
     sqlx::query("UPDATE card_types SET deleted_at = now() WHERE id = $1")

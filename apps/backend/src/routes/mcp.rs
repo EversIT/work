@@ -675,6 +675,9 @@ async fn transition_issue(
         .0
         .first()
         .ok_or_else(|| ApiError::BadRequest("the issue is in no list".into()))?;
+    // The stage changes in this list, so the caller must be allowed to change issues there, not
+    // only see the issue through another list (as `PUT /cards/{id}/lists/{list}` requires too).
+    require_list_role(&s.db, user.id, list.list_id, Role::Member).await?;
     let stages: Vec<(Uuid, String)> = sqlx::query_as(
         "SELECT id, name FROM list_stages WHERE list_id = $1 ORDER BY sort_order, name",
     )
