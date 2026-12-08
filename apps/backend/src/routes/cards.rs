@@ -690,6 +690,10 @@ pub async fn update_card_data_keeping(
             .execute(&mut *tx).await?;
     }
     tx.commit().await?;
+    if !changes.is_empty() {
+        // The history entry written above.
+        crate::routes::activities::publish_changed(s, card_id);
+    }
     let stale: Vec<String> = changes
         .iter()
         .map(|(k, ..)| k.clone())

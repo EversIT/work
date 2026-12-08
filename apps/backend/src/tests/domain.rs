@@ -3807,3 +3807,104 @@ async fn limited_members_get_only_the_files_of_issues_they_see(db: PgPool) {
     let own = upload(guest.clone()).await;
     assert_eq!(download(guest, own).await, StatusCode::OK);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn comments_reach_live_readers_and_client_ids_make_posting_idempotent(db: PgPool) {
+    use crate::routes::activities::activity_room;
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let card = id(&new_card(&c, &w, &w.owner, json!({"title": "Live"})).await);
+    let cid: uuid::Uuid = card.parse().unwrap();
+    let mut live = c.state.hub.subscribe(activity_room(cid));
+    let next = |rx: &mut tokio::sync::broadcast::Receiver<String>| {
+        let r = rx
+            .try_recv()
+            .map(|m| serde_json::from_str::<Value>(&m).unwrap());
+        r.ok()
+    };
+
+    // Strangers cannot listen; members can.
+    let (stranger, _, _) = c.register("stranger@example.test").await;
+    let path = format!("/cards/{card}/activities/events");
+    assert_eq!(
+        c.raw("GET", &path, &stranger, "application/json", vec![])
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        c.raw("GET", &path, &w.owner, "application/json", vec![])
+            .await
+            .status(),
+        StatusCode::OK
+    );
+
+    // The client picks the id; the readers get the whole entry.
+    let mine = uuid::Uuid::new_v4().to_string();
+    let body = json!({"id": mine, "type": "comment", "content": {"content": "hello"}});
+    let first = c
+        .ok(
+            "POST",
+            &format!("/cards/{card}/activities"),
+            &w.owner,
+            Some(body.clone()),
+        )
+        .await;
+    assert_eq!(first["id"], mine);
+    let ev = next(&mut live).expect("created event");
+    assert_eq!(
+        (ev["t"].clone(), ev["activity"]["id"].clone()),
+        (json!("created"), json!(mine))
+    );
+
+    // Sending it again (a retry) stores nothing new and tells nobody twice.
+    let again = c
+        .ok(
+            "POST",
+            &format!("/cards/{card}/activities"),
+            &w.owner,
+            Some(body.clone()),
+        )
+        .await;
+    assert_eq!(again["id"], mine);
+    assert!(next(&mut live).is_none());
+    let (member, _) = c
+        .join(&w.owner, &w.project, "m@example.test", "member")
+        .await;
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/cards/{card}/activities"),
+            &member,
+            Some(body),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT, "somebody else's id");
+
+    c.ok(
+        "PATCH",
+        &format!("/activities/{mine}"),
+        &w.owner,
+        Some(json!({"content": {"content": "hello, edited"}})),
+    )
+    .await;
+    assert_eq!(next(&mut live).unwrap()["t"], "updated");
+    c.ok("DELETE", &format!("/activities/{mine}"), &w.owner, None)
+        .await;
+    let ev = next(&mut live).unwrap();
+    assert_eq!(
+        (ev["t"].clone(), ev["id"].clone()),
+        (json!("deleted"), json!(mine))
+    );
+
+    // A field change writes a history entry elsewhere: readers reload.
+    c.ok(
+        "PATCH",
+        &format!("/cards/{card}"),
+        &w.owner,
+        Some(json!({"data": {"title": "Live, renamed"}})),
+    )
+    .await;
+    assert_eq!(next(&mut live).unwrap()["t"], "changed");
+}

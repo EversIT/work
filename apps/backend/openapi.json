@@ -1939,6 +1939,42 @@
         ]
       }
     },
+    "/cards/{id}/activities/events": {
+      "get": {
+        "tags": [
+          "activities"
+        ],
+        "summary": "Live activity of an issue as server-sent events: `{\"t\":\"created\"|\"updated\",\"activity\":…}`,\n`{\"t\":\"deleted\",\"id\":…}`, and `{\"t\":\"changed\"}` when the list should be reloaded (an entry\nwritten elsewhere, or updates this reader missed).",
+        "operationId": "activityEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "text/event-stream"
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/cards/{id}/ai/related": {
       "post": {
         "tags": [
@@ -7881,6 +7917,14 @@
         "properties": {
           "content": {
             "type": "object"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chosen by the client, so it can show the entry before the server answers and recognise it\nin the live stream. Sending the same id again returns the existing entry."
           },
           "mentions": {
             "type": [

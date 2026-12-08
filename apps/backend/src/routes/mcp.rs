@@ -724,6 +724,7 @@ async fn add_comment(s: &AppState, user: &AuthUser, key: &str, text: &str) -> Ap
         .bind(user.id)
         .execute(&s.db)
         .await?;
+    crate::routes::activities::publish_changed(s, card.id);
     emit(
         s,
         Event::CommentCreated {
