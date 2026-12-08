@@ -8,7 +8,7 @@
 # macOS/Windows cannot use `build` (it produces a native binary, not a Linux ELF): use the
 # `container:local` target, which builds the Linux binary inside a container first.
 # The digest makes builds reproducible; Dependabot moves it forward.
-FROM docker.io/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS runner
+FROM docker.io/ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS runner
 
 ARG APP_NAME
 ARG GIT_HASH=unknown
