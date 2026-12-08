@@ -9,7 +9,6 @@ use aes_gcm::{
 };
 use axum::{extract::State, Json};
 use chrono::{Duration, Utc};
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::types::Json as SqlJson;
@@ -36,12 +35,12 @@ pub fn router() -> OpenApiRouter<AppState> {
 pub fn encrypt(key: &[u8; 32], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
     let cipher = Aes256Gcm::new(key.into());
     let mut nonce = [0u8; 12];
-    rand::rngs::OsRng.fill_bytes(&mut nonce);
+    crate::security::auth::os_random(&mut nonce);
     let mut out = nonce.to_vec();
     out.extend(
         cipher
             .encrypt(
-                Nonce::from_slice(&nonce),
+                &Nonce::from(nonce),
                 Payload {
                     msg: plaintext,
                     aad,
@@ -58,7 +57,7 @@ pub fn decrypt(key: &[u8; 32], aad: &[u8], data: &[u8]) -> Option<Vec<u8>> {
     }
     let (nonce, ct) = data.split_at(12);
     Aes256Gcm::new(key.into())
-        .decrypt(Nonce::from_slice(nonce), Payload { msg: ct, aad })
+        .decrypt(&Nonce::try_from(nonce).ok()?, Payload { msg: ct, aad })
         .ok()
 }
 

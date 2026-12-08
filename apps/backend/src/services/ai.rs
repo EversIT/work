@@ -9,7 +9,6 @@
 
 use std::time::Duration;
 
-use rand::RngCore;
 use serde_json::{json, Value};
 
 use crate::{
@@ -88,7 +87,7 @@ Answer in Markdown without any preface, closing remark or code fence around the 
 /// The fence around untrusted text. A fresh random marker per request: the text cannot contain it.
 fn fenced(label: &str, text: &str) -> String {
     let mut b = [0u8; 8];
-    rand::rngs::OsRng.fill_bytes(&mut b);
+    crate::security::auth::os_random(&mut b);
     let marker = hex::encode(b);
     format!("-----BEGIN {label} {marker}-----\n{text}\n-----END {label} {marker}-----")
 }

@@ -250,16 +250,24 @@ pub(crate) mod soft {
     impl Authenticator {
         pub fn new() -> Self {
             let mut id = vec![0u8; 32];
-            rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut id);
+            crate::security::auth::os_random(&mut id);
+            // Random bytes until they are a valid scalar (almost always the first try).
+            let key = loop {
+                let mut bytes = [0u8; 32];
+                crate::security::auth::os_random(&mut bytes);
+                if let Ok(key) = SigningKey::from_slice(&bytes) {
+                    break key;
+                }
+            };
             Self {
-                key: SigningKey::random(&mut rand::rngs::OsRng),
+                key,
                 credential_id: id,
                 counter: 0,
             }
         }
 
         fn cose(&self) -> Vec<u8> {
-            let point = self.key.verifying_key().to_encoded_point(false);
+            let point = self.key.verifying_key().to_sec1_point(false);
             let map = Cbor::Map(vec![
                 (Cbor::Integer(1.into()), Cbor::Integer(2.into())),
                 (Cbor::Integer(3.into()), Cbor::Integer((-7).into())),
@@ -328,7 +336,7 @@ pub(crate) mod soft {
         pub fn public_key_sec1(&self) -> Vec<u8> {
             self.key
                 .verifying_key()
-                .to_encoded_point(false)
+                .to_sec1_point(false)
                 .as_bytes()
                 .to_vec()
         }

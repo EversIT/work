@@ -24,7 +24,7 @@ use axum::{
     Form,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use saml::{
     Binding, ConsumeResponse, Dispatch, IdpDescriptor, InMemoryReplayCache, KeyPair, LoginTracker,
     NameIdFormat, PeerCryptoPolicy, ReplayMode, ServiceProvider, ServiceProviderConfig,
