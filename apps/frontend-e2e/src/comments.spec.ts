@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import {
   createIssue,
   createWorkspaceSpaceList,
+  login,
   register,
   workspaceKey,
 } from './helpers';
@@ -37,14 +38,17 @@ test('an author edits their own comment', async ({ page }) => {
 
 test('comments appear and disappear live for everybody who has the issue open', async ({
   page,
+  browser,
 }) => {
-  await register(page);
+  const u = await register(page);
   await createWorkspaceSpaceList(page);
   await createIssue(page, 'Live talk');
   const url = `/browse/${workspaceKey(page)}-1`;
   await page.goto(url);
-  // A second tab on the same issue; it never reloads below.
-  const other = await page.context().newPage();
+  // A second browser on the same issue, signed in on its own; it never reloads below.
+  const other = await (await browser.newContext()).newPage();
+  await login(other, u);
+  await expect(other).not.toHaveURL(/\/login/);
   await other.goto(url);
   // The issue is open there (its activity list is still empty, so it has no height).
   await expect(other.getByTestId('add-comment')).toBeVisible();

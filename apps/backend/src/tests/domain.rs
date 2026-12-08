@@ -3908,3 +3908,43 @@ async fn comments_reach_live_readers_and_client_ids_make_posting_idempotent(db: 
     .await;
     assert_eq!(next(&mut live).unwrap()["t"], "changed");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_activity_stream_delivers_a_new_comment_over_http(db: PgPool) {
+    use axum::{body::Body, http::Request};
+    use futures_util::StreamExt;
+    use tower::ServiceExt;
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let card = id(&new_card(&c, &w, &w.owner, json!({"title": "Wire"})).await);
+    let mut req = Request::builder()
+        .uri(format!("/api/v1/cards/{card}/activities/events"))
+        .header("authorization", format!("Bearer {}", w.owner))
+        .body(Body::empty())
+        .unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        "127.0.0.1:9999".parse::<std::net::SocketAddr>().unwrap(),
+    ));
+    let resp = c.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let mut body = resp.into_body().into_data_stream();
+    c.ok(
+        "POST",
+        &format!("/cards/{card}/activities"),
+        &w.owner,
+        Some(json!({"type": "comment", "content": {"content": "over the wire"}})),
+    )
+    .await;
+    let mut seen = String::new();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !seen.contains("over the wire") {
+        let chunk = tokio::time::timeout_at(deadline, body.next())
+            .await
+            .expect("the comment arrives in time")
+            .expect("the stream stays open")
+            .unwrap();
+        seen.push_str(&String::from_utf8_lossy(&chunk));
+    }
+    assert!(seen.contains(r#""t":"created""#), "{seen}");
+}
