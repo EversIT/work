@@ -475,10 +475,15 @@ mod saml_flow {
     const SSO_URL: &str = "https://idp.example/saml/sso";
 
     fn idp(entity: &str) -> IdentityProvider {
-        let ck = rcgen::generate_simple_self_signed(vec!["idp.example".into()]).unwrap();
-        let key = KeyPair::from_pkcs8_pem(ck.key_pair.serialize_pem().as_bytes())
+        // P-256, to match the ECDSA-SHA256 signatures below (rcgen's default key is P-384).
+        let signing_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).unwrap();
+        let cert = rcgen::CertificateParams::new(vec!["idp.example".to_owned()])
             .unwrap()
-            .with_certificate(saml::X509Certificate::from_pem(ck.cert.pem().as_bytes()).unwrap())
+            .self_signed(&signing_key)
+            .unwrap();
+        let key = KeyPair::from_pkcs8_pem(signing_key.serialize_pem().as_bytes())
+            .unwrap()
+            .with_certificate(saml::X509Certificate::from_pem(cert.pem().as_bytes()).unwrap())
             .unwrap();
         IdentityProvider::new(IdentityProviderConfig {
             entity_id: entity.into(),
@@ -948,7 +953,7 @@ mod oidc_flow {
             f(&mut v);
             v
         };
-        let hs_secret = EncodingKey::from_secret(k.jwks.to_string().as_bytes());
+        let hs_secret = EncodingKey::from_secret(k.jwks.to_string().as_bytes()).unwrap();
         type Attempt<'a> = (&'static str, Box<dyn Fn(&str) -> String + 'a>);
         let attempts: Vec<Attempt> = vec![
             (

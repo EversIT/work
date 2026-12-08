@@ -2,7 +2,6 @@
 //! plus the single-use recovery codes that go with them.
 
 use hmac::{Hmac, Mac};
-use rand::RngCore;
 use sha1::Sha1;
 use subtle::ConstantTimeEq;
 
@@ -13,7 +12,7 @@ const B32: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 pub fn generate_secret() -> Vec<u8> {
     let mut secret = vec![0u8; SECRET_BYTES];
-    rand::rngs::OsRng.fill_bytes(&mut secret);
+    crate::security::auth::os_random(&mut secret);
     secret
 }
 
@@ -117,13 +116,17 @@ pub const RECOVERY_CODES: usize = 10;
 
 /// `xxxxx-xxxxx`, about 50 bits each. Shown once; only a hash is stored.
 pub fn generate_recovery_codes() -> Vec<String> {
-    let mut rng = rand::rngs::OsRng;
+    let next = || {
+        let mut b = [0u8; 1];
+        crate::security::auth::os_random(&mut b);
+        b[0] as usize
+    };
     let limit = 256 - (256 % RECOVERY_ALPHABET.len());
-    let mut pick = |n: usize| -> String {
+    let pick = |n: usize| -> String {
         (0..n)
             .map(|_| loop {
                 // Rejection sampling keeps the choice uniform.
-                let b = (rng.next_u32() & 0xff) as usize;
+                let b = next();
                 if b < limit {
                     break RECOVERY_ALPHABET[b % RECOVERY_ALPHABET.len()] as char;
                 }

@@ -10,7 +10,6 @@ use axum::{extract::FromRequestParts, http::request::Parts};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use chrono::{Duration, Utc};
 use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -55,10 +54,19 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
     }
 }
 
+/// Fills `buf` from the operating system's random source, as every secret here (tokens,
+/// challenges, keys, nonces) needs. Fails only if the system cannot give randomness at all.
+pub fn os_random(buf: &mut [u8]) {
+    use rand::TryRng;
+    rand::rngs::SysRng
+        .try_fill_bytes(buf)
+        .expect("the operating system's random source works");
+}
+
 /// 256-bit random secret, URL-safe base64. Returned to the client once.
 pub fn random_token() -> String {
     let mut buf = [0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut buf);
+    os_random(&mut buf);
     URL_SAFE_NO_PAD.encode(buf)
 }
 
@@ -87,19 +95,17 @@ pub fn issue_access_token(
         iat: now.timestamp(),
         exp: (now + Duration::minutes(ACCESS_TTL_MINUTES)).timestamp(),
     };
-    encode(
-        &Header::new(Algorithm::HS256),
-        &claims,
-        &EncodingKey::from_secret(secret),
-    )
-    .map_err(|e| ApiError::Internal(Box::new(e)))
+    let key = EncodingKey::from_secret(secret).map_err(|e| ApiError::Internal(Box::new(e)))?;
+    encode(&Header::new(Algorithm::HS256), &claims, &key)
+        .map_err(|e| ApiError::Internal(Box::new(e)))
 }
 
 fn decode_access_token(secret: &[u8], token: &str) -> Result<Claims, ApiError> {
     let mut validation = Validation::new(Algorithm::HS256); // algorithm pinned: no `alg` confusion
     validation.set_required_spec_claims(&["exp", "sub"]);
     validation.leeway = 5;
-    decode::<Claims>(token, &DecodingKey::from_secret(secret), &validation)
+    let key = DecodingKey::from_secret(secret).map_err(|_| ApiError::Unauthorized)?;
+    decode::<Claims>(token, &key, &validation)
         .map(|d| d.claims)
         .map_err(|_| ApiError::Unauthorized)
 }

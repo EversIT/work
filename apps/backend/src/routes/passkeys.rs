@@ -17,7 +17,6 @@ use axum::{
     Json,
 };
 use chrono::{DateTime, Duration, Utc};
-use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use utoipa::ToSchema;
@@ -58,7 +57,7 @@ fn bad(msg: &'static str) -> ApiError {
 
 async fn new_challenge(s: &AppState, kind: &str, user: Option<Uuid>) -> ApiResult<(Uuid, Vec<u8>)> {
     let mut challenge = vec![0u8; 32];
-    rand::rngs::OsRng.fill_bytes(&mut challenge);
+    crate::security::auth::os_random(&mut challenge);
     let id = Uuid::new_v4();
     sqlx::query("DELETE FROM webauthn_challenges WHERE expires_at < now()")
         .execute(&s.db)
