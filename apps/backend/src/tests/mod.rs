@@ -11,6 +11,7 @@ mod hooks;
 mod links;
 mod migrate;
 mod passkeys;
+mod realtime;
 mod security;
 mod sso;
 mod storage;
