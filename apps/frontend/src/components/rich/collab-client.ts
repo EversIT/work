@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { apiFetchStream } from '../../api/stream';
 import { syncCollab } from '../../api/generated/cards/cards';
 import { ApiError } from '../../api/fetcher';
-import { richExtensions } from '../../lib/rich';
+import { richExtensions } from './extensions';
 
 /** The document is stored in this Yjs fragment; the editor's Collaboration extension reads it. */
 export const FRAGMENT = 'default';

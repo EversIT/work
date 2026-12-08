@@ -16,7 +16,8 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { richExtensions, safeHref, toDoc } from '../../lib/rich';
+import { safeHref, toDoc } from '../../lib/rich';
+import { richExtensions } from './extensions';
 import { AiWriting } from './ai-writing';
 
 const LANGUAGES = [

@@ -3,7 +3,8 @@
 import { Drawer, Spinner, useOverlayState } from '@heroui/react';
 import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { preloadEditors } from '../rich/lazy';
 import { useWorkspaceByKey } from '../../lib/hooks';
 import { parseIssueKey } from '../../lib/routes';
 import { isDemo } from '../../demo';
@@ -19,6 +20,8 @@ import { WorkspaceProvider } from './workspace-context';
  * outside a project (all projects, issues, settings) use the full width.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
+  // The editor code is split off; fetch it once the page is idle (see `rich/lazy.tsx`).
+  useEffect(preloadEditors, []);
   const params = useParams<{
     key?: string;
     issueKey?: string;

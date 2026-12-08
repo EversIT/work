@@ -1,7 +1,7 @@
 'use client';
 
 import { isEmptyDoc } from '../../lib/rich';
-import { RichEditor } from '../rich/rich-editor';
+import { RichEditor } from '../rich/lazy';
 import { Checkbox, Input, Label, TextField } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import type { FieldOut } from '../../api/generated/model';

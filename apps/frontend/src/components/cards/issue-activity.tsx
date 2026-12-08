@@ -19,7 +19,7 @@ import { fullName, relativeTime } from '../../lib/format';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { isEmptyDoc, toDoc } from '../../lib/rich';
-import { RichEditor } from '../rich/rich-editor';
+import { RichEditor } from '../rich/lazy';
 import { RichView } from '../rich/rich-view';
 import {
   ReplyChips,
