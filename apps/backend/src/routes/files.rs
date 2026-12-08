@@ -185,14 +185,14 @@ async fn download_file(
     // see (in the issue's fields or its activity) or that they uploaded themselves.
     if restricted && role < Role::Admin && uploader != Some(user.id) {
         let vis = visible_cards_sql("c", 3, 4);
-        let (seen,): (bool,) = sqlx::query_as(&format!(
+        let (seen,): (bool,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT EXISTS (
                SELECT 1 FROM cards c JOIN workspaces w ON w.id = c.workspace_id
                 WHERE w.project_id = $1 AND c.deleted_at IS NULL AND {vis}
                   AND (strpos(c.data::text, $2) > 0
                        OR EXISTS (SELECT 1 FROM card_activities a
                                    WHERE a.card_id = c.id AND strpos(a.content::text, $2) > 0)))"
-        ))
+        )))
         .bind(project_id)
         .bind(id.to_string())
         .bind(false)

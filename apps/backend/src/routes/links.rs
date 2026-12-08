@@ -88,7 +88,7 @@ async fn list_links(
          WHERE (l.source_card_id = $1 OR l.target_card_id = $1) AND c.deleted_at IS NULL AND {vis}
          ORDER BY l.link_type, l.created_at LIMIT {MAX_LINKS}"
     );
-    let rows: Vec<LinkRow> = sqlx::query_as(&sql)
+    let rows: Vec<LinkRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(role >= Role::Admin)
         .bind(user.id)
@@ -234,7 +234,7 @@ async fn linked(
          JOIN cards c ON c.id = CASE WHEN l.source_card_id = $1 THEN l.target_card_id ELSE l.source_card_id END
          WHERE l.id = $2 AND c.deleted_at IS NULL AND {vis}"
     );
-    let row: Option<LinkRow> = sqlx::query_as(&sql)
+    let row: Option<LinkRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(card_id)
         .bind(link_id)
         .bind(role >= Role::Admin)

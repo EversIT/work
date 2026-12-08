@@ -268,7 +268,7 @@ pub async fn fields_for_card_type(
     card_type_id: Uuid,
 ) -> ApiResult<Vec<FieldOut>> {
     let sql = format!("SELECT {FIELD_COLS} FROM fields WHERE workspace_id = $1 AND deleted_at IS NULL AND (card_type_id = $2 OR card_type_id IS NULL) ORDER BY created_at");
-    Ok(sqlx::query_as(&sql)
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(workspace_id)
         .bind(card_type_id)
         .fetch_all(db)
@@ -284,9 +284,15 @@ async fn list_card_types(
 ) -> ApiResult<Json<Vec<CardTypeOut>>> {
     require_workspace_role(&s.db, user.id, wid, Role::Viewer).await?;
     let sql = format!("SELECT {CT_COLS} FROM card_types WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY created_at");
-    let types: Vec<CardTypeRow> = sqlx::query_as(&sql).bind(wid).fetch_all(&s.db).await?;
+    let types: Vec<CardTypeRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(wid)
+        .fetch_all(&s.db)
+        .await?;
     let sql = format!("SELECT {FIELD_COLS} FROM fields WHERE workspace_id = $1 AND deleted_at IS NULL ORDER BY created_at");
-    let fields: Vec<FieldOut> = sqlx::query_as(&sql).bind(wid).fetch_all(&s.db).await?;
+    let fields: Vec<FieldOut> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(wid)
+        .fetch_all(&s.db)
+        .await?;
     let out = types
         .into_iter()
         .map(|t| {
@@ -361,7 +367,7 @@ async fn create_card_type(
     let sql = format!("INSERT INTO card_types (id, workspace_id, name, layout, title_template, has_children, icon, color, created_by) VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7,'task'),COALESCE($8,'blue'),$9) RETURNING {CT_COLS}");
     let id = Uuid::new_v4();
     let mut tx = s.db.begin().await?;
-    let row: CardTypeRow = sqlx::query_as(&sql)
+    let row: CardTypeRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(wid)
         .bind(b.name.trim())
@@ -409,7 +415,7 @@ async fn update_card_type(
     }
     check_look(&b.icon, &b.color)?;
     let sql = format!("UPDATE card_types SET name = $2, layout = COALESCE($3, layout), title_template = CASE WHEN $4::text IS NULL THEN title_template ELSE NULLIF($4, '') END, has_children = COALESCE($5, has_children), icon = COALESCE($6, icon), color = COALESCE($7, color) WHERE id = $1 AND deleted_at IS NULL RETURNING {CT_COLS}");
-    let row = sqlx::query_as(&sql)
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(b.name.trim())
         .bind(&b.layout)
@@ -473,7 +479,7 @@ async fn list_fields(
     require_workspace_role(&s.db, user.id, wid, Role::Viewer).await?;
     let sql = format!("SELECT {FIELD_COLS} FROM fields WHERE workspace_id = $1 AND deleted_at IS NULL AND ($2::uuid IS NULL OR card_type_id = $2 OR card_type_id IS NULL) ORDER BY created_at");
     Ok(Json(
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(wid)
             .bind(q.card_type_id)
             .fetch_all(&s.db)
@@ -580,7 +586,7 @@ async fn create_field(
     let sql = format!(
         "INSERT INTO fields (id, workspace_id, card_type_id, data_card_type_id, name, slug, type, icon, required, multiple, items, is_title, is_description, is_photo, is_assignee, is_pinned, created_by, created_by_type)
          VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,'text'),$9,$10,$11,$12,$13,$14,$15,$16,$17,'user') RETURNING {FIELD_COLS}");
-    let row = sqlx::query_as(&sql)
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(Uuid::new_v4())
         .bind(wid)
         .bind(b.card_type_id)
@@ -630,7 +636,7 @@ async fn update_field(
     }
     check_items(&b.items)?;
     let sql = format!("UPDATE fields SET name = COALESCE($2,name), icon = COALESCE($3,icon), required = COALESCE($4,required), multiple = COALESCE($5,multiple), items = COALESCE($6,items), is_pinned = COALESCE($7,is_pinned) WHERE id = $1 AND deleted_at IS NULL RETURNING {FIELD_COLS}");
-    let row = sqlx::query_as(&sql)
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(b.name.as_deref().map(str::trim))
         .bind(&b.icon)

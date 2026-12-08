@@ -106,7 +106,7 @@ async fn repeated_failures_lock_the_account_without_revealing_it(db: PgPool) {
     assert_eq!(body, json!({"error": "unauthorized"}));
     let lock = "FROM login_locks WHERE user_id = (SELECT id FROM users WHERE email = $1)";
     let (until,): (Option<chrono::DateTime<chrono::Utc>>,) =
-        sqlx::query_as(&format!("SELECT locked_until {lock}"))
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT locked_until {lock}")))
             .bind(&email)
             .fetch_one(&db)
             .await
@@ -134,7 +134,7 @@ async fn repeated_failures_lock_the_account_without_revealing_it(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(login(&c, &email, PASSWORD).await.0, StatusCode::OK);
-    let (left,): (i64,) = sqlx::query_as(&format!("SELECT count(*) {lock}"))
+    let (left,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT count(*) {lock}")))
         .bind(&email)
         .fetch_one(&db)
         .await

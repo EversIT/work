@@ -320,7 +320,7 @@ fn data_kind(ty: &str) -> Kind {
     }
 }
 
-fn push_leaf(qb: &mut QueryBuilder<'_, Postgres>, leaf: &Leaf, ctx: &Ctx) -> ApiResult<()> {
+fn push_leaf(qb: &mut QueryBuilder<Postgres>, leaf: &Leaf, ctx: &Ctx) -> ApiResult<()> {
     let need = |v: &Option<Value>| v.clone().ok_or_else(|| bad("this operator needs a value"));
     match &leaf.target {
         Target::Data(slug) => {
@@ -537,7 +537,7 @@ fn push_leaf(qb: &mut QueryBuilder<'_, Postgres>, leaf: &Leaf, ctx: &Ctx) -> Api
     Ok(())
 }
 
-fn push_node(qb: &mut QueryBuilder<'_, Postgres>, node: &Node, ctx: &Ctx) -> ApiResult<()> {
+fn push_node(qb: &mut QueryBuilder<Postgres>, node: &Node, ctx: &Ctx) -> ApiResult<()> {
     match node {
         Node::Leaf(l) => push_leaf(qb, l, ctx),
         Node::Group(g) => push_group(qb, g, ctx),
@@ -545,7 +545,7 @@ fn push_node(qb: &mut QueryBuilder<'_, Postgres>, node: &Node, ctx: &Ctx) -> Api
 }
 
 /// Emits `( ... )`: all `and` children AND (any of the `or` children).
-pub fn push_group(qb: &mut QueryBuilder<'_, Postgres>, g: &Group, ctx: &Ctx) -> ApiResult<()> {
+pub fn push_group(qb: &mut QueryBuilder<Postgres>, g: &Group, ctx: &Ctx) -> ApiResult<()> {
     qb.push("(");
     let mut first = true;
     for n in &g.and {
@@ -598,7 +598,7 @@ mod tests {
         let g = parse_root(&v)?;
         let mut qb = QueryBuilder::<Postgres>::new("");
         push_group(&mut qb, &g, &Ctx { field_types: &t })?;
-        Ok(qb.sql().to_string())
+        Ok(qb.sql().as_str().to_string())
     }
 
     #[test]

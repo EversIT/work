@@ -75,7 +75,12 @@ async fn list(
 ) -> ApiResult<Json<Vec<WorkspaceOut>>> {
     require_role(&s.db, user.id, pid, Role::Viewer).await?;
     let sql = format!("SELECT {COLS} FROM workspaces WHERE project_id = $1 ORDER BY created_at");
-    Ok(Json(sqlx::query_as(&sql).bind(pid).fetch_all(&s.db).await?))
+    Ok(Json(
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(pid)
+            .fetch_all(&s.db)
+            .await?,
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -124,7 +129,7 @@ async fn insert_workspace(
             base.to_owned()
         };
         let mut tx = s.db.begin().await?;
-        let row: WorkspaceOut = match sqlx::query_as(&sql)
+        let row: WorkspaceOut = match sqlx::query_as(sqlx::AssertSqlSafe(sql.clone()))
             .bind(Uuid::new_v4())
             .bind(project_id)
             .bind(name)
@@ -210,7 +215,7 @@ async fn get_one(
     require_workspace_role(&s.db, user.id, id, Role::Viewer).await?;
     let sql = format!("SELECT {COLS} FROM workspaces WHERE id = $1");
     Ok(Json(
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
             .bind(id)
             .fetch_optional(&s.db)
             .await?
@@ -242,7 +247,7 @@ async fn update(
         require_workspace_role(&s.db, user.id, id, Role::Admin).await?;
     }
     let sql = format!("UPDATE workspaces SET name = COALESCE($2, name), key_prefix = COALESCE($3, key_prefix) WHERE id = $1 RETURNING {COLS}");
-    let row = sqlx::query_as(&sql)
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(b.name.as_deref().map(str::trim))
         .bind(&b.key_prefix)

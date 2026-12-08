@@ -53,7 +53,7 @@ const COLS: &str = "s.id, s.list_id, s.name, s.goal, s.state, s.starts_at, s.end
 
 async fn load(s: &AppState, id: Uuid) -> ApiResult<SprintOut> {
     let sql = format!("SELECT {COLS} FROM sprints s WHERE s.id = $1");
-    sqlx::query_as(&sql)
+    sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .fetch_optional(&s.db)
         .await?
@@ -78,7 +78,12 @@ async fn list_sprints(
 ) -> ApiResult<Json<Vec<SprintOut>>> {
     require_list_role(&s.db, user.id, id, Role::Viewer).await?;
     let sql = format!("SELECT {COLS} FROM sprints s WHERE s.list_id = $1 ORDER BY s.created_at");
-    Ok(Json(sqlx::query_as(&sql).bind(id).fetch_all(&s.db).await?))
+    Ok(Json(
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .fetch_all(&s.db)
+            .await?,
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]

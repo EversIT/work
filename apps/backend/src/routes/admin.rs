@@ -457,11 +457,13 @@ async fn list_users(
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
     let offset = q.offset.unwrap_or(0).max(0);
     let filter = "u.deleted_at IS NULL AND ($1::text IS NULL OR u.email::text ILIKE $1 ESCAPE '\\' OR (u.first_name || ' ' || u.last_name) ILIKE $1 ESCAPE '\\')";
-    let (total,): (i64,) = sqlx::query_as(&format!("SELECT count(*) FROM users u WHERE {filter}"))
-        .bind(&pattern)
-        .fetch_one(&s.db)
-        .await?;
-    let users = sqlx::query_as(&format!(
+    let (total,): (i64,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM users u WHERE {filter}"
+    )))
+    .bind(&pattern)
+    .fetch_one(&s.db)
+    .await?;
+    let users = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT u.id, u.email::text AS email, u.first_name, u.last_name, u.created_at, u.is_instance_admin,
                 u.disabled_at IS NOT NULL AS disabled, EXISTS (SELECT 1 FROM login_locks l WHERE l.user_id = u.id AND l.locked_until > now()) AS locked,
                 u.mfa_enabled_at IS NOT NULL AS mfa_enabled,
@@ -471,7 +473,7 @@ async fn list_users(
                 (SELECT count(*) FROM project_members m WHERE m.user_id = u.id) AS projects,
                 (SELECT max(created_at) FROM sessions x WHERE x.user_id = u.id) AS last_active_at
            FROM users u WHERE {filter} ORDER BY u.created_at, u.id LIMIT $2 OFFSET $3"
-    ))
+    )))
     .bind(&pattern)
     .bind(limit)
     .bind(offset)

@@ -146,7 +146,7 @@ async fn members(
         mine = reachable_lists("$3"),
         theirs = reachable_lists("m.user_id"),
     );
-    let rows = sqlx::query_as(&sql)
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(restricted)
         .bind(user.id)

@@ -101,7 +101,10 @@ async fn detail(s: &AppState, user_id: Uuid, list: ListRow) -> ApiResult<ListDet
     let stages = sqlx::query_as("SELECT id, list_id, name, color, sort_order, is_completed FROM list_stages WHERE list_id = $1 ORDER BY sort_order, name")
         .bind(list.id).fetch_all(&s.db).await?;
     let sql = format!("SELECT {VIEW_COLS} FROM views WHERE list_id = $1 ORDER BY created_at");
-    let views = sqlx::query_as(&sql).bind(list.id).fetch_all(&s.db).await?;
+    let views = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(list.id)
+        .fetch_all(&s.db)
+        .await?;
     let fids: Vec<(Uuid,)> = sqlx::query_as("SELECT field_id FROM list_fields WHERE list_id = $1")
         .bind(list.id)
         .fetch_all(&s.db)
@@ -201,7 +204,7 @@ async fn create_list(
     }
     let sql = format!("INSERT INTO lists (id, workspace_id, space_id, default_card_type_id, name, slug, icon, icon_color, type, access_type, methodology, created_by)
         VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7,'list'),COALESCE($8,'default'),$9,$10,$12,$11) RETURNING {LIST_COLS}");
-    let list: ListRow = sqlx::query_as(&sql)
+    let list: ListRow = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(workspace_id)
         .bind(space_id)
@@ -260,7 +263,10 @@ async fn get_list(
 ) -> ApiResult<Json<ListDetail>> {
     require_list_role(&s.db, user.id, id, Role::Viewer).await?;
     let sql = format!("SELECT {LIST_COLS} FROM lists WHERE id = $1");
-    let list = sqlx::query_as(&sql).bind(id).fetch_one(&s.db).await?;
+    let list = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_one(&s.db)
+        .await?;
     Ok(Json(detail(&s, user.id, list).await?))
 }
 
@@ -328,7 +334,7 @@ async fn update_list(
         }
     }
     let sql = format!("UPDATE lists SET name = COALESCE($2,name), icon = COALESCE($3,icon), icon_color = COALESCE($4,icon_color), access_type = COALESCE($5,access_type), default_card_type_id = COALESCE($6,default_card_type_id) WHERE id = $1 RETURNING {LIST_COLS}");
-    let list = sqlx::query_as(&sql)
+    let list = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(b.name.as_deref().map(str::trim))
         .bind(&b.icon)
@@ -544,7 +550,12 @@ async fn list_groups(
     require_list_role(&s.db, user.id, id, Role::Viewer).await?;
     let sql =
         format!("SELECT {GROUP_COLS} FROM list_groups WHERE list_id = $1 ORDER BY sort_order");
-    Ok(Json(sqlx::query_as(&sql).bind(id).fetch_all(&s.db).await?))
+    Ok(Json(
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .fetch_all(&s.db)
+            .await?,
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -596,7 +607,7 @@ async fn create_group(
     }
     let sql = format!("INSERT INTO list_groups (id, list_id, field_id, name, type, color, icon, sort_order, is_expanded, filter)
         VALUES ($1,$2,$3,$4,$5,$6,$7,(SELECT COALESCE(max(sort_order),-1)+1 FROM list_groups WHERE list_id = $2),$8,$9) RETURNING {GROUP_COLS}");
-    let row = sqlx::query_as(&sql)
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(Uuid::new_v4())
         .bind(id)
         // Only field groups refer to a field, and only to one checked above: never store an id
@@ -650,7 +661,7 @@ async fn update_group(
         crate::domain::filters::validate_json(f)?;
     }
     let sql = format!("UPDATE list_groups SET name = COALESCE($2,name), color = COALESCE($3,color), icon = COALESCE($4,icon), is_expanded = COALESCE($5,is_expanded), sort_order = COALESCE($6,sort_order), filter = COALESCE($7,filter) WHERE id = $1 RETURNING {GROUP_COLS}");
-    let row = sqlx::query_as(&sql)
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(b.name.as_deref().map(str::trim))
         .bind(&b.color)
@@ -690,7 +701,12 @@ async fn list_views(
 ) -> ApiResult<Json<Vec<ViewOut>>> {
     require_list_role(&s.db, user.id, id, Role::Viewer).await?;
     let sql = format!("SELECT {VIEW_COLS} FROM views WHERE list_id = $1 ORDER BY created_at");
-    Ok(Json(sqlx::query_as(&sql).bind(id).fetch_all(&s.db).await?))
+    Ok(Json(
+        sqlx::query_as(sqlx::AssertSqlSafe(sql))
+            .bind(id)
+            .fetch_all(&s.db)
+            .await?,
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -740,7 +756,7 @@ async fn create_view(
     short(&b.name, 100, "name")?;
     check_view(Some(&b.r#type), &b.options, &b.filters)?;
     let sql = format!("INSERT INTO views (id, list_id, name, type, options, filters) VALUES ($1,$2,$3,$4,$5,$6) RETURNING {VIEW_COLS}");
-    let row = sqlx::query_as(&sql)
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(Uuid::new_v4())
         .bind(id)
         .bind(b.name.trim())
@@ -785,7 +801,7 @@ async fn update_view(
     }
     check_view(None, &b.options, &b.filters)?;
     let sql = format!("UPDATE views SET name = COALESCE($2,name), options = COALESCE($3,options), filters = COALESCE($4,filters), updated_at = now() WHERE id = $1 RETURNING {VIEW_COLS}");
-    let row = sqlx::query_as(&sql)
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(b.name.as_deref().map(str::trim))
         .bind(b.options.map(SqlJson))

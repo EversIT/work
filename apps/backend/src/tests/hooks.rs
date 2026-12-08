@@ -1256,10 +1256,10 @@ async fn runs_interrupted_by_a_restart_end_as_failed(db: PgPool) {
         .await);
     let aid: uuid::Uuid = auto.parse().unwrap();
     for ago in ["2 hours", "1 minute"] {
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO automation_runs (id, automation_id, status, started_at)
              VALUES (gen_random_uuid(), $1, 'running', now() - interval '{ago}')"
-        ))
+        )))
         .bind(aid)
         .execute(&db)
         .await

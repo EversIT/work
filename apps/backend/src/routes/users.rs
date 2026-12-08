@@ -187,10 +187,12 @@ async fn delete_me(
         .await?;
     // Ways to sign in disappear with the account (the row stays for authorship).
     for table in ["passkeys", "sso_identities"] {
-        sqlx::query(&format!("DELETE FROM {table} WHERE user_id = $1"))
-            .bind(user.id)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "DELETE FROM {table} WHERE user_id = $1"
+        )))
+        .bind(user.id)
+        .execute(&mut *tx)
+        .await?;
     }
     sqlx::query("DELETE FROM user_integrations WHERE user_id = $1")
         .bind(user.id)
