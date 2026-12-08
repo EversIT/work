@@ -93,18 +93,44 @@ pub(super) fn flag(name: &str) -> bool {
     env::var(name).map(|v| v == "true").unwrap_or(false)
 }
 
+/// A secret made of a few repeated characters (`aaaa...`, a typed placeholder) passes a length
+/// check but is guessable. Random output of `openssl rand` has many distinct bytes.
+fn looks_random(secret: &[u8]) -> bool {
+    let mut seen = [false; 256];
+    for &b in secret {
+        seen[b as usize] = true;
+    }
+    seen.iter().filter(|x| **x).count() >= 12
+}
+
+/// `http://` on this machine only: the host must be exactly `localhost` or a loopback address,
+/// not merely start with it (`http://localhost.example.com`).
+pub fn is_local_http(url: &str) -> bool {
+    let Ok(u) = url::Url::parse(url) else {
+        return false;
+    };
+    u.scheme() == "http"
+        && match u.host() {
+            Some(url::Host::Domain(d)) => d == "localhost",
+            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+            None => false,
+        }
+}
+
 impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         let jwt_secret = required("WORK_JWT_SECRET")?.into_bytes();
-        if jwt_secret.len() < 32 {
+        if jwt_secret.len() < 32 || !looks_random(&jwt_secret) {
             return Err(ConfigError::Invalid(
-                "WORK_JWT_SECRET must be at least 32 bytes (e.g. `openssl rand -base64 48`)".into(),
+                "WORK_JWT_SECRET must be at least 32 random bytes (e.g. `openssl rand -base64 48`)"
+                    .into(),
             ));
         }
         let frontend_url = required("WORK_FRONTEND_URL")?
             .trim_end_matches('/')
             .to_owned();
-        if !(frontend_url.starts_with("https://") || frontend_url.starts_with("http://localhost")) {
+        if !(frontend_url.starts_with("https://") || is_local_http(&frontend_url)) {
             return Err(ConfigError::Invalid(
                 "WORK_FRONTEND_URL must be https:// (http:// is only accepted for localhost)"
                     .into(),
@@ -281,5 +307,39 @@ impl Config {
             webauthn_rp_id: None,
             ai: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_http_only_on_this_machine() {
+        for ok in [
+            "http://localhost",
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://[::1]:3000",
+        ] {
+            assert!(is_local_http(ok), "{ok}");
+        }
+        for bad in [
+            "http://localhost.evil.test",
+            "http://localhostx",
+            "http://example.com",
+            "https://localhost",
+            "localhost",
+        ] {
+            assert!(!is_local_http(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_repeated_character_is_no_secret() {
+        assert!(!looks_random(&[b'a'; 48]));
+        assert!(!looks_random(b"abababababababababababababababab"));
+        assert!(looks_random(b"test-only-secret-test-only-secret-0123"));
+        assert!(looks_random(b"q3Z9kL0pXw8vR2mN5tB7yC1uH4jF6dS0aE+gK/Vt"));
     }
 }

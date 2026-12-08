@@ -105,7 +105,12 @@ pub fn app(state: AppState) -> Router {
             StatusCode::REQUEST_TIMEOUT,
             Duration::from_secs(30),
         ))
-        .layer(TraceLayer::new_for_http()) // logs method/path/status only, never bodies or headers
+        // Method and path only: query strings can carry one-time codes (SSO callbacks, links).
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
+                tracing::info_span!("request", method = %req.method(), path = %req.uri().path())
+            }),
+        )
 }
 
 /// Starts the background workers and serves until the process is told to stop.
