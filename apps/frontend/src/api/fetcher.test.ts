@@ -18,6 +18,20 @@ describe('refreshSession', () => {
     expect(hasAccessToken()).toBe(true);
   });
 
+  it('retries once when another tab rotated the cookie a moment ago', async () => {
+    const fetch = vi
+      .fn<() => Promise<Response>>()
+      .mockResolvedValueOnce(new Response('{}', { status: 409 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'fresh' }), {
+          status: 200,
+        }),
+      );
+    vi.stubGlobal('fetch', fetch);
+    expect(await refreshSession()).toBe('ok');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('is signed out only when the server refuses the session', async () => {
     setAccessToken('old');
     vi.stubGlobal('fetch', answer(401));
