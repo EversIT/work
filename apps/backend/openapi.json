@@ -4934,7 +4934,7 @@
         "tags": [
           "auth"
         ],
-        "summary": "Requires the current password. Every other session is revoked, so a leaked token or cookie\nstops working the moment the password changes.",
+        "summary": "Requires the current password. Every other session and every API token is revoked, so a leaked\ntoken or cookie stops working the moment the password changes.",
         "operationId": "changePassword",
         "requestBody": {
           "content": {
