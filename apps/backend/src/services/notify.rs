@@ -129,9 +129,18 @@ fn ids(v: &Value) -> Vec<Uuid> {
         .collect()
 }
 
+/// One recipient failing (e.g. a mail that cannot be queued) must not keep the others from
+/// being told.
+async fn tell(s: &AppState, n: NewNotification) {
+    let recipient = n.recipient;
+    if let Err(e) = create(s, n).await {
+        tracing::warn!(error = %e, %recipient, "notification not created");
+    }
+}
+
 async fn watchers_of(s: &AppState, card_id: Uuid) -> Result<Vec<Uuid>, sqlx::Error> {
     let rows: Vec<(Uuid,)> = sqlx::query_as(
-        "SELECT w.user_id FROM watchers w WHERE (w.resource_type = 'card' AND w.resource_id = $1)
+        "SELECT DISTINCT w.user_id FROM watchers w WHERE (w.resource_type = 'card' AND w.resource_id = $1)
             OR (w.resource_type = 'list' AND w.resource_id IN (SELECT list_id FROM card_lists WHERE card_id = $1))")
         .bind(card_id).fetch_all(&s.db).await?;
     Ok(rows.into_iter().map(|r| r.0).collect())
@@ -173,7 +182,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                     .filter(|u| !before.contains(u) && Some(**u) != *actor)
                 {
                     if can_see(s, *u, *card_id).await {
-                        create(
+                        tell(
                             s,
                             NewNotification {
                                 recipient: *u,
@@ -184,14 +193,14 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                                 color: Some("blue"),
                             },
                         )
-                        .await?;
+                        .await;
                     }
                 }
                 for u in before
                     .iter()
                     .filter(|u| !after.contains(u) && Some(**u) != *actor)
                 {
-                    create(
+                    tell(
                         s,
                         NewNotification {
                             recipient: *u,
@@ -202,7 +211,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                             color: Some("grey"),
                         },
                     )
-                    .await?;
+                    .await;
                 }
             }
         }
@@ -227,7 +236,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                 .filter(|u| Some(*u) != *actor)
             {
                 if can_see(s, u, *card_id).await {
-                    create(
+                    tell(
                         s,
                         NewNotification {
                             recipient: u,
@@ -238,7 +247,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                             color: Some("purple"),
                         },
                     )
-                    .await?;
+                    .await;
                 }
             }
         }
@@ -254,7 +263,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
             let mut told = vec![];
             for u in mentions.iter().filter(|u| Some(**u) != *actor) {
                 if can_see(s, *u, *card_id).await {
-                    create(
+                    tell(
                         s,
                         NewNotification {
                             recipient: *u,
@@ -265,7 +274,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                             color: Some("orange"),
                         },
                     )
-                    .await?;
+                    .await;
                     told.push(*u);
                 }
             }
@@ -275,7 +284,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                 .filter(|u| Some(*u) != *actor && !told.contains(u))
             {
                 if can_see(s, u, *card_id).await {
-                    create(
+                    tell(
                         s,
                         NewNotification {
                             recipient: u,
@@ -286,7 +295,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                             color: Some("teal"),
                         },
                     )
-                    .await?;
+                    .await;
                 }
             }
         }
