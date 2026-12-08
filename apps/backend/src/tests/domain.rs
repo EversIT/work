@@ -1145,15 +1145,24 @@ async fn automations_run_with_limits(db: PgPool) {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     assert_eq!(title, "Moved: Task");
-    let runs = c
-        .ok(
-            "GET",
-            &format!("/automations/{}/runs", id(&auto)),
-            &w.owner,
-            None,
-        )
-        .await;
-    assert_eq!(runs[0]["status"], "completed");
+    // The run is marked completed after its last step, a moment after the title changed.
+    let mut status = Value::Null;
+    for _ in 0..60 {
+        status = c
+            .ok(
+                "GET",
+                &format!("/automations/{}/runs", id(&auto)),
+                &w.owner,
+                None,
+            )
+            .await[0]["status"]
+            .clone();
+        if status != "running" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(status, "completed");
 
     // A self-triggering automation (field_updated -> set_field on the same field) stops at the depth limit.
     c.ok("POST", &format!("/workspaces/{}/automations", w.ws), &w.owner, Some(json!({
