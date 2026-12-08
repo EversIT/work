@@ -1443,6 +1443,46 @@ fn basic(email: &str, token: &str) -> String {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn changing_the_password_revokes_api_tokens(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let token = c
+        .ok(
+            "POST",
+            "/me/api-tokens",
+            &w.owner,
+            Some(json!({"name": "ci", "scope": "write"})),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(c.api("GET", "/me", &token, None).await.0, StatusCode::OK);
+
+    c.ok(
+        "POST",
+        "/me/password",
+        &w.owner,
+        Some(
+            json!({"current_password": "correct-horse-battery", "new_password": "another-long-password"}),
+        ),
+    )
+    .await;
+    assert_eq!(
+        c.api("GET", "/me", &token, None).await.0,
+        StatusCode::UNAUTHORIZED,
+        "a token minted before the password change no longer works"
+    );
+    assert!(c
+        .ok("GET", "/me/api-tokens", &w.owner, None)
+        .await
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn api_tokens_work_like_jira_tokens_and_cannot_escalate(db: PgPool) {
     let c = Client::new(db);
     let w = world(&c).await;

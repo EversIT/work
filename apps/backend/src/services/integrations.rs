@@ -182,7 +182,7 @@ async fn slack_callback(
         return Err(ApiError::BadRequest("invalid or expired state".into()));
     }
 
-    let res: Value = reqwest::Client::new()
+    let res: Value = slack_http()
         .post("https://slack.com/api/oauth.v2.access")
         .form(&[
             ("code", b.code.as_str()),
@@ -262,7 +262,7 @@ async fn slack_channels(
     user: AuthUser,
 ) -> ApiResult<Json<Vec<ChannelOut>>> {
     let (token, _) = slack_token(&s, user.id).await.ok_or(ApiError::NotFound)?;
-    let res: Value = reqwest::Client::new()
+    let res: Value = slack_http()
         .get("https://slack.com/api/conversations.list")
         .query(&[
             ("types", "public_channel,private_channel"),
@@ -289,6 +289,20 @@ async fn slack_channels(
     ))
 }
 
+/// One client for every call to Slack, with timeouts: a Slack outage must not hold up the request,
+/// nor the event worker that sends notifications one after another.
+fn slack_http() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(10))
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .expect("a client with timeouts only")
+    })
+}
+
 /// Best effort: never fails the caller. Sends a DM and/or a channel message depending on the
 /// user's Slack notification preference.
 pub async fn notify_slack(s: &AppState, user: Uuid, message: &str, url: &str) {
@@ -300,7 +314,7 @@ pub async fn notify_slack(s: &AppState, user: Uuid, message: &str, url: &str) {
         return;
     };
     let text = format!("{message}\n<{url}|Open in work>");
-    let client = reqwest::Client::new();
+    let client = slack_http();
     let mut targets: Vec<String> = vec![];
     if cfg["isDmEnabled"].as_bool().unwrap_or(false) && !slack_user.is_empty() {
         targets.push(slack_user);

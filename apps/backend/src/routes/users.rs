@@ -82,8 +82,8 @@ pub(crate) async fn verify_current(
     }
 }
 
-/// Requires the current password. Every other session is revoked, so a leaked token or cookie
-/// stops working the moment the password changes.
+/// Requires the current password. Every other session and every API token is revoked, so a leaked
+/// token or cookie stops working the moment the password changes.
 #[utoipa::path(post, operation_id = "changePassword", path = "/me/password", tag = "auth",
     request_body = PasswordBody, responses((status = 200, body = OkOut), (status = 400), (status = 403)), security(("bearer" = [])))]
 async fn change_password(
@@ -111,6 +111,13 @@ async fn change_password(
         .execute(&mut *tx)
         .await?;
     sqlx::query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL").bind(user.id).bind(session).execute(&mut *tx).await?;
+    // Like the other sessions, API tokens were issued under the old password and end with it.
+    sqlx::query(
+        "UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user.id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Json(OkOut { ok: true }))
 }
