@@ -18,7 +18,13 @@ updates:
     directory: /
     schedule: { interval: monthly }
     commit-message: { prefix: 'chore(repo)' }
+  # Base images of the Dockerfiles and the images of the compose stack. The path was /deploy,
+  # which does not exist, so these were never updated.
   - package-ecosystem: docker
-    directory: /deploy
+    directories: [/packages/docker]
     schedule: { interval: monthly }
-    commit-message: { prefix: 'chore(repo)' }
+    commit-message: { prefix: 'chore(docker)' }
+  - package-ecosystem: docker-compose
+    directories: [/packages/deploy]
+    schedule: { interval: monthly }
+    commit-message: { prefix: 'chore(deploy)' }
