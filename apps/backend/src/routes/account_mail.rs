@@ -69,16 +69,7 @@ async fn system_info(State(s): State<AppState>) -> Json<SystemInfo> {
 }
 
 fn client_ip(s: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
-    if s.config.trust_forwarded_for {
-        if let Some(last) = headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit(',').next())
-        {
-            return last.trim().to_owned();
-        }
-    }
-    peer.ip().to_string()
+    crate::security::client_ip::client_ip(&s.config, headers, peer)
 }
 
 #[derive(Deserialize, ToSchema)]

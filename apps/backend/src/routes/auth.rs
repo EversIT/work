@@ -39,16 +39,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 pub(crate) fn client_ip(state: &AppState, headers: &HeaderMap, peer: SocketAddr) -> String {
-    if state.config.trust_forwarded_for {
-        if let Some(last) = headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.rsplit(',').next())
-        {
-            return last.trim().to_owned();
-        }
-    }
-    peer.ip().to_string()
+    crate::security::client_ip::client_ip(&state.config, headers, peer)
 }
 
 pub(crate) async fn throttle(state: &AppState, key: &str) -> ApiResult<()> {
