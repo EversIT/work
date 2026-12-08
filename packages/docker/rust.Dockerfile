@@ -7,7 +7,8 @@
 # a mismatch fails at container start ("GLIBC_x.xx not found"), not at build time. Local builds on
 # macOS/Windows cannot use `build` (it produces a native binary, not a Linux ELF): use the
 # `container:local` target, which builds the Linux binary inside a container first.
-FROM docker.io/ubuntu:24.04 AS runner
+# The digest makes builds reproducible; Dependabot moves it forward.
+FROM docker.io/ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS runner
 
 ARG APP_NAME
 ARG GIT_HASH=unknown

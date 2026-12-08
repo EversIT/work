@@ -32,8 +32,8 @@ jobs:
       TEST_S3_BUCKET: work-test
       TEST_AZURE_ENDPOINT: http://127.0.0.1:10000
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm }
       - name: Start storage emulators (S3 and Azure Blob) with a throw-away key
         run: |
@@ -46,7 +46,7 @@ jobs:
       - run: rustup show
       # `.cargo/config.toml` puts the build output in dist/target; the cache must look there, or every
       # run compiles all ~400 crates from scratch.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: '. -> dist/target'
       - run: npm ci --ignore-scripts
@@ -61,31 +61,46 @@ jobs:
   backend-lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm }
       - run: rustup show
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: '. -> dist/target'
       - run: npm ci --ignore-scripts
       - run: cargo fmt --all -- --check
       - run: npx nx run backend:lint
+  # The oldest Rust the backend promises to build with (`rust-version` in Cargo.toml). The
+  # toolchain in rust-toolchain.toml follows stable; this keeps the promise honest.
+  backend-msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the minimum supported Rust
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)
+          rustup toolchain install "$msrv" --profile minimal
+          echo "MSRV=$msrv" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: '. -> dist/target'
+          key: msrv
+      - run: cargo +"$MSRV" check -p backend --all-targets --locked
   # Reads Cargo.lock only; nothing is compiled, so it needs neither the Rust cache nor Node.
   backend-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      # A prebuilt binary: `cargo install` compiled cargo-audit from source on every run.
-      - uses: taiki-e/install-action@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
         with:
           tool: cargo-audit
       - run: cargo audit
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm }
       - run: npm ci --ignore-scripts
       - run: npm audit --omit=dev --audit-level=high
@@ -95,13 +110,13 @@ jobs:
     runs-on: ubuntu-latest
     needs: [backend, backend-lint, backend-audit, frontend]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm }
       - run: rustup show
       # `.cargo/config.toml` puts the build output in dist/target; the cache must look there, or every
       # run compiles all ~400 crates from scratch.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: '. -> dist/target'
       - run: npm ci --ignore-scripts
