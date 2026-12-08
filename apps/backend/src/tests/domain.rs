@@ -3948,3 +3948,27 @@ async fn the_activity_stream_delivers_a_new_comment_over_http(db: PgPool) {
     }
     assert!(seen.contains(r#""t":"created""#), "{seen}");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn live_streams_are_never_compressed(db: PgPool) {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    let c = crate::tests::harness::Client::new(db);
+    let (token, _, _) = c.register("stream@example.test").await;
+    let mut req = Request::builder()
+        .uri("/api/v1/events")
+        .header("authorization", format!("Bearer {token}"))
+        .header("accept-encoding", "gzip, br")
+        .body(Body::empty())
+        .unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        "127.0.0.1:9999".parse::<std::net::SocketAddr>().unwrap(),
+    ));
+    let resp = c.app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), axum::http::StatusCode::OK);
+    assert!(
+        resp.headers().get("content-encoding").is_none(),
+        "a compressed stream would be buffered"
+    );
+}

@@ -229,39 +229,69 @@ pub async fn list_access(
     Ok((scope, role))
 }
 
+/// Project, workspace, the caller's project role and restriction, whether the card is in any
+/// list, and the best role the caller has through one of them (as a rank).
+type CardAccessRow = (Uuid, Uuid, Option<String>, Option<bool>, bool, Option<i32>);
+
 /// A card is reachable through any list it is in. A card in no list falls back to the project
 /// role, except for restricted members, who have no access to it.
+///
+/// Every request about an issue passes here, so it is one query: the same rules as
+/// `require_membership` and `list_role`, applied to all of the card's lists at once.
 pub async fn require_card_role(
     db: &PgPool,
     user_id: Uuid,
     card_id: Uuid,
     min: Role,
 ) -> ApiResult<Scope> {
-    let row: Option<(Uuid, Uuid)> = sqlx::query_as(
-        "SELECT w.project_id, c.workspace_id FROM cards c JOIN workspaces w ON w.id = c.workspace_id
-         WHERE c.id = $1 AND c.deleted_at IS NULL",
-    )
-    .bind(card_id)
-    .fetch_optional(db)
-    .await?;
-    let (project_id, workspace_id) = row.ok_or(ApiError::NotFound)?;
-    let member = require_membership(db, user_id, project_id, Role::Viewer).await?;
-    let (project_role, restricted) = member;
-    let lists: Vec<(Uuid,)> = sqlx::query_as("SELECT list_id FROM card_lists WHERE card_id = $1")
-        .bind(card_id)
-        .fetch_all(db)
-        .await?;
-    let mut best = if lists.is_empty() && !restricted {
-        Some(project_role)
-    } else {
-        None
+    // Roles as ranks, so the best of several can be taken: viewer 1 ... owner 4.
+    let rank = |col: &str| {
+        format!(
+            "CASE {col} WHEN 'viewer' THEN 1 WHEN 'member' THEN 2 WHEN 'admin' THEN 3 WHEN 'owner' THEN 4 END"
+        )
     };
-    for (list_id,) in lists {
-        if let Some((r, _)) = list_role(db, user_id, member, list_id).await? {
-            best = best.max(Some(r));
-        }
-    }
-    let role = best.ok_or(ApiError::NotFound)?;
+    let (project_rank, list_grant, space_grant) =
+        (rank("m.role"), rank("lg.role"), rank("sg.role"));
+    let sql = format!(
+        "SELECT w.project_id, c.workspace_id, m.role, m.restricted,
+                EXISTS (SELECT 1 FROM card_lists x WHERE x.card_id = c.id) AS in_lists,
+                (SELECT max(CASE WHEN (l.access_type = 'public' AND s.access_type = 'public' AND NOT m.restricted)
+                                       OR {project_rank} >= 3
+                                  THEN {project_rank}
+                                  ELSE GREATEST({list_grant}, {space_grant}) END)
+                   FROM card_lists cl
+                   JOIN lists l ON l.id = cl.list_id AND l.deleted_at IS NULL
+                   JOIN spaces s ON s.id = l.space_id AND s.deleted_at IS NULL
+                   LEFT JOIN resource_grants lg ON lg.resource_type = 'list' AND lg.resource_id = l.id AND lg.user_id = $2
+                   LEFT JOIN resource_grants sg ON sg.resource_type = 'space' AND sg.resource_id = s.id AND sg.user_id = $2
+                  WHERE cl.card_id = c.id) AS list_rank
+           FROM cards c
+           JOIN workspaces w ON w.id = c.workspace_id
+           LEFT JOIN project_members m ON m.project_id = w.project_id AND m.user_id = $2
+          WHERE c.id = $1 AND c.deleted_at IS NULL"
+    );
+    let row: Option<CardAccessRow> = sqlx::query_as(&sql)
+        .bind(card_id)
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?;
+    let (project_id, workspace_id, role, restricted, in_lists, list_rank) =
+        row.ok_or(ApiError::NotFound)?;
+    // Not a member: the card does not exist for them.
+    let project_role = role
+        .as_deref()
+        .and_then(Role::parse)
+        .ok_or(ApiError::NotFound)?;
+    let restricted = restricted.unwrap_or(false);
+    let from_lists = list_rank.and_then(|r| match r {
+        1 => Some(Role::Viewer),
+        2 => Some(Role::Member),
+        3 => Some(Role::Admin),
+        4 => Some(Role::Owner),
+        _ => None,
+    });
+    let from_project = (!in_lists && !restricted).then_some(project_role);
+    let role = from_project.max(from_lists).ok_or(ApiError::NotFound)?;
     if role < min {
         return Err(ApiError::Forbidden);
     }
