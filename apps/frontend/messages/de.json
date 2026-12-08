@@ -65,7 +65,8 @@
       "too_many": "Zu viele Versuche. Bitte warten Sie eine Minute und versuchen Sie es erneut.",
       "failed": "Die Anmeldung über den Anbieter ist fehlgeschlagen. Bitte erneut versuchen."
     },
-    "passkeyLogin": "Mit Passkey anmelden"
+    "passkeyLogin": "Mit Passkey anmelden",
+    "reconnecting": "Der Server ist nicht erreichbar. Neuer Versuch läuft…"
   },
   "home": {
     "title": "Projekte",

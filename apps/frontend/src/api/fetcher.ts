@@ -22,7 +22,6 @@ export class ApiError extends Error {
 }
 
 let accessToken: string | null = null;
-let refreshing: Promise<boolean> | null = null;
 
 export function setAccessToken(token: string | null) {
   accessToken = token;
@@ -45,12 +44,20 @@ const AUTH_PATHS = [
   '/api/v1/auth/refresh',
 ];
 
-export async function refreshAccessToken(): Promise<boolean> {
+/**
+ * Gets a new access token with the refresh cookie. Only a refusal (401/403) means the session is
+ * over; a server error or a lost connection (e.g. during a deployment) is `unavailable`, and the
+ * session may well still be valid.
+ */
+export type RefreshResult = 'ok' | 'signed-out' | 'unavailable';
+let refreshing: Promise<RefreshResult> | null = null;
+
+export async function refreshSession(): Promise<RefreshResult> {
   if (isDemo()) {
     accessToken = 'demo';
-    return true;
+    return 'ok';
   }
-  refreshing ??= (async () => {
+  refreshing ??= (async (): Promise<RefreshResult> => {
     try {
       const call = () =>
         fetch('/api/v1/auth/refresh', {
@@ -60,20 +67,25 @@ export async function refreshAccessToken(): Promise<boolean> {
       let res = await call();
       // 409: another tab rotated the cookie a moment ago; the browser holds the new one now.
       if (res.status === 409) res = await call();
-      if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
         accessToken = null;
-        return false;
+        return 'signed-out';
       }
+      if (!res.ok) return 'unavailable';
       const body = (await res.json()) as { access_token: string };
       accessToken = body.access_token;
-      return true;
+      return 'ok';
     } catch {
-      return false;
+      return 'unavailable';
     } finally {
       refreshing = null;
     }
   })();
   return refreshing;
+}
+
+export async function refreshAccessToken(): Promise<boolean> {
+  return (await refreshSession()) === 'ok';
 }
 
 async function send(url: string, options: RequestInit): Promise<Response> {
@@ -103,12 +115,11 @@ export async function apiFetch<T>(
 
   let res = await send(url, options);
 
-  if (
-    res.status === 401 &&
-    !AUTH_PATHS.includes(path) &&
-    (await refreshAccessToken())
-  ) {
-    res = await send(url, options);
+  if (res.status === 401 && !AUTH_PATHS.includes(path)) {
+    const refreshed = await refreshSession();
+    if (refreshed === 'ok') res = await send(url, options);
+    // The session may still be valid; report the outage, not a sign-out.
+    else if (refreshed === 'unavailable') throw new ApiError(503, undefined);
   }
 
   const text = await res.text();

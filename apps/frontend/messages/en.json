@@ -65,7 +65,8 @@
       "too_many": "Too many attempts. Please wait a minute and try again.",
       "failed": "Signing in with the provider failed. Please try again."
     },
-    "passkeyLogin": "Sign in with a passkey"
+    "passkeyLogin": "Sign in with a passkey",
+    "reconnecting": "Can't reach the server. Trying again…"
   },
   "home": {
     "title": "Projects",

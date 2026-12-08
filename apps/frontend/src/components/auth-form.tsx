@@ -24,6 +24,7 @@ import {
   useRegister,
 } from '../api/generated/auth/auth';
 import { useGetSystemInfo } from '../api/generated/system/system';
+import { useQueryClient } from '@tanstack/react-query';
 import { body } from '../lib/api';
 import { getPasskey, passkeysSupported } from '../lib/passkeys';
 import { rememberNext, safeNext } from '../lib/redirect';
@@ -62,6 +63,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const login = useLogin();
   const register = useRegister();
   const mfaVerify = useMfaVerify();
+  const qc = useQueryClient();
   const info = body(useGetSystemInfo().data);
   // Sign-up with e-mail confirmation asks for the password only once the address is confirmed.
   const askPassword =
@@ -86,6 +88,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
         id: cred.id,
         response: cred.response,
       });
+      // A different account may have used this tab before: show nothing of theirs.
+      qc.clear();
       router.replace(next);
     } catch (e) {
       // Cancelling the browser dialog is not an error worth a message.
@@ -157,6 +161,8 @@ export function AuthForm({ mode }: { mode: Mode }) {
           return;
         }
       }
+      // A different account may have used this tab before: show nothing of theirs.
+      qc.clear();
       router.replace(next);
     } catch (e) {
       setError(message(e));
