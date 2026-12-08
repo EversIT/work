@@ -97,6 +97,17 @@ impl Storage {
         }
     }
 
+    /// Removes stored files after the rows that pointed to them are gone (a deleted project or
+    /// account), in the background: the request does not wait, and a failure is only logged.
+    pub fn delete_later(&self, keys: Vec<String>) {
+        let store = self.clone();
+        tokio::spawn(async move {
+            for key in keys.iter().filter_map(|k| Uuid::parse_str(k).ok()) {
+                store.delete(key).await;
+            }
+        });
+    }
+
     pub async fn delete(&self, key: Uuid) {
         if let Err(e) = self.0.delete(&Self::path(key)).await {
             tracing::warn!(error = %e, %key, "deleting a stored file failed");
