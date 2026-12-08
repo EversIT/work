@@ -116,7 +116,7 @@ async fn repeated_failures_lock_the_account_without_revealing_it(db: PgPool) {
 
     // Only for the address that guessed: the owner signs in from anywhere else.
     assert_eq!(
-        login(&c.from_peer(2), &email, PASSWORD).await.0,
+        login(&c.seen_from(2), &email, PASSWORD).await.0,
         StatusCode::OK
     );
     assert_eq!(
@@ -126,9 +126,9 @@ async fn repeated_failures_lock_the_account_without_revealing_it(db: PgPool) {
     );
 
     // The lock runs out by itself.
-    sqlx::query(&format!(
-        "UPDATE login_locks SET locked_until = now() - interval '1 minute' WHERE user_id = (SELECT id FROM users WHERE email = $1)"
-    ))
+    sqlx::query(
+        "UPDATE login_locks SET locked_until = now() - interval '1 minute' WHERE user_id = (SELECT id FROM users WHERE email = $1)",
+    )
     .bind(&email)
     .execute(&db)
     .await

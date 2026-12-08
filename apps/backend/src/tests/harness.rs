@@ -35,7 +35,7 @@ impl Client {
     }
 
     /// The same server, seen from another client address (`10.0.0.<peer>`).
-    pub(crate) fn from_peer(&self, peer: u8) -> Client {
+    pub(crate) fn seen_from(&self, peer: u8) -> Client {
         Client {
             peer,
             ..self.clone_client()
