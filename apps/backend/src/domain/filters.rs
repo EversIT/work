@@ -391,9 +391,9 @@ fn push_leaf(qb: &mut QueryBuilder<'_, Postgres>, leaf: &Leaf, ctx: &Ctx) -> Api
                                 v[0].parse::<f64>().map_err(|_| bad("not a number"))?,
                                 v[1].parse::<f64>().map_err(|_| bad("not a number"))?,
                             );
-                            qb.push("((c.data ->> ")
+                            qb.push("(work_try_numeric(c.data ->> ")
                                 .push_bind(slug.clone())
-                                .push(")::numeric BETWEEN ")
+                                .push(") BETWEEN ")
                                 .push_bind(a)
                                 .push("::float8::numeric AND ")
                                 .push_bind(b)
@@ -426,9 +426,9 @@ fn push_leaf(qb: &mut QueryBuilder<'_, Postgres>, leaf: &Leaf, ctx: &Ctx) -> Api
                     match kind {
                         Kind::Num => {
                             let n = t.parse::<f64>().map_err(|_| bad("not a number"))?;
-                            qb.push("((c.data ->> ")
+                            qb.push("(work_try_numeric(c.data ->> ")
                                 .push_bind(slug.clone())
-                                .push(")::numeric ")
+                                .push(") ")
                                 .push(sql)
                                 .push(" ")
                                 .push_bind(n)
@@ -439,9 +439,9 @@ fn push_leaf(qb: &mut QueryBuilder<'_, Postgres>, leaf: &Leaf, ctx: &Ctx) -> Api
                                 return Err(bad("checkbox supports eq/ne only"));
                             }
                             let b = t.parse::<bool>().map_err(|_| bad("not a boolean"))?;
-                            qb.push("((c.data ->> ")
+                            qb.push("(work_try_boolean(c.data ->> ")
                                 .push_bind(slug.clone())
-                                .push(")::boolean ")
+                                .push(") ")
                                 .push(sql)
                                 .push(" ")
                                 .push_bind(b)
@@ -636,7 +636,7 @@ mod tests {
         assert!(
             sql(json!({"and":[{"field":"data.amount","operator":"gt","value":5}]}))
                 .unwrap()
-                .contains("::numeric")
+                .contains("work_try_numeric(")
         );
         assert!(sql(json!({"and":[{"field":"data.done","operator":"gt","value":true}]})).is_err());
         assert!(

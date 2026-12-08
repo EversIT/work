@@ -3475,3 +3475,34 @@ async fn migration_dedupes_workspace_keys(db: PgPool) {
         .await;
     assert!(dup.is_err(), "the unique index is in place");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_malformed_comment_does_not_break_the_activity_feed(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let card = new_card(&c, &w, &w.owner, json!({"title": "Feed"})).await;
+    // Only tasks validate `dueAt` and `isCompleted`; a comment may carry anything.
+    c.ok(
+        "POST",
+        &format!("/cards/{}/activities", id(&card)),
+        &w.owner,
+        Some(json!({"type": "comment", "content": {"content": "x", "dueAt": "kaputt", "isCompleted": "maybe"}})),
+    )
+    .await;
+    for q in [
+        "due_start=2026-01-01T00:00:00Z",
+        "due_end=2030-01-01T00:00:00Z",
+        "completed=true",
+    ] {
+        let (st, v) = c
+            .api(
+                "GET",
+                &format!("/workspaces/{}/activities?{q}", w.ws),
+                &w.owner,
+                None,
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK, "{q}: {v}");
+    }
+}

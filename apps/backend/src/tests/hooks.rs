@@ -1106,6 +1106,64 @@ async fn date_triggers_fire_once_per_date_and_respect_scope_and_state(db: PgPool
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn a_value_that_is_no_date_does_not_stop_the_scheduler(db: PgPool) {
+    use chrono::{Duration as D, Utc};
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let now = Utc::now();
+    let steps = json!([{"action_type": "create_comment", "config": {"content": "fired"}}]);
+    let make = |field: &str| {
+        let body = json!({"name": field, "is_enabled": true, "trigger_type": "date_arrives",
+            "trigger_config": {"field": field}, "steps": steps.clone()});
+        let (c, ws, owner) = (&c, w.ws.clone(), w.owner.clone());
+        async move {
+            id(&c
+                .ok(
+                    "POST",
+                    &format!("/workspaces/{ws}/automations"),
+                    &owner,
+                    Some(body),
+                )
+                .await)
+        }
+    };
+    // Picked by mistake: a text field whose value only starts like a date.
+    let on_title = make("title").await;
+    let on_due = make("due_at").await;
+    c.ok(
+        "POST",
+        &format!("/lists/{}/cards", w.list),
+        &w.owner,
+        Some(json!({"data": {"title": "2026-02-30 launch"}})),
+    )
+    .await;
+    c.ok(
+        "POST",
+        &format!("/lists/{}/cards", w.list),
+        &w.owner,
+        Some(json!({"data": {"title": "Ship", "due_at": (now - D::minutes(1)).to_rfc3339()}})),
+    )
+    .await;
+
+    crate::services::scheduler::tick(&c.state, now + D::seconds(30))
+        .await
+        .expect("the tick completes");
+    let runs = |aid: String| {
+        let (c, owner) = (&c, w.owner.clone());
+        async move {
+            c.ok("GET", &format!("/automations/{aid}/runs"), &owner, None)
+                .await
+                .as_array()
+                .unwrap()
+                .len()
+        }
+    };
+    assert_eq!(runs(on_title).await, 0, "not a date: never fires");
+    assert_eq!(runs(on_due).await, 1, "the other automation still runs");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn only_one_scheduler_works_at_a_time_and_downtime_catches_up_a_bounded_window(db: PgPool) {
     use chrono::{Duration as D, Utc};
     let c = Client::new(db.clone());

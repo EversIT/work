@@ -533,9 +533,9 @@ async fn search_cards(
                 .ok_or_else(|| bad("unknown sort_by"))?;
             let ty = types.get(slug).ok_or_else(|| bad("unknown sort field"))?;
             if matches!(ty.as_str(), "number" | "percentage" | "currency") {
-                qb.push(" ORDER BY (c.data ->> ")
+                qb.push(" ORDER BY work_try_numeric(c.data ->> ")
                     .push_bind(slug.to_owned())
-                    .push(")::numeric")
+                    .push(")")
                     .push(dir);
             } else {
                 qb.push(" ORDER BY (c.data ->> ")
