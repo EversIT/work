@@ -66,7 +66,8 @@ export function CrmHeader({
             {email && (
               <a
                 className="flex items-center gap-1 text-accent hover:underline"
-                href={`mailto:${encodeURI(email)}`}
+                // A whole address only: `?cc=` or `&` in the value must not add recipients.
+                href={`mailto:${encodeURIComponent(email)}`}
               >
                 <Mail size={14} />
                 {email}
@@ -131,7 +132,14 @@ export function CrmHeader({
     const probability = num(d.probability);
     const close = str(d.expected_close);
     const days = close
-      ? Math.ceil((new Date(close).getTime() - now) / 86_400_000)
+      ? // `2026-03-01` is midnight here, not in UTC (which is the day before west of it).
+        Math.ceil(
+          (new Date(
+            /^\d{4}-\d{2}-\d{2}$/.test(close) ? `${close}T00:00:00` : close,
+          ).getTime() -
+            now) /
+            86_400_000,
+        )
       : null;
     return (
       <section

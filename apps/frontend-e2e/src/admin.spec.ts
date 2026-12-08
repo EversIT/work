@@ -18,26 +18,17 @@ async function testAiConnectionUntilReady(
   url: string,
   attempts = 5,
 ) {
-  for (let i = 0; i < attempts; i++) {
+  // The model server may still be starting: test again until it answers. Playwright's retry
+  // intervals replace the fixed waits between the attempts.
+  await expect(async () => {
     await ai.getByLabel('Server address').fill(url);
     await ai.getByTestId('ai-test').click();
-
     const result = ai.getByTestId('ai-test-result');
     await expect(result).not.toBeEmpty();
-
-    const text = (await result.textContent())?.trim();
-    if (text === 'The model answered.') {
-      return;
-    }
-
-    if (i < attempts - 1) {
-      await page.waitForTimeout(500);
-    }
-  }
-
-  await expect(ai.getByTestId('ai-test-result')).toHaveText(
-    'The model answered.',
-  );
+    await expect(result).toHaveText('The model answered.', { timeout: 1_000 });
+  }).toPass({ intervals: [500, 1_000], timeout: attempts * 2_000 });
+  // The page itself is not needed any more; kept for the callers' signature.
+  void page;
 }
 
 test('the administrator sees the instance and changes its name, colour and favicon', async ({
