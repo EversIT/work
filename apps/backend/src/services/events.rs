@@ -58,13 +58,30 @@ pub fn emit(state: &AppState, event: Event) {
     let _ = state.events.send(event);
 }
 
+/// How many events are handled at the same time. Handling can wait on the network (Slack, mail,
+/// webhook steps of up to 10 s each), so one slow event must not hold up all the others.
+const WORKERS: usize = 8;
+
 pub async fn run_worker(state: AppState, mut rx: EventReceiver) {
+    let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(WORKERS));
     while let Some(event) = rx.recv().await {
-        if let Err(e) = crate::services::notify::handle_event(&state, &event).await {
-            tracing::warn!(error = %e, "notification handler failed");
-        }
-        if let Err(e) = crate::domain::automations::handle_event(&state, &event).await {
-            tracing::warn!(error = %e, "automation handler failed");
-        }
+        // The semaphore is fair, so events still start in the order they were emitted.
+        let Ok(slot) = slots.clone().acquire_owned().await else {
+            return;
+        };
+        let state = state.clone();
+        tokio::spawn(async move {
+            handle(&state, &event).await;
+            drop(slot);
+        });
+    }
+}
+
+async fn handle(state: &AppState, event: &Event) {
+    if let Err(e) = crate::services::notify::handle_event(state, event).await {
+        tracing::warn!(error = %e, "notification handler failed");
+    }
+    if let Err(e) = crate::domain::automations::handle_event(state, event).await {
+        tracing::warn!(error = %e, "automation handler failed");
     }
 }

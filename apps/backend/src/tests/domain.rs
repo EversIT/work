@@ -194,6 +194,48 @@ async fn hierarchy_defaults_and_card_lifecycle(db: PgPool) {
         StatusCode::BAD_REQUEST,
         "a card cannot become a child of its own descendant"
     );
+    // A refused request changes nothing: the parent is not moved when the data is invalid.
+    let other = id(&new_card(&c, &w, &w.owner, json!({"title": "Other"})).await);
+    let (st, _) = c
+        .api(
+            "PATCH",
+            &format!("/cards/{kid}"),
+            &w.owner,
+            Some(json!({"parent_id": other, "data": {"no_such_field": 1}})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        c.ok("GET", &format!("/cards/{kid}"), &w.owner, None).await["parent_id"],
+        cid
+    );
+    // `null` makes it a top-level card again; leaving the key out keeps the parent.
+    c.ok(
+        "PATCH",
+        &format!("/cards/{kid}"),
+        &w.owner,
+        Some(json!({"data": {"title": "Sub, renamed"}})),
+    )
+    .await;
+    assert_eq!(
+        c.ok("GET", &format!("/cards/{kid}"), &w.owner, None).await["parent_id"],
+        cid
+    );
+    c.ok(
+        "PATCH",
+        &format!("/cards/{kid}"),
+        &w.owner,
+        Some(json!({"parent_id": null})),
+    )
+    .await;
+    assert!(c.ok("GET", &format!("/cards/{kid}"), &w.owner, None).await["parent_id"].is_null());
+    c.ok(
+        "PATCH",
+        &format!("/cards/{kid}"),
+        &w.owner,
+        Some(json!({"parent_id": cid})),
+    )
+    .await;
     c.ok("DELETE", &format!("/cards/{cid}"), &w.owner, None)
         .await;
     assert_eq!(
@@ -3474,4 +3516,211 @@ async fn migration_dedupes_workspace_keys(db: PgPool) {
         .execute(&db)
         .await;
     assert!(dup.is_err(), "the unique index is in place");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_malformed_comment_does_not_break_the_activity_feed(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let card = new_card(&c, &w, &w.owner, json!({"title": "Feed"})).await;
+    // Only tasks validate `dueAt` and `isCompleted`; a comment may carry anything.
+    c.ok(
+        "POST",
+        &format!("/cards/{}/activities", id(&card)),
+        &w.owner,
+        Some(json!({"type": "comment", "content": {"content": "x", "dueAt": "kaputt", "isCompleted": "maybe"}})),
+    )
+    .await;
+    for q in [
+        "due_start=2026-01-01T00:00:00Z",
+        "due_end=2030-01-01T00:00:00Z",
+        "completed=true",
+    ] {
+        let (st, v) = c
+            .api(
+                "GET",
+                &format!("/workspaces/{}/activities?{q}", w.ws),
+                &w.owner,
+                None,
+            )
+            .await;
+        assert_eq!(st, StatusCode::OK, "{q}: {v}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_field_made_required_later_does_not_lock_older_cards(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let card = new_card(&c, &w, &w.owner, json!({"title": "Older"})).await;
+    let field = c
+        .ok(
+            "POST",
+            &format!("/workspaces/{}/fields", w.ws),
+            &w.owner,
+            Some(json!({"name": "Owner", "slug": "owner", "type": "text"})),
+        )
+        .await;
+    c.ok(
+        "PATCH",
+        &format!("/fields/{}", id(&field)),
+        &w.owner,
+        Some(json!({"required": true})),
+    )
+    .await;
+    let patch = |data: Value| {
+        let (c, owner, path) = (&c, w.owner.clone(), format!("/cards/{}", id(&card)));
+        async move {
+            c.api("PATCH", &path, &owner, Some(json!({ "data": data })))
+                .await
+                .0
+        }
+    };
+    assert_eq!(
+        patch(json!({"title": "Older, renamed"})).await,
+        StatusCode::OK,
+        "editing another field still works"
+    );
+    assert_eq!(patch(json!({"owner": "Ada"})).await, StatusCode::OK);
+    assert_eq!(
+        patch(json!({"owner": null})).await,
+        StatusCode::BAD_REQUEST,
+        "a required field cannot be cleared"
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn card_types_keep_lists_working_and_their_template(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let ct = id(&c
+        .ok(
+            "POST",
+            &format!("/workspaces/{}/card-types", w.ws),
+            &w.owner,
+            Some(json!({"name": "Incident", "title_template": "INC {{number}}"})),
+        )
+        .await);
+    // Renaming keeps the template; an empty string removes it.
+    let renamed = c
+        .ok(
+            "PATCH",
+            &format!("/card-types/{ct}"),
+            &w.owner,
+            Some(json!({"name": "Incidents"})),
+        )
+        .await;
+    assert_eq!(renamed["title_template"], "INC {{number}}");
+    let cleared = c
+        .ok(
+            "PATCH",
+            &format!("/card-types/{ct}"),
+            &w.owner,
+            Some(json!({"name": "Incidents", "title_template": ""})),
+        )
+        .await;
+    assert!(cleared["title_template"].is_null());
+
+    // The default type of a list cannot be deleted: new issues there would all be refused.
+    c.ok(
+        "PATCH",
+        &format!("/lists/{}", w.list),
+        &w.owner,
+        Some(json!({"default_card_type_id": ct})),
+    )
+    .await;
+    let (st, _) = c
+        .api("DELETE", &format!("/card-types/{ct}"), &w.owner, None)
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    new_card(&c, &w, &w.owner, json!({"title": "Still possible"})).await;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_stage_with_only_deleted_cards_can_be_deleted(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let stage = id(&c
+        .ok(
+            "POST",
+            &format!("/lists/{}/stages", w.list),
+            &w.owner,
+            Some(json!({"name": "Parking"})),
+        )
+        .await);
+    let card = id(&new_card(&c, &w, &w.owner, json!({"title": "Parked"})).await);
+    c.ok(
+        "PUT",
+        &format!("/cards/{card}/lists/{}", w.list),
+        &w.owner,
+        Some(json!({"stage_id": stage})),
+    )
+    .await;
+    let (st, _) = c
+        .api("DELETE", &format!("/stages/{stage}"), &w.owner, None)
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT, "a live card is still in it");
+    c.ok("DELETE", &format!("/cards/{card}"), &w.owner, None)
+        .await;
+    c.ok("DELETE", &format!("/stages/{stage}"), &w.owner, None)
+        .await;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn mcp_transitions_need_a_role_in_the_list_that_changes(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    // The issue lives in a private list first and is shared into a second list.
+    let private = new_list(&c, &w, "Private").await;
+    c.ok(
+        "PATCH",
+        &format!("/lists/{private}"),
+        &w.owner,
+        Some(json!({"access_type": "private"})),
+    )
+    .await;
+    let shared = new_list(&c, &w, "Shared").await;
+    let card = card_in(&c, &w, &private, json!({"title": "Two lists"})).await;
+    let stage = c
+        .ok("GET", &format!("/lists/{shared}"), &w.owner, None)
+        .await["stages"][0]["id"]
+        .clone();
+    c.ok(
+        "PUT",
+        &format!("/cards/{card}/lists/{shared}"),
+        &w.owner,
+        Some(json!({"stage_id": stage})),
+    )
+    .await;
+    let key = c.ok("GET", &format!("/cards/{card}"), &w.owner, None).await["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (member, _, _) = join_list(&c, &w.owner, &shared, "shared@example.test", "member").await;
+
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "transition_issue", "arguments": {"key": key, "status": "Done"}}});
+    let r = c.ok("POST", "/mcp", &member, Some(call)).await;
+    assert_eq!(
+        r["result"]["isError"], true,
+        "the stage would change in the private list: {r}"
+    );
+    let lists = c.ok("GET", &format!("/cards/{card}"), &w.owner, None).await["lists"].clone();
+    let first = lists
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|l| l["list_id"] == json!(private))
+        .unwrap()
+        .clone();
+    let todo = c
+        .ok("GET", &format!("/lists/{private}"), &w.owner, None)
+        .await["stages"][0]["id"]
+        .clone();
+    assert_eq!(first["list_stage_id"], todo, "unchanged");
 }

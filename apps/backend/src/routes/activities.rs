@@ -301,9 +301,9 @@ async fn workspace_activities(
          WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND a.type <> 'update'
            AND ($2::text IS NULL OR a.type = $2)
            AND ($3::text IS NULL OR a.content -> 'assignee' ? $3)
-           AND ($4::boolean IS NULL OR COALESCE((a.content ->> 'isCompleted')::boolean, false) = $4)
-           AND ($5::timestamptz IS NULL OR (a.content ->> 'dueAt')::timestamptz >= $5)
-           AND ($6::timestamptz IS NULL OR (a.content ->> 'dueAt')::timestamptz <= $6)
+           AND ($4::boolean IS NULL OR COALESCE(work_try_boolean(a.content ->> 'isCompleted'), false) = $4)
+           AND ($5::timestamptz IS NULL OR work_try_timestamptz(a.content ->> 'dueAt') >= $5)
+           AND ($6::timestamptz IS NULL OR work_try_timestamptz(a.content ->> 'dueAt') <= $6)
            AND {vis}
          ORDER BY a.created_at DESC LIMIT $7 OFFSET $8"
     );

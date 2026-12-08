@@ -432,24 +432,44 @@ async fn delete_stage(
 ) -> ApiResult<Json<OkOut>> {
     let list_id = stage_list(&s, id).await?;
     require_list_role(&s.db, user.id, list_id, Role::Admin).await?;
-    let n: (i64,) = sqlx::query_as("SELECT count(*) FROM card_lists WHERE list_stage_id = $1")
+    let mut tx = s.db.begin().await?;
+    // Locking the stage makes a concurrent move into it wait until this request is done.
+    sqlx::query("SELECT id FROM list_stages WHERE id = $1 FOR UPDATE")
         .bind(id)
-        .fetch_one(&s.db)
+        .execute(&mut *tx)
         .await?;
-    if n.0 > 0 {
-        return Err(ApiError::Conflict);
-    } // move the cards first
-    let stages: (i64,) = sqlx::query_as("SELECT count(*) FROM list_stages WHERE list_id = $1")
-        .bind(list_id)
-        .fetch_one(&s.db)
+    // Deleted cards do not count: the stage looks empty, so it must be deletable.
+    let (live,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM card_lists cl JOIN cards c ON c.id = cl.card_id
+          WHERE cl.list_stage_id = $1 AND c.deleted_at IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if live > 0 {
+        return Err(ApiError::Conflict); // move the cards first
+    }
+    let other: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM list_stages WHERE list_id = $1 AND id <> $2 ORDER BY sort_order LIMIT 1",
+    )
+    .bind(list_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((other,)) = other else {
+        return Err(ApiError::Conflict); // a list always needs one stage
+    };
+    // Deleted cards still hold their place in the list; they move to the first other stage.
+    sqlx::query("UPDATE card_lists SET list_stage_id = $2 WHERE list_stage_id = $1")
+        .bind(id)
+        .bind(other)
+        .execute(&mut *tx)
         .await?;
-    if stages.0 <= 1 {
-        return Err(ApiError::Conflict);
-    } // a list always needs one stage
     sqlx::query("DELETE FROM list_stages WHERE id = $1")
         .bind(id)
-        .execute(&s.db)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok(Json(OkOut { ok: true }))
 }
 

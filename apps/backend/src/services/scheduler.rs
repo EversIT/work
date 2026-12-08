@@ -105,56 +105,25 @@ pub async fn tick(s: &AppState, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
         let Ok(cfg) = DateConfig::parse(&cfg) else {
             continue; // validated on save; a hand-edited row is skipped, not fatal
         };
-        // The moment a card fires is its date plus the offset; date-only values mean 00:00 UTC.
-        let due: Vec<(Uuid, DateTime<Utc>, String)> = sqlx::query_as(
-            "WITH dated AS (
-               SELECT c.id,
-                      CASE WHEN c.data->>$2 ~ '^\\d{4}-\\d{2}-\\d{2}$'
-                           THEN ((c.data->>$2)::date)::timestamp AT TIME ZONE 'UTC'
-                           ELSE (c.data->>$2)::timestamptz END AS due,
-                      c.data->>$2 AS raw
-                 FROM cards c
-                WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND c.data ? $2
-                  AND c.data->>$2 ~ '^\\d{4}-\\d{2}-\\d{2}'
-             )
-             SELECT id, due + make_interval(mins => $5::int) AS fire_at, raw FROM dated
-              WHERE due + make_interval(mins => $5::int) > $3 AND due + make_interval(mins => $5::int) <= $4
-              ORDER BY fire_at LIMIT $6",
+        // One automation's trouble must not stop the others, nor the tick: each runs in a
+        // savepoint, and a failure is logged and skipped.
+        let mut sp = sqlx::Acquire::begin(&mut *tx).await?;
+        let fired = fire_due(
+            s,
+            &mut sp,
+            &cfg,
+            automation,
+            workspace_id,
+            creator,
+            from,
+            now,
         )
-        .bind(workspace_id)
-        .bind(&cfg.field)
-        .bind(from)
-        .bind(now)
-        .bind(cfg.offset_minutes as i32)
-        .bind(MAX_PER_TICK)
-        .fetch_all(&mut *tx)
-        .await?;
-        for (card_id, fire_at, raw) in due {
-            let fresh = sqlx::query(
-                "INSERT INTO automation_date_fires (automation_id, card_id, fire_at) VALUES ($1,$2,$3)
-                 ON CONFLICT DO NOTHING",
-            )
-            .bind(automation)
-            .bind(card_id)
-            .bind(fire_at)
-            .execute(&mut *tx)
-            .await?
-            .rows_affected();
-            if fresh == 0 || !automations::card_in_scope(s, automation, card_id).await? {
-                continue;
-            }
-            let trigger = json!({
-                "type": "date_arrives",
-                "field": cfg.field,
-                "date": raw,
-                "offsetMinutes": cfg.offset_minutes,
-                "firedFor": fire_at,
-            });
-            if let Err(e) =
-                automations::run_scheduled(s, automation, creator, card_id, workspace_id, trigger)
-                    .await
-            {
-                tracing::warn!(error = %e, %automation, %card_id, "scheduled automation run failed");
+        .await;
+        match fired {
+            Ok(()) => sp.commit().await?,
+            Err(e) => {
+                tracing::warn!(error = %e, %automation, "date automation skipped in this tick");
+                sp.rollback().await?;
             }
         }
     }
@@ -172,6 +141,73 @@ pub async fn tick(s: &AppState, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    Ok(())
+}
+
+/// Runs one `date_arrives` automation for the cards whose moment fell into `(from, now]`.
+#[allow(clippy::too_many_arguments)]
+async fn fire_due(
+    s: &AppState,
+    tx: &mut sqlx::PgConnection,
+    cfg: &DateConfig,
+    automation: Uuid,
+    workspace_id: Uuid,
+    creator: Option<Uuid>,
+    from: DateTime<Utc>,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    // The moment a card fires is its date plus the offset; date-only values mean 00:00 UTC.
+    // `work_try_due` is NULL for a value that is no date (a text field picked by mistake, or
+    // `2026-02-30`), so such a card never fires instead of failing the query.
+    let due: Vec<(Uuid, DateTime<Utc>, String)> = sqlx::query_as(
+        "WITH dated AS (
+           SELECT c.id, work_try_due(c.data->>$2) AS due, c.data->>$2 AS raw
+             FROM cards c
+            WHERE c.workspace_id = $1 AND c.deleted_at IS NULL AND c.data ? $2
+              AND c.data->>$2 ~ '^\\d{4}-\\d{2}-\\d{2}'
+         )
+         SELECT id, due + make_interval(mins => $5::int) AS fire_at, raw FROM dated
+          WHERE due + make_interval(mins => $5::int) > $3 AND due + make_interval(mins => $5::int) <= $4
+          ORDER BY fire_at LIMIT $6",
+    )
+    .bind(workspace_id)
+    .bind(&cfg.field)
+    .bind(from)
+    .bind(now)
+    .bind(cfg.offset_minutes as i32)
+    .bind(MAX_PER_TICK)
+    .fetch_all(&mut *tx)
+    .await?;
+    for (card_id, fire_at, raw) in due {
+        // Recorded outside the tick's transaction: the run below cannot be undone, so its marker
+        // must not be either. Otherwise a later failure in the tick would roll the marker back
+        // and the next tick would run the automation again.
+        let fresh = sqlx::query(
+            "INSERT INTO automation_date_fires (automation_id, card_id, fire_at) VALUES ($1,$2,$3)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(automation)
+        .bind(card_id)
+        .bind(fire_at)
+        .execute(&s.db)
+        .await?
+        .rows_affected();
+        if fresh == 0 || !automations::card_in_scope(s, automation, card_id).await? {
+            continue;
+        }
+        let trigger = json!({
+            "type": "date_arrives",
+            "field": cfg.field,
+            "date": raw,
+            "offsetMinutes": cfg.offset_minutes,
+            "firedFor": fire_at,
+        });
+        if let Err(e) =
+            automations::run_scheduled(s, automation, creator, card_id, workspace_id, trigger).await
+        {
+            tracing::warn!(error = %e, %automation, %card_id, "scheduled automation run failed");
+        }
+    }
     Ok(())
 }
 

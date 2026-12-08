@@ -8872,7 +8872,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "On update: left out keeps the template, an empty string removes it."
           }
         }
       },
@@ -12017,7 +12018,8 @@
               "string",
               "null"
             ],
-            "format": "uuid"
+            "format": "uuid",
+            "description": "A card id to move this card under, or `null` to make it a top-level card again. Leave it\nout to keep the parent."
           }
         }
       },

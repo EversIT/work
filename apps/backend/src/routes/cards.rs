@@ -533,9 +533,9 @@ async fn search_cards(
                 .ok_or_else(|| bad("unknown sort_by"))?;
             let ty = types.get(slug).ok_or_else(|| bad("unknown sort field"))?;
             if matches!(ty.as_str(), "number" | "percentage" | "currency") {
-                qb.push(" ORDER BY (c.data ->> ")
+                qb.push(" ORDER BY work_try_numeric(c.data ->> ")
                     .push_bind(slug.to_owned())
-                    .push(")::numeric")
+                    .push(")")
                     .push(dir);
             } else {
                 qb.push(" ORDER BY (c.data ->> ")
@@ -596,10 +596,23 @@ pub struct UpdateCardBody {
     /// Merge patch: keys are set, `null` clears a key. Unknown keys are rejected.
     #[schema(value_type = Option<Object>)]
     pub data: Option<Map<String, Value>>,
-    pub parent_id: Option<Uuid>,
+    /// A card id to move this card under, or `null` to make it a top-level card again. Leave it
+    /// out to keep the parent.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<Uuid>, nullable)]
+    pub parent_id: Option<Option<Uuid>>,
     /// Rich-text fields this save belongs to a live collaborative editing session of the caller.
     /// Writes to any other rich field end the field's session; see `collab.rs`.
     pub collab_keep: Option<Vec<String>>,
+}
+
+/// For a field that can be left out (`None`), sent as `null` (`Some(None)`) or set.
+fn present<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
 }
 
 /// Shared by the HTTP handler and the automation engine. Returns the keys that changed.
@@ -654,10 +667,12 @@ pub async fn update_card_data_keeping(
         }
         changes.push((k, before, v));
     }
-    // Required fields must stay filled.
-    for f in fields.iter().filter(|f| f.required) {
-        if new.get(&f.slug).is_none_or(Value::is_null) {
-            return Err(bad(format!("field `{}` is required", f.slug)));
+    // A required field cannot be cleared. Only the fields this change touches are checked:
+    // a field made required later must not lock every older card that has no value for it.
+    for (slug, ..) in &changes {
+        let required = fields.iter().any(|f| f.required && &f.slug == slug);
+        if required && new.get(slug).is_none_or(Value::is_null) {
+            return Err(bad(format!("field `{slug}` is required")));
         }
     }
     if !changes.is_empty() {
@@ -710,35 +725,12 @@ async fn update_card(
     Json(b): Json<UpdateCardBody>,
 ) -> ApiResult<Json<CardOut>> {
     let scope = require_card_role(&s.db, user.id, id, Role::Member).await?;
-    if let Some(p) = b.parent_id {
-        if p == id {
-            return Err(bad("a card cannot be its own parent"));
-        }
-        let ok: Option<(Uuid,)> = sqlx::query_as(
-            "SELECT id FROM cards WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL",
-        )
-        .bind(p)
-        .bind(scope.workspace_id)
-        .fetch_optional(&s.db)
-        .await?;
-        if ok.is_none() {
-            return Err(bad("parent card not found in this workspace"));
-        }
-        // No cycles: the new parent must not be a descendant of this card.
-        let cyc: (bool,) = sqlx::query_as(
-            "WITH RECURSIVE d AS (SELECT id FROM cards WHERE parent_id = $1 UNION SELECT c.id FROM cards c JOIN d ON c.parent_id = d.id)
-             SELECT EXISTS (SELECT 1 FROM d WHERE id = $2)").bind(id).bind(p).fetch_one(&s.db).await?;
-        if cyc.0 {
-            return Err(bad("parent would create a cycle"));
-        }
-        sqlx::query("UPDATE cards SET parent_id = $2, updated_at = now() WHERE id = $1")
-            .bind(id)
-            .bind(p)
-            .execute(&s.db)
-            .await?;
+    // Check the new parent before anything is written, so a refused request changes nothing.
+    if let Some(Some(p)) = b.parent_id {
+        check_parent(&s.db, &scope, id, p).await?;
     }
-    if let Some(patch) = b.data {
-        return Ok(Json(
+    let card = match b.data {
+        Some(patch) => Some(
             update_card_data_keeping(
                 &s,
                 id,
@@ -750,9 +742,60 @@ async fn update_card(
                 &b.collab_keep.unwrap_or_default(),
             )
             .await?,
-        ));
+        ),
+        None => None,
+    };
+    if let Some(parent) = b.parent_id {
+        // Two moves at the same time could each pass the cycle check and together close a loop:
+        // moves within a workspace take turns, and the check runs again under the lock.
+        let mut tx = s.db.begin().await?;
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtext('card-parent:' || $1::text))")
+            .bind(scope.workspace_id)
+            .execute(&mut *tx)
+            .await?;
+        if let Some(p) = parent {
+            check_parent(&mut *tx, &scope, id, p).await?;
+        }
+        sqlx::query("UPDATE cards SET parent_id = $2, updated_at = now() WHERE id = $1")
+            .bind(id)
+            .bind(parent)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        return Ok(Json(load_card(&s, id).await?));
+    }
+    if let Some(card) = card {
+        return Ok(Json(card));
     }
     Ok(Json(load_card(&s, id).await?))
+}
+
+/// The parent must be another live card of the same workspace and not one of the card's own
+/// descendants.
+async fn check_parent<'e, E>(db: E, scope: &Scope, id: Uuid, parent: Uuid) -> ApiResult<()>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    if parent == id {
+        return Err(bad("a card cannot be its own parent"));
+    }
+    let (found, cycle): (bool, bool) = sqlx::query_as(
+        "WITH RECURSIVE d AS (SELECT id FROM cards WHERE parent_id = $1 UNION SELECT c.id FROM cards c JOIN d ON c.parent_id = d.id)
+         SELECT EXISTS (SELECT 1 FROM cards WHERE id = $2 AND workspace_id = $3 AND deleted_at IS NULL),
+                EXISTS (SELECT 1 FROM d WHERE id = $2)",
+    )
+    .bind(id)
+    .bind(parent)
+    .bind(scope.workspace_id)
+    .fetch_one(db)
+    .await?;
+    if !found {
+        return Err(bad("parent card not found in this workspace"));
+    }
+    if cycle {
+        return Err(bad("parent would create a cycle"));
+    }
+    Ok(())
 }
 
 #[utoipa::path(delete, operation_id = "deleteCard", path = "/cards/{id}", tag = "cards",
