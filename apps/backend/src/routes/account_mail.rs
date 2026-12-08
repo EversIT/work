@@ -202,6 +202,14 @@ async fn confirm_password_reset(
         .bind(user_id)
         .execute(&mut *tx)
         .await?;
+    // A reset is how an account is taken back after a compromise: API tokens an attacker may
+    // have minted must stop working too, not only the sessions.
+    sqlx::query(
+        "UPDATE api_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Json(OkOut { ok: true }))
 }
