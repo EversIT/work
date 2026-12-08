@@ -1,8 +1,15 @@
 'use client';
 
-import { useQueries, useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
-import { listWorkspaces } from '../api/generated/workspaces/workspaces';
+import {
+  useQueries,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import { useCallback, useMemo } from 'react';
+import {
+  getListWorkspacesQueryOptions,
+  type listWorkspacesResponse,
+} from '../api/generated/workspaces/workspaces';
 import { useListProjects } from '../api/generated/projects/projects';
 import { useMe } from '../api/generated/auth/auth';
 import { useListCardTypes } from '../api/generated/card-types/card-types';
@@ -28,24 +35,25 @@ export function useAllWorkspaces() {
     () => body(projectsQuery.data) ?? [],
     [projectsQuery.data],
   );
-  const results = useQueries({
-    queries: projects.map((p) => ({
-      queryKey: ['workspaces', p.id],
-      queryFn: () => listWorkspaces(p.id),
-    })),
-  });
-  // Not loading until the project list AND every workspace list has arrived, otherwise UIs
-  // that depend on "no workspaces yet" flash and discard user input.
-  const loading = projectsQuery.isLoading || results.some((r) => r.isLoading);
-  const workspaces = useMemo(
-    () =>
-      results.flatMap((r, i) => {
+  // `combine` runs only when a result changes, so `workspaces` keeps its identity between
+  // renders. The generated key means a targeted invalidation reaches these queries too.
+  const combine = useCallback(
+    (results: UseQueryResult<listWorkspacesResponse, void>[]) => ({
+      // Not loading until every workspace list has arrived, otherwise UIs that depend on
+      // "no workspaces yet" flash and discard user input.
+      loading: results.some((r) => r.isLoading),
+      workspaces: results.flatMap((r, i) => {
         const list = r.data && r.data.status === 200 ? r.data.data : [];
         return list.map((w) => ({ ...w, project: projects[i] }));
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [JSON.stringify(results.map((r) => r.dataUpdatedAt)), projects],
+    }),
+    [projects],
   );
+  const { workspaces, loading: listsLoading } = useQueries({
+    queries: projects.map((p) => getListWorkspacesQueryOptions(p.id)),
+    combine,
+  });
+  const loading = projectsQuery.isLoading || listsLoading;
   return { workspaces, projects, loading };
 }
 
