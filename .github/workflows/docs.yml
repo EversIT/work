@@ -11,25 +11,25 @@ on:
   push:
     branches: [main]
     paths: ['apps/docs/**', '.github/workflows/docs.yml']
+  # Pull requests only build the site, so a broken build shows before it reaches main.
+  pull_request:
+    paths: ['apps/docs/**', '.github/workflows/docs.yml']
   workflow_dispatch:
 
-# Nothing by default; the deploy job gets what publishing to Pages needs.
+# Nothing by default; each job gets what it needs.
 permissions: {}
 
+# One deployment at a time. A newer run waits instead of cancelling one that is publishing:
+# a cancelled deployment can leave Pages half-updated.
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     env:
       DOCS_BASE: ${{ vars.DOCS_BASE || format('/{0}/', github.event.repository.name) }}
       DOCS_DEMO_URL: ${{ vars.DOCS_DEMO_URL }}
@@ -41,9 +41,25 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
       - run: npx nx run docs:build
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist/apps/docs
+
+  # A job of its own, as in GitHub's Pages template: deploy-pages looks the artifact up through
+  # the API, which right after an upload in the same job sometimes does not list it yet
+  # ("No artifacts named github-pages were found"). After the build job has finished, it does.
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
