@@ -30,13 +30,13 @@ function NavLink({
       aria-current={active ? 'page' : undefined}
       className={`group relative flex h-10 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 md:h-8 ${
         active
-          ? 'bg-surface font-medium text-foreground shadow-xs ring-1 ring-separator'
-          : 'text-muted hover:bg-default hover:text-foreground'
+          ? 'bg-accent-soft font-medium text-foreground'
+          : 'text-foreground/80 hover:bg-default/70 hover:text-foreground'
       }`}
     >
       <Icon
         size={16}
-        className={`transition-transform duration-150 group-hover:scale-110 ${active ? 'text-accent' : ''}`}
+        className={active ? 'text-accent' : 'text-muted group-hover:text-foreground'}
       />
       <span className="truncate">{item.label}</span>
     </Link>

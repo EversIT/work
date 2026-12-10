@@ -47,11 +47,15 @@ function NavItem({
       aria-current={active ? 'page' : undefined}
       className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
         active
-          ? 'bg-surface font-medium text-foreground shadow-xs ring-1 ring-separator'
-          : 'text-muted hover:bg-default hover:text-foreground'
+          ? 'bg-accent-soft font-medium text-foreground'
+          : 'text-foreground/80 hover:bg-default/70 hover:text-foreground'
       }`}
     >
-      <span className={active ? 'text-accent' : ''}>
+      <span
+        className={
+          active ? 'text-accent' : 'text-muted group-hover:text-foreground'
+        }
+      >
         <Icon size={16} />
       </span>
       <span className="truncate">{children}</span>
@@ -86,7 +90,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const board = routes.project(wsKey, slug);
   return (
     <div
-      className="flex h-full flex-col gap-3 py-2 pr-3 pl-1"
+      className="flex h-full flex-col gap-3 px-2 py-2"
       data-testid="side-nav"
     >
       <Link

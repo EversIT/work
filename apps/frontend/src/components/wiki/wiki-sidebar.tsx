@@ -60,7 +60,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   ]);
   return (
     <div
-      className="flex h-full flex-col gap-1 py-2 pr-3 pl-1"
+      className="flex h-full flex-col gap-1 px-2 py-2"
       data-testid="wiki-sidebar"
     >
       <Link
@@ -242,8 +242,8 @@ function Node({
         onDrop={(e) => void onDrop(e)}
         className={`group relative flex h-8 items-center gap-1 rounded-lg pr-2 text-[13px] transition-colors ${
           active
-            ? 'bg-surface font-medium text-foreground shadow-xs ring-1 ring-separator'
-            : 'text-foreground/80 hover:bg-default hover:text-foreground'
+            ? 'bg-accent-soft font-medium text-foreground'
+            : 'text-foreground/80 hover:bg-default/70 hover:text-foreground'
         } ${drop === 'into' ? 'ring-2 ring-accent' : ''}`}
         style={{ paddingLeft: depth * 16 + 4 }}
         data-testid={`wiki-node-${page.title}`}

@@ -114,8 +114,8 @@ export function TopNav({
   const navLink = (active: boolean) =>
     `inline-flex h-8 flex-row items-center gap-1 rounded-lg px-3 text-[13px] font-medium transition-colors ${
       active
-        ? 'bg-surface text-foreground shadow-xs ring-1 ring-separator'
-        : 'text-muted hover:bg-default hover:text-foreground'
+        ? 'bg-accent-soft text-foreground'
+        : 'text-muted hover:bg-default/70 hover:text-foreground'
     }`;
   const link = navLink(false);
   const inWiki = pathname.startsWith('/wiki');
