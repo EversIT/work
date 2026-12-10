@@ -71,10 +71,8 @@ enum Kind {
 
 fn kind(ty: &str) -> Option<Kind> {
     Some(match ty {
-        "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "blockquote" | "code_line" | "toggle" => {
-            Kind::TextBlock
-        }
-        "callout" | "table" | "tr" | "td" | "th" | "code_block" => Kind::Container,
+        "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "code_line" | "toggle" => Kind::TextBlock,
+        "blockquote" | "callout" | "table" | "tr" | "td" | "th" | "code_block" => Kind::Container,
         "hr" | "img" | "legacy_macro" => Kind::VoidBlock,
         "a" => Kind::Inline,
         "mention" | "date" | "status" => Kind::VoidInline,
@@ -101,14 +99,15 @@ fn own_props(ty: &str) -> &'static [&'static str] {
     match ty {
         "code_block" => &["lang"],
         "table" => &["colSizes", "marginLeft"],
-        "td" | "th" => &["colSpan", "rowSpan", "background"],
+        "tr" => &["size"],
+        "td" | "th" => &["colSpan", "rowSpan", "background", "size", "borders"],
         "img" => &["fileId", "alt", "width", "align"],
         "legacy_macro" => &["name", "format", "params", "body"],
         "callout" => &["variant", "icon"],
         "a" => &["url", "target"],
         "mention" => &["userId", "value"],
         "date" => &["date"],
-        "status" => &["text", "color"],
+        "status" => &["label", "color"],
         _ => &[],
     }
 }
@@ -121,7 +120,7 @@ fn required_props(ty: &str) -> &'static [&'static str] {
         "a" => &["url"],
         "mention" => &["userId", "value"],
         "date" => &["date"],
-        "status" => &["text"],
+        "status" => &["label"],
         _ => &[],
     }
 }
@@ -181,6 +180,26 @@ fn code_lang(v: &Value) -> bool {
         })
 }
 
+/// The borders of a table cell: per side a colour, a width and a line style.
+fn cell_borders(v: &Value) -> bool {
+    v.as_object().is_some_and(|sides| {
+        sides.iter().all(|(side, b)| {
+            matches!(side.as_str(), "top" | "bottom" | "left" | "right")
+                && b.as_object().is_some_and(|b| {
+                    b.iter().all(|(k, x)| match k.as_str() {
+                        "color" => x.as_str().is_some_and(hex_color),
+                        "size" => int_in(x, 0, 20),
+                        "style" => matches!(
+                            x.as_str(),
+                            Some("solid" | "dashed" | "dotted" | "double" | "none")
+                        ),
+                        _ => false,
+                    })
+                })
+        })
+    })
+}
+
 fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
     match (ty, k) {
         (_, "id") => short_str(v, 64),
@@ -190,7 +209,11 @@ fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
         (_, "checked") => v.is_null() || v.is_boolean(),
         ("img", "align") => v.is_null() || matches!(v.as_str(), Some("left" | "center" | "right")),
         (_, "align") => {
-            v.is_null() || matches!(v.as_str(), Some("left" | "center" | "right" | "justify"))
+            v.is_null()
+                || matches!(
+                    v.as_str(),
+                    Some("start" | "left" | "center" | "right" | "end" | "justify")
+                )
         }
         (_, "lineHeight") => v.is_null() || v.as_f64().is_some_and(|n| (0.5..=4.0).contains(&n)),
         ("code_block", "lang") => code_lang(v),
@@ -200,6 +223,8 @@ fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
         ("table", "marginLeft") => int_in(v, 0, 10_000),
         ("td" | "th", "colSpan" | "rowSpan") => v.is_null() || int_in(v, 1, 1_000),
         ("td" | "th", "background") => v.is_null() || v.as_str().is_some_and(hex_color),
+        ("tr" | "td" | "th", "size") => v.is_null() || int_in(v, 0, 10_000),
+        ("td" | "th", "borders") => v.is_null() || cell_borders(v),
         ("img", "fileId") | ("mention", "userId") => is_uuid(v),
         ("img", "alt") => opt_str(v, 1_000),
         ("img", "width") => v.is_null() || int_in(v, 1, 10_000),
@@ -217,7 +242,7 @@ fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
         ("a", "target") => v.is_null() || matches!(v.as_str(), Some("_blank" | "_self")),
         ("mention", "value") => short_str(v, 200),
         ("date", "date") => v.as_str().is_some_and(iso_date),
-        ("status", "text") => short_str(v, 100),
+        ("status", "label") => short_str(v, 100),
         ("status", "color") => {
             v.is_null() || v.as_str().is_some_and(|s| STATUS_COLORS.contains(&s))
         }
@@ -395,8 +420,9 @@ fn check_node(
                     }
                 }
             }
-            // A callout is either one block of text or holds blocks; Slate never mixes the two.
-            let texty = ty == "callout"
+            // A callout or quote is either one block of text or holds blocks; Slate never mixes the
+            // two.
+            let texty = matches!(ty, "callout" | "blockquote")
                 && children.iter().all(|c| {
                     is_text(c)
                         || c.get("type")
@@ -600,7 +626,7 @@ fn inline_to_md(nodes: &[Value]) -> String {
                 out.push_str(prop_str(n, "value").unwrap_or("?"));
             }
             Some("status") => {
-                out.push_str(&format!("[{}]", prop_str(n, "text").unwrap_or_default()))
+                out.push_str(&format!("[{}]", prop_str(n, "label").unwrap_or_default()))
             }
             Some("date") => out.push_str(prop_str(n, "date").unwrap_or_default()),
             _ => {}
@@ -727,18 +753,10 @@ fn blocks_to_md(blocks: &[Value]) -> String {
                 let level = ty[1..].parse::<usize>().unwrap_or(1);
                 format!("{} {}", "#".repeat(level), inline_to_md(children(b)))
             }
-            "blockquote" => quote(&inline_to_md(children(b))),
+            "blockquote" => quote(&inner_to_md(b)),
             "callout" => {
                 let kind = prop_str(b, "variant").unwrap_or("info").to_uppercase();
-                let body = if children(b)
-                    .iter()
-                    .all(|c| !c.get("type").is_some_and(kind_is_block))
-                {
-                    inline_to_md(children(b))
-                } else {
-                    blocks_to_md(children(b))
-                };
-                quote(&format!("[!{kind}]\n{body}"))
+                quote(&format!("[!{kind}]\n{}", inner_to_md(b)))
             }
             "toggle" => {
                 // The toggle's content are the following blocks indented deeper than it.
@@ -806,6 +824,18 @@ fn blocks_to_md(blocks: &[Value]) -> String {
         out.push_str(t);
     }
     out
+}
+
+/// The content of a quote or callout, which holds either text or blocks.
+fn inner_to_md(b: &Value) -> String {
+    if children(b)
+        .iter()
+        .all(|c| !c.get("type").is_some_and(kind_is_block))
+    {
+        inline_to_md(children(b))
+    } else {
+        blocks_to_md(children(b))
+    }
 }
 
 fn kind_is_block(t: &Value) -> bool {
@@ -1104,7 +1134,7 @@ pub fn from_markdown(md: &str) -> Result<Value, String> {
                     c["variant"] = json!(variant);
                     c
                 }
-                None => block("blockquote", lines_inline(&quoted)),
+                None => block("blockquote", vec![paragraph(&quoted)]),
             });
         } else if matches!(t, "---" | "***" | "___") {
             flush_para!();
@@ -1195,17 +1225,11 @@ fn pm_blocks(nodes: &[Value], indent: usize) -> Vec<Value> {
             }
             "bulletList" | "orderedList" | "taskList" => out.extend(pm_list(n, indent + 1)),
             "blockquote" => {
-                // Plate's quote is one block of text: each paragraph becomes its own quote, other
-                // content follows at the same place.
-                for b in pm_blocks(pm_children(n), indent) {
-                    if b["type"] == "p" && b.get("listStyleType").is_none() {
-                        let mut q = b;
-                        q["type"] = json!("blockquote");
-                        out.push(q);
-                    } else {
-                        out.push(b);
-                    }
+                let mut inner = pm_blocks(pm_children(n), 0);
+                if inner.is_empty() {
+                    inner.push(empty_paragraph());
                 }
+                out.push(with_indent(block("blockquote", inner), indent));
             }
             "codeBlock" => {
                 let code: String = pm_children(n)
@@ -1490,7 +1514,7 @@ fn pm_inlines(nodes: &[Value]) -> Vec<Value> {
                 let Some(t) = pm_attr(n, "text").filter(|t| short_str(t, 100)) else {
                     continue;
                 };
-                let mut s = json!({"type": "status", "text": t, "children": void_children()});
+                let mut s = json!({"type": "status", "label": t, "children": void_children()});
                 if let Some(c) = pm_attr_str(n, "color").filter(|c| STATUS_COLORS.contains(c)) {
                     s["color"] = json!(c);
                 }
@@ -1551,7 +1575,7 @@ mod tests {
             {"type": "p", "listStyleType": "decimal", "indent": 2, "listStart": 2, "children": [{"text": "two"}]},
             {"type": "p", "listStyleType": "todo", "indent": 1, "checked": true, "children": [{"text": "done"}]},
             {"type": "code_block", "lang": "rust", "children": [{"type": "code_line", "children": [{"text": "fn main() {}"}]}]},
-            {"type": "blockquote", "children": [{"text": "quoted", "italic": true}]},
+            {"type": "blockquote", "children": [{"type": "p", "children": [{"text": "quoted", "italic": true}]}]},
             void("hr", json!({}))
         ]);
         assert_eq!(validate_doc(&d), Ok(()));
@@ -1631,7 +1655,9 @@ mod tests {
                     {"type": "th", "children": [{"type": "p", "align": "right", "children": [{"text": "Value"}]}]}
                 ]},
                 {"type": "tr", "children": [
-                    {"type": "td", "colSpan": 2, "background": "#f0f0f0", "children": [p("both")]}
+                    {"type": "td", "colSpan": 2, "background": "#f0f0f0",
+                     "borders": {"bottom": {"size": 0}, "left": {"color": "#cccccc", "size": 1, "style": "solid"}},
+                     "children": [p("both")]}
                 ]}
             ]},
             void("img", json!({"fileId": ID, "alt": "Diagram", "width": 640, "align": "center"})),
@@ -1643,7 +1669,7 @@ mod tests {
                 {"text": ""},
                 void("mention", json!({"userId": ID, "value": "Ada"})),
                 {"text": " "},
-                void("status", json!({"text": "IN REVIEW", "color": "blue"})),
+                void("status", json!({"label": "IN REVIEW", "color": "blue"})),
                 {"text": " "},
                 void("date", json!({"date": "2026-12-10"})),
                 {"text": "marked", "highlight": true, "backgroundColor": "#fff3b0", "color": "#C0392B",
@@ -1665,11 +1691,13 @@ mod tests {
             json!({"type": "callout", "variant": "<script>", "children": [{"text": "x"}]}),
             json!({"type": "table", "children": [{"type": "tr", "children": [{"type": "td", "colSpan": 0, "children": [p("x")]}]}]}),
             json!({"type": "table", "children": [{"type": "tr", "children": [{"type": "td", "background": "url(x)", "children": [p("x")]}]}]}),
+            json!({"type": "table", "children": [{"type": "tr", "children": [{"type": "td", "borders": {"top": {"color": "red;x:y"}}, "children": [p("x")]}]}]}),
+            json!({"type": "table", "children": [{"type": "tr", "children": [{"type": "td", "borders": {"middle": {"size": 1}}, "children": [p("x")]}]}]}),
             inline(void("mention", json!({"userId": "admin", "value": "x"}))),
             inline(void("mention", json!({"userId": ID}))),
             inline(void("date", json!({"date": "next tuesday"}))),
             inline(void("date", json!({"date": "2026-02-30"}))),
-            inline(void("status", json!({"text": "x", "color": "url(x)"}))),
+            inline(void("status", json!({"label": "x", "color": "url(x)"}))),
             inline(void("status", json!({"color": "red"}))),
             json!({"type": "p", "children": [{"text": "x", "highlight": "yes"}]}),
             json!({"type": "p", "listStyleType": "url(x)", "children": [{"text": "x"}]}),
@@ -1739,7 +1767,7 @@ mod tests {
                 {"text": " by "},
                 void("date", json!({"date": "2026-12-10"})),
                 {"text": " "},
-                void("status", json!({"text": "DONE", "color": "green"})),
+                void("status", json!({"label": "DONE", "color": "green"})),
                 {"text": ""}
             ]},
             void("img", json!({"fileId": ID, "alt": "Plan"})),
@@ -1873,7 +1901,7 @@ mod tests {
         assert_eq!(find("open")["checked"], false);
         // Quotes, code, callouts, toggles, tables.
         assert_eq!(find("q1")["type"], "blockquote");
-        assert_eq!(find("q2")["type"], "blockquote");
+        assert_eq!(find("q1")["children"][1]["children"][0]["text"], "q2");
         assert_eq!(find("Careful")["type"], "callout");
         assert_eq!(find("Careful")["variant"], "warning");
         assert_eq!(find("bee")["type"], "callout");

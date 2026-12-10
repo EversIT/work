@@ -445,7 +445,7 @@ pub struct SummaryOut {
     /// Markdown.
     pub text: String,
     /// The same text as an editor document, to show it formatted.
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub document: Value,
     /// `model` (written by the local language model) or `extractive` (the most telling
     /// sentences of the issue, chosen by the built-in analysis).
@@ -740,7 +740,7 @@ pub struct RewriteOut {
     /// Markdown.
     pub text: String,
     /// The same text as an editor document, ready to be saved as the description.
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub document: Value,
 }
 
@@ -810,7 +810,7 @@ pub struct TextBody {
     /// Markdown. Send this or `document`.
     pub text: Option<String>,
     /// A document from the editor.
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub document: Option<Value>,
 }
 
@@ -873,7 +873,7 @@ async fn draft_description(
 #[derive(Deserialize, ToSchema)]
 pub struct ToneBody {
     pub text: Option<String>,
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub document: Option<Value>,
 }
 
@@ -883,7 +883,7 @@ pub struct ToneOut {
     pub ok: bool,
     /// A friendlier version with the same content, when it is not `ok`.
     pub suggestion: Option<String>,
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub document: Option<Value>,
 }
 

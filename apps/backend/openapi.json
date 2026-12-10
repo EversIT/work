@@ -10986,7 +10986,10 @@
         ],
         "properties": {
           "body": {
-            "type": "object"
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "id": {
             "type": [
@@ -11024,7 +11027,10 @@
         ],
         "properties": {
           "body": {
-            "type": "object"
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           }
         }
       },
@@ -12631,9 +12637,12 @@
         "properties": {
           "body": {
             "type": [
-              "object",
+              "array",
               "null"
             ],
+            "items": {
+              "type": "object"
+            },
             "description": "A rich-text document; an empty page without it."
           },
           "kind": {
@@ -12727,9 +12736,12 @@
           },
           "body": {
             "type": [
-              "object",
+              "array",
               "null"
             ],
+            "items": {
+              "type": "object"
+            },
             "description": "Rich text; `null` for a deleted comment that is kept for its replies."
           },
           "created_at": {
@@ -12786,7 +12798,10 @@
             "description": "From the top of the space down to the parent, for breadcrumbs."
           },
           "body": {
-            "type": "object",
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
             "description": "The page as a rich-text document."
           },
           "can_admin": {
@@ -12854,9 +12869,12 @@
         "properties": {
           "body": {
             "type": [
-              "object",
+              "array",
               "null"
-            ]
+            ],
+            "items": {
+              "type": "object"
+            }
           },
           "keep_collab": {
             "type": "boolean",
@@ -13349,7 +13367,10 @@
         ],
         "properties": {
           "document": {
-            "type": "object",
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
             "description": "The same text as an editor document, ready to be saved as the description."
           },
           "text": {
@@ -14170,7 +14191,10 @@
         ],
         "properties": {
           "document": {
-            "type": "object",
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
             "description": "The same text as an editor document, to show it formatted."
           },
           "keywords": {
@@ -14299,9 +14323,12 @@
           },
           "document": {
             "type": [
-              "object",
+              "array",
               "null"
             ],
+            "items": {
+              "type": "object"
+            },
             "description": "A document from the editor."
           },
           "language": {
@@ -14341,9 +14368,12 @@
         "properties": {
           "document": {
             "type": [
-              "object",
+              "array",
               "null"
-            ]
+            ],
+            "items": {
+              "type": "object"
+            }
           },
           "text": {
             "type": [
@@ -14361,9 +14391,12 @@
         "properties": {
           "document": {
             "type": [
-              "object",
+              "array",
               "null"
-            ]
+            ],
+            "items": {
+              "type": "object"
+            }
           },
           "ok": {
             "type": "boolean",
@@ -14597,7 +14630,10 @@
             "format": "uuid"
           },
           "body": {
-            "type": "object"
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "created_at": {
             "type": "string",

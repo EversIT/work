@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fullName } from '../../lib/format';
 import { useOptionalWorkspaceCtx } from '../shell/workspace-context';
-import type { Person } from './mention-suggest';
+import type { Person } from '../../lib/people';
 
 /** The project's people, for the `@` picker of every editor (issues, comments, wiki pages). */
 export function usePeople(): () => Person[] {

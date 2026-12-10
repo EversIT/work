@@ -575,10 +575,7 @@ const seeds: Seed[] = [
   },
 ];
 
-const doc = (text: string) => ({
-  type: 'doc',
-  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
-});
+const doc = (text: string) => [{ type: 'p', children: [{ text }] }];
 
 export function seedCards(): CardOut[] {
   return seeds.map((s, i) => {

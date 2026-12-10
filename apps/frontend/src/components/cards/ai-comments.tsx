@@ -12,7 +12,7 @@ import {
 import { useAiStatus } from '../../lib/ai';
 import type { SummaryOut, ToneOut } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
-import { isEmptyDoc } from '../../lib/rich';
+import { isEmptyDoc, toDoc } from '../../lib/rich';
 import { RichView } from '../rich/rich-view';
 import { JiraDialog } from '../ui/jira-dialog';
 
@@ -165,7 +165,7 @@ export function ToneCheck({
     setBusy(true);
     try {
       const r = body(
-        await checkTone({ document: doc as Record<string, unknown> }),
+        await checkTone({ document: toDoc(doc) }),
       );
       if (!r) return;
       if (r.ok) toast.success(t('toneOk'));

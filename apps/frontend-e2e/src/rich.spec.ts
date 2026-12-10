@@ -24,16 +24,19 @@ test('comments are rich text; links are limited to safe addresses and markup sta
   await page.keyboard.type(' note <img src=x onerror=alert(1)> unsafe');
   // A link with a dangerous address is refused by the editor...
   for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
-  page.once('dialog', (d) => d.accept('javascript:alert(1)'));
   await editor.getByTestId('rich-link').click();
-  await expect(box).toBeFocused();
+  await page.getByTestId('link-url').fill('javascript:alert(1)');
+  await page.keyboard.press('Enter');
   await expect(box.locator('a')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   // ...a normal one is kept.
-  await page.keyboard.press('ArrowRight');
+  await box.click();
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' and docs');
   for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
-  page.once('dialog', (d) => d.accept('https://example.test/docs'));
   await editor.getByTestId('rich-link').click();
+  await page.getByTestId('link-url').fill('https://example.test/docs');
+  await page.keyboard.press('Enter');
   await expect(box.locator('a')).toHaveCount(1);
   const answer = page.waitForResponse(
     (r) => r.url().includes('/activities') && r.request().method() === 'POST',

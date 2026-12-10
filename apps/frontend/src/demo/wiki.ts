@@ -11,51 +11,48 @@ import type {
 import { plainText } from '../lib/rich';
 import { ME, WORKSPACE, iso, people, uid } from './seed';
 
+// Small builders for page content, in the stored (Plate) format.
 type Node = Record<string, unknown>;
-const text = (t: string, marks?: Node[]): Node => ({
-  type: 'text',
+const text = (t: string, marks?: { type: string }[]): Node => ({
   text: t,
-  ...(marks && { marks }),
+  ...Object.fromEntries((marks ?? []).map((m) => [m.type, true])),
 });
 const p = (...content: (string | Node)[]): Node => ({
-  type: 'paragraph',
-  content: content.map((c) => (typeof c === 'string' ? text(c) : c)),
+  type: 'p',
+  children: content.length
+    ? content.map((c) => (typeof c === 'string' ? text(c) : c))
+    : [text('')],
 });
 const h = (level: number, t: string): Node => ({
-  type: 'heading',
-  attrs: { level },
-  content: [text(t)],
+  type: `h${level}`,
+  children: [text(t)],
 });
 const panel = (kind: string, ...content: Node[]): Node => ({
-  type: 'panel',
-  attrs: { kind },
-  content,
+  type: 'callout',
+  variant: kind,
+  children: content,
 });
-const tasks = (...items: [boolean, string][]): Node => ({
-  type: 'taskList',
-  content: items.map(([checked, t]) => ({
-    type: 'taskItem',
-    attrs: { checked },
-    content: [p(t)],
-  })),
-});
+const tasks = (...items: [boolean, string][]): Node[] =>
+  items.map(([checked, t]) => ({
+    ...p(t),
+    indent: 1,
+    listStyleType: 'todo',
+    checked,
+  }));
 const cell = (t: string, header = false): Node => ({
-  type: header ? 'tableHeader' : 'tableCell',
-  attrs: { colspan: 1, rowspan: 1, colwidth: null },
-  content: [p(t)],
+  type: header ? 'th' : 'td',
+  children: [p(t)],
 });
 const table = (head: string[], ...rows: string[][]): Node => ({
   type: 'table',
-  content: [
-    { type: 'tableRow', content: head.map((c) => cell(c, true)) },
-    ...rows.map((r) => ({ type: 'tableRow', content: r.map((c) => cell(c)) })),
+  children: [
+    { type: 'tr', children: head.map((c) => cell(c, true)) },
+    ...rows.map((r) => ({ type: 'tr', children: r.map((c) => cell(c)) })),
   ],
 });
-const bullets = (...items: string[]): Node => ({
-  type: 'bulletList',
-  content: items.map((t) => ({ type: 'listItem', content: [p(t)] })),
-});
-const doc = (...content: Node[]) => ({ type: 'doc', content });
+const bullets = (...items: string[]): Node[] =>
+  items.map((t) => ({ ...p(t), indent: 1, listStyleType: 'disc' }));
+const doc = (...content: (Node | Node[])[]) => content.flat();
 
 type Page = {
   id: string;
@@ -420,7 +417,7 @@ export function wikiRoutes(on: On) {
     const id = crypto.randomUUID();
     const home = page(0, id, null, 0, String(b.name), doc(p('')), 0, 0);
     home.id = crypto.randomUUID();
-    home.body = doc({ type: 'paragraph' });
+    home.body = doc(p());
     home.versions = [
       {
         title: home.title,
@@ -461,7 +458,7 @@ export function wikiRoutes(on: On) {
       null,
       (siblings.at(-1)?.position ?? -1) + 1,
       String(b.title),
-      b.body ?? doc({ type: 'paragraph' }),
+      b.body ?? doc(p()),
       0,
       0,
     );

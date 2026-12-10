@@ -67,7 +67,7 @@ pub struct PageCommentOut {
     pub author_id: Option<Uuid>,
     pub author_name: Option<String>,
     /// Rich text; `null` for a deleted comment that is kept for its replies.
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub body: Option<sqlx::types::Json<Value>>,
     pub deleted: bool,
     pub created_at: DateTime<Utc>,
@@ -108,7 +108,7 @@ pub struct CommentBody {
     pub id: Option<Uuid>,
     /// Answer to this comment (a top-level comment of the same page).
     pub parent_id: Option<Uuid>,
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub body: Value,
     /// People mentioned in the text; only those who can read the page are told.
     pub mentions: Option<Vec<Uuid>>,
@@ -231,7 +231,7 @@ async fn comment_page(s: &AppState, id: Uuid) -> ApiResult<(Uuid, Option<Uuid>)>
 
 #[derive(Deserialize, ToSchema)]
 pub struct CommentPatch {
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub body: Value,
 }
 

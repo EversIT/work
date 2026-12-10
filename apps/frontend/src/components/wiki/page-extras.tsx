@@ -15,7 +15,6 @@ import {
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
-import type { JSONContent } from '@tiptap/core';
 import { uploadFile } from '../../api/generated/files/files';
 import type { PageCommentOut, PageOut } from '../../api/generated/model';
 import {
@@ -35,11 +34,10 @@ import {
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { useLiveStream } from '../../lib/events';
 import { formatDate, relativeTime } from '../../lib/format';
-import { isEmptyDoc } from '../../lib/rich';
+import { isEmptyDoc, mentionedIds, type Doc } from '../../lib/rich';
 import { routes } from '../../lib/routes';
 import { downloadFile } from '../cards/files';
 import { RichEditor } from '../rich/lazy';
-import { mentionedIds } from '../rich/mention-suggest';
 import { usePeople } from '../rich/use-people';
 import type { UploadImage } from '../rich/rich-editor';
 import { RichView } from '../rich/rich-view';
@@ -315,7 +313,7 @@ function Comment({
   const ctx = useWorkspaceCtx();
   const people = usePeople();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<JSONContent | null>(null);
+  const [draft, setDraft] = useState<Doc | null>(null);
   const [replying, setReplying] = useState(false);
   const mine = comment.author_id === ctx.me?.id;
   return (
@@ -439,7 +437,7 @@ function Composer({
   const t = useTranslations('wiki');
   const te = useTranslations('errors');
   const people = usePeople();
-  const [doc, setDoc] = useState<JSONContent | null>(null);
+  const [doc, setDoc] = useState<Doc | null>(null);
   // A new editor after each post, so it starts empty.
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);

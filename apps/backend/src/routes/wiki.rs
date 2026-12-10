@@ -527,7 +527,7 @@ pub struct PageOut {
     pub parent_id: Option<Uuid>,
     pub title: String,
     /// The page as a rich-text document.
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub body: Value,
     pub kind: String,
     /// The current version number.
@@ -610,7 +610,7 @@ pub struct PageBody {
     /// Without it, the top level of the space.
     pub parent_id: Option<Uuid>,
     /// A rich-text document; an empty page without it.
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub body: Option<Value>,
     /// `page` (default) or `blog`.
     pub kind: Option<String>,
@@ -687,7 +687,7 @@ pub(crate) async fn get_page_for(s: &AppState, user_id: Uuid, id: Uuid) -> ApiRe
 #[derive(Deserialize, ToSchema)]
 pub struct PagePatch {
     pub title: Option<String>,
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub body: Option<Value>,
     /// Describes the change; it also starts a new version.
     pub message: Option<String>,
@@ -1067,7 +1067,7 @@ async fn list_versions(
 pub struct VersionOut {
     pub version: i32,
     pub title: String,
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub body: Value,
     pub author_id: Option<Uuid>,
     pub message: String,

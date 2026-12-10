@@ -191,7 +191,7 @@ export function PageHistory({
                 }`}
               >
                 <RichView
-                  value={{ type: 'doc', content: [c.node] }}
+                  value={[c.node]}
                   className={pageText}
                 />
               </div>

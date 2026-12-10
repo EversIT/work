@@ -18,10 +18,9 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { fullName, relativeTime } from '../../lib/format';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { isEmptyDoc, toDoc } from '../../lib/rich';
+import { isEmptyDoc, mentionedIds, toDoc } from '../../lib/rich';
 import { RichEditor } from '../rich/lazy';
 import { RichView } from '../rich/rich-view';
-import { mentionedIds } from '../rich/mention-suggest';
 import { usePeople } from '../rich/use-people';
 import {
   ReplyChips,
