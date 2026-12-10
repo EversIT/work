@@ -5,6 +5,7 @@ pub mod ai;
 pub mod collab;
 pub mod events;
 pub mod hub;
+pub mod import;
 pub mod integrations;
 pub mod intel;
 pub mod mailer;
