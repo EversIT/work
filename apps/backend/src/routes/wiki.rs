@@ -134,8 +134,16 @@ async fn list_spaces(
     user: AuthUser,
     Path(wid): Path<Uuid>,
 ) -> ApiResult<Json<Vec<WikiSpaceOut>>> {
-    let project = require_workspace_role(&s.db, user.id, wid, Role::Viewer).await?;
-    let (role, restricted) = require_membership(&s.db, user.id, project, Role::Viewer).await?;
+    list_spaces_for(&s, user.id, wid).await.map(Json)
+}
+
+pub(crate) async fn list_spaces_for(
+    s: &AppState,
+    user_id: Uuid,
+    wid: Uuid,
+) -> ApiResult<Vec<WikiSpaceOut>> {
+    let project = require_workspace_role(&s.db, user_id, wid, Role::Viewer).await?;
+    let (role, restricted) = require_membership(&s.db, user_id, project, Role::Viewer).await?;
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SPACE_COLS} FROM wiki_spaces ws
           WHERE ws.workspace_id = $1 AND ws.deleted_at IS NULL
@@ -147,10 +155,10 @@ async fn list_spaces(
     .bind(wid)
     .bind(role >= Role::Admin)
     .bind(restricted)
-    .bind(user.id)
+    .bind(user_id)
     .fetch_all(&s.db)
     .await?;
-    Ok(Json(rows))
+    Ok(rows)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -450,15 +458,24 @@ async fn list_pages(
     Path(id): Path<Uuid>,
     Query(q): Query<ChildrenQuery>,
 ) -> ApiResult<Json<Vec<PageBrief>>> {
+    list_pages_for(&s, user.id, id, q).await.map(Json)
+}
+
+pub(crate) async fn list_pages_for(
+    s: &AppState,
+    user_id: Uuid,
+    id: Uuid,
+    q: ChildrenQuery,
+) -> ApiResult<Vec<PageBrief>> {
     let scope = match q.parent_id {
         Some(parent) => {
-            let scope = require_page_role(&s.db, user.id, parent, Role::Viewer).await?;
+            let scope = require_page_role(&s.db, user_id, parent, Role::Viewer).await?;
             if scope.space_id != id {
                 return Err(ApiError::NotFound);
             }
             scope
         }
-        None => require_wiki_space_role(&s.db, user.id, id, Role::Viewer).await?,
+        None => require_wiki_space_role(&s.db, user_id, id, Role::Viewer).await?,
     };
     let rows = sqlx::query_as(
         "SELECT p.id, p.parent_id, p.title, p.kind, p.position, p.updated_at,
@@ -475,11 +492,11 @@ async fn list_pages(
     .bind(id)
     .bind(q.parent_id)
     .bind(scope.role >= Role::Admin)
-    .bind(user.id)
+    .bind(user_id)
     .bind(MAX_CHILDREN)
     .fetch_all(&s.db)
     .await?;
-    Ok(Json(rows))
+    Ok(rows)
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -608,10 +625,19 @@ async fn create_page(
     Path(space): Path<Uuid>,
     Json(b): Json<PageBody>,
 ) -> ApiResult<Json<PageOut>> {
-    let scope = require_wiki_space_role(&s.db, user.id, space, Role::Member).await?;
+    create_page_for(&s, user.id, space, b).await.map(Json)
+}
+
+pub(crate) async fn create_page_for(
+    s: &AppState,
+    user_id: Uuid,
+    space: Uuid,
+    b: PageBody,
+) -> ApiResult<PageOut> {
+    let scope = require_wiki_space_role(&s.db, user_id, space, Role::Member).await?;
     if let Some(parent) = b.parent_id {
         // Adding below a page needs to see it; it need not be editable (Confluence's rule).
-        let ps = require_page_role(&s.db, user.id, parent, Role::Viewer).await?;
+        let ps = require_page_role(&s.db, user_id, parent, Role::Viewer).await?;
         if ps.space_id != space {
             return Err(ApiError::BadRequest("parent_id is in another space".into()));
         }
@@ -636,11 +662,11 @@ async fn create_page(
         &text,
         kind,
         position,
-        user.id,
+        user_id,
     )
     .await?;
     tx.commit().await?;
-    Ok(Json(page_out(&s, id, scope).await?))
+    page_out(s, id, scope).await
 }
 
 #[utoipa::path(get, operation_id = "getWikiPage", path = "/pages/{id}", tag = "wiki",
@@ -650,8 +676,12 @@ async fn get_page(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<PageOut>> {
-    let scope = require_page_role(&s.db, user.id, id, Role::Viewer).await?;
-    Ok(Json(page_out(&s, id, scope).await?))
+    get_page_for(&s, user.id, id).await.map(Json)
+}
+
+pub(crate) async fn get_page_for(s: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<PageOut> {
+    let scope = require_page_role(&s.db, user_id, id, Role::Viewer).await?;
+    page_out(s, id, scope).await
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -677,7 +707,16 @@ async fn update_page(
     Path(id): Path<Uuid>,
     Json(b): Json<PagePatch>,
 ) -> ApiResult<Json<PageOut>> {
-    let scope = require_page_role(&s.db, user.id, id, Role::Member).await?;
+    update_page_for(&s, user.id, id, b).await.map(Json)
+}
+
+pub(crate) async fn update_page_for(
+    s: &AppState,
+    user_id: Uuid,
+    id: Uuid,
+    b: PagePatch,
+) -> ApiResult<PageOut> {
+    let scope = require_page_role(&s.db, user_id, id, Role::Member).await?;
     if let Some(t) = &b.title {
         short(t, 255, "title")?;
     }
@@ -687,21 +726,21 @@ async fn update_page(
     }
     let text = b.body.as_ref().map(page_body).transpose()?;
     if b.title.is_none() && b.body.is_none() {
-        return Ok(Json(page_out(&s, id, scope).await?));
+        return page_out(s, id, scope).await;
     }
     save_version(
-        &s,
+        s,
         id,
-        user.id,
+        user_id,
         b.title.as_deref().map(str::trim),
         b.body.as_ref().zip(text.as_deref()),
         message,
     )
     .await?;
     if b.body.is_some() && !b.keep_collab {
-        collab::discard_page(&s, id).await?;
+        collab::discard_page(s, id).await?;
     }
-    Ok(Json(page_out(&s, id, scope).await?))
+    page_out(s, id, scope).await
 }
 
 /// Writes the page and its history: either a new version, or the author's latest one again when
@@ -1226,8 +1265,17 @@ async fn search(
     Path(wid): Path<Uuid>,
     Query(q): Query<SearchQuery>,
 ) -> ApiResult<Json<Vec<SearchHit>>> {
-    let project = require_workspace_role(&s.db, user.id, wid, Role::Viewer).await?;
-    let (role, restricted) = require_membership(&s.db, user.id, project, Role::Viewer).await?;
+    search_for(&s, user.id, wid, q).await.map(Json)
+}
+
+pub(crate) async fn search_for(
+    s: &AppState,
+    user_id: Uuid,
+    wid: Uuid,
+    q: SearchQuery,
+) -> ApiResult<Vec<SearchHit>> {
+    let project = require_workspace_role(&s.db, user_id, wid, Role::Viewer).await?;
+    let (role, restricted) = require_membership(&s.db, user_id, project, Role::Viewer).await?;
     let text = q.q.trim();
     let label = q
         .label
@@ -1273,7 +1321,7 @@ async fn search(
     .bind(q.space_id)
     .bind(role >= Role::Admin)
     .bind(restricted)
-    .bind(user.id)
+    .bind(user_id)
     .bind(label)
     .fetch_all(&s.db)
     .await?;
@@ -1282,14 +1330,14 @@ async fn search(
         if hits.len() == MAX_HITS {
             break;
         }
-        if require_page_role(&s.db, user.id, hit.id, Role::Viewer)
+        if require_page_role(&s.db, user_id, hit.id, Role::Viewer)
             .await
             .is_ok()
         {
             hits.push(hit);
         }
     }
-    Ok(Json(hits))
+    Ok(hits)
 }
 
 // ---- live editing --------------------------------------------------------------------------

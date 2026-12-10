@@ -9,6 +9,7 @@ mod domain;
 mod harness;
 mod hooks;
 mod links;
+mod mcp_wiki;
 mod migrate;
 mod passkeys;
 mod realtime;
