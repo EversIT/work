@@ -26,6 +26,7 @@ import { body } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { CreatePageDialog } from './create-page-dialog';
+import { SpaceAvatar } from './space-avatar';
 import { refreshWiki, useWikiSpaces } from './wiki-api';
 
 type Where = { workspaceKey: string; spaceKey: string; spaceId: string };
@@ -59,22 +60,20 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   ]);
   return (
     <div
-      className="flex h-full flex-col gap-3 bg-surface-secondary p-3"
+      className="flex h-full flex-col gap-1 bg-surface-secondary/60 px-3 py-4"
       data-testid="wiki-sidebar"
     >
       <Link
         href={routes.wiki()}
         onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-sm px-2 text-xs font-medium text-muted hover:bg-default"
+        className="flex h-8 items-center gap-2 rounded-lg px-2 text-xs font-medium text-muted hover:bg-default hover:text-foreground"
         data-testid="back-to-wiki"
       >
         <ArrowLeft size={14} />
         {t('allSpaces')}
       </Link>
-      <div className="flex items-center gap-2.5 px-1">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-gradient-to-br from-accent-hover to-accent text-xs font-bold text-white">
-          {space.key.slice(0, 3)}
-        </span>
+      <div className="my-2 flex items-center gap-3 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
+        <SpaceAvatar spaceKey={space.key} className="size-10 text-xs" />
         <div className="min-w-0 flex-1">
           <p
             className="truncate text-sm font-semibold"
@@ -90,14 +89,14 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <Link
         href={routes.wikiTrash(space.key)}
         onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-sm px-2 text-sm text-foreground hover:bg-default"
+        className="flex h-8 items-center gap-2 rounded-lg px-2 text-sm text-muted hover:bg-default hover:text-foreground"
         data-testid="wiki-trash-link"
       >
         <Trash2 size={14} />
         {t('trash')}
       </Link>
-      <div className="flex items-center justify-between px-2 pt-2">
-        <p className="jira-eyebrow">{t('pages')}</p>
+      <div className="flex items-center justify-between px-2 pt-3 pb-1">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted">{t('pages')}</p>
         <Button
           isIconOnly
           size="sm"
@@ -248,10 +247,10 @@ function Node({
         }}
         onDragLeave={() => setDrop(null)}
         onDrop={(e) => void onDrop(e)}
-        className={`group relative flex h-8 items-center gap-1 rounded-sm pr-2 text-sm ${
+        className={`group relative flex h-8 items-center gap-1 rounded-lg pr-2 text-sm transition-colors ${
           active
-            ? 'bg-accent-soft font-medium text-accent'
-            : 'text-foreground hover:bg-default'
+            ? 'bg-accent-soft font-medium text-accent before:absolute before:inset-y-1.5 before:-left-0.5 before:w-0.5 before:rounded-full before:bg-accent'
+            : 'text-foreground/85 hover:bg-default hover:text-foreground'
         } ${drop === 'into' ? 'ring-2 ring-accent' : ''}`}
         style={{ paddingLeft: depth * 16 + 4 }}
         data-testid={`wiki-node-${page.title}`}
@@ -264,7 +263,7 @@ function Node({
             type="button"
             aria-label={open ? t('collapse') : t('expand')}
             onClick={() => setOpen(!open)}
-            className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-default-hover"
+            className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted hover:bg-default-hover"
           >
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
@@ -277,7 +276,7 @@ function Node({
           className="flex min-w-0 flex-1 items-center gap-1.5"
           aria-current={active ? 'page' : undefined}
         >
-          <Icon size={14} className="shrink-0 text-muted" />
+          <Icon size={14} className={`shrink-0 ${active ? 'text-accent' : 'text-muted'}`} />
           <span className="truncate">{page.title}</span>
           {page.restricted && (
             <Lock

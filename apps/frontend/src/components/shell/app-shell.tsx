@@ -53,8 +53,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const bySpace = useSpaceWorkspace(keyParam ? undefined : params.spaceKey, remembered);
   const resolved = keyParam ? byKey : params.spaceKey ? bySpace : null;
   // The wiki directory names no workspace either: the last one, or else the first there is.
-  const { workspaces } = useAllWorkspaces();
-  const fallback = pathname.startsWith('/wiki') ? workspaces[0]?.id : undefined;
+  const all = useAllWorkspaces();
+  const inWiki = pathname.startsWith('/wiki');
+  const fallback = inWiki ? all.workspaces[0]?.id : undefined;
   const workspaceId = resolved ? resolved.workspace?.id : (remembered ?? fallback);
   // Project settings bring their own sidebar.
   const inProject =
@@ -93,6 +94,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="flex justify-center p-12">
             <Spinner aria-label={t2('loading')} />
           </div>
+        )}
+      </main>,
+    );
+  }
+  if (!workspaceId && inWiki) {
+    // The wiki lives in a workspace; wait for one, or say there is none.
+    return chrome(
+      <main className="min-w-0 flex-1">
+        {all.loading ? (
+          <div className="flex justify-center p-12">
+            <Spinner aria-label={t2('loading')} />
+          </div>
+        ) : (
+          <p className="p-12 text-center text-muted" data-testid="workspace-not-found">
+            {t2('notFound')}
+          </p>
         )}
       </main>,
     );

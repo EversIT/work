@@ -1528,7 +1528,12 @@
     "addComment": "Add a comment",
     "postComment": "Comment",
     "withLabel": "Pages labelled “{label}”",
-    "clearFilter": "Show all spaces"
+    "clearFilter": "Show all spaces",
+    "subtitle": "Documentation, decisions and how-tos of your teams, all in one place.",
+    "spacesHeading": "Spaces",
+    "readTime": "{minutes} min read",
+    "updated": "Updated {when}",
+    "version": "Version {version}"
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",

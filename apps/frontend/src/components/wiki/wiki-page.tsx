@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Check,
   ChevronRight,
+  Clock,
   History,
   Lock,
   MoreHorizontal,
@@ -25,15 +26,17 @@ import {
 } from '../../api/generated/wiki/wiki';
 import { body, errorKind } from '../../lib/api';
 import { fullName, relativeTime } from '../../lib/format';
-import { EMPTY_DOC, isEmptyDoc } from '../../lib/rich';
+import { EMPTY_DOC, isEmptyDoc, plainText } from '../../lib/rich';
 import { routes } from '../../lib/routes';
 import { headings } from '../../lib/wiki';
 import { CollabField } from '../rich/lazy';
 import { pageTextClass, RichView } from '../rich/rich-view';
+import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { JiraDialog } from '../ui/jira-dialog';
 import { CreatePageDialog } from './create-page-dialog';
 import { RestrictionsDialog } from './restrictions-dialog';
+import { SpaceAvatar } from './space-avatar';
 import { pageEndpoints, refreshWiki, useWikiSpaces } from './wiki-api';
 import {
   PageAttachments,
@@ -94,8 +97,8 @@ export function WikiPage({
   }
   const outline = headings(page.body);
   return (
-    <div className="mx-auto flex w-full max-w-6xl gap-10 px-6 py-6 md:px-10">
-      <article className="min-w-0 flex-1" data-testid="wiki-page">
+    <div className="mx-auto flex w-full max-w-6xl justify-center gap-12 px-6 pt-8 pb-16 md:px-10">
+      <article className="min-w-0 max-w-[50rem] flex-1" data-testid="wiki-page">
         <Breadcrumbs
           page={page}
           spaceName={space.name}
@@ -118,31 +121,17 @@ export function WikiPage({
           <RichView value={page.body} className={pageText} />
         )}
         {!editing && (
-          <div className="mt-10 flex flex-col gap-8 border-t border-separator pt-6">
-            <PageAttachments page={page} />
-            <PageComments page={page} />
+          <div className="mt-14 flex flex-col gap-6">
+            <section className="rounded-2xl border border-border bg-surface-secondary/50 p-5">
+              <PageAttachments page={page} />
+            </section>
+            <section className="rounded-2xl border border-border bg-surface-secondary/50 p-5">
+              <PageComments page={page} />
+            </section>
           </div>
         )}
       </article>
-      {!editing && outline.length > 2 && (
-        <aside className="hidden w-56 shrink-0 xl:block">
-          <nav
-            aria-label={t('onThisPage')}
-            className="sticky top-6 flex flex-col gap-1 text-sm"
-          >
-            <p className="jira-eyebrow pb-1">{t('onThisPage')}</p>
-            {outline.map((h, i) => (
-              <span
-                key={i}
-                className="truncate text-muted"
-                style={{ paddingLeft: (Math.min(h.level, 4) - 1) * 12 }}
-              >
-                {h.text}
-              </span>
-            ))}
-          </nav>
-        </aside>
-      )}
+      {!editing && outline.length >= 2 && <Outline items={outline} />}
     </div>
   );
 }
@@ -161,15 +150,19 @@ function Breadcrumbs({
   return (
     <nav
       aria-label={t('breadcrumbs')}
-      className="mb-3 flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted"
+      className="mb-5 flex min-w-0 flex-wrap items-center gap-1.5 text-sm text-muted"
       data-testid="wiki-breadcrumbs"
     >
-      <Link href={routes.wikiSpace(spaceKey)} className={crumb}>
-        {spaceName}
+      <Link
+        href={routes.wikiSpace(spaceKey)}
+        className="flex min-w-0 items-center gap-2 rounded-lg py-0.5 pr-1.5 hover:text-foreground"
+      >
+        <SpaceAvatar spaceKey={spaceKey} className="size-5 rounded-md text-[7px]" />
+        <span className="truncate">{spaceName}</span>
       </Link>
       {page.ancestors.map((a) => (
         <span key={a.id} className="flex min-w-0 items-center gap-1">
-          <ChevronRight size={12} className="shrink-0" />
+          <ChevronRight size={14} className="shrink-0 opacity-60" />
           <Link
             href={routes.wikiPage(spaceKey, a.id, a.title)}
             className={crumb}
@@ -223,7 +216,7 @@ function Header({
   };
 
   return (
-    <header className="mb-6 flex flex-col gap-2">
+    <header className="mb-8 flex flex-col gap-3">
       <div className="flex items-start gap-3">
         {editing ? (
           <input
@@ -235,7 +228,7 @@ function Header({
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur();
             }}
-            className={`-mx-1 min-w-0 flex-1 rounded-sm border bg-transparent px-1 text-3xl font-semibold outline-none focus:border-accent ${
+            className={`-mx-1 min-w-0 flex-1 rounded-lg border bg-transparent px-1 text-4xl leading-tight font-bold tracking-tight outline-none focus:border-accent ${
               titleError
                 ? 'border-danger'
                 : 'border-transparent hover:border-border'
@@ -244,7 +237,7 @@ function Header({
           />
         ) : (
           <h1
-            className="min-w-0 flex-1 break-words text-3xl font-semibold"
+            className="min-w-0 flex-1 break-words text-4xl leading-tight font-bold tracking-tight"
             data-testid="wiki-title"
           >
             {page.title}
@@ -275,7 +268,7 @@ function Header({
           <Dropdown>
             <Dropdown.Trigger
               aria-label={t('more')}
-              className="flex size-8 items-center justify-center rounded-sm text-muted hover:bg-default"
+              className="flex size-8 items-center justify-center rounded-lg text-muted hover:bg-default"
               data-testid="wiki-more"
             >
               <MoreHorizontal size={18} />
@@ -337,24 +330,37 @@ function Header({
           </Dropdown>
         </div>
       </div>
-      <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+        {author && (
+          <span className="flex items-center gap-2 font-medium text-foreground">
+            <UserAvatar user={author} />
+            {fullName(author)}
+          </span>
+        )}
+        <span data-testid="wiki-meta" title={t('meta', {
+            version: page.version,
+            when: relativeTime(page.updated_at, locale),
+            who: author ? fullName(author) : '—',
+          })}>
+          {t('updated', { when: relativeTime(page.updated_at, locale) })}
+        </span>
+        <span className="rounded-full bg-default px-2 py-0.5 text-xs font-medium">
+          {t('version', { version: page.version })}
+        </span>
+        <span className="flex items-center gap-1 text-xs">
+          <Clock size={12} />
+          {t('readTime', { minutes: readMinutes(page.body) })}
+        </span>
         {page.restricted && (
           <span
-            className="flex items-center gap-1"
+            className="flex items-center gap-1 rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning"
             data-testid="wiki-restricted"
           >
             <Lock size={12} />
             {t('restricted')}
           </span>
         )}
-        <span data-testid="wiki-meta">
-          {t('meta', {
-            version: page.version,
-            when: relativeTime(page.updated_at, locale),
-            who: author ? fullName(author) : '—',
-          })}
-        </span>
-      </p>
+      </div>
       <PageLabels page={page} />
       {dialog === 'child' && (
         <CreatePageDialog
@@ -439,5 +445,73 @@ function PageEditor({ page }: { page: PageOut }) {
         }}
       />
     </div>
+  );
+}
+
+/** About how long the page takes to read, at 200 words a minute. */
+function readMinutes(doc: unknown): number {
+  const words = plainText(doc).split(/\s+/).filter(Boolean).length;
+  return Math.max(1, Math.round(words / 200));
+}
+
+/** The headings of the rendered page, in order (the outline lists the same ones). */
+function headingElements(): HTMLElement[] {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '[data-testid="wiki-page"] .rich-prose > :is(.rich-h1, .rich-h2, .rich-h3, .rich-h4, .rich-h5, .rich-h6)',
+    ),
+  ).filter((el) => el.textContent?.trim());
+}
+
+/** "On this page": jumps to a heading, and marks the section being read. */
+function Outline({ items }: { items: { level: number; text: string }[] }) {
+  const t = useTranslations('wiki');
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    const update = () => {
+      const els = headingElements();
+      let current = 0;
+      els.forEach((el, i) => {
+        if (el.getBoundingClientRect().top < 140) current = i;
+      });
+      setActive(current);
+    };
+    update();
+    document.addEventListener('scroll', update, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', update, { capture: true });
+  }, [items]);
+  const top = Math.min(...items.map((h) => h.level));
+  return (
+    <aside className="hidden w-56 shrink-0 xl:block">
+      <nav
+        aria-label={t('onThisPage')}
+        className="sticky top-8 flex flex-col gap-0.5 text-sm"
+        data-testid="wiki-outline"
+      >
+        <p className="pb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+          {t('onThisPage')}
+        </p>
+        <div className="flex flex-col border-l border-border">
+          {items.map((h, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() =>
+                headingElements()[i]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              aria-current={i === active ? 'location' : undefined}
+              className={`-ml-px truncate border-l-2 py-1 pr-2 text-left transition ${
+                i === active
+                  ? 'border-accent font-medium text-accent'
+                  : 'border-transparent text-muted hover:border-border hover:text-foreground'
+              }`}
+              style={{ paddingLeft: 12 + (Math.min(h.level - top, 3)) * 12 }}
+            >
+              {h.text}
+            </button>
+          ))}
+        </div>
+      </nav>
+    </aside>
   );
 }

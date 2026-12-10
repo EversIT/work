@@ -1528,7 +1528,12 @@
     "addComment": "Kommentar schreiben",
     "postComment": "Kommentieren",
     "withLabel": "Seiten mit dem Label „{label}“",
-    "clearFilter": "Alle Bereiche anzeigen"
+    "clearFilter": "Alle Bereiche anzeigen",
+    "subtitle": "Dokumentation, Entscheidungen und Anleitungen deiner Teams, alles an einem Ort.",
+    "spacesHeading": "Bereiche",
+    "readTime": "{minutes} Min. Lesezeit",
+    "updated": "Aktualisiert {when}",
+    "version": "Version {version}"
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",

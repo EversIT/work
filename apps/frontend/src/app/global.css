@@ -379,6 +379,10 @@ body {
   height: 2px;
   margin: 0;
 }
+/* Jumps from the page outline leave some air above the heading. */
+.rich-prose :is(.rich-h1, .rich-h2, .rich-h3, .rich-h4, .rich-h5, .rich-h6) {
+  scroll-margin-top: 1.5rem;
+}
 .rich-prose .rich-hr {
   padding: 0.75em 0;
 }
