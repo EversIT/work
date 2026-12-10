@@ -17,6 +17,7 @@ import { useGetListBySlug } from '../../api/generated/lists/lists';
 import { body } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from './workspace-context';
+import { ProjectAvatar } from './project-avatar';
 
 const VIEW_ICON = {
   board: KanbanSquare,
@@ -80,9 +81,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const base = routes.workspace(wsKey);
   const activeView = search.get('view') ?? list?.views[0]?.id;
   if (!list || !brief || !slug)
-    return (
-      <div className="h-full" data-testid="side-nav" />
-    );
+    return <div className="h-full" data-testid="side-nav" />;
 
   const board = routes.project(wsKey, slug);
   return (
@@ -100,9 +99,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
         {t('allProjects')}
       </Link>
       <div className="flex items-center gap-2.5 rounded-xl px-1.5 py-1">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent-hover to-accent text-sm font-bold text-white shadow-sm">
-          {brief.name.slice(0, 2).toUpperCase()}
-        </span>
+        <ProjectAvatar name={brief.name} slug={slug} />
         <div className="min-w-0">
           <p
             className="truncate text-sm font-semibold text-foreground"
@@ -127,9 +124,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
             <NavItem
               key={v.id}
               href={`${board}?view=${v.id}`}
-              active={
-                pathname === board && activeView === v.id
-              }
+              active={pathname === board && activeView === v.id}
               icon={VIEW_ICON.gantt}
               testId={`nav-view-${v.name}`}
             >
@@ -154,9 +149,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
               <NavItem
                 key={v.id}
                 href={`${board}?view=${v.id}`}
-                active={
-                  pathname === board && activeView === v.id
-                }
+                active={pathname === board && activeView === v.id}
                 icon={Icon}
                 testId={`nav-view-${v.name}`}
               >

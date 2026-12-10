@@ -38,7 +38,7 @@ export function Brand({
     <>
       <Avatar
         size={size}
-        className="rounded-sm bg-accent text-accent-foreground"
+        className="rounded-sm bg-(--brand) text-(--brand-foreground)"
         data-testid="brand-logo"
       >
         {b.has_favicon && (
@@ -47,7 +47,7 @@ export function Brand({
             src={`/api/v1/branding/favicon?v=${b.version}`}
           />
         )}
-        <Avatar.Fallback className="rounded-sm bg-accent font-bold text-accent-foreground">
+        <Avatar.Fallback className="rounded-sm bg-(--brand) font-bold text-(--brand-foreground)">
           {b.title.slice(0, 1).toLowerCase()}
         </Avatar.Fallback>
       </Avatar>

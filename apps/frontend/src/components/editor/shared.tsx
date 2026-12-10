@@ -32,8 +32,8 @@ export const calloutStyle: Record<
 > = {
   info: {
     icon: Info,
-    className: 'border-accent bg-accent-soft [&>svg]:text-accent',
-    iconClass: 'text-accent',
+    className: 'border-(--brand) bg-(--brand-soft) [&>svg]:text-(--brand)',
+    iconClass: 'text-(--brand)',
   },
   note: {
     icon: StickyNote,

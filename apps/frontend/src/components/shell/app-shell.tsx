@@ -63,6 +63,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     !pathname.includes('/settings');
   // Inside a wiki space the page tree takes the place of the project sidebar.
   const inWikiSpace = /^\/wiki\/spaces\/[^/]+/.test(pathname);
+  // The app the page belongs to colours it (the wiki is green): on <html>, so menus and panels
+  // in portals follow too. See `data-app` in global.css.
+  useEffect(() => {
+    document.documentElement.dataset.app = inWiki ? 'wiki' : 'projects';
+    return () => {
+      delete document.documentElement.dataset.app;
+    };
+  }, [inWiki]);
 
   /** The sheet the content lies on: rounded, lifted a little off the ground. */
   const sheet =
@@ -73,7 +81,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen flex-col bg-(--ground) text-foreground">
       {isDemo() && (
         <p
-          className="bg-accent px-3 py-1 text-center text-xs text-accent-foreground"
+          className="bg-(--brand) px-3 py-1 text-center text-xs text-(--brand-foreground)"
           data-testid="demo-banner"
         >
           {t('banner')}

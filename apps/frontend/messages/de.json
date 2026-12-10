@@ -406,7 +406,10 @@
     "catchMentioned": "Du wurdest erwähnt bei",
     "catchCommented": "{count, plural, one {# neuer Kommentar bei} other {# neue Kommentare bei}}",
     "catchFinished": "{count, plural, one {# deiner Vorgänge wurde erledigt:} other {# deiner Vorgänge wurden erledigt:}}",
-    "catchAssigned": "{count, plural, one {# offener Vorgang ist} other {# offene Vorgänge sind}} dir zugewiesen."
+    "catchAssigned": "{count, plural, one {# offener Vorgang ist} other {# offene Vorgänge sind}} dir zugewiesen.",
+    "greetMorning": "Guten Morgen, {name}",
+    "greetDay": "Hallo, {name}",
+    "greetEvening": "Guten Abend, {name}"
   },
   "notifications": {
     "empty": "Noch keine Benachrichtigungen.",

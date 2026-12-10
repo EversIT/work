@@ -406,7 +406,10 @@
     "catchMentioned": "You were mentioned on",
     "catchCommented": "{count, plural, one {# new comment on} other {# new comments on}}",
     "catchFinished": "{count, plural, one {# of your issues was finished:} other {# of your issues were finished:}}",
-    "catchAssigned": "{count, plural, one {# open issue is} other {# open issues are}} assigned to you."
+    "catchAssigned": "{count, plural, one {# open issue is} other {# open issues are}} assigned to you.",
+    "greetMorning": "Good morning, {name}",
+    "greetDay": "Hello, {name}",
+    "greetEvening": "Good evening, {name}"
   },
   "notifications": {
     "empty": "No notifications yet.",

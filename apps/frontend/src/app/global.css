@@ -56,6 +56,10 @@
   --accent-soft: #e9f2ff;
   --accent-soft-hover: #cfe1fd;
   --accent-soft-foreground: #0055cc;
+  /* The product's own blue: logo, banner, info boxes. Unlike --accent it stays blue in the wiki. */
+  --brand: #0c66e4;
+  --brand-foreground: #ffffff;
+  --brand-soft: #e9f2ff;
 
   --danger: #c9372c;
   --success: #1f845a;
@@ -99,6 +103,9 @@
   --accent-soft: #1c2b41;
   --accent-soft-hover: #09326c;
   --accent-soft-foreground: #85b8ff;
+  --brand: #579dff;
+  --brand-foreground: #101214;
+  --brand-soft: #1c2b41;
 
   --danger: #f87168;
   --success: #4bce97;
@@ -115,6 +122,28 @@
   --field-placeholder: #8c9bab;
 
   --ground: #161a1d;
+}
+
+/* The wiki is its own app, in green (its mark in the app switcher); projects keep the blue. */
+:root[data-app='wiki'] {
+  --accent: #1f845a;
+  --accent-hover: #216e4e;
+  --accent-foreground: #ffffff;
+  --accent-soft: #dcfff1;
+  --accent-soft-hover: #baf3db;
+  --accent-soft-foreground: #216e4e;
+  --field-border-focus: #1f845a;
+}
+
+:root.dark[data-app='wiki'],
+:root[data-theme='dark'][data-app='wiki'] {
+  --accent: #4bce97;
+  --accent-hover: #7ee2b8;
+  --accent-foreground: #101214;
+  --accent-soft: #1c3329;
+  --accent-soft-hover: #164b35;
+  --accent-soft-foreground: #7ee2b8;
+  --field-border-focus: #4bce97;
 }
 
 html {
