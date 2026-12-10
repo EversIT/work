@@ -79,7 +79,7 @@ const DOC: JSONContent = {
     { type: 'expand', attrs: { title: 'Details' }, content: [para('hidden')] },
     {
       type: 'paragraph',
-          content: [
+      content: [
         { type: 'mention', attrs: { id: ID, label: 'Ada' } },
         { type: 'status', attrs: { text: 'IN REVIEW', color: 'blue' } },
         { type: 'date', attrs: { value: '2026-12-10' } },

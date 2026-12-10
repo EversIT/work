@@ -75,13 +75,7 @@ fn required_attrs(ty: &str) -> &'static [&'static str] {
 fn is_leaf(ty: &str) -> bool {
     matches!(
         ty,
-        "hardBreak"
-            | "horizontalRule"
-            | "image"
-            | "mention"
-            | "status"
-            | "date"
-            | "legacyMacro"
+        "hardBreak" | "horizontalRule" | "image" | "mention" | "status" | "date" | "legacyMacro"
     )
 }
 
@@ -397,7 +391,13 @@ const PANEL_KINDS: [&str; 6] = ["info", "note", "tip", "success", "warning", "er
 fn quote(md: &str) -> String {
     md.trim_end()
         .lines()
-        .map(|l| if l.is_empty() { ">".to_owned() } else { format!("> {l}") })
+        .map(|l| {
+            if l.is_empty() {
+                ">".to_owned()
+            } else {
+                format!("> {l}")
+            }
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -990,7 +990,10 @@ mod tests {
         let d = from_markdown(md).unwrap();
         assert_eq!(validate_doc(&d), Ok(()));
         let s = d.to_string();
-        assert!(s.contains("\"taskList\"") && s.contains("\"checked\":true"), "{s}");
+        assert!(
+            s.contains("\"taskList\"") && s.contains("\"checked\":true"),
+            "{s}"
+        );
         assert!(s.contains("\"tableHeader\"") && s.contains("a | b"), "{s}");
         assert!(s.contains("\"panel\"") && s.contains("\"warning\""), "{s}");
         assert_eq!(to_markdown(&d), md);
