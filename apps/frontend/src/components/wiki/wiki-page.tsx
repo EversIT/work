@@ -72,10 +72,10 @@ export function WikiPage({
   const canonical = page ? routes.wikiPage(spaceKey, pageId, page.title) : null;
   useEffect(() => {
     if (canonical && pathname !== canonical) {
-      const q = search.toString();
-      router.replace(q ? `${canonical}?${q}` : canonical, { scroll: false });
+      // The query as it is now (`?edit=1` may have been set a moment ago), not as last rendered.
+      router.replace(`${canonical}${window.location.search}`, { scroll: false });
     }
-  }, [canonical, pathname, router, search]);
+  }, [canonical, pathname, router]);
   const setEditing = (on: boolean) => {
     const url = routes.wikiPage(spaceKey, pageId, page?.title);
     router.replace(on ? `${url}?edit=1` : url, { scroll: false });

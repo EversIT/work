@@ -237,6 +237,19 @@ const InlineComboboxInput = ({
 
   const ref = useComposedRef(propRef, contextRef);
 
+  // The field sits inside the editable text. Slate takes the caret in it for a place in the text
+  // and, a moment after each change of the selection, puts the caret back into the text: typing
+  // after a short pause then went nowhere. While the field has the focus, Slate does not hear
+  // about selection changes (the listener on `window` runs before Slate's on `document`).
+  React.useEffect(() => {
+    const own = (e: Event) => {
+      const input = contextRef.current;
+      if (input && document.activeElement === input) e.stopImmediatePropagation();
+    };
+    window.addEventListener('selectionchange', own, true);
+    return () => window.removeEventListener('selectionchange', own, true);
+  }, [contextRef]);
+
   /**
    * To create an auto-resizing input, we render a visually hidden span
    * containing the input value and position the input element on top of it.
