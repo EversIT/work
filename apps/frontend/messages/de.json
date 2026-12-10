@@ -921,7 +921,8 @@
     "tableDelete": "Tabelle löschen",
     "highlight": "Hervorheben",
     "legacyMacro": "Importierter Inhalt „{name}“, der hier nicht angezeigt werden kann. Er bleibt unverändert erhalten.",
-    "alsoEditing": "Bearbeitet gerade auch: {names}"
+    "alsoEditing": "Bearbeitet gerade auch: {names}",
+    "image": "Bild einfügen"
   },
   "passkeys": {
     "title": "Passkeys",
@@ -1508,6 +1509,23 @@
     "search": "Wiki durchsuchen",
     "searchPlaceholder": "Alle Seiten durchsuchen, die du lesen darfst…",
     "results": "Suchergebnisse",
-    "noResults": "Keine passenden Seiten."
+    "noResults": "Keine passenden Seiten.",
+    "labels": "Labels",
+    "removeLabel": "Label {label} entfernen",
+    "addLabel": "Label hinzufügen",
+    "attachments": "Anhänge",
+    "attach": "Datei anhängen",
+    "download": "{name} herunterladen",
+    "removeAttachment": "{name} von der Seite entfernen",
+    "comments": "Kommentare",
+    "edited": "bearbeitet",
+    "commentDeleted": "Dieser Kommentar wurde gelöscht.",
+    "comment": "Kommentar",
+    "reply": "Antworten",
+    "deleteComment": "Löschen",
+    "addComment": "Kommentar schreiben",
+    "postComment": "Kommentieren",
+    "withLabel": "Seiten mit dem Label „{label}“",
+    "clearFilter": "Alle Bereiche anzeigen"
   }
 }

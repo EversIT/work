@@ -1196,9 +1196,13 @@ async fn put_restrictions(
 #[derive(Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct SearchQuery {
+    /// Words to find; may be left out when `label` is given.
+    #[serde(default)]
     pub q: String,
     /// Only this space.
     pub space_id: Option<Uuid>,
+    /// Only pages with this label.
+    pub label: Option<String>,
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -1225,32 +1229,52 @@ async fn search(
     let project = require_workspace_role(&s.db, user.id, wid, Role::Viewer).await?;
     let (role, restricted) = require_membership(&s.db, user.id, project, Role::Viewer).await?;
     let text = q.q.trim();
-    if text.is_empty() || text.chars().count() > 200 {
-        return Err(ApiError::BadRequest("q must be 1-200 characters".into()));
+    let label = q
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_lowercase);
+    if text.chars().count() > 200 || (text.is_empty() && label.is_none()) {
+        return Err(ApiError::BadRequest(
+            "q must be 1-200 characters, or a label must be given".into(),
+        ));
     }
+    // With words: ranked full-text matches with an excerpt around them. With a label only: the
+    // labelled pages, most recently changed first.
+    let (matched, excerpt, order) = if text.is_empty() {
+        ("TRUE", "left(p.body_text, 200)", "p.updated_at DESC")
+    } else {
+        (
+            "p.search @@ websearch_to_tsquery('simple', $2)",
+            "ts_headline('simple', left(p.body_text, 20000), websearch_to_tsquery('simple', $2),
+                         'StartSel=\"\", StopSel=\"\", MaxWords=30, MinWords=10')",
+            "ts_rank(p.search, websearch_to_tsquery('simple', $2)) DESC, p.updated_at DESC",
+        )
+    };
     // Candidates from the spaces the caller can open; page restrictions are checked one by one
     // below, so a few more are fetched than shown.
-    let candidates: Vec<SearchHit> = sqlx::query_as(
-        "SELECT p.id, p.space_id, p.title, p.updated_at,
-                ts_headline('simple', left(p.body_text, 20000), q,
-                            'StartSel=\"\", StopSel=\"\", MaxWords=30, MinWords=10') AS excerpt
-           FROM pages p JOIN wiki_spaces ws ON ws.id = p.space_id,
-                websearch_to_tsquery('simple', $2) q
+    let candidates: Vec<SearchHit> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT p.id, p.space_id, p.title, p.updated_at, {excerpt} AS excerpt
+           FROM pages p JOIN wiki_spaces ws ON ws.id = p.space_id
           WHERE ws.workspace_id = $1 AND ws.deleted_at IS NULL AND p.deleted_at IS NULL
             AND ($3::uuid IS NULL OR p.space_id = $3)
-            AND p.search @@ q
+            AND {matched} AND ($2 = $2)
+            AND ($7::text IS NULL OR EXISTS (
+                    SELECT 1 FROM page_labels l WHERE l.page_id = p.id AND l.label = $7))
             AND ($4 OR (ws.access_type = 'public' AND NOT $5)
                  OR EXISTS (SELECT 1 FROM resource_grants g WHERE g.resource_type = 'wiki_space'
                              AND g.resource_id = ws.id AND g.user_id = $6))
-          ORDER BY ts_rank(p.search, q) DESC, p.updated_at DESC
-          LIMIT 60",
-    )
+          ORDER BY {order}
+          LIMIT 60"
+    )))
     .bind(wid)
     .bind(text)
     .bind(q.space_id)
     .bind(role >= Role::Admin)
     .bind(restricted)
     .bind(user.id)
+    .bind(label)
     .fetch_all(&s.db)
     .await?;
     let mut hits = Vec::with_capacity(MAX_HITS);

@@ -921,7 +921,8 @@
     "tableDelete": "Delete table",
     "highlight": "Highlight",
     "legacyMacro": "Imported content “{name}” that cannot be shown here. It is kept unchanged.",
-    "alsoEditing": "Also editing: {names}"
+    "alsoEditing": "Also editing: {names}",
+    "image": "Insert image"
   },
   "passkeys": {
     "title": "Passkeys",
@@ -1508,6 +1509,23 @@
     "search": "Search the wiki",
     "searchPlaceholder": "Search all pages you can read…",
     "results": "Search results",
-    "noResults": "No pages match."
+    "noResults": "No pages match.",
+    "labels": "Labels",
+    "removeLabel": "Remove label {label}",
+    "addLabel": "Add label",
+    "attachments": "Attachments",
+    "attach": "Attach file",
+    "download": "Download {name}",
+    "removeAttachment": "Remove {name} from the page",
+    "comments": "Comments",
+    "edited": "edited",
+    "commentDeleted": "This comment was deleted.",
+    "comment": "Comment",
+    "reply": "Reply",
+    "deleteComment": "Delete",
+    "addComment": "Add a comment",
+    "postComment": "Comment",
+    "withLabel": "Pages labelled “{label}”",
+    "clearFilter": "Show all spaces"
   }
 }

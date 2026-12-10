@@ -323,11 +323,13 @@ function FileImage({ attrs }: { attrs: Record<string, unknown> }) {
   }, [fileId]);
   const alt = typeof attrs.alt === 'string' ? attrs.alt : '';
   const width = Number(attrs.width);
+  // The image keeps its own size (up to the width of the text); a block around it does the
+  // alignment, so a container that stretches its children cannot blow a small image up.
   const align =
     attrs.align === 'center'
-      ? 'mx-auto'
+      ? 'text-center'
       : attrs.align === 'right'
-        ? 'ml-auto'
+        ? 'text-right'
         : '';
   if (!fileId || failed)
     return (
@@ -336,14 +338,16 @@ function FileImage({ attrs }: { attrs: Record<string, unknown> }) {
       </p>
     );
   return src ? (
-    // eslint-disable-next-line @next/next/no-img-element -- a blob URL, not something to optimise
-    <img
-      src={src}
-      alt={alt}
-      title={typeof attrs.title === 'string' ? attrs.title : undefined}
-      width={Number.isInteger(width) && width > 0 ? width : undefined}
-      className={`block h-auto max-w-full rounded-md ${align}`}
-    />
+    <div className={align}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- a blob URL, not something to optimise */}
+      <img
+        src={src}
+        alt={alt}
+        title={typeof attrs.title === 'string' ? attrs.title : undefined}
+        width={Number.isInteger(width) && width > 0 ? width : undefined}
+        className="inline-block h-auto max-w-full rounded-md align-top"
+      />
+    </div>
   ) : (
     <div
       className="h-24 animate-pulse rounded-md bg-surface-secondary"

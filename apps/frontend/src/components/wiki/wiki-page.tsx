@@ -35,6 +35,13 @@ import { JiraDialog } from '../ui/jira-dialog';
 import { CreatePageDialog } from './create-page-dialog';
 import { RestrictionsDialog } from './restrictions-dialog';
 import { pageEndpoints, refreshWiki, useWikiSpaces } from './wiki-api';
+import {
+  PageAttachments,
+  PageComments,
+  PageLabels,
+  useAttachUpload,
+  usePeople,
+} from './page-extras';
 
 export const pageText = 'text-[0.95rem] leading-7';
 
@@ -106,6 +113,12 @@ export function WikiPage({
             value={page.body}
             className={`flex flex-col gap-3 break-words ${pageText}`}
           />
+        )}
+        {!editing && (
+          <div className="mt-10 flex flex-col gap-8 border-t border-separator pt-6">
+            <PageAttachments page={page} />
+            <PageComments page={page} />
+          </div>
         )}
       </article>
       {!editing && outline.length > 2 && (
@@ -343,6 +356,7 @@ function Header({
           })}
         </span>
       </p>
+      <PageLabels page={page} />
       {dialog === 'child' && (
         <CreatePageDialog
           workspaceKey={workspaceKey}
@@ -398,6 +412,8 @@ function Header({
 function PageEditor({ page }: { page: PageOut }) {
   const t = useTranslations('wiki');
   const qc = useQueryClient();
+  const people = usePeople();
+  const uploadImage = useAttachUpload(page);
   return (
     <div data-testid="wiki-editor">
       <CollabField
@@ -406,6 +422,8 @@ function PageEditor({ page }: { page: PageOut }) {
         endpoints={pageEndpoints(page.id)}
         docKey={`page:${page.id}`}
         value={page.body}
+        people={people}
+        uploadImage={uploadImage}
         canWrite
         onSave={async (doc) => {
           // `keep_collab`: this save belongs to the live session, so it stays open.

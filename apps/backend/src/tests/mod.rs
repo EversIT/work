@@ -16,3 +16,4 @@ mod security;
 mod sso;
 mod storage;
 mod wiki;
+mod wiki_extras;

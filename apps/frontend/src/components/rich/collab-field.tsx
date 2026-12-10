@@ -17,7 +17,8 @@ import {
   type CollabStatus,
 } from './collab-client';
 import { RichView } from './rich-view';
-import { editorClass, Toolbar } from './rich-editor';
+import { editorClass, Toolbar, type UploadImage } from './rich-editor';
+import type { People } from './mention-suggest';
 
 const SAVE_AFTER_MS = 1500;
 
@@ -53,6 +54,8 @@ export function CollabField({
   canWrite,
   onSave,
   page = false,
+  people,
+  uploadImage,
   ...target
 }: {
   label: string;
@@ -61,6 +64,10 @@ export function CollabField({
   /** Saves the document as the editor's own save (see `collab_keep` / `keep_collab`). */
   onSave: (doc: JSONContent | null) => Promise<void>;
   page?: boolean;
+  /** Offers these people after `@`. */
+  people?: People;
+  /** Offers "insert image" in the toolbar. */
+  uploadImage?: UploadImage;
 } & Target) {
   const endpoints =
     target.endpoints ?? cardEndpoints(target.cardId, target.slug);
@@ -100,6 +107,8 @@ export function CollabField({
       onReset={reset}
       text={text}
       page={page}
+      people={people}
+      uploadImage={uploadImage}
     />
   );
 }
@@ -112,6 +121,8 @@ function Session({
   onReset,
   text,
   page,
+  people,
+  uploadImage,
 }: {
   label: string;
   endpoints: CollabEndpoints;
@@ -120,6 +131,8 @@ function Session({
   onReset: () => void;
   text: Labels;
   page: boolean;
+  people?: People;
+  uploadImage?: UploadImage;
 }) {
   // A session belongs to one document (the key of this component says which), so the endpoints
   // of the first render are the ones; later renders pass equal, new objects.
@@ -176,6 +189,8 @@ function Session({
       peers={peers}
       text={text}
       page={page}
+      people={people}
+      uploadImage={uploadImage}
     />
   );
 }
@@ -190,6 +205,8 @@ function Editing({
   peers,
   text,
   page,
+  people,
+  uploadImage,
 }: {
   label: string;
   client: CollabClient;
@@ -200,6 +217,8 @@ function Editing({
   peers: Peer[];
   text: Labels;
   page: boolean;
+  people?: People;
+  uploadImage?: UploadImage;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const editorRef = useRef<Editor | null>(null);
@@ -232,7 +251,7 @@ function Editing({
   const editor = useEditor(
     {
       extensions: [
-        ...richExtensions(true),
+        ...richExtensions(true, { people }),
         Collaboration.configure({ document: client.doc, field: FRAGMENT }),
         // Draws the others' carets and selections from the awareness. Their name and colour come
         // from the server; what we set as our own `user` is never sent.
@@ -315,10 +334,14 @@ function Editing({
         {page ? (
           // A long page scrolls with the window; the toolbar stays in reach at the top.
           <div className="sticky top-0 z-10">
-            <Toolbar editor={editor} history={false} />
+            <Toolbar
+              editor={editor}
+              history={false}
+              uploadImage={uploadImage}
+            />
           </div>
         ) : (
-          <Toolbar editor={editor} history={false} />
+          <Toolbar editor={editor} history={false} uploadImage={uploadImage} />
         )}
         {/* Room above the first line for the name tags of others' carets. */}
         <EditorContent

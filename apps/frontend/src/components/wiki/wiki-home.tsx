@@ -3,7 +3,7 @@
 import { Button, Spinner } from '@heroui/react';
 import { BookOpen, Lock, Plus, Search } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { useSearchWiki } from '../../api/generated/wiki/wiki';
@@ -20,6 +20,7 @@ export function WikiHome() {
   const workspaceKey = ctx.workspace?.key_prefix ?? '';
   const { spaces, loading } = useWikiSpaces(ctx.workspaceId);
   const [creating, setCreating] = useState(false);
+  const label = useSearchParams().get('label')?.trim() || undefined;
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
@@ -29,8 +30,8 @@ export function WikiHome() {
   const hits = body(
     useSearchWiki(
       ctx.workspaceId,
-      { q: debounced },
-      { query: { enabled: debounced.length > 0 } },
+      { q: debounced, label },
+      { query: { enabled: debounced.length > 0 || !!label } },
     ).data,
   );
   const spaceOf = (id: string) => spaces.find((s) => s.id === id);
@@ -62,7 +63,21 @@ export function WikiHome() {
           data-testid="wiki-search"
         />
       </label>
-      {debounced ? (
+      {label && (
+        <p
+          className="flex items-center gap-2 text-sm"
+          data-testid="wiki-label-filter"
+        >
+          {t('withLabel', { label })}
+          <Link
+            href={routes.wiki(workspaceKey)}
+            className="text-accent hover:underline"
+          >
+            {t('clearFilter')}
+          </Link>
+        </p>
+      )}
+      {debounced || label ? (
         <section aria-label={t('results')} data-testid="wiki-results">
           {!hits ? (
             <Spinner aria-label={t('loading')} />

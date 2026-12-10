@@ -306,6 +306,23 @@ const pages: Page[] = [
   ),
 ];
 
+const comments: {
+  id: string;
+  page_id: string;
+  parent_id: string | null;
+  author_id: string;
+  author_name: string | null;
+  body: unknown;
+  deleted: boolean;
+  created_at: string;
+  updated_at: string;
+}[] = [];
+const labels = new Map<string, string[]>([
+  [uid(9102), ['process', 'release']],
+  [uid(9201), ['onboarding']],
+  [uid(9202), ['onboarding', 'how-to']],
+]);
+
 const byId = (id: string) => pages.find((x) => x.id === id && !x.deleted_at);
 const alive = (x: Page) => !x.deleted_at;
 const children = (space: string, parent: string | null) =>
@@ -584,18 +601,69 @@ export function wikiRoutes(on: On) {
     x.edit = withMe(b.edit);
     return ok({ view: x.view, edit: x.edit });
   });
+  // Comments, attachments and labels live in memory like the pages.
+  on('GET', '/pages/{id}/comments', ({ p: [id] }) =>
+    ok(comments.filter((c) => c.page_id === id && !c.deleted)),
+  );
+  on('POST', '/pages/{id}/comments', ({ p: [id], b }) => {
+    const now = new Date().toISOString();
+    const c = {
+      id: typeof b.id === 'string' ? b.id : crypto.randomUUID(),
+      page_id: id,
+      parent_id: (b.parent_id as string | null) ?? null,
+      author_id: ME,
+      author_name: nameOf(ME),
+      body: b.body,
+      deleted: false,
+      created_at: now,
+      updated_at: now,
+    };
+    comments.push(c);
+    return ok(c);
+  });
+  on('PATCH', '/page-comments/{id}', ({ p: [id], b }) => {
+    const c = comments.find((x) => x.id === id);
+    if (!c) return missing();
+    c.body = b.body;
+    c.updated_at = new Date().toISOString();
+    return ok(c);
+  });
+  on('DELETE', '/page-comments/{id}', ({ p: [id] }) => {
+    const c = comments.find((x) => x.id === id);
+    if (c) c.deleted = true;
+    return ok({ ok: true });
+  });
+  on('GET', '/pages/{id}/attachments', () => ok([]));
+  on('GET', '/pages/{id}/labels', ({ p: [id] }) =>
+    ok({ labels: labels.get(id) ?? [] }),
+  );
+  on('PUT', '/pages/{id}/labels', ({ p: [id], b }) => {
+    const next = [
+      ...new Set(
+        (Array.isArray(b.labels) ? b.labels : [])
+          .map((l) => String(l).trim().toLowerCase().split(/\s+/).join('-'))
+          .filter(Boolean),
+      ),
+    ].sort();
+    labels.set(id, next);
+    return ok({ labels: next });
+  });
   on('GET', '/workspaces/{id}/wiki/search', ({ q }) => {
     const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return bad('q must be 1-200 characters');
+    const label = q.get('label')?.trim().toLowerCase();
+    if (!words.length && !label) return bad('q must be 1-200 characters');
     const hits: SearchHit[] = pages
       .filter(alive)
       .map((x) => ({ x, body: plainText(x.body).replace(/\s+/g, ' ') }))
       .filter(({ x, body }) =>
         words.every((w) => `${x.title} ${body}`.toLowerCase().includes(w)),
       )
+      .filter(({ x }) => !label || (labels.get(x.id) ?? []).includes(label))
       .slice(0, 20)
       .map(({ x, body }) => {
-        const at = Math.max(0, body.toLowerCase().indexOf(words[0]) - 60);
+        const at = words.length
+          ? Math.max(0, body.toLowerCase().indexOf(words[0]) - 60)
+          : 0;
         return {
           id: x.id,
           space_id: x.space_id,

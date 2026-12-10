@@ -7,6 +7,7 @@ import {
   Code,
   Code2,
   Highlighter,
+  ImagePlus,
   Italic,
   Link2,
   List,
@@ -18,8 +19,15 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useRef, useState } from 'react';
 import { PANEL_KINDS, safeHref, toDoc, type PanelKind } from '../../lib/rich';
 import { richExtensions } from './extensions';
+import type { People } from './mention-suggest';
+
+/** Stores an image the person picked and says which file it became (`null`: it failed). */
+export type UploadImage = (
+  file: File,
+) => Promise<{ id: string; name: string } | null>;
 import { AiWriting } from './ai-writing';
 
 const LANGUAGES = [
@@ -45,11 +53,35 @@ const LANGUAGES = [
 export function Toolbar({
   editor,
   history,
+  uploadImage,
 }: {
   editor: Editor;
   history: boolean;
+  /** Offers "insert image" when given. */
+  uploadImage?: UploadImage;
 }) {
   const t = useTranslations('rich');
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const pickImage = async (file: File | undefined) => {
+    if (!file || !uploadImage) return;
+    setUploading(true);
+    try {
+      const stored = await uploadImage(file);
+      if (stored)
+        editor
+          .chain()
+          .focus()
+          .insertContent({
+            type: 'image',
+            attrs: { fileId: stored.id, alt: stored.name.slice(0, 1000) },
+          })
+          .run();
+    } finally {
+      setUploading(false);
+      if (fileInput.current) fileInput.current.value = '';
+    }
+  };
   const active = useEditorState({
     editor,
     selector: (s) => ({
@@ -253,6 +285,26 @@ export function Toolbar({
           ))}
         </select>
       )}
+      {uploadImage && (
+        <>
+          <ToolButton
+            label={t('image')}
+            on={uploading}
+            onRun={() => fileInput.current?.click()}
+            testId="rich-image"
+          >
+            <ImagePlus size={16} />
+          </ToolButton>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            hidden
+            data-testid="rich-image-input"
+            onChange={(e) => void pickImage(e.target.files?.[0])}
+          />
+        </>
+      )}
       <Divider />
       {/* A select resets to its label after each choice: it is a menu of actions. */}
       <select
@@ -366,14 +418,17 @@ export function RichEditor({
   value,
   onChange,
   testId,
+  people,
 }: {
   label: string;
   value: unknown;
   onChange: (doc: JSONContent) => void;
   testId?: string;
+  /** Offers these people after `@`. */
+  people?: People;
 }) {
   const editor = useEditor({
-    extensions: richExtensions(false),
+    extensions: richExtensions(false, { people }),
     content: toDoc(value),
     immediatelyRender: false, // the page is rendered on the server first
     editorProps: {
