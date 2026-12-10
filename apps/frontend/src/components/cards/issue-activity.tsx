@@ -18,7 +18,13 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { fullName, relativeTime } from '../../lib/format';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { isEmptyDoc, mentionedIds, toDoc } from '../../lib/rich';
+import {
+  isElement,
+  isEmptyDoc,
+  mentionedIds,
+  plainText,
+  toDoc,
+} from '../../lib/rich';
 import { RichEditor } from '../rich/lazy';
 import { RichView } from '../rich/rich-view';
 import { usePeople } from '../rich/use-people';
@@ -494,6 +500,12 @@ const linkRelation = (l: LinkChange) =>
 
 function show(v: unknown, members: Member[]): string {
   if (v === null || v === undefined || v === '') return '—';
+  // A rich text (a list of blocks): its words, shortened.
+  if (Array.isArray(v) && v.length > 0 && v.every(isElement)) {
+    const words = plainText(v).replace(/\s+/g, ' ').trim();
+    if (!words) return '—';
+    return words.length > 80 ? `${words.slice(0, 79)}…` : words;
+  }
   const one = (x: unknown) => {
     const m =
       typeof x === 'string'

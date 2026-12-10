@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { initials, type Peer } from '../../lib/presence';
 import type { People } from '../../lib/people';
 import { cleanDoc, isEmptyDoc, sameDoc, toDoc, type Doc } from '../../lib/rich';
-import { collabPlugin } from '../editor/collab-plugin';
+import { collabPlugin, ensureBlockIds } from '../editor/collab-plugin';
 import { editorPlugins } from '../editor/editor-kit';
 import {
   CollabClient,
@@ -262,6 +262,9 @@ function Editing({
   useEffect(() => {
     const yjs = editor as unknown as YjsEditor;
     YjsEditor.connect(yjs);
+    // A block can only be dragged (or picked) with an id. Stored documents have none, and a block
+    // split from one without an id has none either: give them ids now, shared with the others.
+    ensureBlockIds(editor);
     return () => YjsEditor.disconnect(yjs);
   }, [editor]);
 
@@ -271,14 +274,14 @@ function Editing({
       clearTimeout(timer.current);
       if (!client.hasUnsavedEdits()) return;
       client.setUnsaved(false);
+      const doc = cleanDoc(editor.children as unknown as Doc);
+      // Opening the editor normalizes the document (an empty line after a closing table, …):
+      // that reaches the others through Yjs, but is no change worth storing as a new version.
+      if (sameDoc(doc, stored.current)) return;
       setSaved('saving');
       try {
         await client.push(); // everything typed is on the server before the card is written
-        const doc = cleanDoc(editor.children as unknown as Doc);
-        // Opening the editor normalizes the document (an empty line after a closing table, …):
-        // that reaches the others through Yjs, but is no change worth storing as a new version.
-        if (!sameDoc(doc, stored.current))
-          await onSaveRef.current(isEmptyDoc(doc) ? null : doc);
+        await onSaveRef.current(isEmptyDoc(doc) ? null : doc);
         setSaved('saved');
       } catch {
         client.setUnsaved(true); // try again with the next edit or blur
@@ -295,33 +298,39 @@ function Editing({
     };
   }, [client]);
 
+  const state = (
+    <>
+      <Peers peers={peers} label={text.alsoEditing} />
+      <p
+        className="text-xs whitespace-nowrap text-muted"
+        aria-live="polite"
+        data-testid="collab-status"
+      >
+        {status === 'live'
+          ? text.live
+          : status === 'offline'
+            ? text.offline
+            : text.connecting}
+        {saved === 'saving'
+          ? ` · ${text.saving}`
+          : saved === 'saved'
+            ? ` · ${text.saved}`
+            : ''}
+      </p>
+    </>
+  );
+
   return (
     <div data-testid={`collab-${label}`}>
-      <div className="mb-1 flex items-center justify-between">
-        <p className={page ? 'sr-only' : 'text-xs font-semibold text-muted'}>
-          {label}
-        </p>
-        {page && <span />}
-        <div className="flex items-center gap-2">
-          <Peers peers={peers} label={text.alsoEditing} />
-          <p
-            className="text-xs text-muted"
-            aria-live="polite"
-            data-testid="collab-status"
-          >
-            {status === 'live'
-              ? text.live
-              : status === 'offline'
-                ? text.offline
-                : text.connecting}
-            {saved === 'saving'
-              ? ` · ${text.saving}`
-              : saved === 'saved'
-                ? ` · ${text.saved}`
-                : ''}
-          </p>
+      {/* A page shows the state in its toolbar; a field above its frame, beside its label. */}
+      {page ? (
+        <p className="sr-only">{label}</p>
+      ) : (
+        <div className="mb-1 flex items-center justify-between">
+          <p className="text-xs font-semibold text-muted">{label}</p>
+          <div className="flex items-center gap-2">{state}</div>
         </div>
-      </div>
+      )}
       <Plate
         editor={editor}
         onValueChange={() => {
@@ -341,6 +350,7 @@ function Editing({
           people={people}
           uploadImage={uploadImage}
           onBlur={() => void saveRef.current()}
+          status={page ? state : undefined}
         />
       </Plate>
     </div>

@@ -205,6 +205,14 @@ describe('sameDoc', () => {
   it('ignores the empty line the editor adds after a closing block', () => {
     expect(sameDoc([table], [table, { type: 'p', children: [{ text: '' }] }])).toBe(true);
   });
+  it('ignores block ids, which the editor adds for dragging', () => {
+    expect(
+      sameDoc(
+        [{ type: 'p', children: [{ text: 'a' }] }],
+        [{ type: 'p', id: 'x1', children: [{ text: 'a' }] }],
+      ),
+    ).toBe(true);
+  });
   it('sees real edits', () => {
     expect(sameDoc([table], [table, { type: 'p', children: [{ text: 'new' }] }])).toBe(false);
     expect(

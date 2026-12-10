@@ -27,6 +27,9 @@ import {
  * mailto and always get `rel="noopener noreferrer nofollow"`. It does not load the editor, so
  * boards and lists stay light.
  */
+/** Text size of a wiki page, shared by the read view and the editor so both look the same. */
+export const pageTextClass = 'text-[0.95rem] leading-7';
+
 export function RichView({
   value,
   className,

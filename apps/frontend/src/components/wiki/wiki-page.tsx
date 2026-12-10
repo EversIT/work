@@ -29,7 +29,7 @@ import { EMPTY_DOC, isEmptyDoc } from '../../lib/rich';
 import { routes } from '../../lib/routes';
 import { headings } from '../../lib/wiki';
 import { CollabField } from '../rich/lazy';
-import { RichView } from '../rich/rich-view';
+import { pageTextClass, RichView } from '../rich/rich-view';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { JiraDialog } from '../ui/jira-dialog';
 import { CreatePageDialog } from './create-page-dialog';
@@ -43,7 +43,7 @@ import {
 } from './page-extras';
 import { usePeople } from '../rich/use-people';
 
-export const pageText = 'text-[0.95rem] leading-7';
+export const pageText = pageTextClass;
 
 /**
  * A wiki page. Reading is the default; "Edit" opens the live editor, in which everyone editing
@@ -233,7 +233,7 @@ function Header({
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur();
             }}
-            className={`min-w-0 flex-1 rounded-sm border bg-transparent px-1 text-3xl font-semibold outline-none focus:border-accent ${
+            className={`-mx-1 min-w-0 flex-1 rounded-sm border bg-transparent px-1 text-3xl font-semibold outline-none focus:border-accent ${
               titleError
                 ? 'border-danger'
                 : 'border-transparent hover:border-border'

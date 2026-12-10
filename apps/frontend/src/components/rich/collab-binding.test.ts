@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { cleanDoc, plainText, type Doc } from '../../lib/rich';
-import { collabPlugin } from '../editor/collab-plugin';
+import { collabPlugin, ensureBlockIds } from '../editor/collab-plugin';
 import { editorPlugins } from '../editor/editor-kit';
 import { cursorOut, seedDoc, sharedRoot } from './collab-client';
 
@@ -113,5 +113,22 @@ describe('live editing', () => {
     for (const pos of [sent.anchor, sent.head])
       for (const k of Object.keys(pos))
         expect(['type', 'tname', 'item', 'assoc']).toContain(k);
+  });
+
+  it('gives every block its own id, the same for everybody, so blocks can be dragged', async () => {
+    const { a, b } = pair([
+      { type: 'p', children: [{ text: 'one' }] },
+      { type: 'p', children: [{ text: 'two' }] },
+    ]);
+    ensureBlockIds(a.plate);
+    a.plate.tf.select({ path: [1, 0], offset: 3 });
+    a.plate.tf.splitNodes({ always: true }); // Enter at the end of "two"
+    a.plate.tf.insertText('three');
+    await settle();
+    const ids = (e: { children: unknown[] }) =>
+      e.children.map((n) => (n as { id?: string }).id);
+    expect(ids(a.plate).every(Boolean)).toBe(true);
+    expect(new Set(ids(a.plate)).size).toBe(3);
+    expect(ids(b.plate)).toEqual(ids(a.plate));
   });
 });

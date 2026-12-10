@@ -73,10 +73,13 @@ import { common, createLowlight } from 'lowlight';
 import {
   type AnyPluginConfig,
   type SlateEditor,
+  createSlatePlugin,
+  ElementApi,
   ExitBreakPlugin,
   KEYS,
   TrailingBlockPlugin,
 } from 'platejs';
+import { safeHref } from '../../lib/rich';
 import {
   BlockPlaceholderPlugin,
   createPlatePlugin,
@@ -290,6 +293,26 @@ export function editorPlugins({
     }),
     TogglePlugin.withComponent(ToggleElement),
 
+    // A link whose address the server would refuse (`javascript:` …) is plain text here too, however
+    // it came in: typed, pasted as Markdown or HTML, or from another person.
+    createSlatePlugin({ key: 'safe-links' }).overrideEditor(
+      ({ editor, tf: { normalizeNode } }) => ({
+        transforms: {
+          normalizeNode(entry, options) {
+            const [node, path] = entry;
+            if (
+              ElementApi.isElement(node) &&
+              node.type === KEYS.link &&
+              !safeHref(node.url)
+            ) {
+              editor.tf.unwrapNodes({ at: path });
+              return;
+            }
+            normalizeNode(entry, options);
+          },
+        },
+      }),
+    ),
     LinkPlugin.configure({
       inputRules: [
         LinkRules.markdown(),

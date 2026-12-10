@@ -270,6 +270,15 @@ body {
 .rich-prose > :first-child {
   margin-top: 0;
 }
+/* A page's editor wraps each block (for its drag handle): the spacing follows the block inside, so
+   headings keep their room and the items of a list stay together, as in the read view. */
+.rich-prose
+  > :not(:first-child):has(> .slate-blockWrapper > :is(h1, h2, h3, h4, h5, h6)) {
+  margin-top: 1.4em;
+}
+.rich-prose > :has(li, [role='listitem']) + :has(li, [role='listitem']) {
+  margin-top: 0.2em;
+}
 .rich-prose :is(h1, .rich-h1) {
   font-size: 1.75em;
   font-weight: 700;
@@ -287,6 +296,21 @@ body {
 .rich-prose :is(h5, h6, .rich-h5, .rich-h6) {
   color: var(--muted);
   font-size: 1em;
+}
+/* The read view puts each heading one level below the page title (an `h1` of the document is an
+   `h2` there); its look follows the document's level, which the class names, as in the editor. */
+.rich-prose .rich-h1.rich-h1 {
+  font-size: 1.75em;
+}
+.rich-prose .rich-h2.rich-h2 {
+  font-size: 1.4em;
+}
+.rich-prose .rich-h3.rich-h3 {
+  font-size: 1.2em;
+}
+.rich-prose .rich-h4.rich-h4 {
+  color: var(--foreground);
+  font-size: 1.05em;
 }
 .rich-prose p {
   min-height: 1.7em;

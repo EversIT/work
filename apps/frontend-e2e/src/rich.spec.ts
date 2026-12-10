@@ -175,9 +175,10 @@ test('markdown shortcuts work in the description and in comments', async ({
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await page.keyboard.type('**bold** and `code` and ~~gone~~ ');
+  // Plate keeps a bullet list as blocks with a list style; numbered items are `ol li`.
   await expect(description.locator('h1')).toHaveText('Title first line');
   await expect(description.locator('h2')).toHaveText('Sub second');
-  await expect(description.locator('ul li')).toHaveCount(2);
+  await expect(description.locator('.slate-listStyleType-disc')).toHaveCount(2);
   await expect(description.locator('ol li')).toHaveCount(2);
   await expect(description.locator('blockquote')).toHaveText('quoted');
   await expect(description.locator('strong')).toHaveText('bold');
@@ -211,10 +212,11 @@ test('pasted Markdown becomes formatted content', async ({ page }) => {
     );
   });
   await expect(description.locator('h1')).toHaveText('Pasted title');
-  await expect(description.locator('ul li')).toHaveCount(2);
+  await expect(description.locator('.slate-listStyleType-disc')).toHaveCount(2);
   await expect(description.locator('a')).toHaveCount(1);
+  // The editor writes the address in its normal form (with the trailing slash).
   await expect(description.locator('a')).toHaveAttribute(
     'href',
-    'https://example.test',
+    /^https:\/\/example\.test\/?$/,
   );
 });

@@ -20,7 +20,7 @@ import {
 } from 'platejs/react';
 import { useSelected } from 'platejs/react';
 
-import { Button } from '@/components/editor/plate/base/button';
+import { buttonVariants } from '@/components/editor/plate/base/button';
 import {
   Tooltip,
   TooltipContent,
@@ -148,10 +148,13 @@ function Draggable(props: PlateElementProps) {
                 isInColumn && 'mr-1.5'
               )}
             >
-              <Button
+              {/* The drag source; the button inside is what a keyboard or screen reader uses. */}
+              <div
                 ref={handleRef}
-                variant="ghost"
-                className="-left-0 absolute h-6 w-full p-0"
+                className={cn(
+                  buttonVariants({ variant: 'ghost' }),
+                  '-left-0 absolute h-6 w-full cursor-grab p-0 active:cursor-grabbing'
+                )}
                 style={{ top: `${dragButtonTop + 3}px` }}
                 data-plate-prevent-deselect
               >
@@ -161,7 +164,7 @@ function Draggable(props: PlateElementProps) {
                   resetPreview={resetPreview}
                   setPreviewTop={setPreviewTop}
                 />
-              </Button>
+              </div>
             </div>
           </div>
         </Gutter>

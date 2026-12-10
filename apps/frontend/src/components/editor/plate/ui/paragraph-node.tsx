@@ -10,7 +10,7 @@ import { cn } from '@/components/editor/plate/lib/utils';
 
 export function ParagraphElement(props: PlateElementProps) {
   return (
-    <PlateElement {...props} className={cn('m-0 px-0 py-1')}>
+    <PlateElement {...props} className={cn('m-0 p-0')}>
       {props.children}
     </PlateElement>
   );

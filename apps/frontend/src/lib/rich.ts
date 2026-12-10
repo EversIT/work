@@ -305,7 +305,7 @@ export function isEmptyDoc(value: unknown): boolean {
 }
 
 /**
- * Do two stored values hold the same document? Empty paragraphs at the end do not count: the editor
+ * Do two stored values hold the same document? Block ids and empty paragraphs at the end do not count: the editor
  * adds one after a closing table or callout, and that alone is no edit worth a new version.
  */
 export function sameDoc(a: unknown, b: unknown): boolean {
@@ -317,7 +317,8 @@ export function sameDoc(a: unknown, b: unknown): boolean {
         break;
       doc.pop();
     }
-    return JSON.stringify(doc);
+    // Block ids only tell the editor which block is which (dragging); they change no content.
+    return JSON.stringify(doc, (k, v) => (k === 'id' ? undefined : v));
   };
   return trimmed(a) === trimmed(b);
 }

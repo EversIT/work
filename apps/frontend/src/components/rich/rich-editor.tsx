@@ -2,7 +2,13 @@
 
 import { useTranslations } from 'next-intl';
 import { Plate, usePlateEditor, type PlateEditor } from 'platejs/react';
-import { useEffect, useRef } from 'react';
+import { LinkPlugin } from '@platejs/link/react';
+import {
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { cleanDoc, toDoc, type Doc } from '../../lib/rich';
 import type { People } from '../../lib/people';
 import { editorPlugins } from '../editor/editor-kit';
@@ -15,6 +21,7 @@ import {
   type UploadImage,
 } from '../editor/toolbar-buttons';
 import { AiWriting } from './ai-writing';
+import { pageTextClass } from './rich-view';
 
 export type { UploadImage } from '../editor/toolbar-buttons';
 
@@ -38,6 +45,7 @@ export function EditorFrame({
   people,
   testId,
   onBlur,
+  status,
 }: {
   editor: PlateEditor;
   label: string;
@@ -48,45 +56,87 @@ export function EditorFrame({
   people?: People;
   testId?: string;
   onBlur?: () => void;
+  /** Shown at the end of a page's toolbar: who else is editing, and whether it is saved. */
+  status?: ReactNode;
 }) {
+  // Escape belongs to the editor's own popup while one is open (link bar, `@`/`/` list, a menu):
+  // the dialog around the editor (an issue) must not take it first and close, with the draft.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape') return;
+    const target = e.target as HTMLElement;
+    const link = editor.getOptions(LinkPlugin);
+    if (link.mode) {
+      // Plate closes its link bar from a listener on the document, which this key no longer reaches.
+      e.stopPropagation();
+      editor.getApi(LinkPlugin).floatingLink.hide();
+      editor.tf.focus();
+    } else if (
+      !e.currentTarget.contains(target) || // from a menu in a portal; it closed itself
+      target.closest('[role="combobox"]') // the `@`/`/` list closes itself
+    ) {
+      e.stopPropagation();
+    }
+  };
+  const buttons = (
+    <FixedToolbarButtons
+      history={history}
+      uploadImage={uploadImage}
+      extra={<AiWriting editor={editor} />}
+    />
+  );
   return (
     <PeopleProvider value={people ?? NO_PEOPLE}>
       <TooltipProvider delayDuration={400}>
-        <div
-          className={`${editorFrameClass} ${page ? '' : 'overflow-hidden'}`}
-          data-testid={testId}
-        >
-          <FixedToolbar
-            className={
-              page
-                ? 'rounded-t-lg bg-surface/95'
-                : 'static rounded-t-lg bg-surface'
-            }
+        {page ? (
+          // A page is written where it is read: no frame, the text where the read view has it, the
+          // bar pinned to the top of the window while scrolling, drag handles in the left margin.
+          // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- only keeps Escape from inner popups
+          <div
+            className="relative"
+            data-testid={testId}
+            onKeyDown={onKeyDown}
           >
-            <FixedToolbarButtons
-              history={history}
-              uploadImage={uploadImage}
-              extra={<AiWriting editor={editor} />}
-            />
-          </FixedToolbar>
-          <EditorContainer
-            variant="none"
-            className={
-              page ? 'relative' : 'relative max-h-[60vh] overflow-y-auto'
-            }
+            <FixedToolbar className="-mx-2 mb-2 w-auto items-center rounded-none border-b-separator bg-surface/90 px-1 py-1 supports-backdrop-blur:bg-surface/75">
+              {buttons}
+              {status && (
+                <div className="ml-auto flex shrink-0 items-center gap-2 pr-1 pl-3">
+                  {status}
+                </div>
+              )}
+            </FixedToolbar>
+            <EditorContainer variant="none" className="relative overflow-visible">
+              <Editor
+                variant="none"
+                aria-label={label}
+                onBlur={onBlur}
+                // Visible overflow: the drag handles sit in the margin left of the text.
+                className={`rich-prose min-h-[40vh] overflow-x-visible px-0 pt-3 pb-32 ${pageTextClass}`}
+              />
+            </EditorContainer>
+          </div>
+        ) : (
+          // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- only keeps Escape from inner popups
+          <div
+            className={`${editorFrameClass} overflow-hidden`}
+            data-testid={testId}
+            onKeyDown={onKeyDown}
           >
-            <Editor
+            <FixedToolbar className="static rounded-t-lg bg-surface">
+              {buttons}
+            </FixedToolbar>
+            <EditorContainer
               variant="none"
-              aria-label={label}
-              onBlur={onBlur}
-              className={
-                page
-                  ? 'rich-prose min-h-[50vh] px-10 pt-6 pb-24 text-[0.95rem]'
-                  : 'rich-prose min-h-24 px-4 py-3'
-              }
-            />
-          </EditorContainer>
-        </div>
+              className="relative max-h-[60vh] overflow-y-auto"
+            >
+              <Editor
+                variant="none"
+                aria-label={label}
+                onBlur={onBlur}
+                className="rich-prose min-h-24 px-4 py-3"
+              />
+            </EditorContainer>
+          </div>
+        )}
       </TooltipProvider>
     </PeopleProvider>
   );
