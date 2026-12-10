@@ -55,7 +55,7 @@ async fn fixture(db: PgPool) -> Fixture {
 }
 
 fn doc(text: &str) -> Value {
-    json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
+    json!([{"type": "p", "children": [{"text": text}]}])
 }
 
 fn id(v: &Value) -> String {
@@ -437,23 +437,18 @@ async fn saves_become_versions_that_can_be_compared_and_restored(db: PgPool) {
 
     // Bodies are validated with the page bounds: long pages are fine, unknown nodes are not.
     let long: Vec<Value> = (0..8000)
-        .map(|i| json!({"type": "paragraph", "content": [{"type": "text", "text": format!("Paragraph number {i} of a long imported page.")}]}))
+        .map(|i| json!({"type": "p", "children": [{"text": format!("Paragraph number {i} of a long imported page.")}]}))
         .collect();
     let (st, out) =
-        f.c.api(
-            "PATCH",
-            &path,
-            &f.member,
-            Some(json!({"body": {"type": "doc", "content": long}})),
-        )
-        .await;
+        f.c.api("PATCH", &path, &f.member, Some(json!({"body": long})))
+            .await;
     assert_eq!(st, StatusCode::OK, "{out}");
     let (st, _) =
         f.c.api(
             "PATCH",
             &path,
             &f.member,
-            Some(json!({"body": {"type": "doc", "content": [{"type": "iframe"}]}})),
+            Some(json!({"body": [{"type": "iframe", "children": [{"text": ""}]}]})),
         )
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);

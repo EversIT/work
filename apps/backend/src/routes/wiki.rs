@@ -72,7 +72,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 fn empty_doc() -> Value {
-    serde_json::json!({"type": "doc", "content": [{"type": "paragraph"}]})
+    serde_json::json!([{"type": "p", "children": [{"text": ""}]}])
 }
 
 fn check_access_type(v: &str) -> ApiResult<()> {
@@ -1419,13 +1419,13 @@ mod tests {
     #[test]
     fn page_bodies_use_the_page_bounds() {
         let many: Vec<Value> = (0..6000)
-            .map(|i| serde_json::json!({"type": "paragraph", "content": [{"type": "text", "text": format!("line {i}")}]}))
+            .map(|i| serde_json::json!({"type": "p", "children": [{"text": format!("line {i}")}]}))
             .collect();
-        let doc = serde_json::json!({"type": "doc", "content": many});
+        let doc = serde_json::Value::Array(many);
         let text = page_body(&doc).unwrap();
         assert!(text.starts_with("line 0\n\nline 1"));
         assert!(
-            page_body(&serde_json::json!({"type": "doc", "content": [{"type": "script"}]}))
+            page_body(&serde_json::json!([{"type": "script", "children": [{"text": ""}]}]))
                 .is_err()
         );
     }

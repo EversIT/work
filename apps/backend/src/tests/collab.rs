@@ -297,7 +297,7 @@ async fn editors_converge_content_never_doubles_and_roles_are_enforced(db: PgPoo
 }
 
 fn doc_json(text: &str) -> Value {
-    json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
+    json!([{"type": "p", "children": [{"text": text}]}])
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -335,10 +335,10 @@ async fn rich_text_is_validated_and_outside_writes_end_the_session(db: PgPool) {
     );
 
     // Anything active or unknown is refused, in fields and in comments.
-    let evil = json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "x", "marks": [{"type": "link", "attrs": {"href": "javascript:alert(1)"}}]}]}]});
+    let evil = json!([{"type": "p", "children": [{"text": ""}, {"type": "a", "url": "javascript:alert(1)", "children": [{"text": "x"}]}, {"text": ""}]}]);
     let (st, body) = patch(&f.owner, json!({"data": {"description": evil.clone()}})).await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
-    let script = json!({"type": "doc", "content": [{"type": "script"}]});
+    let script = json!([{"type": "script", "children": [{"text": ""}]}]);
     assert_eq!(
         patch(&f.owner, json!({"data": {"description": script.clone()}}))
             .await

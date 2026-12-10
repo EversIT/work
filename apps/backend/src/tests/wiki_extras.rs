@@ -71,7 +71,7 @@ async fn fixture(db: PgPool) -> Fixture {
 }
 
 fn doc(text: &str) -> Value {
-    json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
+    json!([{"type": "p", "children": [{"text": text}]}])
 }
 
 impl Fixture {
@@ -193,7 +193,7 @@ async fn comments_are_answered_edited_by_their_author_and_kept_for_their_replies
             "POST",
             &path,
             &f.member,
-            Some(json!({"body": {"type": "doc", "content": [{"type": "iframe"}]}})),
+            Some(json!({"body": [{"type": "iframe", "children": [{"text": ""}]}]})),
         )
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
