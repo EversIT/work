@@ -46,7 +46,8 @@ function List(props: PlateElementProps & { lineBreakBadge?: React.ReactNode }) {
   return (
     <List
       className="relative m-0 p-0"
-      style={{ listStyleType }}
+      // No padding of its own: the block's indent places the text, as in the read view.
+      style={{ listStyleType, paddingLeft: 0 }}
       start={listStart}
     >
       {Marker && <Marker {...props} />}

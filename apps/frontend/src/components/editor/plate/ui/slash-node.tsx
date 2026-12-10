@@ -116,7 +116,18 @@ export function SlashInputElement(
                 <InlineComboboxItem
                   key={value}
                   value={value}
-                  onClick={() => onSelect(editor)}
+                  onClick={() => {
+                    onSelect(editor);
+                    // Inserting a block can take away the line the caret was on, and the focus
+                    // with it once the menu's input is gone: give it back after that, so typing
+                    // goes on in the new block.
+                    // (Slate still believes it has the focus, so it is told otherwise first.)
+                    requestAnimationFrame(() => {
+                      if (document.activeElement === editor.api.toDOMNode(editor)) return;
+                      editor.tf.blur();
+                      editor.tf.focus();
+                    });
+                  }}
                   label={label}
                   group={group}
                   keywords={keywords}

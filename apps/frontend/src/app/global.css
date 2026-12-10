@@ -274,9 +274,17 @@ body {
    headings keep their room and the items of a list stay together, as in the read view. */
 .rich-prose
   > :not(:first-child):has(> .slate-blockWrapper > :is(h1, h2, h3, h4, h5, h6)) {
+  margin-top: 0;
+}
+.rich-prose
+  > :not(:first-child)
+  > .slate-blockWrapper
+  > :is(h1, h2, h3, h4, h5, h6) {
   margin-top: 1.4em;
 }
-.rich-prose > :has(li, [role='listitem']) + :has(li, [role='listitem']) {
+.rich-prose
+  > :is([data-list], :has(li, [role='listitem']))
+  + :is([data-list], :has(li, [role='listitem'])) {
   margin-top: 0.2em;
 }
 .rich-prose :is(h1, .rich-h1) {
@@ -365,9 +373,80 @@ body {
   text-decoration-color: var(--accent);
 }
 .rich-prose hr {
+  background: var(--separator);
   border: 0;
-  border-top: 1px solid var(--separator);
-  margin: 1.5em 0;
+  border-radius: 1px;
+  height: 2px;
+  margin: 0;
+}
+.rich-prose .rich-hr {
+  padding: 0.75em 0;
+}
+/* Tables, the same in the editor and the read view. */
+.rich-prose .rich-table {
+  padding: 0.25em 0;
+}
+.rich-prose .rich-table table {
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.rich-prose .rich-table table[data-auto-cols] :is(td, th) {
+  max-width: none !important;
+  min-width: 0 !important;
+}
+.rich-prose .rich-table:not(.slate-table) :is(td, th) {
+  border: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+.rich-prose .rich-table:not(.slate-table) th {
+  background: var(--surface-secondary);
+  font-weight: 600;
+}
+/* Code colours (highlight.js classes), shared by the editor and the read view. */
+.rich-prose .hljs-keyword,
+.rich-prose .hljs-doctag,
+.rich-prose .hljs-template-tag,
+.rich-prose .hljs-template-variable,
+.rich-prose .hljs-type {
+  color: #d73a49;
+}
+.rich-prose :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-variable) {
+  color: #005cc5;
+}
+.rich-prose :is(.hljs-built_in, .hljs-symbol) {
+  color: #e36209;
+}
+.rich-prose :is(.hljs-comment, .hljs-code, .hljs-formula) {
+  color: #6a737d;
+}
+.rich-prose :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+  color: #22863a;
+}
+.rich-prose :is(.hljs-regexp, .hljs-string) {
+  color: #032f62;
+}
+.rich-prose :is(.hljs-title, .hljs-section) {
+  color: #6f42c1;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-keyword, .hljs-doctag, .hljs-template-tag, .hljs-template-variable, .hljs-type) {
+  color: #ee6960;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-variable) {
+  color: #6596cf;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-built_in, .hljs-symbol) {
+  color: #c3854e;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+  color: #36a84f;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-regexp, .hljs-string) {
+  color: #3593ff;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-title, .hljs-section) {
+  color: #a77bfa;
 }
 .rich-prose mark {
   border-radius: 0.2em;

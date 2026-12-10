@@ -1,6 +1,13 @@
 'use client';
 
-import { Fragment, type CSSProperties, type ReactNode } from 'react';
+import { CheckIcon } from 'lucide-react';
+import {
+  Fragment,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   isElement,
   isIsoDate,
@@ -147,25 +154,41 @@ function ListItem({
   level: number;
 }) {
   const inner = <Block block={{ ...block, listStyleType: undefined, indent: undefined }} />;
-  const margin = { marginLeft: Math.max(0, level - 1) * INDENT_PX };
+  // As in the editor: the text of level n starts n steps in, the marker sits in the step before.
+  const place = { marginLeft: Math.max(1, level) * INDENT_PX, paddingLeft: 0 };
   if (style === 'todo') {
     const checked = block.checked === true;
     return (
-      <div className="flex items-start gap-2" style={margin} data-checked={checked}>
-        <input type="checkbox" checked={checked} readOnly disabled className="mt-1.5" />
-        <div className={`min-w-0 flex-1 ${checked ? 'text-muted line-through' : ''}`}>
-          {inner}
-        </div>
+      <div className="relative" style={place} data-list data-checked={checked}>
+        {/* Drawn like the editor's checkbox; it can only be ticked while editing. */}
+        <span className="absolute top-1 -left-6 grid size-4 place-content-center">
+          <input
+            type="checkbox"
+            checked={checked}
+            readOnly
+            tabIndex={-1}
+            className={`col-start-1 row-start-1 size-4 appearance-none rounded-[4px] border shadow-xs ${
+              checked ? 'border-pl-primary bg-pl-primary' : 'border-pl-input'
+            }`}
+          />
+          {checked && (
+            <CheckIcon
+              className="pointer-events-none col-start-1 row-start-1 size-3.5 place-self-center text-pl-primary-foreground"
+              aria-hidden
+            />
+          )}
+        </span>
+        <div className={checked ? 'text-pl-muted-foreground line-through' : ''}>{inner}</div>
       </div>
     );
   }
   const listStyleType = LIST_STYLES.has(style) ? style : 'disc';
   return ORDERED.has(style) ? (
-    <ol start={number} style={{ ...margin, listStyleType }}>
+    <ol start={number} style={{ ...place, listStyleType }} data-list>
       <li>{inner}</li>
     </ol>
   ) : (
-    <ul style={{ ...margin, listStyleType }}>
+    <ul style={{ ...place, listStyleType }} data-list>
       <li>{inner}</li>
     </ul>
   );
@@ -238,52 +261,16 @@ function Block({
         .filter(isElement)
         .map((line) => line.children.filter(isText).map((t) => t.text).join(''))
         .join('\n');
-      return (
-        <figure
-          className="overflow-hidden rounded-lg border border-separator bg-surface-secondary"
-          style={style}
-        >
-          {lang && (
-            <figcaption className="border-b border-separator px-3 py-1 text-xs text-muted">
-              {lang}
-            </figcaption>
-          )}
-          <pre>
-            <code>{code}</code>
-          </pre>
-        </figure>
-      );
+      return <CodeBlock code={code} lang={lang} style={style} />;
     }
     case 'table':
+      return <Table table={b} style={style} />;
+    case 'hr':
       return (
-        <div className="overflow-x-auto" style={style}>
-          <table className="min-w-full border-collapse text-sm">
-            <tbody>
-              {b.children.filter(isElement).map((row, r) => (
-                <tr key={r}>
-                  {row.children.filter(isElement).map((cell, c) => {
-                    const Cell = cell.type === 'th' ? 'th' : 'td';
-                    const bg = toHexColor(cell.background);
-                    return (
-                      <Cell
-                        key={c}
-                        colSpan={Number.isInteger(cell.colSpan) ? (cell.colSpan as number) : undefined}
-                        rowSpan={Number.isInteger(cell.rowSpan) ? (cell.rowSpan as number) : undefined}
-                        style={bg ? { backgroundColor: bg } : undefined}
-                        className={`border border-separator px-2 py-1 align-top ${cell.type === 'th' ? 'bg-surface-secondary text-left font-semibold' : ''}`}
-                      >
-                        <Content nodes={cell.children} />
-                      </Cell>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="rich-hr" style={style}>
+          <hr />
         </div>
       );
-    case 'hr':
-      return <hr style={style} />;
     case 'img':
       return (
         <div style={style}>
@@ -377,4 +364,109 @@ function Marked({ leaf }: { leaf: RichText }): ReactNode {
       </span>
     );
   return out;
+}
+
+/** Width of a column without a size of its own, in the editor and here (Plate's default). */
+const COLUMN_PX = 120;
+
+/**
+ * A table as the editor draws it: columns someone sized keep their width; a table nobody sized
+ * fills the width with equal columns.
+ */
+function Table({ table, style }: { table: RichElement; style?: CSSProperties }) {
+  const rows = table.children.filter(isElement);
+  const given = Array.isArray(table.colSizes) ? (table.colSizes as unknown[]) : [];
+  const sized = given.some((n) => typeof n === 'number' && n > 0);
+  const sizes = given.map((n) => (typeof n === 'number' && n > 0 ? n : COLUMN_PX));
+  return (
+    <div className="rich-table overflow-x-auto" style={style}>
+      <table
+        className="table-fixed border-collapse"
+        style={sized ? { width: sizes.reduce((a, n) => a + n, 0) } : { width: '100%' }}
+      >
+        {sized && (
+          <colgroup>
+            {sizes.map((n, i) => (
+              <col key={i} style={{ width: n }} />
+            ))}
+          </colgroup>
+        )}
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r}>
+              {row.children.filter(isElement).map((cell, c) => {
+                const Cell = cell.type === 'th' ? 'th' : 'td';
+                const bg = toHexColor(cell.background);
+                return (
+                  <Cell
+                    key={c}
+                    colSpan={Number.isInteger(cell.colSpan) ? (cell.colSpan as number) : undefined}
+                    rowSpan={Number.isInteger(cell.rowSpan) ? (cell.rowSpan as number) : undefined}
+                    style={bg ? { backgroundColor: bg } : undefined}
+                  >
+                    <Content nodes={cell.children} />
+                  </Cell>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type Hast =
+  | { type: 'text'; value: string }
+  | { type: 'element'; properties?: { className?: string[] }; children: Hast[] }
+  | { type: 'root'; children: Hast[] };
+
+function HastNodes({ nodes }: { nodes: Hast[] }): ReactNode {
+  return nodes.map((n, i) =>
+    n.type === 'text' ? (
+      n.value
+    ) : n.type === 'element' ? (
+      <span key={i} className={n.properties?.className?.join(' ')}>
+        <HastNodes nodes={n.children} />
+      </span>
+    ) : null,
+  );
+}
+
+/**
+ * Code as in the editor, coloured by the same highlighter. The highlighter is loaded only when a
+ * page has code, so a board full of cards does not pay for it.
+ */
+function CodeBlock({
+  code,
+  lang,
+  style,
+}: {
+  code: string;
+  lang: string | null;
+  style?: CSSProperties;
+}) {
+  const [tree, setTree] = useState<Hast[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void import('lowlight').then(({ common, createLowlight }) => {
+      const low = createLowlight(common);
+      const result =
+        lang && low.registered(lang) ? low.highlight(lang, code) : low.highlightAuto(code);
+      if (live) setTree((result as { children: Hast[] }).children);
+    });
+    return () => {
+      live = false;
+    };
+  }, [code, lang]);
+  return (
+    <div className="relative" style={style}>
+      <pre>
+        <code>{tree ? <HastNodes nodes={tree} /> : code}</code>
+      </pre>
+      {lang && (
+        <span className="absolute top-1 right-2 select-none text-xs text-muted">{lang}</span>
+      )}
+    </div>
+  );
 }

@@ -661,15 +661,23 @@ export const TableElement = withHOC(
         ])
       ) as React.CSSProperties;
     }, [resolvedColSizes]);
+    // A table nobody has sized fills the width with equal columns (so does the read view);
+    // once a column is dragged, the sizes are stored and used.
+    const sized = (
+      (props.element as { colSizes?: unknown[] }).colSizes ?? []
+    ).some((n) => typeof n === 'number' && n > 0);
     const tableStyle = React.useMemo(
       () =>
-        ({
-          width: `${
-            resolvedColSizes.reduce((total, colSize) => total + colSize, 0) +
-            controlColumnWidth
-          }px`,
-        }) as React.CSSProperties,
-      [controlColumnWidth, resolvedColSizes]
+        (sized
+          ? {
+              width: `${
+                resolvedColSizes.reduce((total, colSize) => total + colSize, 0) +
+                controlColumnWidth
+              }px`,
+            }
+          : // The table sits 1px in (`ml-px`); its right border must stay inside too.
+            { width: 'calc(100% - 2px)' }) as React.CSSProperties,
+      [controlColumnWidth, resolvedColSizes, sized]
     );
 
     const isSelectingTable = useBlockSelected(props.element.id as string);
@@ -678,7 +686,7 @@ export const TableElement = withHOC(
       <PlateElement
         {...props}
         className={cn(
-          'overflow-x-auto py-5',
+          'rich-table overflow-x-auto',
           hasControls && '-ml-2 *:data-[slot=block-selection]:left-2'
         )}
         style={{ paddingLeft: marginLeft }}
@@ -686,7 +694,7 @@ export const TableElement = withHOC(
         <TableResizeContext.Provider value={resizeController}>
           <div
             ref={wrapperRef}
-            className="group/table relative w-fit"
+            className={cn('group/table relative', sized ? 'w-fit' : 'w-full')}
             style={tableVariableStyle}
           >
             <div
@@ -710,9 +718,10 @@ export const TableElement = withHOC(
                 'data-[table-selecting=true]:[&_*]:!caret-transparent'
               )}
               style={tableStyle}
+              data-auto-cols={sized ? undefined : ''}
               {...tableProps}
             >
-              {resolvedColSizes.length > 0 && (
+              {sized && resolvedColSizes.length > 0 && (
                 <colgroup>
                   {hasControls && (
                     <col
@@ -1311,8 +1320,12 @@ export function TableCellElement({
       as={isHeader ? 'th' : 'td'}
       className={cn(
         'relative h-full overflow-visible border-none bg-background p-0',
-        element.background ? 'bg-(--cellBackground)' : 'bg-background',
-        isHeader && 'text-left *:m-0',
+        element.background
+          ? 'bg-(--cellBackground)'
+          : isHeader
+            ? 'bg-surface-secondary'
+            : 'bg-background',
+        isHeader && 'text-left font-semibold *:m-0',
         'before:size-full',
         'data-[table-cell-selected=true]:before:z-10',
         'data-[table-cell-selected=true]:before:bg-pl-brand/5',
