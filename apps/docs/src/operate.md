@@ -2,6 +2,14 @@
 
 ## Upgrade
 
+**Which version runs, and is there a newer one?** The account menu shows the version to everyone. Instance
+administrators also see it in **Administration → Overview**, next to the frontend's version, and get a notice at
+the top of the app when a newer release is out (closed per version). For that the backend asks GitHub for the
+newest release twice a day; the request carries nothing about your instance. Set `WORK_UPDATE_CHECK=false` to turn
+it off, for example on a server without internet access.
+
+If frontend and backend report different versions, one of the two images was not updated: change both tags.
+
 1. Read the [release notes](https://github.com/EversIT/work/releases) of every version you skip.
 2. [Back up](#backup-and-restore) the database.
 3. Change both image tags in `.env` to the new version.

@@ -161,6 +161,20 @@ jobs:
             echo "EVERSIT_WORK_FRONTEND=${base}/work-frontend"
           } >> "$GITHUB_ENV"
 
+      # The version both images report: the release tag without its `v`, or `dev-<commit>` for
+      # other builds. Event values reach the script as variables, never spliced into it.
+      - name: Resolve version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "release" ]; then v="${TAG#v}"; else v="dev-${SHA:0:7}"; fi
+          case "$v" in
+            ''|*[!0-9A-Za-z.+-]*) echo "::error::unexpected version '$v'"; exit 1 ;;
+          esac
+          echo "WORK_VERSION=$v" >> "$GITHUB_ENV"
+
       - name: Set up QEMU (multi-arch emulation)
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 

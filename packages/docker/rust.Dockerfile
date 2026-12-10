@@ -36,6 +36,11 @@ RUN set -eu; \
     chmod 0755 /usr/local/bin/app; \
     rm -f /tmp/bin-amd64 /tmp/bin-arm64
 
+# The release this image belongs to (`0.2.0`), from the release tag; `dev` for other builds. The
+# app shows it and compares it with the newest release.
+ARG VERSION=dev
+ENV WORK_VERSION=${VERSION}
+
 ENV WORK_UPLOAD_DIR=/data/uploads
 VOLUME /data/uploads
 USER appuser

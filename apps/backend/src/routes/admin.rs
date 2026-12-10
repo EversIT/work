@@ -383,7 +383,7 @@ async fn overview(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<O
     Ok(Json(Overview {
         counts,
         config: ConfigSummary {
-            version: env!("CARGO_PKG_VERSION").into(),
+            version: s.config.version.clone(),
             registration_enabled: c.registration_enabled,
             email_enabled: c.smtp.is_some(),
             email_verification_required: c.require_email_verification,

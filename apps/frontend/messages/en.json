@@ -781,7 +781,8 @@
       "thisWeek": "this week",
       "thisMonth": "this month"
     },
-    "wiki": "Wiki"
+    "wiki": "Wiki",
+    "version": "Version {version}"
   },
   "apiTokens": {
     "confirmRevoke": "Revoke this token? Integrations using it stop working immediately.",
@@ -1527,5 +1528,17 @@
     "postComment": "Comment",
     "withLabel": "Pages labelled “{label}”",
     "clearFilter": "Show all spaces"
+  },
+  "version": {
+    "available": "Version {latest} is available (you run {current}).",
+    "releaseNotes": "Release notes",
+    "howToUpgrade": "How to upgrade",
+    "dismiss": "Dismiss",
+    "frontend": "Frontend version",
+    "mismatch": "differs from the backend: finish the upgrade",
+    "updates": "Updates",
+    "newer": "{latest} available",
+    "upToDate": "Up to date",
+    "checkOff": "Not checked (WORK_UPDATE_CHECK=false)"
   }
 }

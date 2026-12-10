@@ -73,12 +73,14 @@ another. Name, description, favicon and accent colour are changed in the admin p
 
 ## Integrations and automations
 
-| Variable                                  | Default | Meaning                                                                                |
-| ----------------------------------------- | ------- | -------------------------------------------------------------------------------------- |
-| `WORK_SLACK_CLIENT_ID` / `_CLIENT_SECRET` | -       | Slack notifications (needs `WORK_ENCRYPTION_KEY`).                                     |
-| `WORK_WEBHOOK_ALLOW_PRIVATE`              | `false` | Let automations call internal addresses (SSRF protection off; local development only). |
-| `WORK_WEBHOOK_ALLOW_HTTP`                 | `false` | Allow plain `http://` webhook targets.                                                 |
-| `WORK_ALLOW_EXTERNAL_EMAIL`               | `false` | Let automations mail addresses that are not project members.                           |
+| Variable                                  | Default        | Meaning                                                                                                  |
+| ----------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
+| `WORK_SLACK_CLIENT_ID` / `_CLIENT_SECRET` | -              | Slack notifications (needs `WORK_ENCRYPTION_KEY`).                                                       |
+| `WORK_WEBHOOK_ALLOW_PRIVATE`              | `false`        | Let automations call internal addresses (SSRF protection off; local development only).                   |
+| `WORK_WEBHOOK_ALLOW_HTTP`                 | `false`        | Allow plain `http://` webhook targets.                                                                   |
+| `WORK_ALLOW_EXTERNAL_EMAIL`               | `false`        | Let automations mail addresses that are not project members.                                             |
+| `WORK_UPDATE_CHECK`                       | `true`         | Ask GitHub twice a day for the newest release and tell administrators. Sends nothing about the instance. |
+| `WORK_VERSION`                            | from the image | The release the image belongs to; set by the published images, not by you.                               |
 
 ## One-off commands
 

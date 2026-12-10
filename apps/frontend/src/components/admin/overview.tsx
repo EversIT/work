@@ -4,6 +4,8 @@ import { Card, Chip } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import { useAdminOverview } from '../../api/generated/admin/admin';
 import { body } from '../../lib/api';
+import { versionsDiffer } from '../../lib/version';
+import { UPGRADE_DOCS, useFrontendVersion, useVersionInfo } from '../version';
 
 const bytes = (n: number) =>
   n < 1024 ** 2
@@ -64,7 +66,7 @@ export function Overview() {
         </Card.Header>
         <Card.Content>
           <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
-            <Row label={t('cfg.version')}>{cfg.version}</Row>
+            <VersionRows backend={cfg.version} />
             <Row label={t('cfg.registration')}>
               {flag(cfg.registration_enabled)}
             </Row>
@@ -100,5 +102,64 @@ function Row({
       <dt className="text-muted">{label}</dt>
       <dd className="font-medium">{children}</dd>
     </div>
+  );
+}
+
+/** Which versions run, whether they match, and whether a newer release exists. */
+function VersionRows({ backend }: { backend: string }) {
+  const t = useTranslations('admin');
+  const tv = useTranslations('version');
+  const frontend = useFrontendVersion();
+  const info = useVersionInfo();
+  return (
+    <>
+      <Row label={t('cfg.version')}>
+        <span data-testid="admin-version">{backend}</span>
+      </Row>
+      <Row label={tv('frontend')}>
+        <span className="flex flex-wrap items-center gap-2">
+          {frontend}
+          {versionsDiffer(frontend, backend) && (
+            <Chip size="sm" color="warning" data-testid="version-mismatch">
+              <Chip.Label>{tv('mismatch')}</Chip.Label>
+            </Chip>
+          )}
+        </span>
+      </Row>
+      <Row label={tv('updates')}>
+        {info?.update ? (
+          <span
+            className="flex flex-wrap items-center gap-2"
+            data-testid="update-status"
+          >
+            <Chip size="sm" color="accent">
+              <Chip.Label>
+                {tv('newer', { latest: info.update.version })}
+              </Chip.Label>
+            </Chip>
+            <a
+              href={info.update.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline"
+            >
+              {tv('releaseNotes')}
+            </a>
+            <a
+              href={UPGRADE_DOCS}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline"
+            >
+              {tv('howToUpgrade')}
+            </a>
+          </span>
+        ) : (
+          <span className="text-muted" data-testid="update-status">
+            {info?.update_check === false ? tv('checkOff') : tv('upToDate')}
+          </span>
+        )}
+      </Row>
+    </>
   );
 }

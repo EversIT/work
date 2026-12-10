@@ -71,7 +71,11 @@
       "options": {
         "engine": "docker",
         "file": "{workspaceRoot}/packages/docker/rust.Dockerfile",
-        "build-args": ["APP_NAME=work-backend", "GIT_HASH=${GITHUB_SHA}"],
+        "build-args": [
+          "APP_NAME=work-backend",
+          "GIT_HASH=${GITHUB_SHA}",
+          "VERSION=${WORK_VERSION}"
+        ],
         "platforms": ["linux/amd64", "linux/arm64"],
         "cache-from": ["type=registry,ref=${EVERSIT_WORK_BACKEND}:buildcache"],
         "cache-to": [

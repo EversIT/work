@@ -7842,6 +7842,34 @@
         }
       }
     },
+    "/version": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "getVersion",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppVersionOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/views/{id}": {
       "delete": {
         "tags": [
@@ -10057,6 +10085,36 @@
           "token_prefix": {
             "type": "string",
             "description": "First characters of the token, to recognise it. The full token is shown only once."
+          }
+        }
+      },
+      "AppVersionOut": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "update": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Release",
+                "description": "Administrators only: the newest release, when it is newer than the running one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "update_check": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Administrators only: whether the server looks for new releases at all."
+          },
+          "version": {
+            "type": "string",
+            "description": "The backend's version (`0.2.0`; `dev` for builds that are not releases)."
           }
         }
       },
@@ -13180,6 +13238,36 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "Release": {
+        "type": "object",
+        "required": [
+          "version",
+          "url",
+          "checked_at"
+        ],
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server last asked."
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "description": "The release notes."
+          },
+          "version": {
+            "type": "string",
+            "description": "`0.2.0`"
           }
         }
       },
