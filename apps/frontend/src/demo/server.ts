@@ -34,6 +34,7 @@ import {
   uid,
   workspace,
 } from './seed';
+import { demoStoreFile } from './files';
 import { wikiRoutes } from './wiki';
 
 type Json = Record<string, unknown>;
@@ -1189,6 +1190,13 @@ export function demoRequest(url: string, options: RequestInit = {}): Result {
   const [rawPath, query = ''] = url.split('?');
   const path = rawPath.replace(/^\/api\/v1/, '');
   const method = (options.method ?? 'GET').toUpperCase();
+  // An upload: the file stays in memory, so it shows up like a stored one.
+  const upload = /^\/projects\/([^/]+)\/files$/.exec(path);
+  if (method === 'POST' && upload && options.body instanceof FormData) {
+    const file = options.body.get('file');
+    if (!(file instanceof File)) return { status: 400, data: { error: 'no file' } };
+    return ok(demoStoreFile(upload[1], file));
+  }
   let b: Json = {};
   if (typeof options.body === 'string') {
     try {

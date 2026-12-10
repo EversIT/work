@@ -51,7 +51,7 @@ export function useAttachUpload(page: PageOut): UploadImage {
     const projectId = ctx.workspace?.project_id;
     if (!projectId) return null;
     const stored = body(await uploadFile(projectId, { file }));
-    if (!stored) return null;
+    if (!stored?.id) return null;
     await addWikiPageAttachment(page.id, { file_id: stored.id });
     await qc.invalidateQueries({
       queryKey: getListWikiPageAttachmentsQueryKey(page.id),

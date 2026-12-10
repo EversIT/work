@@ -14,7 +14,6 @@ import {
 import { useTranslations } from 'next-intl';
 import { useEffect, useState, type ElementType } from 'react';
 import { apiFetchBlob } from '../../api/blob';
-import { isDemo } from '../../demo';
 import {
   PANEL_KINDS,
   STATUS_COLORS,
@@ -102,7 +101,7 @@ export function FileImage({
   const [failed, setFailed] = useState(false);
   const fileId = isUuid(id) ? id : null;
   useEffect(() => {
-    if (!fileId || isDemo()) return;
+    if (!fileId) return;
     let url: string | null = null;
     let gone = false;
     apiFetchBlob(`/api/v1/files/${fileId}`)

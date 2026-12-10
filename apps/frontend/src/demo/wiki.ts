@@ -1,6 +1,7 @@
 // The wiki of the demo: two spaces with pages that show what a page can hold, and an in-memory
 // stand-in for the wiki API (tree, versions, restrictions, trash, search). Nothing is stored.
 import type {
+  AttachmentOut,
   PageBrief,
   PageOut,
   SearchHit,
@@ -9,6 +10,7 @@ import type {
   WikiSpaceOut,
 } from '../api/generated/model';
 import { plainText } from '../lib/rich';
+import { demoAttachment } from './files';
 import { ME, WORKSPACE, iso, people, uid } from './seed';
 
 // Small builders for page content, in the stored (Plate) format.
@@ -407,6 +409,9 @@ const ok = (data: unknown): Result => ({ status: 200, data });
 const missing = (): Result => ({ status: 404, data: { error: 'not found' } });
 const bad = (error: string): Result => ({ status: 400, data: { error } });
 
+/** Files attached to each page, by page id. */
+const attachments = new Map<string, AttachmentOut[]>();
+
 export function wikiRoutes(on: On) {
   on('GET', '/workspaces/{id}/wiki/spaces', () => ok(spaces));
   on('POST', '/workspaces/{id}/wiki/spaces', ({ b }) => {
@@ -630,7 +635,19 @@ export function wikiRoutes(on: On) {
     if (c) c.deleted = true;
     return ok({ ok: true });
   });
-  on('GET', '/pages/{id}/attachments', () => ok([]));
+  on('GET', '/pages/{id}/attachments', ({ p: [id] }) =>
+    ok(attachments.get(id) ?? []),
+  );
+  on('POST', '/pages/{id}/attachments', ({ p: [id], b }) => {
+    const a = demoAttachment(String(b.file_id ?? ''));
+    if (!a) return { status: 404, data: { error: 'not found' } };
+    attachments.set(id, [...(attachments.get(id) ?? []).filter((x) => x.id !== a.id), a]);
+    return ok(a);
+  });
+  on('DELETE', '/pages/{id}/attachments/{fileId}', ({ p: [id, fileId] }) => {
+    attachments.set(id, (attachments.get(id) ?? []).filter((x) => x.id !== fileId));
+    return ok({ ok: true });
+  });
   on('GET', '/pages/{id}/labels', ({ p: [id] }) =>
     ok({ labels: labels.get(id) ?? [] }),
   );
