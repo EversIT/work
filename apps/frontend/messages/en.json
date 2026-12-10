@@ -1629,6 +1629,18 @@
     "dragHandle": "Drag to move, click for options",
     "searchLanguage": "Search language…",
     "copy": "Copy",
-    "copied": "Copied"
+    "copied": "Copied",
+    "diagram": "Diagram (draw.io)",
+    "editDiagram": "Edit diagram",
+    "diagramTitle": "draw.io diagram",
+    "diagramHint": "Save & exit in the editor puts the diagram on the page.",
+    "diagramSaving": "Saving the diagram…",
+    "diagramFailed": "The diagram could not be saved. Try again.",
+    "diagramLoadFailed": "The diagram could not be opened.",
+    "closeDiagram": "Close without saving",
+    "uploading": "Uploading {name}…",
+    "attached": "{name} was attached to the page.",
+    "uploadFailed": "{name} could not be uploaded.",
+    "dropHere": "Drop to upload"
   }
 }

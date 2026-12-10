@@ -8,6 +8,7 @@ import {
   ImagePlusIcon,
   ItalicIcon,
   PaintBucketIcon,
+  Shapes,
   StrikethroughIcon,
   UnderlineIcon,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { KEYS } from 'platejs';
 import { useEditorReadOnly, useEditorRef } from 'platejs/react';
 import { useRef, useState, type ReactNode } from 'react';
 
+import { useMedia } from './media';
 import { AlignToolbarButton } from './plate/ui/align-toolbar-button';
 import { FontColorToolbarButton } from './plate/ui/font-color-toolbar-button';
 import {
@@ -129,6 +131,22 @@ function ImageButton({ upload }: { upload: UploadImage }) {
   );
 }
 
+/** "Diagram": draws a new draw.io diagram at the cursor (where files can be stored). */
+function DiagramButton() {
+  const t = useTranslations('editor');
+  const media = useMedia();
+  if (!media.diagrams) return null;
+  return (
+    <ToolbarButton
+      tooltip={t('diagram')}
+      data-testid="rich-diagram"
+      onClick={() => media.openDiagram()}
+    >
+      <Shapes />
+    </ToolbarButton>
+  );
+}
+
 /**
  * The bar above a long text (description, wiki page): text style, emphasis, colours, lists,
  * alignment, link, table and image; undo/redo when the history is our own (not a shared one).
@@ -179,6 +197,7 @@ export function FixedToolbarButtons({
         <LinkToolbarButton />
         <TableToolbarButton />
         {uploadImage && <ImageButton upload={uploadImage} />}
+        <DiagramButton />
       </ToolbarGroup>
       {extra && <ToolbarGroup>{extra}</ToolbarGroup>}
     </div>

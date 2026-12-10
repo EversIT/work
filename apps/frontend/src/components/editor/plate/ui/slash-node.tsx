@@ -16,6 +16,7 @@ import {
   MinusIcon,
   PilcrowIcon,
   Quote,
+  Shapes,
   Square,
   Table,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import {
   insertCallout,
   insertInlineElement,
 } from '@/components/editor/transforms';
+import { useMedia } from '@/components/editor/media';
 
 import { CALLOUT_VARIANTS, calloutStyle } from './callout-node';
 import {
@@ -50,6 +52,7 @@ type Item = {
 
 function useGroups(): { group: string; items: Item[] }[] {
   const t = useTranslations('editor');
+  const media = useMedia();
   const block = (value: string) => (editor: PlateEditor) =>
     insertBlock(editor, value, { upsert: true });
   return [
@@ -68,6 +71,9 @@ function useGroups(): { group: string; items: Item[] }[] {
         { icon: <Code2 />, value: KEYS.codeBlock, label: t('codeBlock'), keywords: ['code', '```'], onSelect: block(KEYS.codeBlock) },
         { icon: <Table />, value: KEYS.table, label: t('table'), keywords: ['table', 'tabelle'], onSelect: block(KEYS.table) },
         { icon: <MinusIcon />, value: KEYS.hr, label: t('divider'), keywords: ['hr', 'divider', 'trenner', '---'], onSelect: block(KEYS.hr) },
+        ...(media.diagrams
+          ? [{ icon: <Shapes />, value: 'drawio', label: t('diagram'), keywords: ['drawio', 'draw.io', 'diagram', 'diagramm', 'flowchart', 'skizze'], onSelect: () => media.openDiagram() }]
+          : []),
       ],
     },
     {

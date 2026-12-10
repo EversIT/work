@@ -1629,6 +1629,18 @@
     "dragHandle": "Ziehen zum Verschieben, klicken für Optionen",
     "searchLanguage": "Sprache suchen …",
     "copy": "Kopieren",
-    "copied": "Kopiert"
+    "copied": "Kopiert",
+    "diagram": "Diagramm (draw.io)",
+    "editDiagram": "Diagramm bearbeiten",
+    "diagramTitle": "draw.io-Diagramm",
+    "diagramHint": "„Speichern & beenden“ im Editor setzt das Diagramm in die Seite.",
+    "diagramSaving": "Diagramm wird gespeichert…",
+    "diagramFailed": "Das Diagramm konnte nicht gespeichert werden. Versuch es noch einmal.",
+    "diagramLoadFailed": "Das Diagramm konnte nicht geöffnet werden.",
+    "closeDiagram": "Schließen ohne Speichern",
+    "uploading": "{name} wird hochgeladen…",
+    "attached": "{name} wurde an die Seite angehängt.",
+    "uploadFailed": "{name} konnte nicht hochgeladen werden.",
+    "dropHere": "Zum Hochladen loslassen"
   }
 }

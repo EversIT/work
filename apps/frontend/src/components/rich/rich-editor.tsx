@@ -12,6 +12,7 @@ import {
 import { cleanDoc, toDoc, type Doc } from '../../lib/rich';
 import type { People } from '../../lib/people';
 import { editorPlugins } from '../editor/editor-kit';
+import { MediaProvider, useFileDrop } from '../editor/media';
 import { PeopleProvider } from '../editor/people-context';
 import { TooltipProvider } from '../editor/plate/base/tooltip';
 import { Editor, EditorContainer } from '../editor/plate/ui/editor';
@@ -77,6 +78,7 @@ export function EditorFrame({
       e.stopPropagation();
     }
   };
+  const fileDrop = useFileDrop(uploadImage);
   const buttons = (
     <FixedToolbarButtons
       history={history}
@@ -86,6 +88,7 @@ export function EditorFrame({
   );
   return (
     <PeopleProvider value={people ?? NO_PEOPLE}>
+      <MediaProvider upload={uploadImage}>
       <TooltipProvider delayDuration={400}>
         {page ? (
           // A page is written where it is read: no frame, the text where the read view has it, the
@@ -109,6 +112,7 @@ export function EditorFrame({
                 variant="none"
                 aria-label={label}
                 onBlur={onBlur}
+                {...fileDrop}
                 // Visible overflow: the drag handles sit in the margin left of the text.
                 className={`rich-prose min-h-[40vh] overflow-x-visible px-0 pt-3 pb-32 ${pageTextClass}`}
               />
@@ -132,12 +136,14 @@ export function EditorFrame({
                 variant="none"
                 aria-label={label}
                 onBlur={onBlur}
+                {...fileDrop}
                 className="rich-prose min-h-24 px-4 py-3"
               />
             </EditorContainer>
           </div>
         )}
       </TooltipProvider>
+      </MediaProvider>
     </PeopleProvider>
   );
 }

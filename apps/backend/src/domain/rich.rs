@@ -101,7 +101,8 @@ fn own_props(ty: &str) -> &'static [&'static str] {
         "table" => &["colSizes", "marginLeft"],
         "tr" => &["size"],
         "td" | "th" => &["colSpan", "rowSpan", "background", "size", "borders"],
-        "img" => &["fileId", "alt", "width", "align"],
+        // `diagram`: the image is a draw.io drawing (a PNG carrying its source), editable again.
+        "img" => &["fileId", "alt", "width", "align", "diagram"],
         "legacy_macro" => &["name", "format", "params", "body"],
         "callout" => &["variant", "icon"],
         "a" => &["url", "target"],
@@ -228,6 +229,7 @@ fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
         ("img", "fileId") | ("mention", "userId") => is_uuid(v),
         ("img", "alt") => opt_str(v, 1_000),
         ("img", "width") => v.is_null() || int_in(v, 1, 10_000),
+        ("img", "diagram") => v.is_null() || v.is_boolean(),
         ("legacy_macro", "name") => short_str(v, 200),
         ("legacy_macro", "format") => {
             v.is_null() || matches!(v.as_str(), Some("adf" | "storage" | "wiki"))
@@ -1576,7 +1578,8 @@ mod tests {
             {"type": "p", "listStyleType": "todo", "indent": 1, "checked": true, "children": [{"text": "done"}]},
             {"type": "code_block", "lang": "rust", "children": [{"type": "code_line", "children": [{"text": "fn main() {}"}]}]},
             {"type": "blockquote", "children": [{"type": "p", "children": [{"text": "quoted", "italic": true}]}]},
-            void("hr", json!({}))
+            void("hr", json!({})),
+            void("img", json!({"fileId": "00000000-0000-4000-8000-000000000001", "alt": "Flow", "diagram": true}))
         ]);
         assert_eq!(validate_doc(&d), Ok(()));
         assert_eq!(validate_value(&json!("legacy plain text")), Ok(()));
@@ -1591,6 +1594,7 @@ mod tests {
             link("data:text/html,<script>"),
             json!([{"type": "script", "children": [{"text": ""}]}]),
             json!([void("img", json!({"url": "https://example.test/x.png"}))]),
+            json!([void("img", json!({"fileId": "00000000-0000-4000-8000-000000000001", "diagram": "<xml/>"}))]),
             json!([{"type": "p", "onclick": "alert(1)", "children": [{"text": ""}]}]),
             json!([{"type": "p", "children": [{"text": "x", "style": "x"}]}]),
             json!([{"type": "p", "children": [{"text": "x", "color": "red;background:url(x)"}]}]),

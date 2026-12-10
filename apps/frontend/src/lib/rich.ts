@@ -89,7 +89,7 @@ const OWN_PROPS: Record<string, string[]> = {
   td: ['colSpan', 'rowSpan', 'background', 'size', 'borders'],
   th: ['colSpan', 'rowSpan', 'background', 'size', 'borders'],
   hr: [],
-  img: ['fileId', 'alt', 'width', 'align'],
+  img: ['fileId', 'alt', 'width', 'align', 'diagram'],
   legacy_macro: ['name', 'format', 'params', 'body'],
   a: ['url', 'target'],
   mention: ['userId', 'value'],
