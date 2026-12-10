@@ -2367,6 +2367,70 @@
         ]
       }
     },
+    "/cards/{id}/collab/{slug}/presence": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Tells the other editors of this field where the caller is. Relayed, never stored.",
+        "operationId": "collabPresence",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresenceBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/cards/{id}/collab/{slug}/sync": {
       "post": {
         "tags": [
@@ -10820,6 +10884,35 @@
           },
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "PresenceBody": {
+        "type": "object",
+        "required": [
+          "client"
+        ],
+        "properties": {
+          "client": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The Yjs client id of this editor (one per open editor, so two tabs are two editors).",
+            "minimum": 0
+          },
+          "cursor": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Caret and selection as Yjs relative positions (`{anchor, head}`); `null` while unfocused."
+          },
+          "gone": {
+            "type": "boolean",
+            "description": "Leaving: the others stop showing this editor at once."
+          },
+          "hello": {
+            "type": "boolean",
+            "description": "Just joined: the others answer with their own presence."
           }
         }
       },

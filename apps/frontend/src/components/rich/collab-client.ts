@@ -1,15 +1,55 @@
 import { getSchema, type JSONContent } from '@tiptap/core';
 import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
+import { Awareness, removeAwarenessStates } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { apiFetchStream } from '../../api/stream';
-import { syncCollab } from '../../api/generated/cards/cards';
+import { collabPresence, syncCollab } from '../../api/generated/cards/cards';
+import type {
+  PresenceBody,
+  SyncBody,
+  SyncOut,
+} from '../../api/generated/model';
 import { ApiError } from '../../api/fetcher';
+import { colorFor, peersOf, type Peer } from '../../lib/presence';
 import { richExtensions } from './extensions';
 
 /** The document is stored in this Yjs fragment; the editor's Collaboration extension reads it. */
 export const FRAGMENT = 'default';
 
 export type CollabStatus = 'connecting' | 'live' | 'offline';
+
+type Response<T> = { status: number; data: T | unknown };
+type Init = { keepalive?: boolean };
+
+/**
+ * Where a shared document lives on the server. Issue fields use `cardEndpoints`; other documents
+ * (wiki pages) bring their own, with the same protocol.
+ */
+export type CollabEndpoints = {
+  sync: (body: SyncBody, init?: Init) => Promise<Response<SyncOut>>;
+  presence: (body: PresenceBody, init?: Init) => Promise<Response<unknown>>;
+  /** The server-sent event stream with updates, resets and presence. */
+  events: string;
+};
+
+export function cardEndpoints(cardId: string, slug: string): CollabEndpoints {
+  return {
+    sync: (body, init) => syncCollab(cardId, slug, body, init),
+    presence: (body, init) => collabPresence(cardId, slug, body, init),
+    events: `/api/v1/cards/${cardId}/collab/${slug}/events`,
+  };
+}
+
+type PresenceEvent = {
+  client?: number;
+  user?: { id?: string; name?: string };
+  cursor?: unknown;
+  hello?: boolean;
+  gone?: boolean;
+};
+
+/** Caret moves are sent at most this often. */
+const PRESENCE_EVERY_MS = 150;
 
 const b64 = (bytes: Uint8Array) => {
   let s = '';
@@ -26,9 +66,15 @@ const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
  *
  * `onReset` fires when the field was changed outside the editor: the session is over and the
  * caller should start a new one from the card's current content.
+ *
+ * `awareness` holds who else is editing and where: the editor draws their carets from it. Only the
+ * caret is sent; name and colour of the others come from the server, never from them.
  */
 export class CollabClient {
   readonly doc = new Y.Doc();
+  readonly awareness = new Awareness(this.doc);
+  private presenceTimer: ReturnType<typeof setTimeout> | undefined;
+  private presenceAt = 0;
   private pending: Uint8Array[] = [];
   private pushing = false;
   private pushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -37,13 +83,13 @@ export class CollabClient {
   private unsaved = false;
 
   constructor(
-    private readonly cardId: string,
-    private readonly slug: string,
+    private readonly endpoints: CollabEndpoints,
     private readonly seedJson: () => JSONContent,
     private readonly hooks: {
       onStatus: (s: CollabStatus) => void;
       onReset: () => void;
       onLocalChange: () => void;
+      onPeers?: (peers: Peer[]) => void;
     },
   ) {
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
@@ -53,6 +99,33 @@ export class CollabClient {
       this.hooks.onLocalChange();
       this.schedulePush();
     });
+    // Our own state changed (caret moved, or the 15 s renewal that keeps us visible): tell the others.
+    this.awareness.on(
+      'update',
+      (
+        { added, updated }: { added: number[]; updated: number[] },
+        origin: unknown,
+      ) => {
+        const own = this.doc.clientID;
+        if (
+          origin === 'local' &&
+          (added.includes(own) || updated.includes(own))
+        )
+          this.schedulePresence();
+      },
+    );
+    // Closing the tab or navigating away unloads the page without any cleanup running: say goodbye
+    // here too, or the others would show our caret until their 30 s timeout.
+    if (typeof window !== 'undefined')
+      window.addEventListener('pagehide', this.sayGoodbye);
+    this.awareness.on('change', () =>
+      this.hooks.onPeers?.(
+        peersOf(
+          this.awareness.getStates() as Map<number, Record<string, unknown>>,
+          this.doc.clientID,
+        ),
+      ),
+    );
   }
 
   /** Are there edits made here that the card's saved data has not seen yet? */
@@ -86,6 +159,7 @@ export class CollabClient {
     this.apply(res.update);
     this.hooks.onStatus('live');
     void this.follow();
+    this.sendPresence(true);
   }
 
   stop() {
@@ -96,15 +170,17 @@ export class CollabClient {
     // send them one last time (`keepalive` lets the request outlive a closing page).
     const last = this.pending.splice(0);
     if (last.length > 0) {
-      void syncCollab(
-        this.cardId,
-        this.slug,
-        { update: b64(Y.mergeUpdates(last)) },
-        { keepalive: true },
-      ).catch(() => {
-        /* best effort: the page is going away */
-      });
+      void this.endpoints
+        .sync({ update: b64(Y.mergeUpdates(last)) }, { keepalive: true })
+        .catch(() => {
+          /* best effort: the page is going away */
+        });
     }
+    // The others stop showing our caret now instead of after their 30 s timeout.
+    this.sayGoodbye();
+    if (typeof window !== 'undefined')
+      window.removeEventListener('pagehide', this.sayGoodbye);
+    this.awareness.destroy();
     this.doc.destroy();
   }
 
@@ -112,14 +188,76 @@ export class CollabClient {
     if (update) Y.applyUpdate(this.doc, unb64(update), 'remote');
   }
 
-  private async sync(body: {
-    state_vector?: string;
-    update?: string;
-    seed?: string;
-  }) {
-    const res = await syncCollab(this.cardId, this.slug, body);
+  private async sync(body: SyncBody): Promise<SyncOut> {
+    const res = await this.endpoints.sync(body);
     if (res.status !== 200) throw new ApiError(res.status, res.data);
-    return res.data;
+    return res.data as SyncOut;
+  }
+
+  private readonly sayGoodbye = () => {
+    clearTimeout(this.presenceTimer);
+    this.presenceTimer = undefined;
+    void this.endpoints
+      .presence(
+        { client: this.doc.clientID, cursor: null, gone: true },
+        { keepalive: true }, // outlives the closing page
+      )
+      .catch(() => undefined);
+  };
+
+  /** Sends where our caret is, at most every `PRESENCE_EVERY_MS`, always the latest state. */
+  private schedulePresence() {
+    if (this.stopped || this.presenceTimer) return;
+    const wait = Math.max(0, this.presenceAt + PRESENCE_EVERY_MS - Date.now());
+    this.presenceTimer = setTimeout(() => {
+      this.presenceTimer = undefined;
+      this.sendPresence(false);
+    }, wait);
+  }
+
+  /** `hello` asks the others to answer with their own presence (we just joined or reconnected). */
+  private sendPresence(hello: boolean) {
+    if (this.stopped) return;
+    this.presenceAt = Date.now();
+    const state = this.awareness.getLocalState();
+    void this.endpoints
+      .presence({
+        client: this.doc.clientID,
+        cursor: (state?.cursor as PresenceBody['cursor']) ?? null,
+        hello,
+      })
+      .catch(() => undefined); // presence is best effort; the next caret move tries again
+  }
+
+  /** Another editor's presence, as the server relayed it. */
+  private onPresence(ev: PresenceEvent) {
+    const client = ev.client;
+    if (typeof client !== 'number' || client === this.doc.clientID) return;
+    if (ev.gone) {
+      removeAwarenessStates(this.awareness, [client], 'remote');
+      return;
+    }
+    if (ev.hello) this.schedulePresence(); // a newcomer: show ourselves to them
+    const { id, name } = ev.user ?? {};
+    if (typeof id !== 'string' || typeof name !== 'string') return;
+    // The same bookkeeping `applyAwarenessUpdate` does, for a state that arrives as JSON.
+    const known = this.awareness.states.has(client);
+    const meta = this.awareness.meta.get(client);
+    this.awareness.states.set(client, {
+      user: { id, name, color: colorFor(id) },
+      cursor: ev.cursor ?? null,
+    });
+    this.awareness.meta.set(client, {
+      clock: (meta?.clock ?? 0) + 1,
+      lastUpdated: Date.now(),
+    });
+    const change = {
+      added: known ? [] : [client],
+      updated: known ? [client] : [],
+      removed: [],
+    };
+    this.awareness.emit('change', [change, 'remote']);
+    this.awareness.emit('update', [change, 'remote']);
   }
 
   private schedulePush() {
@@ -156,10 +294,8 @@ export class CollabClient {
     let wait = 500;
     while (!this.stopped) {
       try {
-        await apiFetchStream(
-          `/api/v1/cards/${this.cardId}/collab/${this.slug}/events`,
-          this.abort.signal,
-          (data) => this.onEvent(data),
+        await apiFetchStream(this.endpoints.events, this.abort.signal, (data) =>
+          this.onEvent(data),
         );
         wait = 500; // the server ends streams now and then on purpose
       } catch {
@@ -176,6 +312,7 @@ export class CollabClient {
         if (res.empty) return this.hooks.onReset();
         this.apply(res.update);
         this.hooks.onStatus('live');
+        this.sendPresence(true); // what we missed of the others while away
       } catch {
         this.hooks.onStatus('offline');
       }
@@ -184,9 +321,10 @@ export class CollabClient {
 
   private onEvent(data: string) {
     try {
-      const ev = JSON.parse(data) as { t: string; u?: string };
+      const ev = JSON.parse(data) as { t: string; u?: string } & PresenceEvent;
       if (ev.t === 'update' && ev.u) this.apply(ev.u);
       else if (ev.t === 'reset') this.hooks.onReset();
+      else if (ev.t === 'presence') this.onPresence(ev);
     } catch {
       // not ours
     }

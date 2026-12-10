@@ -919,7 +919,8 @@
     "tableToggleHeader": "Header row on/off",
     "tableDelete": "Delete table",
     "highlight": "Highlight",
-    "legacyMacro": "Imported content “{name}” that cannot be shown here. It is kept unchanged."
+    "legacyMacro": "Imported content “{name}” that cannot be shown here. It is kept unchanged.",
+    "alsoEditing": "Also editing: {names}"
   },
   "passkeys": {
     "title": "Passkeys",

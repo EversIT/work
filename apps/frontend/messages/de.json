@@ -919,7 +919,8 @@
     "tableToggleHeader": "Kopfzeile an/aus",
     "tableDelete": "Tabelle löschen",
     "highlight": "Hervorheben",
-    "legacyMacro": "Importierter Inhalt „{name}“, der hier nicht angezeigt werden kann. Er bleibt unverändert erhalten."
+    "legacyMacro": "Importierter Inhalt „{name}“, der hier nicht angezeigt werden kann. Er bleibt unverändert erhalten.",
+    "alsoEditing": "Bearbeitet gerade auch: {names}"
   },
   "passkeys": {
     "title": "Passkeys",

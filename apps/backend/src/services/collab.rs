@@ -14,8 +14,11 @@
 //!   so the content never doubles. The card's data remains the source of truth: editors save the
 //!   document's JSON through the normal card update (see `keep_collab`), and any other write to the
 //!   field discards the session document and tells editors to restart from the new content.
-//! * Rooms are in-process (like notifications), so collaborators of one card should reach the same
-//!   instance; the saved content is shared through the database either way.
+//! * Presence (who is editing, where their caret and selection are) travels through the same room.
+//!   It is never stored: each editor repeats its own state every few seconds and drops others that
+//!   fall silent. Name and colour come from the server's record of the caller, never from the client,
+//!   so nobody can appear as somebody else.
+//! * Rooms go through the hub, which relays them between instances (Postgres `NOTIFY`).
 
 use std::time::Duration;
 
@@ -26,6 +29,7 @@ use axum::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -54,6 +58,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(sync))
         .routes(routes!(events))
+        .routes(routes!(presence))
 }
 
 /// The hub is keyed by user id; a room uses a key derived from card and field that cannot be a user id.
@@ -299,6 +304,97 @@ async fn events(
     ))
 }
 
+/// Largest presence state accepted: two Yjs relative positions are well below this.
+const MAX_CURSOR: usize = 1024;
+
+/// A Yjs id `{client, clock}`.
+fn yid(v: &Value) -> bool {
+    v.is_null()
+        || v.as_object().is_some_and(|o| {
+            o.len() == 2
+                && o.get("client").is_some_and(Value::is_u64)
+                && o.get("clock").is_some_and(Value::is_u64)
+        })
+}
+
+/// A Yjs relative position as `Y.relativePositionToJSON` writes it.
+fn relative_position(v: &Value) -> bool {
+    v.as_object().is_some_and(|o| {
+        o.iter().all(|(k, v)| match k.as_str() {
+            "type" | "item" => yid(v),
+            "tname" => v.is_null() || v.as_str().is_some_and(|s| s.len() <= 100),
+            "assoc" => v.as_i64().is_some_and(|n| (-1..=0).contains(&n)),
+            _ => false,
+        })
+    })
+}
+
+/// `{anchor, head}`: where a caret (anchor == head) or a selection is. Nothing else is relayed.
+fn valid_cursor(v: &Value) -> bool {
+    v.is_null()
+        || (v.to_string().len() <= MAX_CURSOR
+            && v.as_object().is_some_and(|o| {
+                o.len() == 2
+                    && o.get("anchor").is_some_and(relative_position)
+                    && o.get("head").is_some_and(relative_position)
+            }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PresenceBody {
+    /// The Yjs client id of this editor (one per open editor, so two tabs are two editors).
+    pub client: u32,
+    /// Caret and selection as Yjs relative positions (`{anchor, head}`); `null` while unfocused.
+    #[schema(value_type = Option<Object>)]
+    #[serde(default)]
+    pub cursor: Option<Value>,
+    /// Just joined: the others answer with their own presence.
+    #[serde(default)]
+    pub hello: bool,
+    /// Leaving: the others stop showing this editor at once.
+    #[serde(default)]
+    pub gone: bool,
+}
+
+/// Tells the other editors of this field where the caller is. Relayed, never stored.
+#[utoipa::path(post, operation_id = "collabPresence", path = "/cards/{id}/collab/{slug}/presence", tag = "cards",
+    params(("id" = Uuid, Path), ("slug" = String, Path)), request_body = PresenceBody,
+    responses((status = 200, body = crate::routes::OkOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn presence(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path((card, slug)): Path<(Uuid, String)>,
+    Json(b): Json<PresenceBody>,
+) -> ApiResult<Json<crate::routes::OkOut>> {
+    // Only people who may edit show a caret. The field is not looked up: a room nobody can open
+    // (see `events`) has no listeners, so a wrong slug reaches no one.
+    require_card_role(&s.db, user.id, card, Role::Member).await?;
+    let cursor = b.cursor.unwrap_or(Value::Null);
+    if slug.len() > 100 || !valid_cursor(&cursor) {
+        return Err(ApiError::BadRequest("invalid presence".into()));
+    }
+    let name: String = sqlx::query_scalar(
+        "SELECT first_name || ' ' || last_name FROM users WHERE id = $1",
+    )
+    .bind(user.id)
+    .fetch_optional(&s.db)
+    .await?
+    .ok_or(ApiError::Unauthorized)?;
+    s.hub.publish(
+        room(card, &slug),
+        serde_json::json!({
+            "t": "presence",
+            "client": b.client,
+            "user": {"id": user.id, "name": name},
+            "cursor": if b.gone { Value::Null } else { cursor },
+            "hello": b.hello,
+            "gone": b.gone,
+        })
+        .to_string(),
+    );
+    Ok(Json(crate::routes::OkOut { ok: true }))
+}
+
 /// Called when a rich field was written through the API: the session document is stale.
 pub async fn discard(s: &AppState, card: Uuid, slugs: &[String]) -> Result<(), sqlx::Error> {
     if slugs.is_empty() {
@@ -402,6 +498,25 @@ mod tests {
         assert!(merge(None, Some(&[0xff; 64])).is_err());
         assert!(Update::decode_v1(&[0xff; 64]).is_err());
         assert!(diff(&doc_with("x"), Some(&[0xff; 8])).is_err());
+    }
+
+    #[test]
+    fn only_carets_and_selections_are_relayed() {
+        use serde_json::json;
+        let pos = json!({"type": {"client": 1, "clock": 4}, "tname": null, "item": {"client": 7, "clock": 12}, "assoc": 0});
+        assert!(valid_cursor(&json!(null)));
+        assert!(valid_cursor(&json!({"anchor": pos, "head": pos})));
+        for bad in [
+            json!({"anchor": pos}),
+            json!({"anchor": pos, "head": pos, "name": "Admin"}),
+            json!({"anchor": {"html": "<b>"}, "head": pos}),
+            json!({"anchor": {"item": {"client": -1, "clock": 0}}, "head": pos}),
+            json!({"anchor": {"tname": "x".repeat(200)}, "head": pos}),
+            json!({"anchor": {"assoc": 5}, "head": pos}),
+            json!("caret"),
+        ] {
+            assert!(!valid_cursor(&bad), "{bad}");
+        }
     }
 
     #[test]
