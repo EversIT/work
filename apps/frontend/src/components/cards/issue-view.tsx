@@ -52,6 +52,7 @@ import { BASE_PATH, routes } from '../../lib/routes';
 import { IssueTypeIcon, Lozenge, stageKind } from '../jira/issue-ui';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { useWorkspaceCtx } from '../shell/workspace-context';
+import { usePeople } from '../rich/use-people';
 import { JiraDialog } from '../ui/jira-dialog';
 import { Panel } from '../ui/settings';
 import { SimpleSelect } from '../ui/inputs';
@@ -93,6 +94,7 @@ export function IssueView({
   const locale = useLocale();
   const qc = useQueryClient();
   const ctx = useWorkspaceCtx();
+  const people = usePeople();
   const createIssue = useCreateIssue();
   // An issue opened from a list is already in that list's cache: show it at once while the full
   // record loads, instead of a spinner.
@@ -228,6 +230,7 @@ export function IssueView({
               {description.type === 'rich' ? (
                 <CollabField
                   label={t('description')}
+                  people={people}
                   cardId={card.id}
                   slug={description.slug}
                   value={card.data[description.slug]}

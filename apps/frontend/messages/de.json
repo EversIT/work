@@ -682,7 +682,6 @@
     "linkCopied": "Link kopiert",
     "loading": "Lädt…",
     "more": "Weitere Aktionen",
-    "notify": "Benachrichtigen",
     "project": "Projekt",
     "requiredHint": "Pflichtfelder sind mit einem Stern * markiert",
     "save": "Speichern",
@@ -923,7 +922,9 @@
     "highlight": "Hervorheben",
     "legacyMacro": "Importierter Inhalt „{name}“, der hier nicht angezeigt werden kann. Er bleibt unverändert erhalten.",
     "alsoEditing": "Bearbeitet gerade auch: {names}",
-    "image": "Bild einfügen"
+    "image": "Bild einfügen",
+    "placeholder": "Schreib etwas …",
+    "placeholderMention": "Schreib etwas … @ erwähnt jemanden"
   },
   "passkeys": {
     "title": "Passkeys",

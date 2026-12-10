@@ -7,6 +7,7 @@ import { TaskItem, TaskList } from '@tiptap/extension-list';
 import { TextStyle } from '@tiptap/extension-text-style';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
+import { Placeholder } from '@tiptap/extensions';
 import { dropUnsafeLinks, looksLikeMarkdown, safeHref } from '../../lib/rich';
 import {
   DateNode,
@@ -53,9 +54,18 @@ const MarkdownPaste = Extension.create({
  */
 export function richExtensions(
   collab = false,
-  opts: { people?: People } = {},
+  opts: { people?: People; placeholder?: string } = {},
 ): Extensions {
   return [
+    // The hint in an empty editor, and in an empty line while the cursor is in it.
+    ...(opts.placeholder
+      ? [
+          Placeholder.configure({
+            placeholder: opts.placeholder,
+            showOnlyCurrent: true,
+          }),
+        ]
+      : []),
     ...(opts.people ? [MentionSuggest.configure({ people: opts.people })] : []),
     StarterKit.configure({
       // Imported pages use all six levels; the toolbar offers the first three.

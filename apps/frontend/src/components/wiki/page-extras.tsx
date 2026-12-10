@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { JSONContent } from '@tiptap/core';
 import { uploadFile } from '../../api/generated/files/files';
 import type { PageCommentOut, PageOut } from '../../api/generated/model';
@@ -34,30 +34,16 @@ import {
 } from '../../api/generated/wiki/wiki';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { useLiveStream } from '../../lib/events';
-import { formatDate, fullName, relativeTime } from '../../lib/format';
+import { formatDate, relativeTime } from '../../lib/format';
 import { isEmptyDoc } from '../../lib/rich';
 import { routes } from '../../lib/routes';
 import { downloadFile } from '../cards/files';
 import { RichEditor } from '../rich/lazy';
-import { mentionedIds, type Person } from '../rich/mention-suggest';
+import { mentionedIds } from '../rich/mention-suggest';
+import { usePeople } from '../rich/use-people';
 import type { UploadImage } from '../rich/rich-editor';
 import { RichView } from '../rich/rich-view';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-
-/** The project's people, for the `@` picker of the page and its comments. */
-export function usePeople(): () => Person[] {
-  const ctx = useWorkspaceCtx();
-  // Read when `@` is typed, so the editor (made once) always offers the current members.
-  const ref = useRef<Person[]>([]);
-  useEffect(() => {
-    ref.current = ctx.members.map((m) => ({
-      id: m.user_id,
-      label: fullName(m),
-    }));
-  });
-  const [get] = useState(() => () => ref.current);
-  return get;
-}
 
 /** Uploads a file into the project and attaches it to the page. */
 export function useAttachUpload(page: PageOut): UploadImage {

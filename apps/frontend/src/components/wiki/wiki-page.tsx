@@ -40,8 +40,8 @@ import {
   PageComments,
   PageLabels,
   useAttachUpload,
-  usePeople,
 } from './page-extras';
+import { usePeople } from '../rich/use-people';
 
 export const pageText = 'text-[0.95rem] leading-7';
 
@@ -109,10 +109,7 @@ export function WikiPage({
             {page.can_edit ? t('emptyEditable') : t('empty')}
           </p>
         ) : (
-          <RichView
-            value={page.body}
-            className={`flex flex-col gap-3 break-words ${pageText}`}
-          />
+          <RichView value={page.body} className={pageText} />
         )}
         {!editing && (
           <div className="mt-10 flex flex-col gap-8 border-t border-separator pt-6">

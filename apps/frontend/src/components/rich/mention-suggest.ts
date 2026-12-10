@@ -64,7 +64,12 @@ export const MentionSuggest = Extension.create<{ people: People }>({
               ...items.map((p, i) => {
                 const b = document.createElement('button');
                 b.type = 'button';
-                b.textContent = p.label;
+                // The initials are drawn by CSS, so the option's text stays the bare name.
+                const avatar = document.createElement('span');
+                avatar.className = 'rich-suggest-avatar';
+                avatar.dataset.initials = initials(p.label);
+                avatar.setAttribute('aria-hidden', 'true');
+                b.append(avatar, p.label);
                 b.className = `rich-suggest-item${i === active ? ' is-active' : ''}`;
                 b.setAttribute('role', 'option');
                 b.setAttribute('aria-selected', String(i === active));
@@ -89,6 +94,9 @@ export const MentionSuggest = Extension.create<{ people: People }>({
               box.className = 'rich-suggest';
               box.setAttribute('role', 'listbox');
               box.dataset.testid = 'mention-list';
+              // Above dialogs (an issue opens in a modal), and part of them for react-aria: choosing
+              // a person is not a click outside that closes the dialog or steals the focus.
+              box.setAttribute('data-react-aria-top-layer', 'true');
               document.body.append(box);
               items = props.items;
               active = 0;
@@ -136,6 +144,14 @@ export const MentionSuggest = Extension.create<{ people: People }>({
     ];
   },
 });
+
+/** Up to two letters for a person's avatar: first and last word of the name. */
+export function initials(label: string): string {
+  const words = label.trim().split(/\s+/).filter(Boolean);
+  const first = words[0]?.[0] ?? '?';
+  const last = words.length > 1 ? words[words.length - 1][0] : '';
+  return (first + last).toUpperCase();
+}
 
 /** The people mentioned in a document, each once (for the notifications of a comment). */
 export function mentionedIds(doc: unknown): string[] {

@@ -17,13 +17,24 @@ import {
   type CollabStatus,
 } from './collab-client';
 import { RichView } from './rich-view';
-import { editorClass, Toolbar, type UploadImage } from './rich-editor';
+import {
+  editorClass,
+  editorFrameClass,
+  Toolbar,
+  type UploadImage,
+} from './rich-editor';
 import type { People } from './mention-suggest';
 
 const SAVE_AFTER_MS = 1500;
 
 type Labels = Record<
-  'live' | 'offline' | 'connecting' | 'saving' | 'saved',
+  | 'live'
+  | 'offline'
+  | 'connecting'
+  | 'saving'
+  | 'saved'
+  | 'placeholder'
+  | 'placeholderMention',
   string
 > & { alsoEditing: (names: string) => string };
 type SaveState = 'idle' | 'saving' | 'saved';
@@ -95,6 +106,8 @@ export function CollabField({
     connecting: t('connecting'),
     saving: t('saving'),
     saved: t('saved'),
+    placeholder: t('placeholder'),
+    placeholderMention: t('placeholderMention'),
     alsoEditing: (names) => t('alsoEditing', { names }),
   };
   return (
@@ -251,7 +264,10 @@ function Editing({
   const editor = useEditor(
     {
       extensions: [
-        ...richExtensions(true, { people }),
+        ...richExtensions(true, {
+          people,
+          placeholder: people ? text.placeholderMention : text.placeholder,
+        }),
         Collaboration.configure({ document: client.doc, field: FRAGMENT }),
         // Draws the others' carets and selections from the awareness. Their name and colour come
         // from the server; what we set as our own `user` is never sent.
@@ -267,6 +283,7 @@ function Editing({
           'aria-label': label,
           role: 'textbox',
           'aria-multiline': 'true',
+          class: 'rich-prose',
         },
       },
       onCreate: ({ editor: e }) => {
@@ -292,10 +309,7 @@ function Editing({
 
   if (!editor)
     return (
-      <div
-        className="min-h-24 rounded-sm border border-field-border"
-        aria-busy
-      />
+      <div className="min-h-24 rounded-lg border border-border" aria-busy />
     );
   return (
     <div data-testid={`collab-${label}`}>
@@ -326,9 +340,7 @@ function Editing({
       </div>
       <div
         className={
-          page
-            ? 'rounded-sm border border-field-border bg-surface focus-within:border-accent'
-            : 'overflow-hidden rounded-sm border border-field-border bg-surface focus-within:border-accent'
+          page ? `${editorFrameClass} overflow-visible!` : editorFrameClass
         }
       >
         {page ? (
@@ -348,7 +360,7 @@ function Editing({
           editor={editor}
           className={
             page
-              ? `${editorClass} pt-5 text-base max-h-none! overflow-visible! [&_.ProseMirror]:min-h-[50vh]`
+              ? `${editorClass} px-6 pt-6 text-[0.95rem] max-h-none! overflow-visible! [&_.ProseMirror]:min-h-[50vh]`
               : `${editorClass} pt-5`
           }
         />

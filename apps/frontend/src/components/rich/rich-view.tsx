@@ -32,7 +32,8 @@ export function RichView({
   const doc = toDoc(value);
   return (
     <div
-      className={className ?? 'flex flex-col gap-2 break-words text-sm'}
+      // Spacing, headings, lists, code and links come from `.rich-prose`, shared with the editor.
+      className={`rich-prose ${className ?? ''}`}
       data-testid="rich-view"
     >
       {renderNodes(doc.content ?? [])}
@@ -48,43 +49,31 @@ function Node({ node }: { node: JSONContent }): ReactNode {
   const kids = renderNodes(node.content ?? []);
   switch (node.type) {
     case 'paragraph':
-      return <p className="min-h-[1.25em] whitespace-pre-wrap">{kids}</p>;
+      return <p className="whitespace-pre-wrap">{kids}</p>;
     case 'heading': {
       const level = Math.min(6, Math.max(1, Number(node.attrs?.level) || 1));
-      const cls = HEADING_CLASS[level - 1];
       // One level below the page's own title, so the outline of the page stays right.
       const Tag = (['h2', 'h3', 'h4', 'h5', 'h6', 'h6'] as const)[level - 1];
-      return <Tag className={cls}>{kids}</Tag>;
+      return <Tag className={`rich-h${level}`}>{kids}</Tag>;
     }
     case 'bulletList':
-      return <ul className="list-disc pl-6">{kids}</ul>;
+      return <ul>{kids}</ul>;
     case 'orderedList':
-      return (
-        <ol
-          className="list-decimal pl-6"
-          start={Number(node.attrs?.start) || 1}
-        >
-          {kids}
-        </ol>
-      );
+      return <ol start={Number(node.attrs?.start) || 1}>{kids}</ol>;
     case 'listItem':
       return <li>{kids}</li>;
     case 'blockquote':
-      return (
-        <blockquote className="border-l-4 border-border pl-3 text-muted">
-          {kids}
-        </blockquote>
-      );
+      return <blockquote>{kids}</blockquote>;
     case 'codeBlock':
       return (
-        <figure className="overflow-hidden rounded-md border border-separator bg-surface-secondary">
+        <figure className="overflow-hidden rounded-lg border border-separator bg-surface-secondary">
           {typeof node.attrs?.language === 'string' &&
             node.attrs.language !== 'plaintext' && (
               <figcaption className="border-b border-separator px-3 py-1 text-xs text-muted">
                 {node.attrs.language}
               </figcaption>
             )}
-          <pre className="overflow-x-auto p-3 font-mono text-xs">
+          <pre>
             <code>{kids}</code>
           </pre>
         </figure>
@@ -97,7 +86,10 @@ function Node({ node }: { node: JSONContent }): ReactNode {
       );
     case 'taskItem':
       return (
-        <li className="flex items-start gap-2">
+        <li
+          className="flex items-start gap-2"
+          data-checked={node.attrs?.checked === true}
+        >
           <input
             type="checkbox"
             checked={node.attrs?.checked === true}
@@ -169,7 +161,7 @@ function Node({ node }: { node: JSONContent }): ReactNode {
       return <LegacyMacro name={node.attrs?.name} />;
     case 'mention':
       return (
-        <span className="rounded bg-accent-soft px-1 text-accent">
+        <span className="rich-mention">
           @{typeof node.attrs?.label === 'string' ? node.attrs.label : '?'}
         </span>
       );
@@ -197,7 +189,7 @@ function Node({ node }: { node: JSONContent }): ReactNode {
     case 'hardBreak':
       return <br />;
     case 'horizontalRule':
-      return <hr className="border-border" />;
+      return <hr />;
     case 'text':
       return <Marked node={node} />;
     default:
@@ -246,21 +238,12 @@ function Marked({ node }: { node: JSONContent }): ReactNode {
         break;
       }
       case 'code':
-        out = (
-          <code className="rounded bg-surface-tertiary px-1 font-mono text-[0.9em]">
-            {out}
-          </code>
-        );
+        out = <code>{out}</code>;
         break;
       case 'link': {
         const href = safeHref(mark.attrs?.href);
         out = href ? (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer nofollow"
-            className="text-accent underline"
-          >
+          <a href={href} target="_blank" rel="noopener noreferrer nofollow">
             {out}
           </a>
         ) : (
@@ -272,15 +255,6 @@ function Marked({ node }: { node: JSONContent }): ReactNode {
   }
   return out;
 }
-
-const HEADING_CLASS = [
-  'text-xl font-semibold',
-  'text-lg font-semibold',
-  'text-base font-semibold',
-  'text-sm font-semibold',
-  'text-sm font-semibold text-muted',
-  'text-xs font-semibold uppercase text-muted',
-];
 
 const PANEL_CLASS: Record<PanelKind, string> = {
   info: 'border-accent bg-accent-soft',

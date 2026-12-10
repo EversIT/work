@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchPeople, mentionedIds } from './mention-suggest';
+import { initials, matchPeople, mentionedIds } from './mention-suggest';
 
 const people = [
   { id: '1', label: 'Ada Lovelace' },
@@ -62,5 +62,14 @@ describe('mentionedIds', () => {
     };
     expect(mentionedIds(doc)).toEqual(['a', 'b']);
     expect(mentionedIds(null)).toEqual([]);
+  });
+});
+
+describe('initials', () => {
+  it('takes the first letters of the first and last word', () => {
+    expect(initials('Ada Lovelace')).toBe('AL');
+    expect(initials('ada king lovelace')).toBe('AL');
+    expect(initials('  Grace  ')).toBe('G');
+    expect(initials('')).toBe('?');
   });
 });

@@ -149,7 +149,7 @@ export function Toolbar({
     run[what]?.().run();
   };
   const selectClass =
-    'h-8 rounded-sm bg-transparent px-2 text-sm text-foreground hover:bg-default-hover focus:outline-none';
+    'h-7 rounded-md bg-transparent px-2 text-[0.8125rem] text-foreground transition-colors hover:bg-default focus:outline-none';
   return (
     // Pressing a button must not take the focus (and the selection) away from the text;
     // a select needs the mouse event to open.
@@ -160,7 +160,7 @@ export function Toolbar({
       onMouseDown={(e) => {
         if (!(e.target instanceof HTMLSelectElement)) e.preventDefault();
       }}
-      className="flex flex-wrap items-center gap-0.5 border-b border-border bg-surface px-2 py-1"
+      className="flex flex-wrap items-center gap-0.5 border-b border-separator bg-surface/95 px-1.5 py-1 backdrop-blur"
     >
       <AiWriting editor={editor} />
       <select
@@ -370,7 +370,7 @@ export function Toolbar({
 }
 
 function Divider() {
-  return <span aria-hidden className="mx-1 h-5 w-px bg-border" />;
+  return <span aria-hidden className="mx-1 h-4 w-px bg-separator" />;
 }
 
 /**
@@ -399,15 +399,23 @@ function ToolButton({
       data-testid={testId}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onRun}
-      className={`flex size-8 items-center justify-center rounded-sm text-muted hover:bg-default-hover hover:text-foreground ${on ? 'bg-accent-soft text-accent' : ''}`}
+      className={`flex size-7 items-center justify-center rounded-md transition-colors hover:bg-default hover:text-foreground ${on ? 'bg-default-hover text-foreground' : 'text-muted'}`}
     >
       {children}
     </button>
   );
 }
 
+/**
+ * The scrolling box around the text. The text itself is styled by `.rich-prose` (`global.css`),
+ * which the read-only view (`rich-view.tsx`) shares, so a saved document looks as it was written.
+ */
 export const editorClass =
-  'min-h-24 max-h-[60vh] overflow-y-auto px-3 py-2 text-sm focus:outline-none [&_.ProseMirror]:min-h-20 [&_.ProseMirror]:outline-none [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_blockquote]:border-l-4 [&_blockquote]:pl-3 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-separator [&_pre]:bg-surface-secondary [&_pre]:p-3 [&_pre]:font-mono [&_pre]:text-xs [&_:not(pre)>code]:rounded-sm [&_:not(pre)>code]:bg-surface-tertiary [&_:not(pre)>code]:px-1 [&_:not(pre)>code]:font-mono [&_a]:text-accent [&_a]:underline';
+  'min-h-24 max-h-[60vh] overflow-y-auto px-4 py-3 [&_.ProseMirror]:min-h-16 [&_.ProseMirror]:outline-none';
+
+/** The frame of an editor: quiet border, soft ring while typing in it. */
+export const editorFrameClass =
+  'overflow-hidden rounded-lg border border-border bg-surface shadow-xs transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/15';
 
 /**
  * A rich-text input for values that are saved as a whole (comments, new issues). `onChange` gets
@@ -427,8 +435,12 @@ export function RichEditor({
   /** Offers these people after `@`. */
   people?: People;
 }) {
+  const t = useTranslations('rich');
   const editor = useEditor({
-    extensions: richExtensions(false, { people }),
+    extensions: richExtensions(false, {
+      people,
+      placeholder: people ? t('placeholderMention') : t('placeholder'),
+    }),
     content: toDoc(value),
     immediatelyRender: false, // the page is rendered on the server first
     editorProps: {
@@ -436,22 +448,17 @@ export function RichEditor({
         'aria-label': label,
         role: 'textbox',
         'aria-multiline': 'true',
+        class: 'rich-prose',
       },
     },
     onUpdate: ({ editor: e }) => onChange(e.getJSON()),
   });
   if (!editor)
     return (
-      <div
-        className="min-h-24 rounded-sm border border-field-border"
-        aria-busy
-      />
+      <div className="min-h-24 rounded-lg border border-border" aria-busy />
     );
   return (
-    <div
-      className="overflow-hidden rounded-sm border border-field-border bg-surface focus-within:border-accent"
-      data-testid={testId}
-    >
+    <div className={editorFrameClass} data-testid={testId}>
       <Toolbar editor={editor} history />
       <EditorContent editor={editor} className={editorClass} />
     </div>

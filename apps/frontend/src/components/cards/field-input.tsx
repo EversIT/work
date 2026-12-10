@@ -2,6 +2,7 @@
 
 import { isEmptyDoc } from '../../lib/rich';
 import { RichEditor } from '../rich/lazy';
+import { usePeople } from '../rich/use-people';
 import { Checkbox, Input, Label, TextField } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import type { FieldOut } from '../../api/generated/model';
@@ -44,6 +45,7 @@ export function FieldInput({
   hideLabel?: boolean;
 }) {
   const t = useTranslations('cards');
+  const people = usePeople();
   const name = label ?? field.name;
   switch (field.type) {
     case 'text':
@@ -73,6 +75,7 @@ export function FieldInput({
             label={name}
             value={value}
             testId={`rich-${field.slug}`}
+            people={people}
             onChange={(doc) => onChange(isEmptyDoc(doc) ? null : doc)}
           />
         </div>

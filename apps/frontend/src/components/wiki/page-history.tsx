@@ -192,7 +192,7 @@ export function PageHistory({
               >
                 <RichView
                   value={{ type: 'doc', content: [c.node] }}
-                  className={`flex flex-col gap-2 break-words ${pageText}`}
+                  className={pageText}
                 />
               </div>
             ))}

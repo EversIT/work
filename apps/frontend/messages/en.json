@@ -682,7 +682,6 @@
     "linkCopied": "Link copied",
     "loading": "Loading…",
     "more": "More actions",
-    "notify": "Notify",
     "project": "Project",
     "requiredHint": "Required fields are marked with an asterisk *",
     "save": "Save",
@@ -923,7 +922,9 @@
     "highlight": "Highlight",
     "legacyMacro": "Imported content “{name}” that cannot be shown here. It is kept unchanged.",
     "alsoEditing": "Also editing: {names}",
-    "image": "Insert image"
+    "image": "Insert image",
+    "placeholder": "Write something…",
+    "placeholderMention": "Write something… type @ to mention someone"
   },
   "passkeys": {
     "title": "Passkeys",
