@@ -221,6 +221,15 @@ export function TopNav({
               </Dropdown.Popover>
             </Dropdown>
           )}
+          {ctx && wsKey && (
+            <Link
+              href={routes.wiki(wsKey)}
+              className={link}
+              data-testid="wiki-link"
+            >
+              {t('wiki')}
+            </Link>
+          )}
         </nav>
         {ctx && (
           <Button

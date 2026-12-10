@@ -23,6 +23,16 @@ export const routes = {
     `/projects/${key}/issue/${issueKey}`,
   /** The short address of an issue; what people share. */
   browse: (issueKey: string) => `/browse/${issueKey}`,
+  /** The wiki of a workspace: its spaces and the search. */
+  wiki: (key: string) => `/projects/${key}/wiki`,
+  /** A wiki space; it opens on its home page. */
+  wikiSpace: (key: string, space: string) => `/projects/${key}/wiki/${space}`,
+  wikiPage: (key: string, space: string, page: string) =>
+    `/projects/${key}/wiki/${space}/pages/${page}`,
+  wikiHistory: (key: string, space: string, page: string) =>
+    `/projects/${key}/wiki/${space}/pages/${page}/history`,
+  wikiTrash: (key: string, space: string) =>
+    `/projects/${key}/wiki/${space}/trash`,
   automation: (key: string, id: string, listId?: string, describe?: string) => {
     const q = new URLSearchParams();
     if (listId) q.set('list', listId);

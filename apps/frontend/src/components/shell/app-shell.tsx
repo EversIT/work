@@ -14,6 +14,7 @@ import { MobileNav } from './mobile-nav';
 import { SideNav } from './side-nav';
 import { TopNav } from './top-nav';
 import { WorkspaceProvider } from './workspace-context';
+import { WikiSidebar } from '../wiki/wiki-sidebar';
 
 /**
  * Jira Cloud layout: a top bar everywhere, and a project sidebar only inside a project. Pages
@@ -50,6 +51,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const inProject =
     /^\/projects\/[^/]+\/lists\//.test(pathname) &&
     !pathname.includes('/settings');
+  // Inside a wiki space the page tree takes the place of the project sidebar.
+  const inWikiSpace = /^\/projects\/[^/]+\/wiki\/[^/]+/.test(pathname);
 
   const chrome = (inner: React.ReactNode, hasMenu = false) => (
     <div className="flex min-h-screen flex-col bg-surface text-foreground">
@@ -61,7 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {t('banner')}
         </p>
       )}
-      <TopNav onMenu={drawer.open} showMenu={hasMenu} />
+      <TopNav onMenu={drawer.open} showMenu={hasMenu || inWikiSpace} />
       {inner}
     </div>
   );
@@ -102,15 +105,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <SideNav />
                 </aside>
               )}
+              {inWikiSpace && (
+                <aside className="sticky top-0 hidden max-h-dvh w-72 shrink-0 self-start border-r border-border md:block md:h-[calc(100dvh-4.5rem)]">
+                  <WikiSidebar />
+                </aside>
+              )}
               <Drawer state={drawer}>
                 <Drawer.Backdrop>
                   <Drawer.Content placement="left">
                     <Drawer.Dialog className="w-[85vw] max-w-80">
                       <Drawer.Body className="p-0">
-                        <MobileNav
-                          inProject={inProject}
-                          onNavigate={drawer.close}
-                        />
+                        {inWikiSpace ? (
+                          <WikiSidebar onNavigate={drawer.close} />
+                        ) : (
+                          <MobileNav
+                            inProject={inProject}
+                            onNavigate={drawer.close}
+                          />
+                        )}
                       </Drawer.Body>
                     </Drawer.Dialog>
                   </Drawer.Content>
