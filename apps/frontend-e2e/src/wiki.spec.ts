@@ -180,7 +180,10 @@ test('pages get labels, images, attachments and comments with mentions', async (
   // A comment with a mention picked after @, and a reply to it.
   const composer = page.getByTestId('wiki-composer').last();
   await composer.getByRole('textbox').click();
-  await page.keyboard.type('Thanks @Eve');
+  // With a pause after `@`, as people type: the search must still take the letters.
+  await page.keyboard.type('Thanks @');
+  await page.waitForTimeout(400);
+  await page.keyboard.type('Eve', { delay: 80 });
   await expect(page.getByTestId('mention-option').first()).toHaveText(
     `${user.first} ${user.last}`,
   );
