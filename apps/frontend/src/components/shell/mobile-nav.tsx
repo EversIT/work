@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@heroui/react';
-import { Home, Plus, Settings } from 'lucide-react';
+import { Home, Plus, Settings, BookOpen } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { routes } from '../../lib/routes';
@@ -52,6 +52,9 @@ export function MobileNav({
       <nav aria-label={t('main')} className="flex flex-col gap-0.5">
         <Row href={routes.workspace(wsKey)} icon={Home} onNavigate={onNavigate}>
           {t('yourWork')}
+        </Row>
+        <Row href={routes.wiki(wsKey)} icon={BookOpen} onNavigate={onNavigate}>
+          {t('wiki')}
         </Row>
         <Row
           href={routes.workspaceSettings(wsKey)}

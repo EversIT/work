@@ -13,6 +13,7 @@ import {
   CollabClient,
   FRAGMENT,
   cardEndpoints,
+  type CollabEndpoints,
   type CollabStatus,
 } from './collab-client';
 import { RichView } from './rich-view';
@@ -26,28 +27,44 @@ type Labels = Record<
 > & { alsoEditing: (names: string) => string };
 type SaveState = 'idle' | 'saving' | 'saved';
 
+/** Where the shared document lives: a rich field of a card, or any document with its own endpoints. */
+type Target =
+  | { cardId: string; slug: string; endpoints?: never; docKey?: never }
+  | {
+      endpoints: CollabEndpoints;
+      /** Names the document; a new key starts a new session. */
+      docKey: string;
+      cardId?: never;
+      slug?: never;
+    };
+
 /**
- * A rich-text field of a card that several people can edit at once. Edits travel through the
- * shared Yjs document; the document's JSON is also saved into the card (`onSave`) a moment after
- * the last local edit, so the card, its API and searches always have the current text.
+ * A rich-text document that several people can edit at once: a field of a card, or a wiki page.
+ * Edits travel through the shared Yjs document; the document's JSON is also saved (`onSave`) a
+ * moment after the last local edit, so the stored text, the API and searches stay current.
  * People who may not edit see the saved content.
+ *
+ * `page` is the look of a wiki page: no label above it, a tall editor and a toolbar that stays in
+ * view while scrolling.
  */
 export function CollabField({
   label,
-  cardId,
-  slug,
   value,
   canWrite,
   onSave,
+  page = false,
+  ...target
 }: {
   label: string;
-  cardId: string;
-  slug: string;
   value: unknown;
   canWrite: boolean;
-  /** Saves the document into the card as the editor's own save (see `collab_keep`). */
+  /** Saves the document as the editor's own save (see `collab_keep` / `keep_collab`). */
   onSave: (doc: JSONContent | null) => Promise<void>;
-}) {
+  page?: boolean;
+} & Target) {
+  const endpoints =
+    target.endpoints ?? cardEndpoints(target.cardId, target.slug);
+  const docKey = target.docKey ?? `card:${target.cardId}:${target.slug}`;
   const t = useTranslations('rich');
   // Bumped when the field was changed outside the editor: a new session then starts from the
   // card's current content (a new key gives a fresh session with fresh state).
@@ -75,35 +92,38 @@ export function CollabField({
   };
   return (
     <Session
-      key={generation}
+      key={`${docKey}#${generation}`}
       label={label}
-      cardId={cardId}
-      slug={slug}
+      endpoints={endpoints}
       value={value}
       onSave={onSave}
       onReset={reset}
       text={text}
+      page={page}
     />
   );
 }
 
 function Session({
   label,
-  cardId,
-  slug,
+  endpoints,
   value,
   onSave,
   onReset,
   text,
+  page,
 }: {
   label: string;
-  cardId: string;
-  slug: string;
+  endpoints: CollabEndpoints;
   value: unknown;
   onSave: (doc: JSONContent | null) => Promise<void>;
   onReset: () => void;
   text: Labels;
+  page: boolean;
 }) {
+  // A session belongs to one document (the key of this component says which), so the endpoints
+  // of the first render are the ones; later renders pass equal, new objects.
+  const [ends] = useState(endpoints);
   const [client, setClient] = useState<CollabClient | null>(null);
   const [status, setStatus] = useState<CollabStatus>('connecting');
   const [saved, setSaved] = useState<SaveState>('idle');
@@ -116,16 +136,12 @@ function Session({
 
   useEffect(() => {
     let cancelled = false;
-    const c = new CollabClient(
-      cardEndpoints(cardId, slug),
-      () => toDoc(valueRef.current),
-      {
-        onStatus: (s) => !cancelled && setStatus(s),
-        onReset: () => !cancelled && onReset(),
-        onLocalChange: () => !cancelled && setSaved('idle'),
-        onPeers: (p) => !cancelled && setPeers(p),
-      },
-    );
+    const c = new CollabClient(ends, () => toDoc(valueRef.current), {
+      onStatus: (s) => !cancelled && setStatus(s),
+      onReset: () => !cancelled && onReset(),
+      onLocalChange: () => !cancelled && setSaved('idle'),
+      onPeers: (p) => !cancelled && setPeers(p),
+    });
     c.start().then(
       () => (cancelled ? c.stop() : setClient(c)),
       () => !cancelled && setStatus('offline'),
@@ -134,7 +150,7 @@ function Session({
       cancelled = true;
       c.stop();
     };
-  }, [cardId, slug, onReset]);
+  }, [ends, onReset]);
 
   if (!client) {
     return (
@@ -159,6 +175,7 @@ function Session({
       onSave={onSave}
       peers={peers}
       text={text}
+      page={page}
     />
   );
 }
@@ -172,6 +189,7 @@ function Editing({
   onSave,
   peers,
   text,
+  page,
 }: {
   label: string;
   client: CollabClient;
@@ -181,6 +199,7 @@ function Editing({
   onSave: (doc: JSONContent | null) => Promise<void>;
   peers: Peer[];
   text: Labels;
+  page: boolean;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const editorRef = useRef<Editor | null>(null);
@@ -262,7 +281,10 @@ function Editing({
   return (
     <div data-testid={`collab-${label}`}>
       <div className="mb-1 flex items-center justify-between">
-        <p className="text-xs font-semibold text-muted">{label}</p>
+        <p className={page ? 'sr-only' : 'text-xs font-semibold text-muted'}>
+          {label}
+        </p>
+        {page && <span />}
         <div className="flex items-center gap-2">
           <Peers peers={peers} label={text.alsoEditing} />
           <p
@@ -283,10 +305,30 @@ function Editing({
           </p>
         </div>
       </div>
-      <div className="overflow-hidden rounded-sm border border-field-border bg-surface focus-within:border-accent">
-        <Toolbar editor={editor} history={false} />
+      <div
+        className={
+          page
+            ? 'rounded-sm border border-field-border bg-surface focus-within:border-accent'
+            : 'overflow-hidden rounded-sm border border-field-border bg-surface focus-within:border-accent'
+        }
+      >
+        {page ? (
+          // A long page scrolls with the window; the toolbar stays in reach at the top.
+          <div className="sticky top-0 z-10">
+            <Toolbar editor={editor} history={false} />
+          </div>
+        ) : (
+          <Toolbar editor={editor} history={false} />
+        )}
         {/* Room above the first line for the name tags of others' carets. */}
-        <EditorContent editor={editor} className={`${editorClass} pt-5`} />
+        <EditorContent
+          editor={editor}
+          className={
+            page
+              ? `${editorClass} pt-5 text-base max-h-none! overflow-visible! [&_.ProseMirror]:min-h-[50vh]`
+              : `${editorClass} pt-5`
+          }
+        />
       </div>
     </div>
   );

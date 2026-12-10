@@ -34,6 +34,7 @@ import {
   uid,
   workspace,
 } from './seed';
+import { wikiRoutes } from './wiki';
 
 type Json = Record<string, unknown>;
 type Result = { status: number; data: unknown };
@@ -1034,8 +1035,7 @@ const b64 = (bytes: Uint8Array) => {
 };
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const collabDocs = new Map<string, Y.Doc>();
-on('POST', '/cards/{id}/collab/{id}/sync', ({ p, b }) => {
-  const key = `${p[0]}/${p[1]}`;
+const collabSync = (key: string, b: Json): Result => {
   let doc = collabDocs.get(key);
   if (!doc && typeof b.seed === 'string') {
     doc = new Y.Doc();
@@ -1054,7 +1054,14 @@ on('POST', '/cards/{id}/collab/{id}/sync', ({ p, b }) => {
     state_vector: b64(Y.encodeStateVector(doc)),
     update: b64(Y.encodeStateAsUpdate(doc, known)),
   });
-});
+};
+on('POST', '/cards/{id}/collab/{id}/sync', ({ p, b }) =>
+  collabSync(`${p[0]}/${p[1]}`, b),
+);
+on('POST', '/pages/{id}/collab/sync', ({ p, b }) =>
+  collabSync(`page/${p[0]}`, b),
+);
+wikiRoutes(on);
 on('GET', '/watchers', () => ok([]));
 on('GET', '/watchers/is-watching', () => ok({ watching: false }));
 

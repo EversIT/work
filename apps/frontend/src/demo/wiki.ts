@@ -1,0 +1,609 @@
+// The wiki of the demo: two spaces with pages that show what a page can hold, and an in-memory
+// stand-in for the wiki API (tree, versions, restrictions, trash, search). Nothing is stored.
+import type {
+  PageBrief,
+  PageOut,
+  SearchHit,
+  TrashItem,
+  VersionBrief,
+  WikiSpaceOut,
+} from '../api/generated/model';
+import { plainText } from '../lib/rich';
+import { ME, WORKSPACE, iso, people, uid } from './seed';
+
+type Node = Record<string, unknown>;
+const text = (t: string, marks?: Node[]): Node => ({
+  type: 'text',
+  text: t,
+  ...(marks && { marks }),
+});
+const p = (...content: (string | Node)[]): Node => ({
+  type: 'paragraph',
+  content: content.map((c) => (typeof c === 'string' ? text(c) : c)),
+});
+const h = (level: number, t: string): Node => ({
+  type: 'heading',
+  attrs: { level },
+  content: [text(t)],
+});
+const panel = (kind: string, ...content: Node[]): Node => ({
+  type: 'panel',
+  attrs: { kind },
+  content,
+});
+const tasks = (...items: [boolean, string][]): Node => ({
+  type: 'taskList',
+  content: items.map(([checked, t]) => ({
+    type: 'taskItem',
+    attrs: { checked },
+    content: [p(t)],
+  })),
+});
+const cell = (t: string, header = false): Node => ({
+  type: header ? 'tableHeader' : 'tableCell',
+  attrs: { colspan: 1, rowspan: 1, colwidth: null },
+  content: [p(t)],
+});
+const table = (head: string[], ...rows: string[][]): Node => ({
+  type: 'table',
+  content: [
+    { type: 'tableRow', content: head.map((c) => cell(c, true)) },
+    ...rows.map((r) => ({ type: 'tableRow', content: r.map((c) => cell(c)) })),
+  ],
+});
+const bullets = (...items: string[]): Node => ({
+  type: 'bulletList',
+  content: items.map((t) => ({ type: 'listItem', content: [p(t)] })),
+});
+const doc = (...content: Node[]) => ({ type: 'doc', content });
+
+type Page = {
+  id: string;
+  space_id: string;
+  parent_id: string | null;
+  position: number;
+  title: string;
+  body: unknown;
+  kind: 'page' | 'blog';
+  versions: {
+    title: string;
+    body: unknown;
+    author: string;
+    at: string;
+    message: string;
+  }[];
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+  view: string[];
+  edit: string[];
+};
+
+const ENG = uid(9001);
+const HB = uid(9002);
+
+const spaces: WikiSpaceOut[] = [
+  {
+    id: ENG,
+    workspace_id: WORKSPACE,
+    key: 'ENG',
+    name: 'Engineering',
+    description: 'How we build, ship and run the product.',
+    access_type: 'public',
+    homepage_id: uid(9100),
+    created_at: iso(-60),
+    updated_at: iso(-2),
+  },
+  {
+    id: HB,
+    workspace_id: WORKSPACE,
+    key: 'HB',
+    name: 'Team handbook',
+    description: 'Onboarding, rituals and the way we work together.',
+    access_type: 'public',
+    homepage_id: uid(9200),
+    created_at: iso(-50),
+    updated_at: iso(-5),
+  },
+];
+
+const page = (
+  n: number,
+  space: string,
+  parent: number | null,
+  position: number,
+  title: string,
+  body: unknown,
+  who: number,
+  daysAgo: number,
+): Page => {
+  const author = people[who].id;
+  return {
+    id: uid(n),
+    space_id: space,
+    parent_id: parent === null ? null : uid(parent),
+    position,
+    title,
+    body,
+    kind: 'page',
+    versions: [
+      { title, body, author, at: iso(-daysAgo - 3), message: '' },
+      { title, body, author, at: iso(-daysAgo), message: '' },
+    ],
+    created_by: author,
+    updated_by: author,
+    created_at: iso(-daysAgo - 3),
+    updated_at: iso(-daysAgo),
+    deleted_at: null,
+    view: [],
+    edit: [],
+  };
+};
+
+const pages: Page[] = [
+  page(
+    9100,
+    ENG,
+    null,
+    0,
+    'Engineering',
+    doc(
+      p(
+        'Welcome to the engineering space. Start with the ',
+        text('architecture', [{ type: 'bold' }]),
+        ' overview, then read how we release.',
+      ),
+      panel(
+        'info',
+        p(
+          'Everyone in the company can read this space. Ask in #engineering if something is missing.',
+        ),
+      ),
+      h(2, 'Teams'),
+      table(
+        ['Team', 'Owns', 'Lead'],
+        ['Platform', 'API, database, hosting', 'Priya Nair'],
+        ['Product', 'Web app and mobile', 'Alex Rivera'],
+        ['Quality', 'Test automation, releases', 'Jonas Weber'],
+      ),
+    ),
+    2,
+    2,
+  ),
+  page(
+    9101,
+    ENG,
+    null,
+    1,
+    'Architecture',
+    doc(
+      p(
+        'The product is a Rust backend and a Next.js frontend, shipped as two images plus PostgreSQL.',
+      ),
+      h(2, 'Backend'),
+      bullets(
+        'Axum for HTTP, SQLx for the database',
+        'Live editing with Yjs over HTTPS and server-sent events',
+        'Events and automations in a worker',
+      ),
+      h(2, 'Frontend'),
+      bullets(
+        'Next.js with server rendering',
+        'HeroUI components',
+        'TipTap editor',
+      ),
+      panel(
+        'warning',
+        p(
+          'Never store secrets in the repository. Use the deployment environment.',
+        ),
+      ),
+    ),
+    2,
+    6,
+  ),
+  page(
+    9102,
+    ENG,
+    null,
+    2,
+    'Release process',
+    doc(
+      p(
+        'We release every second Tuesday. The checklist below is copied into each release ticket.',
+      ),
+      tasks(
+        [true, 'Freeze main on Monday evening'],
+        [true, 'Run the end-to-end suite'],
+        [false, 'Write the release notes'],
+        [false, 'Tag and publish the images'],
+      ),
+      panel(
+        'tip',
+        p(
+          'A release can be rolled back by deploying the previous tag; the database migrations are additive.',
+        ),
+      ),
+    ),
+    3,
+    1,
+  ),
+  page(
+    9103,
+    ENG,
+    9101,
+    0,
+    'Decision log',
+    doc(
+      table(
+        ['Date', 'Decision', 'Why'],
+        [
+          'March',
+          'PostgreSQL full-text search for the wiki',
+          'No extra service to run',
+        ],
+        ['May', 'Live editing over HTTPS', 'Works through every proxy'],
+      ),
+    ),
+    1,
+    9,
+  ),
+  page(
+    9200,
+    HB,
+    null,
+    0,
+    'Team handbook',
+    doc(
+      p(
+        'How we work together. New here? Read ',
+        text('Onboarding', [{ type: 'bold' }]),
+        ' first.',
+      ),
+      h(2, 'Rituals'),
+      bullets(
+        'Planning: Monday, 10:00',
+        'Demo: every second Friday',
+        'Retro: after each sprint',
+      ),
+    ),
+    4,
+    5,
+  ),
+  page(
+    9201,
+    HB,
+    null,
+    1,
+    'Onboarding',
+    doc(
+      p('Your first week, step by step.'),
+      tasks(
+        [false, 'Get your laptop from the service desk'],
+        [false, 'Join the team channel'],
+        [false, 'Pair with a buddy on your first issue'],
+      ),
+      panel('success', p('By Friday you have shipped your first change.')),
+    ),
+    4,
+    12,
+  ),
+  page(
+    9202,
+    HB,
+    9201,
+    0,
+    'Laptop setup',
+    doc(
+      p(
+        'Install the tools from the self-service portal, then clone the repository.',
+      ),
+    ),
+    0,
+    20,
+  ),
+];
+
+const byId = (id: string) => pages.find((x) => x.id === id && !x.deleted_at);
+const alive = (x: Page) => !x.deleted_at;
+const children = (space: string, parent: string | null) =>
+  pages
+    .filter((x) => alive(x) && x.space_id === space && x.parent_id === parent)
+    .sort((a, b) => a.position - b.position);
+
+const ancestors = (x: Page) => {
+  const out: { id: string; title: string }[] = [];
+  let cur = x.parent_id ? byId(x.parent_id) : undefined;
+  while (cur) {
+    out.unshift({ id: cur.id, title: cur.title });
+    cur = cur.parent_id ? byId(cur.parent_id) : undefined;
+  }
+  return out;
+};
+
+const brief = (x: Page): PageBrief => ({
+  id: x.id,
+  parent_id: x.parent_id,
+  title: x.title,
+  kind: x.kind,
+  position: x.position,
+  has_children: children(x.space_id, x.id).length > 0,
+  restricted: x.view.length > 0,
+  updated_at: x.updated_at,
+});
+
+const out = (x: Page): PageOut => ({
+  id: x.id,
+  space_id: x.space_id,
+  parent_id: x.parent_id,
+  title: x.title,
+  body: x.body as PageOut['body'],
+  kind: x.kind,
+  version: x.versions.length,
+  created_by: x.created_by,
+  updated_by: x.updated_by,
+  created_at: x.created_at,
+  updated_at: x.updated_at,
+  ancestors: ancestors(x),
+  can_edit: true,
+  can_admin: true,
+  restricted: x.view.length > 0 || x.edit.length > 0,
+});
+
+const nameOf = (id: string) => {
+  const who = people.find((x) => x.id === id);
+  return who ? `${who.first} ${who.last}` : null;
+};
+
+const subtree = (id: string): Page[] => {
+  const root = pages.find((x) => x.id === id);
+  if (!root) return [];
+  return [
+    root,
+    ...pages
+      .filter((x) => x.parent_id === id && x.deleted_at === root.deleted_at)
+      .flatMap((x) => subtree(x.id)),
+  ];
+};
+
+/** Saves like the server: quick saves of one author are one version. */
+const save = (x: Page, title: string, body: unknown, message = '') => {
+  const last = x.versions.at(-1);
+  const recent =
+    last &&
+    last.author === ME &&
+    !last.message &&
+    !message &&
+    Date.now() - new Date(last.at).getTime() < 10 * 60_000;
+  const v = { title, body, author: ME, at: new Date().toISOString(), message };
+  if (recent) x.versions[x.versions.length - 1] = v;
+  else x.versions.push(v);
+  x.title = title;
+  x.body = body;
+  x.updated_by = ME;
+  x.updated_at = v.at;
+};
+
+type Ctx = { p: string[]; q: URLSearchParams; b: Record<string, unknown> };
+type Result = { status: number; data: unknown };
+type On = (method: string, path: string, h: (c: Ctx) => Result) => void;
+const ok = (data: unknown): Result => ({ status: 200, data });
+const missing = (): Result => ({ status: 404, data: { error: 'not found' } });
+const bad = (error: string): Result => ({ status: 400, data: { error } });
+
+export function wikiRoutes(on: On) {
+  on('GET', '/workspaces/{id}/wiki/spaces', () => ok(spaces));
+  on('POST', '/workspaces/{id}/wiki/spaces', ({ b }) => {
+    const key = String(b.key ?? '').toUpperCase();
+    if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) return bad('invalid key');
+    if (spaces.some((s) => s.key === key))
+      return { status: 409, data: { error: 'conflict' } };
+    const id = crypto.randomUUID();
+    const home = page(0, id, null, 0, String(b.name), doc(p('')), 0, 0);
+    home.id = crypto.randomUUID();
+    home.body = doc({ type: 'paragraph' });
+    home.versions = [
+      {
+        title: home.title,
+        body: home.body,
+        author: ME,
+        at: iso(),
+        message: '',
+      },
+    ];
+    pages.push(home);
+    const space: WikiSpaceOut = {
+      id,
+      workspace_id: WORKSPACE,
+      key,
+      name: String(b.name),
+      description: String(b.description ?? ''),
+      access_type: b.access_type === 'private' ? 'private' : 'public',
+      homepage_id: home.id,
+      created_at: iso(),
+      updated_at: iso(),
+    };
+    spaces.push(space);
+    return ok(space);
+  });
+  on('GET', '/wiki/spaces/{id}', ({ p: [id] }) => {
+    const s = spaces.find((x) => x.id === id);
+    return s ? ok(s) : missing();
+  });
+  on('GET', '/wiki/spaces/{id}/pages', ({ p: [id], q }) =>
+    ok(children(id, q.get('parent_id')).map(brief)),
+  );
+  on('POST', '/wiki/spaces/{id}/pages', ({ p: [id], b }) => {
+    const parent = (b.parent_id as string | null) ?? null;
+    const siblings = children(id, parent);
+    const x = page(
+      0,
+      id,
+      null,
+      (siblings.at(-1)?.position ?? -1) + 1,
+      String(b.title),
+      b.body ?? doc({ type: 'paragraph' }),
+      0,
+      0,
+    );
+    x.id = crypto.randomUUID();
+    x.parent_id = parent;
+    x.versions = [
+      {
+        title: x.title,
+        body: x.body,
+        author: ME,
+        at: new Date().toISOString(),
+        message: '',
+      },
+    ];
+    x.updated_at = x.created_at = x.versions[0].at;
+    pages.push(x);
+    return ok(out(x));
+  });
+  on('GET', '/wiki/spaces/{id}/trash', ({ p: [id] }) =>
+    ok(
+      pages
+        .filter(
+          (x) =>
+            x.space_id === id &&
+            x.deleted_at &&
+            !(
+              x.parent_id &&
+              pages.find((y) => y.id === x.parent_id)?.deleted_at ===
+                x.deleted_at
+            ),
+        )
+        .map((x): TrashItem => ({
+          id: x.id,
+          title: x.title,
+          deleted_at: x.deleted_at!,
+        })),
+    ),
+  );
+  on('GET', '/pages/{id}', ({ p: [id] }) => {
+    const x = byId(id);
+    return x ? ok(out(x)) : missing();
+  });
+  on('PATCH', '/pages/{id}', ({ p: [id], b }) => {
+    const x = byId(id);
+    if (!x) return missing();
+    save(
+      x,
+      typeof b.title === 'string' ? b.title : x.title,
+      b.body ?? x.body,
+      typeof b.message === 'string' ? b.message : '',
+    );
+    return ok(out(x));
+  });
+  on('DELETE', '/pages/{id}', ({ p: [id] }) => {
+    if (spaces.some((s) => s.homepage_id === id))
+      return bad('the home page of a space cannot be deleted');
+    const at = new Date().toISOString();
+    for (const x of subtree(id)) x.deleted_at = at;
+    return ok({ ok: true });
+  });
+  on('POST', '/pages/{id}/restore', ({ p: [id] }) => {
+    const x = pages.find((y) => y.id === id);
+    if (!x) return missing();
+    for (const y of subtree(id)) y.deleted_at = null;
+    if (x.parent_id && !byId(x.parent_id)) x.parent_id = null;
+    return ok({ ok: true });
+  });
+  on('POST', '/pages/{id}/move', ({ p: [id], b }) => {
+    const x = byId(id);
+    if (!x) return missing();
+    const parent = (b.parent_id as string | null) ?? null;
+    for (
+      let cur = parent ? byId(parent) : undefined;
+      cur;
+      cur = cur.parent_id ? byId(cur.parent_id) : undefined
+    )
+      if (cur.id === id) return bad('a page cannot be moved below itself');
+    const siblings = children(x.space_id, parent).filter((y) => y.id !== id);
+    const before = siblings.findIndex((y) => y.id === b.before_id);
+    if (before < 0) x.position = (siblings.at(-1)?.position ?? -1) + 1;
+    else
+      x.position =
+        ((siblings[before - 1]?.position ?? siblings[before].position - 1) +
+          siblings[before].position) /
+        2;
+    x.parent_id = parent;
+    return ok({ ok: true });
+  });
+  on('GET', '/pages/{id}/versions', ({ p: [id] }) => {
+    const x = byId(id);
+    if (!x) return missing();
+    return ok(
+      x.versions
+        .map((v, i): VersionBrief => ({
+          version: i + 1,
+          title: v.title,
+          author_id: v.author,
+          author_name: nameOf(v.author),
+          message: v.message,
+          created_at: v.at,
+        }))
+        .reverse(),
+    );
+  });
+  on('GET', '/pages/{id}/versions/{id}', ({ p: [id, n] }) => {
+    const v = byId(id)?.versions[Number(n) - 1];
+    return v
+      ? ok({
+          version: Number(n),
+          title: v.title,
+          body: v.body,
+          author_id: v.author,
+          message: v.message,
+          created_at: v.at,
+        })
+      : missing();
+  });
+  on('POST', '/pages/{id}/versions/{id}/restore', ({ p: [id, n] }) => {
+    const x = byId(id);
+    const v = x?.versions[Number(n) - 1];
+    if (!x || !v) return missing();
+    save(x, v.title, v.body, `Restored version ${n}`);
+    return ok(out(x));
+  });
+  on('GET', '/pages/{id}/restrictions', ({ p: [id] }) => {
+    const x = byId(id);
+    return x ? ok({ view: x.view, edit: x.edit }) : missing();
+  });
+  on('PUT', '/pages/{id}/restrictions', ({ p: [id], b }) => {
+    const x = byId(id);
+    if (!x) return missing();
+    const withMe = (l: unknown) => {
+      const list = Array.isArray(l) ? l.map(String) : [];
+      return list.length && !list.includes(ME) ? [...list, ME] : list;
+    };
+    x.view = withMe(b.view);
+    x.edit = withMe(b.edit);
+    return ok({ view: x.view, edit: x.edit });
+  });
+  on('GET', '/workspaces/{id}/wiki/search', ({ q }) => {
+    const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return bad('q must be 1-200 characters');
+    const hits: SearchHit[] = pages
+      .filter(alive)
+      .map((x) => ({ x, body: plainText(x.body).replace(/\s+/g, ' ') }))
+      .filter(({ x, body }) =>
+        words.every((w) => `${x.title} ${body}`.toLowerCase().includes(w)),
+      )
+      .slice(0, 20)
+      .map(({ x, body }) => {
+        const at = Math.max(0, body.toLowerCase().indexOf(words[0]) - 60);
+        return {
+          id: x.id,
+          space_id: x.space_id,
+          title: x.title,
+          excerpt: body.slice(at, at + 200),
+          updated_at: x.updated_at,
+        };
+      });
+    return ok(hits);
+  });
+}
