@@ -367,7 +367,7 @@ async fn list_containers(
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct StartBody {
+pub struct StartImportBody {
     /// Read and report only; nothing is written.
     #[serde(default)]
     pub dry_run: bool,
@@ -376,13 +376,13 @@ pub struct StartBody {
 /// Starts the import from the beginning. An earlier run of it is replaced (its report too);
 /// what was already imported is updated, not duplicated.
 #[utoipa::path(post, operation_id = "startImport", path = "/admin/imports/{id}/start", tag = "admin",
-    params(("id" = Uuid, Path)), request_body = StartBody,
+    params(("id" = Uuid, Path)), request_body = StartImportBody,
     responses((status = 200, body = ImportOut), (status = 400), (status = 404), (status = 409)), security(("bearer" = [])))]
 async fn start_import(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
-    Json(b): Json<StartBody>,
+    Json(b): Json<StartImportBody>,
 ) -> ApiResult<Json<ImportOut>> {
     require_admin(&s, &user).await?;
     let job = import::load(&s, id).await?.ok_or(ApiError::NotFound)?;

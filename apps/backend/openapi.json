@@ -867,7 +867,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StartBody"
+                "$ref": "#/components/schemas/StartImportBody"
               }
             }
           },
@@ -14961,6 +14961,25 @@
         }
       },
       "StartBody": {
+        "type": "object",
+        "properties": {
+          "ends_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "starts_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "StartImportBody": {
         "type": "object",
         "properties": {
           "dry_run": {
