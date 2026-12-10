@@ -373,13 +373,12 @@ async fn presence(
     if slug.len() > 100 || !valid_cursor(&cursor) {
         return Err(ApiError::BadRequest("invalid presence".into()));
     }
-    let name: String = sqlx::query_scalar(
-        "SELECT first_name || ' ' || last_name FROM users WHERE id = $1",
-    )
-    .bind(user.id)
-    .fetch_optional(&s.db)
-    .await?
-    .ok_or(ApiError::Unauthorized)?;
+    let name: String =
+        sqlx::query_scalar("SELECT first_name || ' ' || last_name FROM users WHERE id = $1")
+            .bind(user.id)
+            .fetch_optional(&s.db)
+            .await?
+            .ok_or(ApiError::Unauthorized)?;
     s.hub.publish(
         room(card, &slug),
         serde_json::json!({

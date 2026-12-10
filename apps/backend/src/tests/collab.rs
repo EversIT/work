@@ -436,7 +436,8 @@ async fn editors_see_each_other_but_cannot_pose_as_someone_else(db: PgPool) {
     let card: Uuid = f.card.parse().unwrap();
     let mut events = f.c.state.hub.subscribe(room(card, "description"));
     let path = format!("/cards/{}/collab/description/presence", f.card);
-    let pos = json!({"type": null, "tname": "default", "item": {"client": 3, "clock": 9}, "assoc": 0});
+    let pos =
+        json!({"type": null, "tname": "default", "item": {"client": 3, "clock": 9}, "assoc": 0});
 
     // A member says hello with a caret; a `user` sent along is ignored, the server says who it is.
     let (st, out) =
@@ -444,8 +445,10 @@ async fn editors_see_each_other_but_cannot_pose_as_someone_else(db: PgPool) {
             "POST",
             &path,
             &f.member,
-            Some(json!({"client": 42, "hello": true, "cursor": {"anchor": pos, "head": pos},
-                "user": {"name": "The Admin", "color": "#000000"}})),
+            Some(
+                json!({"client": 42, "hello": true, "cursor": {"anchor": pos, "head": pos},
+                "user": {"name": "The Admin", "color": "#000000"}}),
+            ),
         )
         .await;
     assert_eq!(st, StatusCode::OK, "{out}");
@@ -468,12 +471,17 @@ async fn editors_see_each_other_but_cannot_pose_as_someone_else(db: PgPool) {
     )
     .await;
     let ev: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
-    assert_eq!((ev["gone"].clone(), ev["cursor"].clone()), (json!(true), Value::Null));
+    assert_eq!(
+        (ev["gone"].clone(), ev["cursor"].clone()),
+        (json!(true), Value::Null)
+    );
 
     // Viewers do not edit, so they show no caret; strangers learn nothing; junk is refused.
     let body = json!({"client": 1, "cursor": null});
     assert_eq!(
-        f.c.api("POST", &path, &f.viewer, Some(body.clone())).await.0,
+        f.c.api("POST", &path, &f.viewer, Some(body.clone()))
+            .await
+            .0,
         StatusCode::FORBIDDEN
     );
     assert_eq!(
