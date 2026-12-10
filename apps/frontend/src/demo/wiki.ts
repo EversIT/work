@@ -305,7 +305,7 @@ const pages: Page[] = [
   ),
 ];
 
-const comments: {
+type DemoComment = {
   id: string;
   page_id: string;
   parent_id: string | null;
@@ -313,8 +313,55 @@ const comments: {
   author_name: string | null;
   body: unknown;
   deleted: boolean;
+  quote: string | null;
+  occurrence: number;
+  resolved: boolean;
+  resolved_at: string | null;
   created_at: string;
   updated_at: string;
+};
+// One conversation on a passage of the engineering home page, to show how comments look.
+const comments: DemoComment[] = [
+  {
+    id: uid(9301),
+    page_id: uid(9100),
+    parent_id: null,
+    author_id: uid(4),
+    author_name: 'Jonas Weber',
+    body: doc(p('Should we link the architecture decision records here as well?')),
+    deleted: false,
+    quote: 'architecture',
+    occurrence: 0,
+    resolved: false,
+    resolved_at: null,
+    created_at: iso(-2),
+    updated_at: iso(-2),
+  },
+  {
+    id: uid(9302),
+    page_id: uid(9100),
+    parent_id: uid(9301),
+    author_id: uid(3),
+    author_name: 'Priya Nair',
+    body: doc(p('Good idea, I will add them this week.')),
+    deleted: false,
+    quote: null,
+    occurrence: 0,
+    resolved: false,
+    resolved_at: null,
+    created_at: iso(-1),
+    updated_at: iso(-1),
+  },
+];
+const templates: {
+  id: string;
+  space_id: string;
+  name: string;
+  description: string;
+  body: unknown;
+  created_by: string;
+  created_by_name: string | null;
+  created_at: string;
 }[] = [];
 const labels = new Map<string, string[]>([
   [uid(9102), ['process', 'release']],
@@ -617,6 +664,10 @@ export function wikiRoutes(on: On) {
       author_name: nameOf(ME),
       body: b.body,
       deleted: false,
+      quote: !b.parent_id && typeof b.quote === 'string' ? b.quote : null,
+      occurrence: typeof b.occurrence === 'number' ? b.occurrence : 0,
+      resolved: false,
+      resolved_at: null,
       created_at: now,
       updated_at: now,
     };
@@ -633,6 +684,37 @@ export function wikiRoutes(on: On) {
   on('DELETE', '/page-comments/{id}', ({ p: [id] }) => {
     const c = comments.find((x) => x.id === id);
     if (c) c.deleted = true;
+    return ok({ ok: true });
+  });
+  on('POST', '/page-comments/{id}/resolve', ({ p: [id], b }) => {
+    const c = comments.find((x) => x.id === id && !x.parent_id);
+    if (!c) return missing();
+    c.resolved = b.resolved === true;
+    c.resolved_at = c.resolved ? new Date().toISOString() : null;
+    return ok(c);
+  });
+  on('GET', '/wiki/spaces/{id}/templates', ({ p: [id] }) =>
+    ok(templates.filter((x) => x.space_id === id)),
+  );
+  on('POST', '/wiki/spaces/{id}/templates', ({ p: [id], b }) => {
+    const name = String(b.name ?? '').trim();
+    if (!name) return bad('name must have 1 to 120 characters');
+    const x = {
+      id: typeof b.id === 'string' ? b.id : crypto.randomUUID(),
+      space_id: id,
+      name,
+      description: String(b.description ?? ''),
+      body: b.body,
+      created_by: ME,
+      created_by_name: nameOf(ME),
+      created_at: new Date().toISOString(),
+    };
+    templates.push(x);
+    return ok(x);
+  });
+  on('DELETE', '/page-templates/{id}', ({ p: [id] }) => {
+    const i = templates.findIndex((x) => x.id === id);
+    if (i >= 0) templates.splice(i, 1);
     return ok({ ok: true });
   });
   on('GET', '/pages/{id}/attachments', ({ p: [id] }) =>

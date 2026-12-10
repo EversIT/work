@@ -286,6 +286,8 @@ async fn add_comment(s: &AppState, user: &AuthUser, a: &Args) -> ApiResult<Value
             parent_id: None,
             body,
             mentions: None,
+            quote: None,
+            occurrence: None,
         },
     )
     .await?;

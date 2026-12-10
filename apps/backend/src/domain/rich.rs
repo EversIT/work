@@ -1594,7 +1594,10 @@ mod tests {
             link("data:text/html,<script>"),
             json!([{"type": "script", "children": [{"text": ""}]}]),
             json!([void("img", json!({"url": "https://example.test/x.png"}))]),
-            json!([void("img", json!({"fileId": "00000000-0000-4000-8000-000000000001", "diagram": "<xml/>"}))]),
+            json!([void(
+                "img",
+                json!({"fileId": "00000000-0000-4000-8000-000000000001", "diagram": "<xml/>"})
+            )]),
             json!([{"type": "p", "onclick": "alert(1)", "children": [{"text": ""}]}]),
             json!([{"type": "p", "children": [{"text": "x", "style": "x"}]}]),
             json!([{"type": "p", "children": [{"text": "x", "color": "red;background:url(x)"}]}]),

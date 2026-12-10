@@ -281,3 +281,11 @@
     animation: none;
   }
 }
+
+/* Passages of a wiki page that have comments (CSS Custom Highlight API; see inline-comments.tsx). */
+::highlight(wiki-comment) {
+  background-color: color-mix(in oklab, var(--warning) 26%, transparent);
+}
+::highlight(wiki-comment-active) {
+  background-color: color-mix(in oklab, var(--warning) 55%, transparent);
+}

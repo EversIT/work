@@ -9,6 +9,8 @@ async function newPage(page: Page, title: string) {
   await page.keyboard.type(title);
   await page.keyboard.press('Enter');
   await expect(page.getByTestId(`wiki-node-${title}`)).toBeVisible();
+  // It starts with the choice of a template; these tests write on a blank page.
+  await page.getByTestId('wiki-template-blank').click();
   await expect(page.getByTestId('wiki-editor')).toBeVisible();
   await expect(page.getByTestId('collab-status')).toContainText('Live');
 }
@@ -167,6 +169,8 @@ test('pages get labels, images, attachments and comments with mentions', async (
     .getByTestId('wiki-editor')
     .getByRole('textbox', { name: 'Page content' })
     .click();
+  await page.keyboard.type('Read this first.');
+  await page.keyboard.press('Enter');
   await page.getByTestId('rich-image-input').setInputFiles({
     name: 'diagram.png',
     mimeType: 'image/png',
@@ -186,9 +190,12 @@ test('pages get labels, images, attachments and comments with mentions', async (
     'diagram.png',
   );
 
-  // A comment with a mention picked after @, and a reply to it.
-  const composer = page.getByTestId('wiki-composer').last();
-  await composer.getByRole('textbox').click();
+  // A comment on a passage: select it, press "Comment" and write; a mention picked after @.
+  await page.getByTestId('rich-view').getByText('Read this first.').selectText();
+  await page.getByTestId('wiki-comment-selection').click();
+  const draft = page.getByTestId('wiki-comment-draft');
+  await expect(draft).toContainText('Read this first.');
+  await expect(draft.getByRole('textbox')).toBeFocused();
   // With a pause after `@`, as people type: the search must still take the letters.
   await page.keyboard.type('Thanks @');
   await page.waitForTimeout(400);
@@ -198,21 +205,69 @@ test('pages get labels, images, attachments and comments with mentions', async (
   );
   await page.keyboard.press('Enter');
   await page.keyboard.type('for the diagram.');
-  await page.getByTestId('wiki-post-comment').last().click();
-  const comment = page.getByTestId('wiki-comment').first();
+  await draft.getByTestId('wiki-post-comment').click();
+  const thread = page.getByTestId('wiki-thread');
+  await expect(thread).toHaveCount(1);
+  await expect(thread).toContainText('Read this first.');
+  const comment = thread.getByTestId('wiki-comment').first();
   await expect(comment).toContainText(
     `Thanks @${user.first} ${user.last} for the diagram.`,
   );
-  await comment.getByTestId('wiki-reply').click();
-  await page.getByTestId('wiki-composer').first().getByRole('textbox').click();
+
+  // A reply in the thread.
+  await thread.getByTestId('wiki-reply').click();
+  await thread.getByTestId('wiki-composer').getByRole('textbox').click();
   await page.keyboard.type('You are welcome.');
-  await page.getByTestId('wiki-post-comment').first().click();
-  await expect(page.getByTestId('wiki-comment')).toHaveCount(2);
+  await thread.getByTestId('wiki-post-comment').click();
+  await expect(thread.getByTestId('wiki-comment')).toHaveCount(2);
+
+  // Resolved threads step aside and come back on request.
+  await thread.getByTestId('wiki-resolve').click();
+  await expect(page.getByTestId('wiki-thread')).toHaveCount(0);
+  await page.getByTestId('wiki-show-resolved').click();
+  await expect(page.getByTestId('wiki-thread')).toHaveCount(1);
+  await page.getByTestId('wiki-thread').getByTestId('wiki-resolve').click();
+  await expect(page.getByTestId('wiki-show-resolved')).toBeHidden();
 
   // Deleting the first comment keeps its place for the reply.
   await comment.getByTestId('wiki-delete-comment').first().click();
   await expect(comment).toContainText('This comment was deleted.');
-  await expect(page.getByTestId('wiki-comment').nth(1)).toContainText(
+  await expect(thread.getByTestId('wiki-comment').nth(1)).toContainText(
     'You are welcome.',
   );
+});
+
+test('a new page starts from a template, and a page becomes a template of its space', async ({
+  page,
+}) => {
+  await register(page);
+  await createWorkspaceSpaceList(page);
+  await page.getByTestId('app-switcher').click();
+  await page.getByTestId('wiki-link').click();
+  await page.getByTestId('wiki-new-space').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Team');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByTestId('wiki-title')).toHaveText('Team');
+
+  // A built-in template fills the new page, which is then written live.
+  await page.getByTestId('wiki-new-page').click();
+  await expect(page.getByTestId('wiki-title-input')).toBeFocused();
+  await page.keyboard.type('Weekly sync');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('wiki-template-notes').click();
+  const editor = page.getByTestId('wiki-editor');
+  await expect(editor).toContainText('Attendees');
+  await expect(editor).toContainText('Action items');
+  await expect(page.getByTestId('collab-status')).toContainText('Live');
+  await page.getByTestId('wiki-done').click();
+  await expect(page.getByTestId('rich-view')).toContainText('Agenda');
+
+  // Saved as a template, it is offered for the next new page of the space.
+  await page.getByTestId('wiki-more').click();
+  await page.getByRole('menuitem', { name: 'Save as template' }).click();
+  await expect(page.getByText('“Weekly sync” is now a template of this space.')).toBeVisible();
+  await page.getByTestId('wiki-new-page').click();
+  await page.getByTestId('wiki-template-Weekly sync').click();
+  await expect(page.getByTestId('wiki-editor')).toContainText('Attendees');
 });

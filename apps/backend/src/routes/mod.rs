@@ -23,6 +23,7 @@ pub mod users;
 pub mod version;
 pub mod wiki;
 pub mod wiki_extras;
+pub mod wiki_templates;
 pub mod workspaces;
 
 use serde::Serialize;

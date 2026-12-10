@@ -5588,6 +5588,105 @@
         ]
       }
     },
+    "/page-comments/{id}/resolve": {
+      "post": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Resolves a thread or opens it again: anyone who may comment on the page.",
+        "operationId": "resolveWikiPageComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCommentOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/page-templates/{id}": {
+      "delete": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Removes a template: its author, or an admin of the space.",
+        "operationId": "deleteWikiPageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/pages/{id}": {
       "get": {
         "tags": [
@@ -8533,6 +8632,105 @@
         ]
       }
     },
+    "/wiki/spaces/{id}/templates": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "The space's templates, by name.",
+        "operationId": "listWikiPageTemplates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PageTemplateOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "wiki"
+        ],
+        "operationId": "createWikiPageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageTemplateOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/wiki/spaces/{id}/trash": {
       "get": {
         "tags": [
@@ -11010,6 +11208,14 @@
             },
             "description": "People mentioned in the text; only those who can read the page are told."
           },
+          "occurrence": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Which match of `quote` in the page's text, 0 for the first."
+          },
           "parent_id": {
             "type": [
               "string",
@@ -11017,6 +11223,13 @@
             ],
             "format": "uuid",
             "description": "Answer to this comment (a top-level comment of the same page)."
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The passage of the page a new thread is about (not for replies); without it, the page."
           }
         }
       },
@@ -12717,6 +12930,8 @@
           "id",
           "page_id",
           "deleted",
+          "occurrence",
+          "resolved",
           "created_at",
           "updated_at"
         ],
@@ -12755,6 +12970,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "occurrence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Which match of `quote` in the page's text it is, 0 for the first."
+          },
           "page_id": {
             "type": "string",
             "format": "uuid"
@@ -12766,6 +12986,24 @@
             ],
             "format": "uuid",
             "description": "The comment this one answers."
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text of the page the thread is about; `null`: the whole page."
+          },
+          "resolved": {
+            "type": "boolean",
+            "description": "The thread is done (only top-level comments are resolved)."
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "updated_at": {
             "type": "string",
@@ -12908,6 +13146,56 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "PageTemplateOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "space_id",
+          "name",
+          "description",
+          "body",
+          "created_at"
+        ],
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -13312,6 +13600,18 @@
         "properties": {
           "email": {
             "type": "string"
+          }
+        }
+      },
+      "ResolveBody": {
+        "type": "object",
+        "required": [
+          "resolved"
+        ],
+        "properties": {
+          "resolved": {
+            "type": "boolean",
+            "description": "`true` marks the thread done, `false` opens it again."
           }
         }
       },
@@ -14308,6 +14608,35 @@
               "type": "string"
             },
             "description": "Single sign-on providers configured on this instance (`google`, `github`, `microsoft`,\n`slack`, `saml`)."
+          }
+        }
+      },
+      "TemplateBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chosen by the client, so a retried request does not add it twice."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

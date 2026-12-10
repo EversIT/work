@@ -7,7 +7,9 @@ import {
   ChevronRight,
   Clock,
   History,
+  LayoutTemplate,
   Lock,
+  MessageSquare,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -16,11 +18,14 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PageOut } from '../../api/generated/model';
 import {
+  createWikiPageTemplate,
   deleteWikiPage,
+  deleteWikiPageTemplate,
   getGetWikiPageQueryKey,
+  getListWikiPageTemplatesQueryKey,
   restoreWikiPage,
   updateWikiPage,
   useGetWikiPage,
@@ -38,12 +43,16 @@ import { useCreatePage } from './create-page';
 import { RestrictionsDialog } from './restrictions-dialog';
 import { SpaceAvatar } from './space-avatar';
 import { pageEndpoints, refreshWiki, useWikiSpaces } from './wiki-api';
+import { PageAttachments, PageLabels, useAttachUpload } from './page-extras';
 import {
-  PageAttachments,
-  PageComments,
-  PageLabels,
-  useAttachUpload,
-} from './page-extras';
+  CommentsColumn,
+  SelectionCommentButton,
+  useCommentMarks,
+  usePageComments,
+  type Draft,
+} from './inline-comments';
+import { TemplatePicker } from './template-picker';
+import { SidePanel } from '../ui/side-panel';
 import { usePeople } from '../rich/use-people';
 
 export const pageText = pageTextClass;
@@ -95,43 +104,142 @@ export function WikiPage({
       </div>
     );
   }
-  const outline = headings(page.body);
   return (
-    <div className="mx-auto flex w-full max-w-6xl justify-center gap-12 px-6 pt-8 pb-16 md:px-10">
+    <PageLayout
+      page={page}
+      spaceName={space.name}
+      spaceKey={spaceKey}
+      isHome={space.homepage_id === page.id}
+      editing={editing}
+      setEditing={setEditing}
+    />
+  );
+}
+
+/**
+ * The page and, beside it while reading, its outline and comments. Comments belong to passages:
+ * select text and press "Comment"; the passages with comments are marked.
+ */
+function PageLayout({
+  page,
+  spaceName,
+  spaceKey,
+  isHome,
+  editing,
+  setEditing,
+}: {
+  page: PageOut;
+  spaceName: string;
+  spaceKey: string;
+  isHome: boolean;
+  editing: boolean;
+  setEditing: (on: boolean) => void;
+}) {
+  const t = useTranslations('wiki');
+  const search = useSearchParams();
+  const router = useRouter();
+  const outline = headings(page.body);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const { comments, reload } = usePageComments(page.id);
+  const threads = useMemo(() => (comments ?? []).filter((c) => !c.parent_id), [comments]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [active, setActive] = useState<string | null>(null);
+  const [panel, setPanel] = useState(false);
+  const positions = useCommentMarks(viewRef, threads, active, setActive, !editing);
+  // A page just made starts with the choice of a template, where its text will be.
+  const choosing = editing && search.get('new') === '1' && isEmptyDoc(page.body);
+  const startWriting = () =>
+    router.replace(`${routes.wikiPage(spaceKey, page.id, page.title)}?edit=1`, {
+      scroll: false,
+    });
+  const openCount = threads.filter((c) => !c.resolved && !c.deleted).length;
+
+  const column = (
+    <CommentsColumn
+      page={page}
+      comments={comments}
+      reload={reload}
+      positions={positions}
+      draft={draft}
+      onDraftDone={() => setDraft(null)}
+      active={active}
+      setActive={setActive}
+      rootRef={viewRef}
+    />
+  );
+  return (
+    <div className="mx-auto flex w-full max-w-7xl justify-center gap-10 px-6 pt-8 pb-16 md:px-10">
       <article className="min-w-0 max-w-[50rem] flex-1" data-testid="wiki-page">
-        <Breadcrumbs
-          page={page}
-          spaceName={space.name}
-          spaceKey={spaceKey}
-        />
+        <Breadcrumbs page={page} spaceName={spaceName} spaceKey={spaceKey} />
         <Header
           page={page}
           editing={editing}
           setEditing={setEditing}
           spaceKey={spaceKey}
-          isHome={space.homepage_id === page.id}
+          isHome={isHome}
         />
-        {editing ? (
+        {choosing ? (
+          <TemplatePicker page={page} onDone={startWriting} />
+        ) : editing ? (
           <PageEditor page={page} />
         ) : isEmptyDoc(page.body) ? (
           <p className="py-8 text-muted" data-testid="wiki-page-empty">
             {page.can_edit ? t('emptyEditable') : t('empty')}
           </p>
         ) : (
-          <RichView value={page.body} className={pageText} />
-        )}
-        {!editing && (
-          <div className="mt-14 flex flex-col gap-6">
-            <section className="rounded-2xl border border-border bg-surface-secondary/50 p-5">
-              <PageAttachments page={page} />
-            </section>
-            <section className="rounded-2xl border border-border bg-surface-secondary/50 p-5">
-              <PageComments page={page} />
-            </section>
+          <div ref={viewRef}>
+            <RichView value={page.body} className={pageText} />
           </div>
         )}
+        {!editing && page.can_edit && (
+          <SelectionCommentButton
+            rootRef={viewRef}
+            onComment={(d) => {
+              setDraft(d);
+              setActive(null);
+              if (window.matchMedia('(max-width: 1023px)').matches) setPanel(true);
+            }}
+          />
+        )}
+        {!editing && (
+          <section className="mt-14 rounded-2xl border border-separator bg-surface-secondary/50 p-5">
+            <PageAttachments page={page} />
+          </section>
+        )}
       </article>
-      {!editing && outline.length >= 2 && <Outline items={outline} />}
+      {!editing && (
+        <aside className="hidden w-80 shrink-0 lg:block">
+          <div className="sticky top-6 flex max-h-[calc(100dvh-6rem)] flex-col gap-8 overflow-y-auto pr-1 pb-6">
+            {outline.length >= 2 && <Outline items={outline} />}
+            {column}
+          </div>
+        </aside>
+      )}
+      {!editing && (
+        <>
+          <button
+            type="button"
+            onClick={() => setPanel(true)}
+            className="fixed right-5 bottom-5 z-30 flex items-center gap-2 rounded-full border border-separator bg-overlay px-4 py-2.5 text-sm font-medium shadow-lg lg:hidden"
+            data-testid="wiki-comments-button"
+          >
+            <MessageSquare size={16} className="text-accent" />
+            {t('comments')}
+            {openCount > 0 && (
+              <span className="rounded-full bg-default px-1.5 text-xs">{openCount}</span>
+            )}
+          </button>
+          <SidePanel
+            isOpen={panel}
+            onClose={() => setPanel(false)}
+            title={t('comments')}
+            size="sm"
+            focusField={!!draft}
+          >
+            {column}
+          </SidePanel>
+        </>
+      )}
     </div>
   );
 }
@@ -203,11 +311,14 @@ function Header({
   const isNew = search.get('new') === '1';
 
   // A page just created opens with its made-up title selected: typing replaces it.
+  // Only while it still has the made-up title: once named, the page is drawn again under its new
+  // address, and the title must not be selected a second time.
+  const unnamed = page.title === t('untitledPage');
   useEffect(() => {
-    if (!isNew || !editing) return;
+    if (!isNew || !editing || !unnamed) return;
     titleRef.current?.focus();
     titleRef.current?.select();
-  }, [isNew, editing]);
+  }, [isNew, editing, unnamed]);
 
   // Straight to the trash, no question first: the notice offers to take it back.
   const moveToTrash = async () => {
@@ -233,6 +344,34 @@ function Header({
     });
   };
   const author = ctx.members.find((m) => m.user_id === page.updated_by);
+
+  // The page as it is becomes a template of its space; the notice can take it back.
+  const saveAsTemplate = async () => {
+    const id = crypto.randomUUID();
+    const templates = getListWikiPageTemplatesQueryKey(page.space_id);
+    try {
+      await createWikiPageTemplate(page.space_id, {
+        id,
+        name: page.title,
+        body: page.body as never,
+      });
+    } catch {
+      toast.danger(t('failed'));
+      return;
+    }
+    await qc.invalidateQueries({ queryKey: templates });
+    toast(t('savedAsTemplate', { name: page.title }), {
+      timeout: 8000,
+      actionProps: {
+        children: tc('undo'),
+        variant: 'tertiary',
+        onPress: async () => {
+          await deleteWikiPageTemplate(id);
+          await qc.invalidateQueries({ queryKey: templates });
+        },
+      },
+    });
+  };
 
   const saveTitle = async () => {
     const next = title.trim();
@@ -319,6 +458,7 @@ function Header({
                   else if (key === 'child') void createPage.create(page.id);
                   else if (key === 'delete') void moveToTrash();
                   else if (key === 'restrictions') setDialog('restrictions');
+                  else if (key === 'template') void saveAsTemplate();
                 }}
               >
                 {[
@@ -340,6 +480,16 @@ function Header({
                     <History size={14} />
                     {t('history')}
                   </Dropdown.Item>,
+                  page.can_edit && (
+                    <Dropdown.Item
+                      key="template"
+                      id="template"
+                      textValue={t('saveAsTemplate')}
+                    >
+                      <LayoutTemplate size={14} />
+                      {t('saveAsTemplate')}
+                    </Dropdown.Item>
+                  ),
                   page.can_edit && (
                     <Dropdown.Item
                       key="restrictions"
@@ -476,10 +626,9 @@ function Outline({ items }: { items: { level: number; text: string }[] }) {
   }, [items]);
   const top = Math.min(...items.map((h) => h.level));
   return (
-    <aside className="hidden w-56 shrink-0 xl:block">
-      <nav
+    <nav
         aria-label={t('onThisPage')}
-        className="sticky top-8 flex flex-col gap-0.5 text-sm"
+        className="flex flex-col gap-0.5 text-sm"
         data-testid="wiki-outline"
       >
         <p className="pb-2 text-xs font-semibold uppercase tracking-wider text-muted">
@@ -506,6 +655,5 @@ function Outline({ items }: { items: { level: number; text: string }[] }) {
           ))}
         </div>
       </nav>
-    </aside>
   );
 }
