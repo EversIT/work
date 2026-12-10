@@ -894,7 +894,32 @@
     "heading1": "Heading 1",
     "heading2": "Heading 2",
     "heading3": "Heading 3",
-    "language": "Language"
+    "language": "Language",
+    "insert": "Insert",
+    "taskList": "Task list",
+    "table": "Table",
+    "panel": "Panel",
+    "panels": {
+      "info": "Info panel",
+      "note": "Note panel",
+      "tip": "Tip panel",
+      "success": "Success panel",
+      "warning": "Warning panel",
+      "error": "Error panel"
+    },
+    "expand": "Expand section",
+    "expandTitle": "Title of the section",
+    "status": "Status",
+    "statusPrompt": "Status text (e.g. IN REVIEW)",
+    "date": "Today's date",
+    "tableAddRow": "Add row below",
+    "tableAddColumn": "Add column right",
+    "tableDeleteRow": "Delete row",
+    "tableDeleteColumn": "Delete column",
+    "tableToggleHeader": "Header row on/off",
+    "tableDelete": "Delete table",
+    "highlight": "Highlight",
+    "legacyMacro": "Imported content “{name}” that cannot be shown here. It is kept unchanged."
   },
   "passkeys": {
     "title": "Passkeys",
