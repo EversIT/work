@@ -98,7 +98,7 @@ export function WikiHome() {
                     <li key={h.id}>
                       <Link
                         href={routes.wikiPage(s?.key ?? '', h.id, h.title)}
-                        className="flex gap-3 rounded-xl border border-border bg-surface p-4 transition hover:border-accent/40 hover:shadow-md"
+                        className="flex gap-3 rounded-2xl border border-separator bg-surface p-4 transition hover:border-accent/40 hover:shadow-md"
                         data-testid={`wiki-hit-${h.title}`}
                       >
                         {s && <SpaceAvatar spaceKey={s.key} className="size-8 text-[10px]" />}

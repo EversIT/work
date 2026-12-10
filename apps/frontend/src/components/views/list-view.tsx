@@ -39,10 +39,10 @@ export function ListView({
   );
   const rows = (items: typeof cards) => (
     <div
-      className="overflow-hidden rounded-xl border border-border"
+      className="overflow-hidden rounded-2xl border border-separator bg-surface shadow-xs"
       data-testid="issue-list"
     >
-      <ul className="divide-y divide-border">
+      <ul className="divide-y divide-separator">
         {items.map((card) => {
           const type = issueType(card, ctx.cardTypes);
           const stage = stages.find((s) => s.id === stageOf(card, list.id));
@@ -50,7 +50,7 @@ export function ListView({
           return (
             <li
               key={card.id}
-              className="flex items-center gap-3 px-3 py-2 hover:bg-surface-secondary"
+              className="flex min-h-11 items-center gap-3 px-4 py-1.5 transition-colors hover:bg-default/50"
             >
               <IssueTypeIcon
                 icon={type?.icon}

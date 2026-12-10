@@ -55,7 +55,7 @@ export function PasskeySettings({
       </Panel.Header>
       <Panel.Content>
         {keys.length === 0 && <p className="text-sm text-muted">{t('none')}</p>}
-        <ul className="divide-y divide-border" data-testid="passkey-list">
+        <ul className="divide-y divide-separator" data-testid="passkey-list">
           {keys.map((k) => (
             <li key={k.id} className="flex items-center gap-3 py-2 text-sm">
               <div className="min-w-0 flex-1">

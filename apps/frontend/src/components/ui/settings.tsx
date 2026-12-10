@@ -31,8 +31,9 @@ export function Panel({
     <Card
       data-testid={dataTestId ?? testId}
       className={cx(
-        'gap-0 p-0 transition-shadow',
-        tone === 'danger' && 'border border-danger/40',
+        // A card with an edge of its own: it lies on the same surface as the page around it.
+        'gap-0 overflow-hidden rounded-2xl border p-0 shadow-xs transition-shadow',
+        tone === 'danger' ? 'border-danger/40' : 'border-separator',
         className,
       )}
     >
@@ -157,7 +158,7 @@ export function PageHeader({
           <Icon size={20} />
         </span>
         <div>
-          <h1 className="text-2xl font-semibold leading-tight text-foreground">
+          <h1 className="text-2xl font-bold leading-tight tracking-tight text-foreground">
             {title}
           </h1>
           <p className="mt-1 max-w-xl text-sm text-muted">{description}</p>
@@ -201,7 +202,7 @@ export function UnsavedBar({
       aria-label={t('unsaved')}
       data-testid="unsaved-bar"
       className={cx(
-        'fixed bottom-6 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md items-center gap-3 rounded-xl border border-border bg-surface px-4 py-2.5 shadow-lg',
+        'fixed bottom-6 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md items-center gap-3 rounded-2xl border border-separator bg-overlay px-4 py-2.5 shadow-[0_12px_32px_-8px_rgb(9_30_66/0.35)]',
         'settings-bar-in',
       )}
     >

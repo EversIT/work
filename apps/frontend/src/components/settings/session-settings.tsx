@@ -56,7 +56,7 @@ export function SessionSettings() {
         </Button>
       </Panel.Header>
       <Panel.Content>
-        <ul className="divide-y divide-border" data-testid="session-list">
+        <ul className="divide-y divide-separator" data-testid="session-list">
           {sessions.map((s) => (
             <li key={s.id} className="flex items-center gap-3 py-2 text-sm">
               <div className="min-w-0 flex-1">

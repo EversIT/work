@@ -181,7 +181,7 @@ export function BacklogPage({
   };
 
   return (
-    <div className="flex flex-col gap-4 px-6 py-4">
+    <div className="flex flex-col gap-4 px-6 py-5">
       <nav aria-label="breadcrumb" className="text-xs text-muted">
         <Link
           href={routes.workspace(ctx.workspace?.key_prefix ?? '')}
@@ -193,7 +193,7 @@ export function BacklogPage({
       </nav>
       <div className="flex items-center justify-between">
         <h1
-          className="text-2xl font-medium text-foreground"
+          className="text-2xl font-bold tracking-tight text-foreground"
           data-testid="backlog-title"
         >
           {t('title')}
@@ -253,7 +253,7 @@ export function BacklogPage({
             data-testid={
               sec.sprint ? `sprint-${sec.sprint.name}` : 'backlog-section'
             }
-            className={`rounded-2xl bg-surface-secondary p-2 ${over === key ? 'ring-2 ring-accent' : ''}`}
+            className={`rounded-2xl bg-surface-secondary/70 p-2 transition-shadow ${over === key ? 'ring-2 ring-accent' : ''}`}
             onDragOver={(e) => {
               e.preventDefault();
               setOver(key);
@@ -366,7 +366,7 @@ export function BacklogPage({
             {isOpen && (
               <>
                 <ul
-                  className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface"
+                  className="divide-y divide-separator overflow-hidden rounded-xl border border-separator bg-surface shadow-xs"
                   data-testid={`rows-${sec.sprint?.name ?? 'backlog'}`}
                 >
                   {sec.cards.length === 0 && (
@@ -428,7 +428,7 @@ export function BacklogPage({
                           }
                           onDragEnd={() => setTarget(null)}
                           data-testid={`row-${issueTitle(card, ctx.cardTypes)}`}
-                          className="flex cursor-grab items-center gap-3 px-3 py-1.5 text-sm hover:bg-surface-secondary"
+                          className="flex min-h-10 cursor-grab items-center gap-3 px-3 py-1.5 text-sm transition-colors hover:bg-default/50"
                         >
                           <IssueTypeIcon
                             icon={type?.icon}
@@ -441,7 +441,7 @@ export function BacklogPage({
                           {/* A native button: HeroUI's press handling would swallow the row's drag. */}
                           <button
                             type="button"
-                            className="min-w-0 flex-1 truncate text-left hover:text-accent hover:underline"
+                            className="min-w-0 flex-1 truncate text-left text-foreground hover:text-accent"
                             onClick={() => open(card.id)}
                             onMouseEnter={() => prefetchCard(qc, card.id)}
                             onFocus={() => prefetchCard(qc, card.id)}

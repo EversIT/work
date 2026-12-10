@@ -57,7 +57,7 @@ export function ApiTokenSettings() {
         {tokens.length === 0 && (
           <p className="text-sm text-muted">{t('none')}</p>
         )}
-        <ul className="divide-y divide-border" data-testid="token-list">
+        <ul className="divide-y divide-separator" data-testid="token-list">
           {tokens.map((tk) => (
             <li key={tk.id} className="flex items-center gap-3 py-2 text-sm">
               <div className="min-w-0 flex-1">

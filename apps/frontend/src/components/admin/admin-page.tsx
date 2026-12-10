@@ -27,7 +27,7 @@ export function AdminPage() {
       className="mx-auto flex max-w-6xl flex-col gap-4 p-6"
       data-testid="admin-page"
     >
-      <h1 className="text-2xl font-medium text-foreground">{t('title')}</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('title')}</h1>
       <Tabs>
         <Tabs.ListContainer>
           <Tabs.List aria-label={t('title')}>

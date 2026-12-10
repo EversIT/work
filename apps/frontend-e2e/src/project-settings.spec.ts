@@ -22,6 +22,8 @@ test('a project has its own settings, and someone invited to one project sees on
   // The settings of the project, not of the whole workspace.
   await owner.getByTestId('projects-menu').click();
   await owner.getByRole('menuitem', { name: /Backlog/ }).click();
+  // Wait for that project's sidebar; until then the last project's is still shown.
+  await expect(owner.getByTestId('side-list-name')).toHaveText('Backlog');
   await owner.getByRole('link', { name: 'Project settings' }).click();
   await expect(owner).toHaveURL(/\/boards\/backlog\/settings$/);
   await expect(owner.getByRole('heading', { name: 'Details' })).toBeVisible();

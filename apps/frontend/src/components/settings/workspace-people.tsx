@@ -101,7 +101,7 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
             </Button>
           )}
         </Panel.Header>
-        <Stagger as="ul" className="divide-y divide-border" testId="members">
+        <Stagger as="ul" className="divide-y divide-separator" testId="members">
           {members.map((m, i) => {
             const mine = m.user_id === me?.id;
             const editable = canManage && !mine && RANK[m.role] < myRank;

@@ -280,7 +280,7 @@ export function ListPage({
       </nav>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1
-          className="text-2xl font-medium text-foreground"
+          className="text-2xl font-bold tracking-tight text-foreground"
           data-testid="list-title"
         >
           {view.name === 'Board' || !view.name ? list.name : `${list.name}`}
