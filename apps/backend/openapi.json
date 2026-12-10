@@ -391,6 +391,559 @@
         ]
       }
     },
+    "/admin/imports": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "listImports",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ImportOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "createImport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/imports/{id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "getImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Deletes an import that is not running, with its report. What it imported stays, and so does\nthe record of what it imported, so a later import of the same source updates instead of\nduplicating.",
+        "operationId": "deleteImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Changes options or credentials of an import that is not running.",
+        "operationId": "updateImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/imports/{id}/cancel": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Stops an import for good and deletes its credentials. What it imported so far stays.",
+        "operationId": "cancelImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/imports/{id}/pause": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Pauses a running import after its current step.",
+        "operationId": "pauseImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/imports/{id}/problems": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The report of an import: everything that was not taken over exactly, oldest first.",
+        "operationId": "listImportProblems",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Continue after this problem id.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (1-1000, default 200).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProblemOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/imports/{id}/resume": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Continues a paused or failed import where it stopped.",
+        "operationId": "resumeImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/imports/{id}/sources": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The Jira projects or Confluence spaces the account can read, to choose from.",
+        "operationId": "listImportSources",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "counts",
+            "in": "query",
+            "description": "Also count the issues or pages of the first 100 (slower).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Container"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/imports/{id}/start": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Starts the import from the beginning. An earlier run of it is replaced (its report too);\nwhat was already imported is updated, not duplicated.",
+        "operationId": "startImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/imports/{id}/test": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Signs in to the source with the stored credentials and says as whom.",
+        "operationId": "testImport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/overview": {
       "get": {
         "tags": [
@@ -9707,6 +10260,23 @@
           }
         }
       },
+      "Account": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "ActivityBody": {
         "type": "object",
         "required": [
@@ -11113,6 +11683,35 @@
           }
         }
       },
+      "Container": {
+        "type": "object",
+        "description": "A Jira project or a Confluence space that can be imported.",
+        "required": [
+          "id",
+          "key",
+          "name"
+        ],
+        "properties": {
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Issues or pages in it; `null` when the server did not say.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "Counts": {
         "type": "object",
         "required": [
@@ -11936,6 +12535,174 @@
           }
         }
       },
+      "ImportBody": {
+        "type": "object",
+        "required": [
+          "source",
+          "site",
+          "token",
+          "target_project_id"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Atlassian Cloud: the account's e-mail address (with an API token). Leave out for a Data\nCenter personal access token."
+          },
+          "options": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Options"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "site": {
+            "type": "string",
+            "description": "The site: `https://<name>.atlassian.net` for Cloud, the Data Center address otherwise."
+          },
+          "source": {
+            "type": "string",
+            "description": "`jira` or `confluence`."
+          },
+          "target_project_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The project the imported workspaces and wiki spaces go to."
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "flavor",
+          "site",
+          "auth_kind",
+          "credential_hint",
+          "has_credentials",
+          "target_project_id",
+          "status",
+          "dry_run",
+          "phase",
+          "counts",
+          "options",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "auth_kind": {
+            "type": "string",
+            "description": "`basic` (e-mail and API token) or `bearer` (personal access token)."
+          },
+          "counts": {
+            "type": "object"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "credential_hint": {
+            "type": "string",
+            "description": "The end of the stored token, or empty once the credentials were deleted."
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "flavor": {
+            "type": "string",
+            "description": "`cloud` or `datacenter`."
+          },
+          "has_credentials": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "options": {
+            "type": "object"
+          },
+          "phase": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "`jira` or `confluence`."
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "`draft`, `running`, `paused`, `completed`, `failed` or `cancelled`."
+          },
+          "target_project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ImportPatch": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New credentials (for example after the old token expired). Both or the token alone."
+          },
+          "options": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Options"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "IntegrationList": {
         "type": "object",
         "required": [
@@ -12592,6 +13359,66 @@
           }
         }
       },
+      "Options": {
+        "type": "object",
+        "description": "How an import runs. Everything has a default; an admin can change it per import.",
+        "properties": {
+          "batch_size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Items per request (10-100).",
+            "default": 100,
+            "minimum": 0
+          },
+          "concurrency": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Parallel requests to the source (1-16).",
+            "default": 4,
+            "minimum": 0
+          },
+          "include_archived": {
+            "type": "boolean",
+            "description": "Also import archived projects/spaces and trashed content.",
+            "default": true
+          },
+          "max_attachment_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Larger attachments are skipped and reported (1 MB - 10 GB).",
+            "default": 1024,
+            "minimum": 0
+          },
+          "page_history": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Page versions to keep per page; 0 keeps all.",
+            "default": 0,
+            "minimum": 0
+          },
+          "requests_per_second": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Requests per second to the source (1-100); `429` answers slow it down further.",
+            "default": 10,
+            "minimum": 0
+          },
+          "selection": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Which projects (Jira) or spaces (Confluence) to import, by key. Empty: none chosen yet.",
+            "default": []
+          },
+          "skip_upload_quota": {
+            "type": "boolean",
+            "description": "Imported attachments do not count against people's upload limit.",
+            "default": true
+          }
+        },
+        "additionalProperties": false
+      },
       "OrderBody": {
         "type": "object",
         "required": [
@@ -13083,6 +13910,40 @@
           "hello": {
             "type": "boolean",
             "description": "Just joined: the others answer with their own presence."
+          }
+        }
+      },
+      "ProblemOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "severity",
+          "kind",
+          "source_id",
+          "message"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "description": "`info`, `warning` or `error`."
+          },
+          "source_id": {
+            "type": "string"
           }
         }
       },
@@ -14115,6 +14976,15 @@
               "null"
             ],
             "format": "date-time"
+          }
+        }
+      },
+      "StartImportBody": {
+        "type": "object",
+        "properties": {
+          "dry_run": {
+            "type": "boolean",
+            "description": "Read and report only; nothing is written."
           }
         }
       },

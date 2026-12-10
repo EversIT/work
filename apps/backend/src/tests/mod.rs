@@ -8,6 +8,7 @@ mod collab;
 mod domain;
 mod harness;
 mod hooks;
+mod imports;
 mod links;
 mod mcp_wiki;
 mod migrate;
