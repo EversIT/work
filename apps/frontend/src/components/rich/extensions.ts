@@ -2,7 +2,23 @@ import StarterKit from '@tiptap/starter-kit';
 import { Extension, type Extensions } from '@tiptap/core';
 import { Markdown } from '@tiptap/markdown';
 import { Plugin } from '@tiptap/pm/state';
+import { TableKit } from '@tiptap/extension-table';
+import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { TextStyle } from '@tiptap/extension-text-style';
+import Subscript from '@tiptap/extension-subscript';
+import Superscript from '@tiptap/extension-superscript';
 import { dropUnsafeLinks, looksLikeMarkdown, safeHref } from '../../lib/rich';
+import {
+  DateNode,
+  Expand,
+  FileImage,
+  HexHighlight,
+  HexTextColor,
+  LegacyMacro,
+  Mention,
+  Panel,
+  Status,
+} from './nodes';
 
 /** Pasting Markdown text (no HTML on the clipboard) inserts it as formatted content. */
 const MarkdownPaste = Extension.create({
@@ -37,7 +53,8 @@ const MarkdownPaste = Extension.create({
 export function richExtensions(collab = false): Extensions {
   return [
     StarterKit.configure({
-      heading: { levels: [1, 2, 3] },
+      // Imported pages use all six levels; the toolbar offers the first three.
+      heading: { levels: [1, 2, 3, 4, 5, 6] },
       link: {
         openOnClick: false,
         autolink: true,
@@ -50,6 +67,21 @@ export function richExtensions(collab = false): Extensions {
       },
       ...(collab ? { undoRedo: false as const } : {}),
     }),
+    TableKit.configure({ table: { resizable: false } }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    TextStyle,
+    HexTextColor,
+    HexHighlight,
+    Subscript,
+    Superscript,
+    Panel,
+    Expand,
+    Status,
+    DateNode,
+    Mention,
+    FileImage,
+    LegacyMacro,
     Markdown,
     MarkdownPaste,
   ];

@@ -894,7 +894,32 @@
     "heading1": "Überschrift 1",
     "heading2": "Überschrift 2",
     "heading3": "Überschrift 3",
-    "language": "Sprache"
+    "language": "Sprache",
+    "insert": "Einfügen",
+    "taskList": "Aufgabenliste",
+    "table": "Tabelle",
+    "panel": "Panel",
+    "panels": {
+      "info": "Info-Panel",
+      "note": "Hinweis-Panel",
+      "tip": "Tipp-Panel",
+      "success": "Erfolgs-Panel",
+      "warning": "Warnungs-Panel",
+      "error": "Fehler-Panel"
+    },
+    "expand": "Aufklappbereich",
+    "expandTitle": "Titel des Bereichs",
+    "status": "Status",
+    "statusPrompt": "Statustext (z. B. IN PRÜFUNG)",
+    "date": "Heutiges Datum",
+    "tableAddRow": "Zeile darunter einfügen",
+    "tableAddColumn": "Spalte rechts einfügen",
+    "tableDeleteRow": "Zeile löschen",
+    "tableDeleteColumn": "Spalte löschen",
+    "tableToggleHeader": "Kopfzeile an/aus",
+    "tableDelete": "Tabelle löschen",
+    "highlight": "Hervorheben",
+    "legacyMacro": "Importierter Inhalt „{name}“, der hier nicht angezeigt werden kann. Er bleibt unverändert erhalten."
   },
   "passkeys": {
     "title": "Passkeys",

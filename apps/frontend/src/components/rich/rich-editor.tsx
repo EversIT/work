@@ -6,9 +6,11 @@ import {
   Bold,
   Code,
   Code2,
+  Highlighter,
   Italic,
   Link2,
   List,
+  ListChecks,
   ListOrdered,
   Quote,
   Redo2,
@@ -16,7 +18,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { safeHref, toDoc } from '../../lib/rich';
+import { PANEL_KINDS, safeHref, toDoc, type PanelKind } from '../../lib/rich';
 import { richExtensions } from './extensions';
 import { AiWriting } from './ai-writing';
 
@@ -66,6 +68,9 @@ export function Toolbar({
         s.editor.getAttributes('codeBlock').language ?? 'plaintext',
       ),
       link: s.editor.isActive('link'),
+      highlight: s.editor.isActive('highlight'),
+      task: s.editor.isActive('taskList'),
+      table: s.editor.isActive('table'),
     }),
   });
   const chain = () => editor.chain().focus();
@@ -82,6 +87,34 @@ export function Toolbar({
     const href = safeHref(window.prompt(t('linkPrompt'), 'https://'));
     if (href) chain().extendMarkRange('link').setLink({ href }).run();
     else chain().run(); // give the focus back to the text either way
+  };
+  const insert = (what: string) => {
+    if (what === 'table')
+      chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+    else if (what.startsWith('panel:'))
+      chain()
+        .setPanel(what.slice(6) as PanelKind)
+        .run();
+    else if (what === 'expand') {
+      const title = window.prompt(t('expandTitle'), '');
+      if (title !== null) chain().setExpand(title.slice(0, 500)).run();
+    } else if (what === 'status') {
+      const text = window.prompt(t('statusPrompt'), '')?.trim();
+      if (text) chain().insertStatus(text, 'blue').run();
+    } else if (what === 'date')
+      chain().insertDate(new Date().toISOString().slice(0, 10)).run();
+  };
+  const tableAction = (what: string) => {
+    const c = chain();
+    const run: Record<string, () => ReturnType<typeof chain>> = {
+      addRow: () => c.addRowAfter(),
+      addColumn: () => c.addColumnAfter(),
+      deleteRow: () => c.deleteRow(),
+      deleteColumn: () => c.deleteColumn(),
+      toggleHeader: () => c.toggleHeaderRow(),
+      delete: () => c.deleteTable(),
+    };
+    run[what]?.().run();
   };
   const selectClass =
     'h-8 rounded-sm bg-transparent px-2 text-sm text-foreground hover:bg-default-hover focus:outline-none';
@@ -160,6 +193,22 @@ export function Toolbar({
       >
         <ListOrdered size={16} />
       </ToolButton>
+      <ToolButton
+        label={t('taskList')}
+        on={active.task}
+        onRun={() => chain().toggleTaskList().run()}
+        testId="rich-task"
+      >
+        <ListChecks size={16} />
+      </ToolButton>
+      <ToolButton
+        label={t('highlight')}
+        on={active.highlight}
+        onRun={() => chain().toggleHighlight({ color: '#fff3b0' }).run()}
+        testId="rich-highlight"
+      >
+        <Highlighter size={16} />
+      </ToolButton>
       <Divider />
       <ToolButton
         label={active.link ? t('unlink') : t('link')}
@@ -202,6 +251,47 @@ export function Toolbar({
               {l}
             </option>
           ))}
+        </select>
+      )}
+      <Divider />
+      {/* A select resets to its label after each choice: it is a menu of actions. */}
+      <select
+        aria-label={t('insert')}
+        data-testid="rich-insert"
+        value=""
+        onChange={(e) => insert(e.target.value)}
+        className={`${selectClass} w-28`}
+      >
+        <option value="" disabled>
+          {t('insert')}
+        </option>
+        <option value="table">{t('table')}</option>
+        {PANEL_KINDS.map((k) => (
+          <option key={k} value={`panel:${k}`}>
+            {t(`panels.${k}`)}
+          </option>
+        ))}
+        <option value="expand">{t('expand')}</option>
+        <option value="status">{t('status')}</option>
+        <option value="date">{t('date')}</option>
+      </select>
+      {active.table && (
+        <select
+          aria-label={t('table')}
+          data-testid="rich-table"
+          value=""
+          onChange={(e) => tableAction(e.target.value)}
+          className={selectClass}
+        >
+          <option value="" disabled>
+            {t('table')}
+          </option>
+          <option value="addRow">{t('tableAddRow')}</option>
+          <option value="addColumn">{t('tableAddColumn')}</option>
+          <option value="deleteRow">{t('tableDeleteRow')}</option>
+          <option value="deleteColumn">{t('tableDeleteColumn')}</option>
+          <option value="toggleHeader">{t('tableToggleHeader')}</option>
+          <option value="delete">{t('tableDelete')}</option>
         </select>
       )}
       {history && (
