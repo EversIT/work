@@ -24,7 +24,6 @@ impl Limits {
         nodes: 5_000,
         text: 100_000,
     };
-    #[allow(dead_code)] // wiki pages, which follow in the next change
     pub const PAGE: Limits = Limits {
         bytes: 5_000_000,
         depth: 32,

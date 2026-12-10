@@ -1,0 +1,778 @@
+//! The wiki: spaces, the page tree, versions, restrictions, search, the trash and live editing.
+
+use axum::http::StatusCode;
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde_json::{json, Value};
+use sqlx::PgPool;
+use uuid::Uuid;
+use yrs::{Doc, ReadTxn, StateVector, Text, Transact};
+
+use crate::{services::collab::page_room, tests::harness::Client};
+
+struct Fixture {
+    c: Client,
+    owner: String,
+    member: String,
+    member_id: String,
+    viewer: String,
+    stranger: String,
+    project: String,
+    ws: String,
+}
+
+async fn fixture(db: PgPool) -> Fixture {
+    let c = Client::new(db);
+    let (owner, _, _) = c.register("owner@example.test").await;
+    let project = c.first_project(&owner).await;
+    let ws = c
+        .ok(
+            "POST",
+            &format!("/projects/{project}/workspaces"),
+            &owner,
+            Some(json!({"name": "Main"})),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (member, member_id) = c
+        .join(&owner, &project, "member@example.test", "member")
+        .await;
+    let (viewer, _) = c
+        .join(&owner, &project, "viewer@example.test", "viewer")
+        .await;
+    let (stranger, _, _) = c.register("stranger@example.test").await;
+    Fixture {
+        c,
+        owner,
+        member,
+        member_id,
+        viewer,
+        stranger,
+        project,
+        ws,
+    }
+}
+
+fn doc(text: &str) -> Value {
+    json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
+}
+
+fn id(v: &Value) -> String {
+    v["id"].as_str().unwrap().to_owned()
+}
+
+impl Fixture {
+    async fn space(&self, who: &str, key: &str, access: &str) -> Value {
+        self.c
+            .ok(
+                "POST",
+                &format!("/workspaces/{}/wiki/spaces", self.ws),
+                who,
+                Some(json!({"key": key, "name": format!("{key} space"), "access_type": access})),
+            )
+            .await
+    }
+
+    async fn page(
+        &self,
+        who: &str,
+        space: &str,
+        title: &str,
+        parent: Option<&str>,
+        text: &str,
+    ) -> String {
+        id(&self
+            .c
+            .ok(
+                "POST",
+                &format!("/wiki/spaces/{space}/pages"),
+                who,
+                Some(json!({"title": title, "parent_id": parent, "body": doc(text)})),
+            )
+            .await)
+    }
+
+    async fn children(&self, who: &str, space: &str, parent: Option<&str>) -> Vec<String> {
+        let q = parent
+            .map(|p| format!("?parent_id={p}"))
+            .unwrap_or_default();
+        self.c
+            .ok("GET", &format!("/wiki/spaces/{space}/pages{q}"), who, None)
+            .await
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["title"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn spaces_have_keys_home_pages_and_the_access_rules_of_spaces(db: PgPool) {
+    let f = fixture(db).await;
+    let eng = f.space(&f.member, "eng", "public").await;
+    assert_eq!(eng["key"], "ENG", "keys are upper case");
+    let home = eng["homepage_id"].as_str().unwrap();
+    let page =
+        f.c.ok("GET", &format!("/pages/{home}"), &f.viewer, None)
+            .await;
+    assert_eq!(
+        page["title"], "eng space",
+        "the home page is named after the space"
+    );
+    assert_eq!(
+        (page["can_edit"].clone(), page["version"].clone()),
+        (json!(false), json!(1))
+    );
+
+    // A key names one space; bad keys are refused; viewers cannot create spaces.
+    let path = format!("/workspaces/{}/wiki/spaces", f.ws);
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &path,
+            &f.owner,
+            Some(json!({"key": "ENG", "name": "Again"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &path,
+            &f.owner,
+            Some(json!({"key": "E-1", "name": "Bad"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &path,
+            &f.viewer,
+            Some(json!({"key": "VIEW", "name": "No"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // A private space: its creator and admins see it, others only with a grant; strangers nothing.
+    let hr = f.space(&f.owner, "HR", "private").await;
+    let hr_id = id(&hr);
+    let names = |v: Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["key"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        names(f.c.ok("GET", &path, &f.owner, None).await),
+        ["ENG", "HR"]
+    );
+    assert_eq!(names(f.c.ok("GET", &path, &f.member, None).await), ["ENG"]);
+    assert_eq!(
+        f.c.api("GET", &format!("/wiki/spaces/{hr_id}"), &f.member, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        f.c.api("GET", &path, &f.stranger, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    f.c.ok(
+        "PUT",
+        &format!("/wiki/spaces/{hr_id}/grants/{}", f.member_id),
+        &f.owner,
+        Some(json!({"role": "viewer"})),
+    )
+    .await;
+    assert_eq!(
+        names(f.c.ok("GET", &path, &f.member, None).await),
+        ["ENG", "HR"]
+    );
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &format!("/wiki/spaces/{hr_id}/pages"),
+            &f.member,
+            Some(json!({"title": "Salaries"})),
+        )
+        .await;
+    assert_eq!(
+        st,
+        StatusCode::FORBIDDEN,
+        "a viewer grant reads, it does not write"
+    );
+
+    // Only admins change visibility.
+    let (st, _) =
+        f.c.api(
+            "PATCH",
+            &format!("/wiki/spaces/{}", id(&eng)),
+            &f.member,
+            Some(json!({"access_type": "private"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let _ = f.project;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_tree_is_ordered_can_be_rearranged_and_never_loops(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DOCS", "public").await);
+    let guide = f.page(&f.member, &s, "Guide", None, "").await;
+    let a = f.page(&f.member, &s, "A", Some(&guide), "").await;
+    let b = f.page(&f.member, &s, "B", Some(&guide), "").await;
+    let c = f.page(&f.member, &s, "C", Some(&guide), "").await;
+    assert_eq!(
+        f.children(&f.viewer, &s, Some(&guide)).await,
+        ["A", "B", "C"]
+    );
+    let top =
+        f.c.ok("GET", &format!("/wiki/spaces/{s}/pages"), &f.viewer, None)
+            .await;
+    let guide_row = top
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["title"] == "Guide")
+        .unwrap();
+    assert_eq!(guide_row["has_children"], true);
+
+    // C before A, then B to the end; many moves into the same gap still keep the order.
+    f.c.ok(
+        "POST",
+        &format!("/pages/{c}/move"),
+        &f.member,
+        Some(json!({"parent_id": guide, "before_id": a})),
+    )
+    .await;
+    assert_eq!(
+        f.children(&f.viewer, &s, Some(&guide)).await,
+        ["C", "A", "B"]
+    );
+    for _ in 0..60 {
+        f.c.ok(
+            "POST",
+            &format!("/pages/{b}/move"),
+            &f.member,
+            Some(json!({"parent_id": guide, "before_id": a})),
+        )
+        .await;
+        f.c.ok(
+            "POST",
+            &format!("/pages/{c}/move"),
+            &f.member,
+            Some(json!({"parent_id": guide, "before_id": b})),
+        )
+        .await;
+    }
+    assert_eq!(
+        f.children(&f.viewer, &s, Some(&guide)).await,
+        ["C", "B", "A"]
+    );
+
+    // Moving to the top level, and back below a page; never below itself.
+    f.c.ok(
+        "POST",
+        &format!("/pages/{a}/move"),
+        &f.member,
+        Some(json!({"parent_id": null})),
+    )
+    .await;
+    assert!(f
+        .children(&f.viewer, &s, None)
+        .await
+        .contains(&"A".to_owned()));
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &format!("/pages/{guide}/move"),
+            &f.member,
+            Some(json!({"parent_id": b})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &format!("/pages/{guide}/move"),
+            &f.member,
+            Some(json!({"parent_id": guide})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Breadcrumbs run from the top down.
+    let deep = f.page(&f.member, &s, "Deep", Some(&b), "").await;
+    let page =
+        f.c.ok("GET", &format!("/pages/{deep}"), &f.viewer, None)
+            .await;
+    let crumbs: Vec<&str> = page["ancestors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(crumbs, ["Guide", "B"]);
+
+    // Viewers read but do not change the tree.
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &format!("/pages/{deep}/move"),
+            &f.viewer,
+            Some(json!({"parent_id": null})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn saves_become_versions_that_can_be_compared_and_restored(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DOCS", "public").await);
+    let p = f.page(&f.member, &s, "Plan", None, "one").await;
+    let path = format!("/pages/{p}");
+
+    // The editor saves after every pause: one author's quick saves are one version, and right
+    // after creating the page that is still its first version.
+    for text in ["one two", "one two three"] {
+        f.c.ok(
+            "PATCH",
+            &path,
+            &f.member,
+            Some(json!({"body": doc(text), "keep_collab": true})),
+        )
+        .await;
+    }
+    let page = f.c.ok("GET", &path, &f.member, None).await;
+    assert_eq!(page["version"], 1);
+    // A message starts a new version; so does another author; an unchanged save does not.
+    f.c.ok(
+        "PATCH",
+        &path,
+        &f.member,
+        Some(json!({"title": "Plan 2026", "message": "Renamed"})),
+    )
+    .await;
+    f.c.ok(
+        "PATCH",
+        &path,
+        &f.owner,
+        Some(json!({"body": doc("owner was here")})),
+    )
+    .await;
+    f.c.ok(
+        "PATCH",
+        &path,
+        &f.owner,
+        Some(json!({"body": doc("owner was here")})),
+    )
+    .await;
+    let versions =
+        f.c.ok("GET", &format!("{path}/versions"), &f.viewer, None)
+            .await;
+    let list: Vec<(i64, String)> = versions
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| {
+            (
+                v["version"].as_i64().unwrap(),
+                v["message"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        list,
+        [
+            (3, String::new()),
+            (2, "Renamed".into()),
+            (1, String::new())
+        ]
+    );
+    assert_eq!(versions[0]["author_name"], "T U");
+
+    let v1 =
+        f.c.ok("GET", &format!("{path}/versions/1"), &f.viewer, None)
+            .await;
+    assert_eq!(v1["body"], doc("one two three"));
+    assert_eq!(v1["title"], "Plan");
+
+    // Restoring adds a version; the history stays as it was.
+    let restored =
+        f.c.ok(
+            "POST",
+            &format!("{path}/versions/1/restore"),
+            &f.member,
+            None,
+        )
+        .await;
+    assert_eq!(
+        (restored["version"].clone(), restored["title"].clone()),
+        (json!(4), json!("Plan"))
+    );
+    assert_eq!(restored["body"], doc("one two three"));
+    let latest =
+        f.c.ok("GET", &format!("{path}/versions"), &f.viewer, None)
+            .await;
+    assert_eq!(latest[0]["message"], "Restored version 1");
+    assert_eq!(latest.as_array().unwrap().len(), 4);
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &format!("{path}/versions/1/restore"),
+            &f.viewer,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    // Bodies are validated with the page bounds: long pages are fine, unknown nodes are not.
+    let long: Vec<Value> = (0..8000)
+        .map(|i| json!({"type": "paragraph", "content": [{"type": "text", "text": format!("Paragraph number {i} of a long imported page.")}]}))
+        .collect();
+    let (st, out) =
+        f.c.api(
+            "PATCH",
+            &path,
+            &f.member,
+            Some(json!({"body": {"type": "doc", "content": long}})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{out}");
+    let (st, _) =
+        f.c.api(
+            "PATCH",
+            &path,
+            &f.member,
+            Some(json!({"body": {"type": "doc", "content": [{"type": "iframe"}]}})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn restrictions_hide_subtrees_and_protect_pages_but_never_lock_out_admins(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DOCS", "public").await);
+    let open = f.page(&f.member, &s, "Open", None, "").await;
+    let secret = f
+        .page(&f.member, &s, "Secret", None, "the launch date")
+        .await;
+    let below = f
+        .page(&f.member, &s, "Below secret", Some(&secret), "")
+        .await;
+    let (_, me) = f.c.api("GET", "/me", &f.owner, None).await;
+    let owner_id = me["id"].as_str().unwrap().to_owned();
+
+    // The member restricts viewing to the owner; the member stays on the list automatically.
+    let r =
+        f.c.ok(
+            "PUT",
+            &format!("/pages/{secret}/restrictions"),
+            &f.member,
+            Some(json!({"view": [owner_id], "edit": []})),
+        )
+        .await;
+    assert_eq!(r["view"].as_array().unwrap().len(), 2, "{r}");
+    // The viewer sees neither the page nor anything below it, nor finds it in the tree.
+    for p in [&secret, &below] {
+        assert_eq!(
+            f.c.api("GET", &format!("/pages/{p}"), &f.viewer, None)
+                .await
+                .0,
+            StatusCode::NOT_FOUND
+        );
+    }
+    assert_eq!(
+        f.children(&f.viewer, &s, None).await,
+        ["DOCS space", "Open",]
+    );
+    assert_eq!(
+        f.c.api(
+            "GET",
+            &format!("/wiki/spaces/{s}/pages?parent_id={secret}"),
+            &f.viewer,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    // Those listed (and admins) do.
+    f.c.ok("GET", &format!("/pages/{below}"), &f.member, None)
+        .await;
+    let tree =
+        f.c.ok("GET", &format!("/wiki/spaces/{s}/pages"), &f.owner, None)
+            .await;
+    let row = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["title"] == "Secret")
+        .unwrap()
+        .clone();
+    assert_eq!(row["restricted"], true);
+
+    // An edit restriction makes a page read-only for everyone else.
+    f.c.ok(
+        "PUT",
+        &format!("/pages/{open}/restrictions"),
+        &f.owner,
+        Some(json!({"view": [], "edit": [owner_id]})),
+    )
+    .await;
+    let page =
+        f.c.ok("GET", &format!("/pages/{open}"), &f.member, None)
+            .await;
+    assert_eq!(page["can_edit"], false);
+    let (st, _) =
+        f.c.api(
+            "PATCH",
+            &format!("/pages/{open}"),
+            &f.member,
+            Some(json!({"title": "Mine"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    f.c.ok(
+        "PATCH",
+        &format!("/pages/{open}"),
+        &f.owner,
+        Some(json!({"title": "Still open"})),
+    )
+    .await;
+
+    // Only members of the project can be listed.
+    let (_, stranger) = f.c.api("GET", "/me", &f.stranger, None).await;
+    let (st, _) =
+        f.c.api(
+            "PUT",
+            &format!("/pages/{open}/restrictions"),
+            &f.owner,
+            Some(json!({"view": [stranger["id"]], "edit": []})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn search_finds_words_in_pages_the_caller_may_see(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DOCS", "public").await);
+    f.page(
+        &f.member,
+        &s,
+        "Onboarding",
+        None,
+        "Request a laptop from the service desk",
+    )
+    .await;
+    let secret = f
+        .page(
+            &f.member,
+            &s,
+            "Budget",
+            None,
+            "The laptop budget is confidential",
+        )
+        .await;
+    let hr = id(&f.space(&f.owner, "HR", "private").await);
+    f.page(&f.owner, &hr, "Laptops for HR", None, "laptop policy")
+        .await;
+    let (_, me) = f.c.api("GET", "/me", &f.member, None).await;
+    f.c.ok(
+        "PUT",
+        &format!("/pages/{secret}/restrictions"),
+        &f.member,
+        Some(json!({"view": [me["id"]], "edit": []})),
+    )
+    .await;
+
+    let search = |who: &str, q: &str| {
+        let path = format!("/workspaces/{}/wiki/search?q={q}", f.ws);
+        let who = who.to_owned();
+        let c = &f.c;
+        async move {
+            let hits = c.ok("GET", &path, &who, None).await;
+            let mut titles: Vec<String> = hits
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| h["title"].as_str().unwrap().to_owned())
+                .collect();
+            titles.sort();
+            (titles, hits)
+        }
+    };
+    let (titles, hits) = search(&f.viewer, "laptop").await;
+    assert_eq!(titles, ["Onboarding"]);
+    assert!(
+        hits[0]["excerpt"].as_str().unwrap().contains("laptop"),
+        "{hits}"
+    );
+    assert_eq!(
+        search(&f.member, "laptop").await.0,
+        ["Budget", "Onboarding"]
+    );
+    assert_eq!(
+        search(&f.owner, "laptop").await.0,
+        ["Budget", "Laptops for HR", "Onboarding"]
+    );
+    assert_eq!(search(&f.owner, "service%20desk").await.0, ["Onboarding"]);
+    assert!(search(&f.owner, "nothing-like-this").await.0.is_empty());
+    let (st, _) =
+        f.c.api(
+            "GET",
+            &format!("/workspaces/{}/wiki/search?q=", f.ws),
+            &f.owner,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn deleted_pages_go_to_the_trash_with_their_subtree_and_come_back(db: PgPool) {
+    let f = fixture(db).await;
+    let space = f.space(&f.member, "DOCS", "public").await;
+    let s = id(&space);
+    let a = f.page(&f.member, &s, "A", None, "").await;
+    let a1 = f.page(&f.member, &s, "A1", Some(&a), "").await;
+    let home = space["homepage_id"].as_str().unwrap();
+    let (st, _) =
+        f.c.api("DELETE", &format!("/pages/{home}"), &f.owner, None)
+            .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "the home page stays");
+
+    f.c.ok("DELETE", &format!("/pages/{a}"), &f.member, None)
+        .await;
+    assert_eq!(
+        f.c.api("GET", &format!("/pages/{a1}"), &f.owner, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let trash =
+        f.c.ok("GET", &format!("/wiki/spaces/{s}/trash"), &f.owner, None)
+            .await;
+    let titles: Vec<&str> = trash
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["A"], "only the top of a deleted subtree is listed");
+    assert_eq!(
+        f.c.api("GET", &format!("/wiki/spaces/{s}/trash"), &f.member, None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+
+    f.c.ok("POST", &format!("/pages/{a}/restore"), &f.owner, None)
+        .await;
+    f.c.ok("GET", &format!("/pages/{a1}"), &f.viewer, None)
+        .await;
+    assert_eq!(f.children(&f.viewer, &s, Some(&a)).await, ["A1"]);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn pages_are_edited_live_and_outside_saves_restart_the_session(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DOCS", "public").await);
+    let p = f.page(&f.member, &s, "Live", None, "").await;
+    let page: Uuid = p.parse().unwrap();
+    let sync = format!("/pages/{p}/collab/sync");
+
+    let seed = {
+        let d = Doc::new();
+        d.get_or_insert_text("t")
+            .insert(&mut d.transact_mut(), 0, "hello");
+        let txn = d.transact();
+        txn.encode_state_as_update_v1(&StateVector::default())
+    };
+    let seed = STANDARD.encode(seed);
+    assert_eq!(
+        f.c.api("POST", &sync, &f.viewer, Some(json!({"seed": seed})))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    let out =
+        f.c.ok("POST", &sync, &f.member, Some(json!({"seed": seed})))
+            .await;
+    assert_eq!(out["empty"], false);
+    assert_eq!(
+        f.c.ok("POST", &sync, &f.viewer, Some(json!({}))).await["empty"],
+        false
+    );
+    assert_eq!(
+        f.c.api("POST", &sync, &f.stranger, Some(json!({}))).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Presence goes to the page's room with the server's name for the caller.
+    let mut events = f.c.state.hub.subscribe(page_room(page));
+    f.c.ok(
+        "POST",
+        &format!("/pages/{p}/collab/presence"),
+        &f.member,
+        Some(json!({"client": 3, "hello": true})),
+    )
+    .await;
+    let ev: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
+    assert_eq!(
+        (ev["t"].clone(), ev["user"]["name"].clone()),
+        (json!("presence"), json!("T U"))
+    );
+
+    // The editor's own save keeps the session; any other write ends it for everyone.
+    f.c.ok(
+        "PATCH",
+        &format!("/pages/{p}"),
+        &f.member,
+        Some(json!({"body": doc("hello"), "keep_collab": true})),
+    )
+    .await;
+    assert!(events.try_recv().is_err());
+    f.c.ok(
+        "PATCH",
+        &format!("/pages/{p}"),
+        &f.owner,
+        Some(json!({"body": doc("rewritten")})),
+    )
+    .await;
+    let ev: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
+    assert_eq!(ev["t"], "reset");
+    assert_eq!(
+        f.c.ok("POST", &sync, &f.member, Some(json!({}))).await["empty"],
+        true
+    );
+
+    // A view restriction cuts off a reader at once.
+    let (_, me) = f.c.api("GET", "/me", &f.member, None).await;
+    f.c.ok(
+        "PUT",
+        &format!("/pages/{p}/restrictions"),
+        &f.member,
+        Some(json!({"view": [me["id"]], "edit": []})),
+    )
+    .await;
+    assert_eq!(
+        f.c.api("POST", &sync, &f.viewer, Some(json!({}))).await.0,
+        StatusCode::NOT_FOUND
+    );
+}

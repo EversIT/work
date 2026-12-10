@@ -15,3 +15,4 @@ mod realtime;
 mod security;
 mod sso;
 mod storage;
+mod wiki;
