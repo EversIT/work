@@ -19,6 +19,7 @@ import {
   Panel,
   Status,
 } from './nodes';
+import { MentionSuggest, type People } from './mention-suggest';
 
 /** Pasting Markdown text (no HTML on the clipboard) inserts it as formatted content. */
 const MarkdownPaste = Extension.create({
@@ -50,8 +51,12 @@ const MarkdownPaste = Extension.create({
  * matches what the backend accepts (`rich.rs`): anything else would be refused on save.
  * `collab` turns off the editor's own undo history, which a shared document must not have.
  */
-export function richExtensions(collab = false): Extensions {
+export function richExtensions(
+  collab = false,
+  opts: { people?: People } = {},
+): Extensions {
   return [
+    ...(opts.people ? [MentionSuggest.configure({ people: opts.people })] : []),
     StarterKit.configure({
       // Imported pages use all six levels; the toolbar offers the first three.
       heading: { levels: [1, 2, 3, 4, 5, 6] },

@@ -27,6 +27,25 @@ names, and avatars next to the live status. What you type is saved a moment late
 Pages offer everything issue descriptions do, plus tables, task lists, info, tip, warning and error panels,
 expandable sections, status labels and dates. Long pages are fine: a page may hold far more than an issue field.
 
+## Images, mentions and attachments
+
+In the editor, **Insert image** uploads a picture into the project and places it in the page; it also appears
+in the page's **attachments**. Below the page, **Attach file** adds any other file. Typing **@** offers the people
+of the project: the mention shows their name and, in a comment, tells them.
+
+A file attached to pages is only shown to people who can read one of those pages: restricting a page restricts
+its files too.
+
+## Comments and labels
+
+Below every page people comment and answer comments (one level of replies). Authors edit their own comments;
+authors and space admins delete them. A deleted comment that was answered stays as _deleted_, so the replies
+keep their context. New comments appear for everyone reading the page at once. Mentioning someone in a comment
+notifies them, but only if they can read the page.
+
+**Labels** are short lower-case words under the title (`How To` becomes `how-to`). Clicking one lists all pages
+with that label.
+
 ## History
 
 **⋯ → Page history** lists the versions of a page, newest first, with their author and time. Choosing a version
@@ -59,5 +78,5 @@ its admins, who can restore them with their children. The home page of a space c
 ## API
 
 Everything above is in the [REST API](/api) under the `wiki` tag: `/workspaces/{id}/wiki/spaces`,
-`/wiki/spaces/{id}/pages`, `/pages/{id}` with `versions`, `restrictions`, `move` and `restore`, and
-`/workspaces/{id}/wiki/search`. Page bodies are the same rich-text documents as issue descriptions.
+`/wiki/spaces/{id}/pages`, `/pages/{id}` with `versions`, `restrictions`, `move`, `restore`, `comments`,
+`attachments` and `labels`, and `/workspaces/{id}/wiki/search` (with `q` and/or `label`). Page bodies are the same rich-text documents as issue descriptions.

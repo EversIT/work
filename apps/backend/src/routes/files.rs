@@ -181,9 +181,33 @@ async fn download_file(
     let (project_id, name, content_type, key, uploader) = row.ok_or(ApiError::NotFound)?;
     // 404 for non-members.
     let (role, restricted) = require_membership(&s.db, user.id, project_id, Role::Viewer).await?;
-    // A member with limited access sees only some lists, so only the files of issues they can
-    // see (in the issue's fields or its activity) or that they uploaded themselves.
-    if restricted && role < Role::Admin && uploader != Some(user.id) {
+    // A file attached to wiki pages is for the readers of those pages: a page can be private or
+    // restricted, and its files must not be readable around that.
+    let pages: Vec<Uuid> =
+        sqlx::query_scalar("SELECT page_id FROM page_attachments WHERE file_id = $1 LIMIT 50")
+            .bind(id)
+            .fetch_all(&s.db)
+            .await?;
+    let on_pages = !pages.is_empty();
+    if on_pages && role < Role::Admin && uploader != Some(user.id) {
+        let mut readable = false;
+        for page in pages {
+            if crate::security::authz::require_page_role(&s.db, user.id, page, Role::Viewer)
+                .await
+                .is_ok()
+            {
+                readable = true;
+                break;
+            }
+        }
+        if !readable {
+            return Err(ApiError::NotFound);
+        }
+    }
+    // Files of pages were decided above. For the rest: a member with limited access sees only
+    // some lists, so only the files of issues they can see (in the issue's fields or its
+    // activity) or that they uploaded themselves.
+    if !on_pages && restricted && role < Role::Admin && uploader != Some(user.id) {
         let vis = visible_cards_sql("c", 3, 4);
         let (seen,): (bool,) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT EXISTS (

@@ -95,6 +95,43 @@ pub async fn create(s: &AppState, n: NewNotification) -> Result<(), sqlx::Error>
     Ok(())
 }
 
+/// An in-app notification about a wiki page (a mention in a comment), live to the recipient.
+pub async fn create_for_page(
+    s: &AppState,
+    recipient: Uuid,
+    workspace_id: Uuid,
+    kind: &'static str,
+    message: String,
+    page_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    if !channel_enabled(s, recipient, "in_app", true).await? {
+        return Ok(());
+    }
+    let id = Uuid::new_v4();
+    let row = sqlx::query(
+        "INSERT INTO notifications (id, recipient_id, workspace_id, type, message, related_resource_type, related_resource_id)
+         VALUES ($1,$2,$3,$4,$5,'page',$6) RETURNING created_at",
+    )
+    .bind(id)
+    .bind(recipient)
+    .bind(workspace_id)
+    .bind(kind)
+    .bind(&message)
+    .bind(page_id)
+    .fetch_one(&s.db)
+    .await?;
+    let created_at: chrono::DateTime<chrono::Utc> = row.get("created_at");
+    s.hub.publish(
+        recipient,
+        json!({
+            "type": "notification", "id": id, "kind": kind, "message": message,
+            "workspace_id": workspace_id, "page_id": page_id, "created_at": created_at,
+        })
+        .to_string(),
+    );
+    Ok(())
+}
+
 async fn card_title(s: &AppState, card_id: Uuid) -> Result<String, sqlx::Error> {
     let t: Option<(Option<String>,)> = sqlx::query_as(
         "SELECT c.data ->> f.slug FROM cards c JOIN fields f ON (f.card_type_id = c.card_type_id OR f.card_type_id IS NULL) AND f.is_title AND f.deleted_at IS NULL WHERE c.id = $1 LIMIT 1")

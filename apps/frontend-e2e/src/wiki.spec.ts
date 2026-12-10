@@ -122,3 +122,85 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await expect(page.getByTestId('wiki-title')).toHaveText('Setup guide');
   await expect(page.getByTestId('wiki-node-Troubleshooting')).toBeVisible();
 });
+
+// A real 1x1 PNG, so the browser can draw it.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('pages get labels, images, attachments and comments with mentions', async ({
+  page,
+}) => {
+  const user = await register(page);
+  await createWorkspaceSpaceList(page);
+  await page.getByTestId('wiki-link').click();
+  await page.getByTestId('wiki-new-space').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Handbook');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByTestId('wiki-title')).toHaveText('Handbook');
+
+  // Labels are normalised and lead to all pages carrying them.
+  await page.getByTestId('wiki-add-label').click();
+  await page.getByTestId('wiki-label-input').fill('How To');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('wiki-label-how-to')).toBeVisible();
+  await page.getByTestId('wiki-label-how-to').click();
+  await expect(page.getByTestId('wiki-label-filter')).toContainText('how-to');
+  await expect(page.getByTestId('wiki-hit-Handbook')).toBeVisible();
+  await page.getByTestId('wiki-hit-Handbook').click();
+
+  // An image inserted from the toolbar is uploaded, attached and shown in the page.
+  await page.getByTestId('wiki-edit').click();
+  await expect(page.getByTestId('collab-status')).toContainText('Live');
+  await page
+    .getByTestId('wiki-editor')
+    .getByRole('textbox', { name: 'Page content' })
+    .click();
+  await page.getByTestId('rich-image-input').setInputFiles({
+    name: 'diagram.png',
+    mimeType: 'image/png',
+    buffer: PNG,
+  });
+  await expect(
+    page.getByTestId('wiki-editor').locator('img.rich-image'),
+  ).toHaveAttribute('src', /^blob:/);
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-done').click();
+  await expect(
+    page.getByTestId('wiki-page').locator('article img, img').first(),
+  ).toHaveAttribute('src', /^blob:/);
+  await expect(page.getByTestId('wiki-attachments')).toContainText(
+    'diagram.png',
+  );
+
+  // A comment with a mention picked after @, and a reply to it.
+  const composer = page.getByTestId('wiki-composer').last();
+  await composer.getByRole('textbox').click();
+  await page.keyboard.type('Thanks @Eve');
+  await expect(page.getByTestId('mention-option').first()).toHaveText(
+    `${user.first} ${user.last}`,
+  );
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('for the diagram.');
+  await page.getByTestId('wiki-post-comment').last().click();
+  const comment = page.getByTestId('wiki-comment').first();
+  await expect(comment).toContainText(
+    `Thanks @${user.first} ${user.last} for the diagram.`,
+  );
+  await comment.getByTestId('wiki-reply').click();
+  await page.getByTestId('wiki-composer').first().getByRole('textbox').click();
+  await page.keyboard.type('You are welcome.');
+  await page.getByTestId('wiki-post-comment').first().click();
+  await expect(page.getByTestId('wiki-comment')).toHaveCount(2);
+
+  // Deleting the first comment keeps its place for the reply.
+  await comment.getByTestId('wiki-delete-comment').first().click();
+  await expect(comment).toContainText('This comment was deleted.');
+  await expect(page.getByTestId('wiki-comment').nth(1)).toContainText(
+    'You are welcome.',
+  );
+});
