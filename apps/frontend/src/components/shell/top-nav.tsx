@@ -13,7 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Bell, ChevronDown, Menu, Plus, Search, Settings } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLogout } from '../../api/generated/auth/auth';
 import { useListNotifications } from '../../api/generated/notifications/notifications';
@@ -25,6 +25,7 @@ import { useCreateIssue } from './create-issue-context';
 import { SearchBox } from './search-box';
 import { Brand, useBranding } from '../brand';
 import { UserAvatar } from './user-avatar';
+import { AppMark, AppSwitcher } from './app-switcher';
 import { useFrontendVersion, useVersionInfo } from '../version';
 import { useCreateProject } from './create-project-context';
 import { useOptionalWorkspaceCtx } from './workspace-context';
@@ -108,7 +109,17 @@ export function TopNav({
 
   const wsKey = ctx?.workspace?.key_prefix;
   const home = wsKey ? routes.workspace(wsKey) : '/';
-  const link = `${buttonVariants({ variant: 'ghost', size: 'sm' })} inline-flex flex-row items-center gap-1`;
+  const pathname = usePathname();
+  // The main areas, the one you are in highlighted.
+  const navLink = (active: boolean) =>
+    `inline-flex h-8 flex-row items-center gap-1 rounded-lg px-3 text-[13px] font-medium transition-colors ${
+      active
+        ? 'bg-surface text-foreground shadow-xs ring-1 ring-separator'
+        : 'text-muted hover:bg-default hover:text-foreground'
+    }`;
+  const link = navLink(false);
+  const inWiki = pathname.startsWith('/wiki');
+  const inProjects = pathname.startsWith('/software');
   const iconLink = buttonVariants({
     variant: 'ghost',
     size: 'sm',
@@ -118,7 +129,7 @@ export function TopNav({
   return (
     <>
       <header
-        className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-surface px-3"
+        className="flex h-13 shrink-0 items-center gap-1 px-3"
         data-testid="top-nav"
       >
         {showMenu && (
@@ -174,16 +185,29 @@ export function TopNav({
             </Dropdown.Popover>
           </Dropdown>
         )}
+        {inWiki && (
+          <Link
+            href={routes.wiki()}
+            className="mr-1 hidden items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-foreground hover:bg-default md:flex"
+            data-testid="wiki-home"
+          >
+            <AppMark app="wiki" />
+            {t('wiki')}
+          </Link>
+        )}
         <nav
-          className="hidden items-center gap-0.5 md:flex"
+          className={`${inWiki ? 'hidden' : 'hidden md:flex'} items-center gap-0.5`}
           aria-label={t('main')}
         >
-          <Link href={home} className={link}>
+          <Link href={home} className={navLink(!inWiki && !inProjects)}>
             {t('yourWork')}
           </Link>
           {ctx && (
             <Dropdown>
-              <Dropdown.Trigger className={link} data-testid="projects-menu">
+              <Dropdown.Trigger
+                className={navLink(inProjects)}
+                data-testid="projects-menu"
+              >
                 {t('projects')}
                 <ChevronDown size={14} />
               </Dropdown.Trigger>
@@ -226,17 +250,9 @@ export function TopNav({
               </Dropdown.Popover>
             </Dropdown>
           )}
-          {ctx && wsKey && (
-            <Link
-              href={routes.wiki()}
-              className={link}
-              data-testid="wiki-link"
-            >
-              {t('wiki')}
-            </Link>
-          )}
         </nav>
-        {ctx && (
+        {/* "Create" makes an issue; the wiki creates spaces and pages in place. */}
+        {ctx && !inWiki && (
           <Button
             size="sm"
             className="ml-1 md:ml-2"
@@ -268,6 +284,7 @@ export function TopNav({
             <Search size={18} />
           </Button>
         )}
+        {ctx && wsKey && <AppSwitcher home={home} />}
         <Tooltip>
           <Tooltip.Trigger>
             <Badge.Anchor>

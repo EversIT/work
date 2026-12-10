@@ -45,7 +45,7 @@ export function WikiHome() {
       />
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-6 pt-14 pb-16 md:px-10">
         <header className="flex flex-col items-center gap-3 text-center">
-          <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-accent-foreground shadow-lg shadow-accent/25">
+          <span className="flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#36b37e] to-[#00875a] text-white shadow-lg shadow-[#00875a]/25">
             <BookOpen size={22} />
           </span>
           <h1

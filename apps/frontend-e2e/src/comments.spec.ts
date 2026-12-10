@@ -16,7 +16,7 @@ test('an author edits their own comment', async ({ page }) => {
   await page.getByTestId('add-comment').click();
   await page
     .getByTestId('comment-editor')
-    .locator('[contenteditable]')
+    .locator('[contenteditable="true"]')
     .fill('First thoughts');
   await page.getByTestId('post-comment').click();
   const comments = page.getByTestId('activities');
@@ -25,7 +25,7 @@ test('an author edits their own comment', async ({ page }) => {
   await comments.getByTestId('edit-comment').click();
   const editor = comments.getByTestId('comment-edit-editor');
   await expect(editor).toContainText('First thoughts');
-  await editor.locator('[contenteditable]').fill('Second thoughts');
+  await editor.locator('[contenteditable="true"]').fill('Second thoughts');
   await comments.getByTestId('comment-edit-save').click();
   await expect(comments.getByTestId('comment-edit')).toBeHidden();
   await expect(comments).toContainText('Second thoughts');
@@ -56,7 +56,7 @@ test('comments appear and disappear live for everybody who has the issue open', 
   await page.getByTestId('add-comment').click();
   await page
     .getByTestId('comment-editor')
-    .locator('[contenteditable]')
+    .locator('[contenteditable="true"]')
     .fill('Seen at once');
   await page.getByTestId('post-comment').click();
   // Shown right away in the writing tab, and pushed to the other.

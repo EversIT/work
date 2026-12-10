@@ -16,6 +16,7 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
+import { confirmAction } from '../ui/confirm-bar';
 
 /** Personal API tokens, like Jira's: shown once, scoped to read or write, revocable. */
 export function ApiTokenSettings() {
@@ -80,7 +81,7 @@ export function ApiTokenSettings() {
                 variant="ghost"
                 aria-label={t('revoke')}
                 onPress={async () => {
-                  if (!window.confirm(t('confirmRevoke'))) return;
+                  if (!(await confirmAction(t('confirmRevoke')))) return;
                   try {
                     await revoke.mutateAsync({ id: tk.id });
                     await qc.invalidateQueries();

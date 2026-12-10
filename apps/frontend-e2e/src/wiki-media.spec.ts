@@ -8,6 +8,8 @@ const PNG =
 async function editablePage(page: Page) {
   await register(page);
   await createWorkspaceSpaceList(page);
+  // The wiki is its own app, reached through the app switcher at the top right.
+  await page.getByTestId('app-switcher').click();
   await page.getByTestId('wiki-link').click();
   await page.getByTestId('wiki-new-space').click();
   const dialog = page.getByRole('dialog');

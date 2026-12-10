@@ -43,8 +43,9 @@ test('sessions: listed with device, ended one by one or all at once, and dead ri
   await expect(otherPage).not.toHaveURL(/\/login/);
   await page.reload();
   await expect(list.locator('li')).toHaveCount(2);
-  page.once('dialog', (d) => d.accept());
   await revokeOthers.click();
+  // The question comes in the bar at the bottom, not as a browser dialog.
+  await page.getByTestId('confirm-yes').click();
   await expect(list.locator('li')).toHaveCount(1);
   await expect(list).toContainText('this device');
   await otherPage.goto('/settings/sessions');

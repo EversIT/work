@@ -71,6 +71,9 @@
   --field-border-focus: #0c66e4;
   --field-foreground: #172b4d;
   --field-placeholder: #758195;
+
+  /* The app's ground, below the sheet the content lies on. */
+  --ground: #f1f2f4;
 }
 
 /* Dark theme (Jira Cloud's dark palette); next-themes sets the `dark` class and `data-theme`. */
@@ -110,6 +113,8 @@
   --field-border-focus: #579dff;
   --field-foreground: #b6c2cf;
   --field-placeholder: #8c9bab;
+
+  --ground: #161a1d;
 }
 
 html {

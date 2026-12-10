@@ -101,7 +101,8 @@ test('Jira-style board: create issues, drag them across statuses, work in the is
   await page.getByTestId('top-search').press('Enter');
   await expect(page.getByTestId('issue-key')).toHaveText(`${key}-2`);
   await page.getByTestId('issue-menu').click();
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('menuitem', { name: 'Delete' }).click();
+  // The question comes in the bar at the bottom, not as a browser dialog.
+  await page.getByTestId('confirm-yes').click();
   await expect(page).toHaveURL(/software\/projects\/[A-Z0-9]+\/summary$/);
 });

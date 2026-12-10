@@ -77,9 +77,10 @@ test('incoming webhook creates an issue; rotating the URL invalidates the old on
   // Rotation.
   await page.getByTestId('workspace-settings-link').click();
   await page.getByTestId('tab-automations').click();
-  page.once('dialog', (x) => x.accept());
   await page.getByTestId('automation-menu-From monitoring').click();
   await page.getByTestId('webhook-url-From monitoring').click();
+  // The question comes in the bar at the bottom, not as a browser dialog.
+  await page.getByTestId('confirm-yes').click();
   const rotated = new URL(await page.getByTestId('secret-value').inputValue());
   expect(rotated.pathname).not.toBe(hook.pathname);
   expect((await call(hook.pathname, { title: 'old' })).status()).toBe(404);

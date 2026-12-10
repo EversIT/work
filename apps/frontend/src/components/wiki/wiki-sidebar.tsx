@@ -25,7 +25,7 @@ import {
 import { body } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { CreatePageDialog } from './create-page-dialog';
+import { useCreatePage } from './create-page';
 import { SpaceAvatar } from './space-avatar';
 import { refreshWiki, useWikiSpaces } from './wiki-api';
 
@@ -47,10 +47,10 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       query: { enabled: !!params.pageId },
     }).data,
   );
-  const [creating, setCreating] = useState(false);
+  const createPage = useCreatePage(space?.id ?? '', space?.key ?? '');
   if (!space)
     return (
-      <div className="h-full bg-surface-secondary" data-testid="wiki-sidebar" />
+      <div className="h-full" data-testid="wiki-sidebar" />
     );
   const where = { workspaceKey, spaceKey: space.key, spaceId: space.id };
   // The way down to the current page stays open.
@@ -60,7 +60,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   ]);
   return (
     <div
-      className="flex h-full flex-col gap-1 bg-surface-secondary/60 px-3 py-4"
+      className="flex h-full flex-col gap-1 py-2 pr-3 pl-1"
       data-testid="wiki-sidebar"
     >
       <Link
@@ -72,7 +72,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <ArrowLeft size={14} />
         {t('allSpaces')}
       </Link>
-      <div className="my-2 flex items-center gap-3 rounded-xl border border-border bg-surface p-2.5 shadow-xs">
+      <div className="my-2 flex items-center gap-3 rounded-xl border border-separator bg-surface p-2.5 shadow-xs">
         <SpaceAvatar spaceKey={space.key} className="size-10 text-xs" />
         <div className="min-w-0 flex-1">
           <p
@@ -89,20 +89,21 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <Link
         href={routes.wikiTrash(space.key)}
         onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-lg px-2 text-sm text-muted hover:bg-default hover:text-foreground"
+        className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-[13px] text-muted transition-colors hover:bg-default hover:text-foreground"
         data-testid="wiki-trash-link"
       >
         <Trash2 size={14} />
         {t('trash')}
       </Link>
       <div className="flex items-center justify-between px-2 pt-3 pb-1">
-        <p className="text-xs font-semibold uppercase tracking-wider text-muted">{t('pages')}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted/80">{t('pages')}</p>
         <Button
           isIconOnly
           size="sm"
           variant="ghost"
           aria-label={t('newPage')}
-          onPress={() => setCreating(true)}
+          isPending={createPage.pending}
+          onPress={() => void createPage.create()}
           data-testid="wiki-new-page"
         >
           <Plus size={16} />
@@ -122,14 +123,6 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
           onNavigate={onNavigate}
         />
       </nav>
-      {creating && (
-        <CreatePageDialog
-          spaceId={space.id}
-          spaceKey={space.key}
-          isOpen
-          onClose={() => setCreating(false)}
-        />
-      )}
     </div>
   );
 }
@@ -247,10 +240,10 @@ function Node({
         }}
         onDragLeave={() => setDrop(null)}
         onDrop={(e) => void onDrop(e)}
-        className={`group relative flex h-8 items-center gap-1 rounded-lg pr-2 text-sm transition-colors ${
+        className={`group relative flex h-8 items-center gap-1 rounded-lg pr-2 text-[13px] transition-colors ${
           active
-            ? 'bg-accent-soft font-medium text-accent before:absolute before:inset-y-1.5 before:-left-0.5 before:w-0.5 before:rounded-full before:bg-accent'
-            : 'text-foreground/85 hover:bg-default hover:text-foreground'
+            ? 'bg-surface font-medium text-foreground shadow-xs ring-1 ring-separator'
+            : 'text-foreground/80 hover:bg-default hover:text-foreground'
         } ${drop === 'into' ? 'ring-2 ring-accent' : ''}`}
         style={{ paddingLeft: depth * 16 + 4 }}
         data-testid={`wiki-node-${page.title}`}

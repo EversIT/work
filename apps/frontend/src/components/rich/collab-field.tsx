@@ -378,6 +378,7 @@ function Editing({
           uploadImage={uploadImage}
           onBlur={() => void saveRef.current()}
           status={page ? state : undefined}
+          placeholder={people ? text.placeholderMention : text.placeholder}
         />
       </Plate>
     </div>

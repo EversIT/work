@@ -1,10 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createWorkspaceSpaceList, login, register } from './helpers';
 
+/** A page just created opens for editing with its title selected: typing names it. */
 async function newPage(page: Page, title: string) {
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Title').fill(title);
-  await dialog.getByRole('button', { name: 'Create' }).click();
+  const input = page.getByTestId('wiki-title-input');
+  await expect(input).toHaveValue('Untitled page');
+  await expect(input).toBeFocused();
+  await page.keyboard.type(title);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId(`wiki-node-${title}`)).toBeVisible();
   await expect(page.getByTestId('wiki-editor')).toBeVisible();
   await expect(page.getByTestId('collab-status')).toContainText('Live');
 }
@@ -17,6 +21,8 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await createWorkspaceSpaceList(page);
 
   // The wiki of the project starts empty; a space is created with a suggested key.
+  // The wiki is its own app, reached through the app switcher at the top right.
+  await page.getByTestId('app-switcher').click();
   await page.getByTestId('wiki-link').click();
   await expect(page.getByTestId('wiki-home-title')).toHaveText('Wiki');
   await page.getByTestId('wiki-new-space').click();
@@ -113,7 +119,8 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await page.goto(url);
   await page.getByTestId('wiki-more').click();
   await page.getByRole('menuitem', { name: 'Move to trash' }).click();
-  await page.getByTestId('wiki-delete-confirm').click();
+  // No question first; the notice could take it back.
+  await expect(page.getByText('“Setup guide” was moved to the trash.')).toBeVisible();
   await expect(page.getByTestId('wiki-node-Setup guide')).toHaveCount(0);
   await page.getByTestId('wiki-trash-link').click();
   await page.getByTestId('wiki-restore-Setup guide').click();
@@ -134,6 +141,8 @@ test('pages get labels, images, attachments and comments with mentions', async (
 }) => {
   const user = await register(page);
   await createWorkspaceSpaceList(page);
+  // The wiki is its own app, reached through the app switcher at the top right.
+  await page.getByTestId('app-switcher').click();
   await page.getByTestId('wiki-link').click();
   await page.getByTestId('wiki-new-space').click();
   const dialog = page.getByRole('dialog');

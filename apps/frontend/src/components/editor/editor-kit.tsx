@@ -362,12 +362,15 @@ export function editorPlugins({
         insertBefore: { keys: 'mod+shift+enter' },
       },
     }),
+    // Pages hint in the empty line the cursor is on; small editors show one hint for the whole
+    // field, also before it is clicked (see `EditorFrame`).
     BlockPlaceholderPlugin.configure({
       options: {
         className:
           'before:absolute before:cursor-text before:text-muted-foreground/80 before:content-[attr(placeholder)]',
         placeholders: { [KEYS.p]: placeholder },
-        query: ({ path }) => path.length === 1,
+        query: ({ editor, path }) =>
+          path.length === 1 && (document || editor.children.length > 1),
       },
     }),
 

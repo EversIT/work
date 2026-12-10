@@ -40,6 +40,7 @@ import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { CompleteSprintDialog, StartSprintDialog } from './sprint-dialogs';
 import { invalidateCards, prefetchCard } from '../../lib/query';
+import { confirmAction } from '../ui/confirm-bar';
 
 type Section = { id: string | null; sprint?: SprintOut; cards: CardOut[] };
 
@@ -333,7 +334,7 @@ export function BacklogPage({
                       <Dropdown.Menu
                         aria-label={t('sprintMenu')}
                         onAction={async () => {
-                          if (!window.confirm(t('confirmDeleteSprint'))) return;
+                          if (!(await confirmAction(t('confirmDeleteSprint')))) return;
                           try {
                             await delSprint.mutateAsync({
                               id: sec.sprint?.id ?? '',

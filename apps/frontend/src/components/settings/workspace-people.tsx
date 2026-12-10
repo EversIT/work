@@ -36,6 +36,7 @@ import {
   Stagger,
   nth,
 } from '../ui/settings';
+import { confirmAction } from '../ui/confirm-bar';
 
 const RANK: Record<string, number> = {
   viewer: 0,
@@ -192,7 +193,7 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
                     aria-label={t('removeMember')}
                     onPress={async () => {
                       if (
-                        !window.confirm(
+                        !await confirmAction(
                           mine ? t('confirmLeave') : t('confirmRemove'),
                         )
                       )

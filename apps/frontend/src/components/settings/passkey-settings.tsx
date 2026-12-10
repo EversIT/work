@@ -17,6 +17,7 @@ import { createPasskey } from '../../lib/passkeys';
 import { FormDialog } from '../ui/form-dialog';
 import { TextInput } from '../ui/inputs';
 import { Panel } from '../ui/settings';
+import { confirmAction } from '../ui/confirm-bar';
 
 /** Passkeys: sign in with a fingerprint, face or security key instead of a password. */
 export function PasskeySettings({
@@ -74,7 +75,7 @@ export function PasskeySettings({
                 variant="ghost"
                 aria-label={t('remove')}
                 onPress={async () => {
-                  if (!window.confirm(t('confirmRemove'))) return;
+                  if (!(await confirmAction(t('confirmRemove')))) return;
                   try {
                     await remove.mutateAsync({ id: k.id });
                     await qc.invalidateQueries();

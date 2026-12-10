@@ -43,7 +43,7 @@ test('changes work in the page, and a reload starts over', async ({ page }) => {
   await page.getByTestId('add-comment').click();
   await page
     .getByTestId('comment-editor')
-    .locator('[contenteditable]')
+    .locator('[contenteditable="true"]')
     .fill('Looks good to me');
   await page.getByTestId('post-comment').click();
   await expect(page.getByTestId('activities')).toContainText(
@@ -138,7 +138,7 @@ test('a comment can be edited, and the edit keeps its place', async ({
   // Only one comment is in edit mode, so the editor needs no text to be found by.
   await comments
     .getByTestId('comment-edit-editor')
-    .locator('[contenteditable]')
+    .locator('[contenteditable="true"]')
     .fill('Edited: start with the ideal line');
   await comments.getByTestId('comment-edit-save').click();
   await expect(comments.getByTestId('comment-edit')).toBeHidden();

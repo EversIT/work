@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Dropdown, Spinner } from '@heroui/react';
+import { Button, Dropdown, Spinner, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Check,
@@ -16,11 +16,12 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PageOut } from '../../api/generated/model';
 import {
   deleteWikiPage,
   getGetWikiPageQueryKey,
+  restoreWikiPage,
   updateWikiPage,
   useGetWikiPage,
 } from '../../api/generated/wiki/wiki';
@@ -33,8 +34,7 @@ import { CollabField } from '../rich/lazy';
 import { pageTextClass, RichView } from '../rich/rich-view';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { JiraDialog } from '../ui/jira-dialog';
-import { CreatePageDialog } from './create-page-dialog';
+import { useCreatePage } from './create-page';
 import { RestrictionsDialog } from './restrictions-dialog';
 import { SpaceAvatar } from './space-avatar';
 import { pageEndpoints, refreshWiki, useWikiSpaces } from './wiki-api';
@@ -193,11 +193,45 @@ function Header({
   const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   const router = useRouter();
-  const [dialog, setDialog] = useState<
-    'child' | 'restrictions' | 'delete' | null
-  >(null);
+  const tc = useTranslations('common');
+  const [dialog, setDialog] = useState<'restrictions' | null>(null);
   const [title, setTitle] = useState(page.title);
   const [titleError, setTitleError] = useState(false);
+  const createPage = useCreatePage(page.space_id, spaceKey);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const search = useSearchParams();
+  const isNew = search.get('new') === '1';
+
+  // A page just created opens with its made-up title selected: typing replaces it.
+  useEffect(() => {
+    if (!isNew || !editing) return;
+    titleRef.current?.focus();
+    titleRef.current?.select();
+  }, [isNew, editing]);
+
+  // Straight to the trash, no question first: the notice offers to take it back.
+  const moveToTrash = async () => {
+    await deleteWikiPage(page.id);
+    await refreshWiki(qc, page.space_id);
+    const parent = page.ancestors.at(-1);
+    router.push(
+      parent
+        ? routes.wikiPage(spaceKey, parent.id, parent.title)
+        : routes.wikiSpace(spaceKey),
+    );
+    toast(t('movedToTrash', { title: page.title }), {
+      timeout: 8000,
+      actionProps: {
+        children: tc('undo'),
+        variant: 'tertiary',
+        onPress: async () => {
+          await restoreWikiPage(page.id);
+          await refreshWiki(qc, page.space_id);
+          router.push(routes.wikiPage(spaceKey, page.id, page.title));
+        },
+      },
+    });
+  };
   const author = ctx.members.find((m) => m.user_id === page.updated_by);
 
   const saveTitle = async () => {
@@ -220,6 +254,7 @@ function Header({
       <div className="flex items-start gap-3">
         {editing ? (
           <input
+            ref={titleRef}
             aria-label={t('pageTitle')}
             value={title}
             maxLength={255}
@@ -281,7 +316,9 @@ function Header({
                     router.push(
                       routes.wikiHistory(spaceKey, page.id),
                     );
-                  else setDialog(key as 'child' | 'restrictions' | 'delete');
+                  else if (key === 'child') void createPage.create(page.id);
+                  else if (key === 'delete') void moveToTrash();
+                  else if (key === 'restrictions') setDialog('restrictions');
                 }}
               >
                 {[
@@ -362,51 +399,8 @@ function Header({
         )}
       </div>
       <PageLabels page={page} />
-      {dialog === 'child' && (
-        <CreatePageDialog
-          spaceId={page.space_id}
-          spaceKey={spaceKey}
-          parentId={page.id}
-          isOpen
-          onClose={() => setDialog(null)}
-        />
-      )}
       {dialog === 'restrictions' && (
         <RestrictionsDialog page={page} onClose={() => setDialog(null)} />
-      )}
-      {dialog === 'delete' && (
-        <JiraDialog
-          isOpen
-          onClose={() => setDialog(null)}
-          title={t('deleteTitle')}
-          size="sm"
-          footer={
-            <>
-              <Button variant="tertiary" onPress={() => setDialog(null)}>
-                {t('cancel')}
-              </Button>
-              <Button
-                variant="danger"
-                data-testid="wiki-delete-confirm"
-                onPress={async () => {
-                  await deleteWikiPage(page.id);
-                  setDialog(null);
-                  await refreshWiki(qc, page.space_id);
-                  const parent = page.ancestors.at(-1);
-                  router.push(
-                    parent
-                      ? routes.wikiPage(spaceKey, parent.id, parent.title)
-                      : routes.wikiSpace(spaceKey),
-                  );
-                }}
-              >
-                {t('delete')}
-              </Button>
-            </>
-          }
-        >
-          <p className="text-sm">{t('deleteText', { title: page.title })}</p>
-        </JiraDialog>
       )}
     </header>
   );

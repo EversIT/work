@@ -166,44 +166,39 @@ export function IssueActivity({
         <div className="flex gap-3">
           {ctx.me && <UserAvatar user={ctx.me} />}
           <div className="min-w-0 flex-1">
-            {!composing ? (
-              <Button
-                onPress={() => setComposing(true)}
-                data-testid="add-comment"
-                variant="tertiary"
-                size="md"
-                className="w-full justify-start font-normal text-muted"
-              >
-                {t('addComment')}
-              </Button>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <RichEditor
-                  key={editorKey}
-                  label={t('comment')}
-                  value={doc}
-                  onChange={setDoc}
-                  testId="comment-editor"
-                  people={people}
+            {/* The field is there at once; its buttons come when you start writing in it. */}
+            <div
+              className="flex flex-col gap-2"
+              data-testid="add-comment"
+              onFocusCapture={() => setComposing(true)}
+            >
+              <RichEditor
+                key={editorKey}
+                label={t('comment')}
+                value={doc}
+                onChange={setDoc}
+                testId="comment-editor"
+                people={people}
+              />
+              {composing && isEmptyDoc(doc) && (
+                <ReplyChips
+                  cardId={cardId}
+                  onPick={(text) => {
+                    setDoc(toDoc(text));
+                    setEditorKey((k) => k + 1);
+                  }}
                 />
-                {isEmptyDoc(doc) && (
-                  <ReplyChips
-                    cardId={cardId}
-                    onPick={(text) => {
-                      setDoc(toDoc(text));
-                      setEditorKey((k) => k + 1);
-                    }}
-                  />
-                )}
-                {files.length > 0 && (
-                  <ul className="flex flex-wrap gap-1">
-                    {files.map((f) => (
-                      <Chip key={f.id} size="sm">
-                        <Chip.Label>{f.name}</Chip.Label>
-                      </Chip>
-                    ))}
-                  </ul>
-                )}
+              )}
+              {files.length > 0 && (
+                <ul className="flex flex-wrap gap-1">
+                  {files.map((f) => (
+                    <Chip key={f.id} size="sm">
+                      <Chip.Label>{f.name}</Chip.Label>
+                    </Chip>
+                  ))}
+                </ul>
+              )}
+              {(composing || files.length > 0) && (
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
@@ -266,8 +261,8 @@ export function IssueActivity({
                     {t('attach')}
                   </Button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}

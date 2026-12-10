@@ -3,7 +3,6 @@
 import {
   Button,
   Dropdown,
-  Modal,
   Spinner,
   buttonVariants,
   toast,
@@ -53,7 +52,7 @@ import { IssueTypeIcon, Lozenge, stageKind } from '../jira/issue-ui';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { usePeople } from '../rich/use-people';
-import { JiraDialog } from '../ui/jira-dialog';
+import { JiraDialog, PanelCloseButton } from '../ui/jira-dialog';
 import { Panel } from '../ui/settings';
 import { SimpleSelect } from '../ui/inputs';
 import { AiAssistant } from './ai-assistant';
@@ -64,6 +63,7 @@ import { FieldEditor } from './field-editor';
 import { IssueActivity } from './issue-activity';
 import { InlineTitle } from './inline-title';
 import { LinkedIssues } from './linked-issues';
+import { confirmAction } from '../ui/confirm-bar';
 
 /** Details-panel order, like Jira's right-hand column. */
 const DETAIL_ORDER = [
@@ -569,7 +569,7 @@ export function IssueView({
             aria-label={t('more')}
             onAction={async (key) => {
               if (key !== 'delete') return;
-              if (!window.confirm(t('confirmDelete'))) return;
+              if (!(await confirmAction(t('confirmDelete')))) return;
               try {
                 await del.mutateAsync({ id: card.id });
                 await invalidateCards(qc);
@@ -649,12 +649,13 @@ export function IssueView({
       title={card ? `${card.key}` : t('loading')}
       size="xl"
       testId="issue-dialog"
+      focusField={false}
       header={
-        <div className="flex items-center justify-between px-6 pb-2 pt-4">
+        <div className="flex items-center justify-between border-separator border-b px-5 py-2.5">
           {crumb ?? <span />}
           <div className="flex items-center gap-1">
             {actions}
-            <Modal.CloseTrigger className="static ml-1" />
+            <PanelCloseButton onClose={onClose} className="ml-1" />
           </div>
         </div>
       }

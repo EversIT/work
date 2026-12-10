@@ -98,11 +98,12 @@ test('API tokens: created once, work with Bearer and Jira-style Basic auth, read
   ).toBe(403);
 
   // Revoking is immediate.
-  page.once('dialog', (d) => d.accept());
   await list
     .locator('li', { hasText: 'CI pipeline' })
     .getByRole('button', { name: 'Revoke' })
     .click();
+  // The question comes in the bar at the bottom, not as a browser dialog.
+  await page.getByTestId('confirm-yes').click();
   await expect(list).not.toContainText('CI pipeline');
   expect(
     (

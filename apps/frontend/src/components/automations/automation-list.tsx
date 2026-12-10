@@ -40,6 +40,7 @@ import { ReadonlyField, TextInput } from '../ui/inputs';
 import { Panel } from '../ui/settings';
 import { Runs } from './parts';
 import { useAiStatus } from '../../lib/ai';
+import { confirmAction } from '../ui/confirm-bar';
 
 /**
  * The rules of a workspace, or of one project. Creating or editing a rule opens its own page (the
@@ -97,7 +98,7 @@ export function AutomationList({
   const runsAutomation = items.find((a) => a.id === runsFor);
 
   const rotateWebhook = async (a: AutomationOut) => {
-    if (a.has_webhook && !window.confirm(t('confirmRotate'))) return;
+    if (a.has_webhook && !(await confirmAction(t('confirmRotate')))) return;
     try {
       const r = await regenerateWebhookToken(a.id);
       if (r.status === 200)
@@ -125,7 +126,7 @@ export function AutomationList({
     }
   };
   const remove = async (a: AutomationOut) => {
-    if (!window.confirm(t('confirmDelete'))) return;
+    if (!(await confirmAction(t('confirmDelete')))) return;
     try {
       await del.mutateAsync({ id: a.id });
       await refresh();

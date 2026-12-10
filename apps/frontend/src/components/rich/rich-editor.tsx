@@ -47,6 +47,7 @@ export function EditorFrame({
   testId,
   onBlur,
   status,
+  placeholder,
 }: {
   editor: PlateEditor;
   label: string;
@@ -59,6 +60,8 @@ export function EditorFrame({
   onBlur?: () => void;
   /** Shown at the end of a page's toolbar: who else is editing, and whether it is saved. */
   status?: ReactNode;
+  /** The hint in an empty small editor, shown before it is clicked too (a page hints per block). */
+  placeholder?: string;
 }) {
   // Escape belongs to the editor's own popup while one is open (link bar, `@`/`/` list, a menu):
   // the dialog around the editor (an issue) must not take it first and close, with the draft.
@@ -137,6 +140,7 @@ export function EditorFrame({
                 aria-label={label}
                 onBlur={onBlur}
                 {...fileDrop}
+                placeholder={placeholder}
                 className="rich-prose min-h-24 px-4 py-3"
               />
             </EditorContainer>
@@ -196,6 +200,7 @@ export function RichEditor({
         people={people}
         uploadImage={uploadImage}
         testId={testId}
+        placeholder={people ? t('placeholderMention') : t('placeholder')}
       />
     </Plate>
   );

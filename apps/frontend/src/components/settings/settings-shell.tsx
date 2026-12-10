@@ -28,15 +28,15 @@ function NavLink({
       href={item.href}
       data-testid={`${item.testId}${suffix}`}
       aria-current={active ? 'page' : undefined}
-      className={`group relative flex h-10 shrink-0 items-center gap-2.5 md:h-9 rounded-md px-3 text-sm transition-colors duration-150 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:origin-center before:scale-y-0 before:rounded-full before:bg-accent before:transition-transform before:duration-200 aria-[current=page]:before:scale-y-100 ${
+      className={`group relative flex h-10 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 md:h-8 ${
         active
-          ? 'bg-accent-soft font-medium text-accent'
+          ? 'bg-surface font-medium text-foreground shadow-xs ring-1 ring-separator'
           : 'text-muted hover:bg-default hover:text-foreground'
       }`}
     >
       <Icon
         size={16}
-        className="transition-transform duration-150 group-hover:scale-110"
+        className={`transition-transform duration-150 group-hover:scale-110 ${active ? 'text-accent' : ''}`}
       />
       <span className="truncate">{item.label}</span>
     </Link>
@@ -70,18 +70,18 @@ export function SettingsShell({
 }) {
   const all = groups.flatMap((g) => g.items);
   return (
-    <div className="flex min-h-[calc(100vh-3.5rem)]">
-      <aside className="sticky top-0 hidden h-[calc(100vh-3.5rem)] w-64 shrink-0 flex-col gap-3 overflow-y-auto border-r border-separator bg-surface-secondary p-3 md:flex">
+    <div className="flex min-h-[calc(100dvh-3.75rem)]">
+      <aside className="sticky top-0 hidden h-[calc(100dvh-3.75rem)] w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-l-xl border-r border-separator bg-surface-secondary/50 p-3 md:flex">
         <Link
           href={back.href}
           data-testid={back.testId}
-          className="flex h-8 items-center gap-2 rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-default hover:text-foreground"
+          className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-default hover:text-foreground"
         >
           <ArrowLeft size={14} />
           {back.label}
         </Link>
-        <div className="flex items-center gap-2.5 px-1">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent-hover to-accent text-sm font-bold text-accent-foreground">
+        <div className="flex items-center gap-2.5 rounded-xl border border-separator bg-surface p-2.5 shadow-xs">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent-hover to-accent text-sm font-bold text-accent-foreground shadow-sm">
             {identity.initials}
           </span>
           <div className="min-w-0">
@@ -95,7 +95,7 @@ export function SettingsShell({
           {groups.map((g) => (
             // Jira's tree: every group can be folded; the one holding the open page starts open.
             <details key={g.label} open className="group/section">
-              <summary className="jira-eyebrow flex h-7 cursor-pointer list-none items-center justify-between rounded-md px-3 hover:bg-default [&::-webkit-details-marker]:hidden">
+              <summary className="flex h-7 cursor-pointer list-none items-center justify-between rounded-lg px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted/80 hover:bg-default [&::-webkit-details-marker]:hidden">
                 {g.label}
                 <ChevronDown
                   size={14}

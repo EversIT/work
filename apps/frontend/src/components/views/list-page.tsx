@@ -52,6 +52,7 @@ import { CompleteSprintDialog } from './sprint-dialogs';
 import { TableView } from './table-view';
 import type { ViewOptions } from './types';
 import { invalidateCards, invalidateList, prefetchCard } from '../../lib/query';
+import { confirmAction } from '../ui/confirm-bar';
 
 const PAGE = 50;
 
@@ -378,6 +379,7 @@ export function ListPage({
         <div className="w-36">
           <SimpleSelect
             label={t('type.label')}
+            hideLabel
             value={typeFilter ?? '__all'}
             onChange={(v) => setTypeFilter(!v || v === '__all' ? null : v)}
             options={[
@@ -527,7 +529,7 @@ export function ListPage({
                     toast.danger(t('lastView'));
                     return;
                   }
-                  if (!window.confirm(t('confirmDeleteView'))) return;
+                  if (!(await confirmAction(t('confirmDeleteView')))) return;
                   try {
                     await deleteView.mutateAsync({ id: view.id });
                     setParam('view', null);

@@ -44,9 +44,15 @@ function NavItem({
       href={href}
       data-testid={testId}
       aria-current={active ? 'page' : undefined}
-      className={`flex h-8 items-center gap-2.5 rounded-sm px-2 text-sm ${active ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-default'}`}
+      className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
+        active
+          ? 'bg-surface font-medium text-foreground shadow-xs ring-1 ring-separator'
+          : 'text-muted hover:bg-default hover:text-foreground'
+      }`}
     >
-      <Icon size={16} />
+      <span className={active ? 'text-accent' : ''}>
+        <Icon size={16} />
+      </span>
       <span className="truncate">{children}</span>
     </Link>
   );
@@ -75,26 +81,26 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const activeView = search.get('view') ?? list?.views[0]?.id;
   if (!list || !brief || !slug)
     return (
-      <div className="h-full bg-surface-secondary" data-testid="side-nav" />
+      <div className="h-full" data-testid="side-nav" />
     );
 
   const board = routes.project(wsKey, slug);
   return (
     <div
-      className="flex h-full flex-col gap-3 bg-surface-secondary p-3"
+      className="flex h-full flex-col gap-3 py-2 pr-3 pl-1"
       data-testid="side-nav"
     >
       <Link
         href={base}
         onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-sm px-2 text-xs font-medium text-muted hover:bg-default"
+        className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-default hover:text-foreground"
         data-testid="back-to-projects"
       >
         <ArrowLeft size={14} />
         {t('allProjects')}
       </Link>
-      <div className="flex items-center gap-2.5 px-1">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-gradient-to-br from-accent-hover to-accent text-sm font-bold text-white">
+      <div className="flex items-center gap-2.5 rounded-xl px-1.5 py-1">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent-hover to-accent text-sm font-bold text-white shadow-sm">
           {brief.name.slice(0, 2).toUpperCase()}
         </span>
         <div className="min-w-0">
@@ -112,7 +118,9 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
       <nav aria-label={t('project')} className="flex flex-col gap-0.5">
-        <p className="jira-eyebrow px-2 pb-1 pt-2">{t('planning')}</p>
+        <p className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted/80">
+          {t('planning')}
+        </p>
         {list.views
           .filter((v) => v.type === 'gantt')
           .map((v) => (
@@ -157,7 +165,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
             );
           })}
       </nav>
-      <div className="my-1 border-t border-border" />
+      <div className="mx-2.5 my-1 border-t border-separator" />
       <NavItem
         href={routes.projectSettings(wsKey, slug)}
         active={pathname.includes('/settings')}
