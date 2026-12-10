@@ -327,3 +327,30 @@ body {
   margin: 0.5rem 0;
   padding: 0.5rem 0.75rem;
 }
+
+/* Other people's carets and selections in a shared editor (colour set per person inline). */
+.ProseMirror .collaboration-carets__caret {
+  border-left: 2px solid;
+  margin-left: -1px;
+  margin-right: -1px;
+  pointer-events: none;
+  position: relative;
+  word-break: normal;
+}
+.ProseMirror .collaboration-carets__label {
+  border-radius: 3px 3px 3px 0;
+  color: #fff;
+  font-size: 0.7rem;
+  font-style: normal;
+  font-weight: 600;
+  left: -2px;
+  line-height: normal;
+  padding: 0.05rem 0.3rem;
+  position: absolute;
+  top: -1.35em;
+  user-select: none;
+  white-space: nowrap;
+}
+.ProseMirror .collaboration-carets__label::after {
+  content: attr(data-name);
+}

@@ -88,6 +88,20 @@ test('two people edit one description at the same time and both see it live', as
     'Hello from A',
   );
 
+  // Each side sees the other editor (the same person in a second browser counts as one more
+  // editor) with the name the server knows, and where their caret is.
+  const name = `${user.first} ${user.last}`;
+  await expect(b.getByTestId('collab-peer')).toHaveCount(1);
+  await expect(b.getByTestId('collab-peers')).toHaveAttribute(
+    'aria-label',
+    `Also editing: ${name}`,
+  );
+  await expect(b.getByTestId('collab-caret')).toHaveAttribute(
+    'data-name',
+    name,
+  );
+  await expect(a.getByTestId('collab-peer')).toHaveCount(1);
+
   // B continues in the middle of the live document; A sees it, and nothing is lost or doubled.
   await b.getByRole('textbox', { name: 'Description' }).click();
   await other.keyboard.press('Control+End');
@@ -103,6 +117,11 @@ test('two people edit one description at the same time and both see it live', as
   await b.getByTestId('rich-bold').click();
   await other.keyboard.type('X');
   await expect(a.locator('strong')).toHaveText('X');
+
+  // Leaving the issue takes the other's avatar and caret away at once.
+  await other.goto('/');
+  await expect(a.getByTestId('collab-peer')).toHaveCount(0);
+  await expect(a.getByTestId('collab-caret')).toHaveCount(0);
 
   // The text is saved into the card: a fresh visit shows it without any live session.
   await expect(a.getByTestId('collab-status')).toContainText('saved', {

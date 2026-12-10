@@ -2,12 +2,19 @@
 
 import type { JSONContent } from '@tiptap/core';
 import Collaboration from '@tiptap/extension-collaboration';
+import CollaborationCaret from '@tiptap/extension-collaboration-caret';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { initials, type Peer } from '../../lib/presence';
 import { isEmptyDoc, toDoc } from '../../lib/rich';
 import { richExtensions } from './extensions';
-import { CollabClient, FRAGMENT, type CollabStatus } from './collab-client';
+import {
+  CollabClient,
+  FRAGMENT,
+  cardEndpoints,
+  type CollabStatus,
+} from './collab-client';
 import { RichView } from './rich-view';
 import { editorClass, Toolbar } from './rich-editor';
 
@@ -16,7 +23,7 @@ const SAVE_AFTER_MS = 1500;
 type Labels = Record<
   'live' | 'offline' | 'connecting' | 'saving' | 'saved',
   string
->;
+> & { alsoEditing: (names: string) => string };
 type SaveState = 'idle' | 'saving' | 'saved';
 
 /**
@@ -64,6 +71,7 @@ export function CollabField({
     connecting: t('connecting'),
     saving: t('saving'),
     saved: t('saved'),
+    alsoEditing: (names) => t('alsoEditing', { names }),
   };
   return (
     <Session
@@ -99,6 +107,7 @@ function Session({
   const [client, setClient] = useState<CollabClient | null>(null);
   const [status, setStatus] = useState<CollabStatus>('connecting');
   const [saved, setSaved] = useState<SaveState>('idle');
+  const [peers, setPeers] = useState<Peer[]>([]);
   // The seed is read when a session starts, not on every render.
   const valueRef = useRef(value);
   useEffect(() => {
@@ -107,11 +116,16 @@ function Session({
 
   useEffect(() => {
     let cancelled = false;
-    const c = new CollabClient(cardId, slug, () => toDoc(valueRef.current), {
-      onStatus: (s) => !cancelled && setStatus(s),
-      onReset: () => !cancelled && onReset(),
-      onLocalChange: () => !cancelled && setSaved('idle'),
-    });
+    const c = new CollabClient(
+      cardEndpoints(cardId, slug),
+      () => toDoc(valueRef.current),
+      {
+        onStatus: (s) => !cancelled && setStatus(s),
+        onReset: () => !cancelled && onReset(),
+        onLocalChange: () => !cancelled && setSaved('idle'),
+        onPeers: (p) => !cancelled && setPeers(p),
+      },
+    );
     c.start().then(
       () => (cancelled ? c.stop() : setClient(c)),
       () => !cancelled && setStatus('offline'),
@@ -143,6 +157,7 @@ function Session({
       saved={saved}
       setSaved={setSaved}
       onSave={onSave}
+      peers={peers}
       text={text}
     />
   );
@@ -155,6 +170,7 @@ function Editing({
   saved,
   setSaved,
   onSave,
+  peers,
   text,
 }: {
   label: string;
@@ -163,6 +179,7 @@ function Editing({
   saved: SaveState;
   setSaved: (s: SaveState) => void;
   onSave: (doc: JSONContent | null) => Promise<void>;
+  peers: Peer[];
   text: Labels;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -198,6 +215,13 @@ function Editing({
       extensions: [
         ...richExtensions(true),
         Collaboration.configure({ document: client.doc, field: FRAGMENT }),
+        // Draws the others' carets and selections from the awareness. Their name and colour come
+        // from the server; what we set as our own `user` is never sent.
+        CollaborationCaret.configure({
+          provider: { awareness: client.awareness },
+          user: {},
+          render: caret,
+        }),
       ],
       immediatelyRender: false,
       editorProps: {
@@ -239,27 +263,90 @@ function Editing({
     <div data-testid={`collab-${label}`}>
       <div className="mb-1 flex items-center justify-between">
         <p className="text-xs font-semibold text-muted">{label}</p>
-        <p
-          className="text-xs text-muted"
-          aria-live="polite"
-          data-testid="collab-status"
-        >
-          {status === 'live'
-            ? text.live
-            : status === 'offline'
-              ? text.offline
-              : text.connecting}
-          {saved === 'saving'
-            ? ` · ${text.saving}`
-            : saved === 'saved'
-              ? ` · ${text.saved}`
-              : ''}
-        </p>
+        <div className="flex items-center gap-2">
+          <Peers peers={peers} label={text.alsoEditing} />
+          <p
+            className="text-xs text-muted"
+            aria-live="polite"
+            data-testid="collab-status"
+          >
+            {status === 'live'
+              ? text.live
+              : status === 'offline'
+                ? text.offline
+                : text.connecting}
+            {saved === 'saving'
+              ? ` · ${text.saving}`
+              : saved === 'saved'
+                ? ` · ${text.saved}`
+                : ''}
+          </p>
+        </div>
       </div>
       <div className="overflow-hidden rounded-sm border border-field-border bg-surface focus-within:border-accent">
         <Toolbar editor={editor} history={false} />
-        <EditorContent editor={editor} className={editorClass} />
+        {/* Room above the first line for the name tags of others' carets. */}
+        <EditorContent editor={editor} className={`${editorClass} pt-5`} />
       </div>
     </div>
+  );
+}
+
+/**
+ * Another person's caret. The name is drawn by CSS from `data-name`, so it is not part of the
+ * editor's text: it cannot be selected or copied and does not show up in the field's content.
+ */
+function caret(user: Record<string, unknown>): HTMLElement {
+  const color =
+    typeof user.color === 'string' && /^#[0-9a-f]{6}$/i.test(user.color)
+      ? user.color
+      : '#626f86';
+  const el = document.createElement('span');
+  el.className = 'collaboration-carets__caret';
+  el.style.borderColor = color;
+  el.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.className = 'collaboration-carets__label';
+  label.style.backgroundColor = color;
+  label.dataset.name = typeof user.name === 'string' ? user.name : '';
+  label.dataset.testid = 'collab-caret';
+  el.append(label);
+  return el;
+}
+
+/** The people editing this field right now, as small coloured avatars (like the carets). */
+function Peers({
+  peers,
+  label,
+}: {
+  peers: Peer[];
+  label: (names: string) => string;
+}) {
+  if (peers.length === 0) return null;
+  const names = peers.map((p) => p.name).join(', ');
+  const shown = peers.slice(0, 4);
+  return (
+    <output
+      className="flex -space-x-1.5"
+      aria-label={label(names)}
+      title={label(names)}
+      data-testid="collab-peers"
+    >
+      {shown.map((p) => (
+        <span
+          key={p.id}
+          className="flex size-5 items-center justify-center rounded-full text-[0.6rem] font-semibold text-white ring-2 ring-surface"
+          style={{ backgroundColor: p.color }}
+          data-testid="collab-peer"
+        >
+          {initials(p.name)}
+        </span>
+      ))}
+      {peers.length > shown.length && (
+        <span className="flex size-5 items-center justify-center rounded-full bg-surface-tertiary text-[0.6rem] font-semibold ring-2 ring-surface">
+          +{peers.length - shown.length}
+        </span>
+      )}
+    </output>
   );
 }
