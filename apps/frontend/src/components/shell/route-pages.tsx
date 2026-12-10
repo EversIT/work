@@ -14,7 +14,7 @@ import { useWorkspaceCtx } from './workspace-context';
 import { WorkspaceHome } from './workspace-home';
 
 /*
- * The pages are addressed by the workspace key (`/projects/ACME/...`); the shell has already
+ * The pages are addressed by the workspace key (`/software/projects/ACME/...`); the shell has already
  * turned that into the workspace and offers it through the context. These thin components hand the
  * workspace to the page, so the pages themselves keep working with an id.
  */
@@ -76,7 +76,7 @@ export function AutomationRoute({
   );
 }
 
-/** An issue, by its key (`ACME-12`), from `/browse/ACME-12` or `/projects/ACME/issue/ACME-12`. */
+/** An issue, by its key (`ACME-12`), from `/browse/ACME-12` or `/software/projects/ACME/issues/ACME-12`. */
 export function IssueRoute({ issueKey }: { issueKey: string }) {
   const t = useTranslations('issue');
   const { workspaceId } = useWorkspaceCtx();

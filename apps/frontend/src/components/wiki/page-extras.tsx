@@ -38,10 +38,10 @@ import { isEmptyDoc, mentionedIds, type Doc } from '../../lib/rich';
 import { routes } from '../../lib/routes';
 import { downloadFile } from '../cards/files';
 import { RichEditor } from '../rich/lazy';
+import { useWorkspaceCtx } from '../shell/workspace-context';
 import { usePeople } from '../rich/use-people';
 import type { UploadImage } from '../rich/rich-editor';
 import { RichView } from '../rich/rich-view';
-import { useWorkspaceCtx } from '../shell/workspace-context';
 
 /** Uploads a file into the project and attaches it to the page. */
 export function useAttachUpload(page: PageOut): UploadImage {
@@ -64,7 +64,6 @@ export function useAttachUpload(page: PageOut): UploadImage {
 
 export function PageLabels({ page }: { page: PageOut }) {
   const t = useTranslations('wiki');
-  const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   const labels = body(useGetWikiPageLabels(page.id).data)?.labels ?? [];
   const [adding, setAdding] = useState(false);
@@ -82,7 +81,6 @@ export function PageLabels({ page }: { page: PageOut }) {
       setError(serverMessage(e) ?? t('failed'));
     }
   };
-  const key = ctx.workspace?.key_prefix ?? '';
   if (!labels.length && !page.can_edit) return null;
   return (
     <div
@@ -96,7 +94,7 @@ export function PageLabels({ page }: { page: PageOut }) {
           className="flex items-center gap-1 rounded-sm bg-surface-tertiary px-1.5 py-0.5 text-xs"
         >
           <Link
-            href={`${routes.wiki(key)}?label=${encodeURIComponent(l)}`}
+            href={`${routes.wiki()}?label=${encodeURIComponent(l)}`}
             className="hover:underline"
             data-testid={`wiki-label-${l}`}
           >

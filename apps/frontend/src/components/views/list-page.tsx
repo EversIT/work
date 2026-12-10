@@ -1,6 +1,6 @@
 'use client';
 
-import { routes } from '../../lib/routes';
+import { routes, SELECTED_ISSUE } from '../../lib/routes';
 import { SearchBox } from '../ui/inputs';
 import {
   Button,
@@ -32,7 +32,7 @@ import { useCards } from '../../lib/cards';
 import { rememberProject } from '../../lib/recent';
 import { GROUPABLE } from '../../lib/grouping';
 import { fullName } from '../../lib/format';
-import { IssueView } from '../cards/issue-view';
+import { SelectedIssue } from '../cards/selected-issue';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { BoardSummaryButton } from './ai-reports';
 import { UserAvatar } from '../shell/user-avatar';
@@ -91,7 +91,7 @@ export function ListPage({
 
   const viewId = params.get('view');
   const view = list?.views.find((v) => v.id === viewId) ?? list?.views[0];
-  const openCard = params.get('card');
+  const openKey = params.get(SELECTED_ISSUE);
   const opts = ((view?.options ?? {}) as ViewOptions) || {};
   const brief = ctx.lists.find((l) => l.slug === slug);
 
@@ -214,7 +214,8 @@ export function ListPage({
     members: ctx.members,
     view,
     activeSprintId: activeSprint?.id,
-    onOpen: (id: string) => setParam('card', id),
+    onOpen: (id: string) =>
+      setParam(SELECTED_ISSUE, cards.data?.cards.find((c) => c.id === id)?.key ?? null),
     onPeek: (id: string) => prefetchCard(qc, id),
     onMove: async (card: CardOut, stageId: string) => {
       // The card moves at once; if the server refuses, it goes back.
@@ -641,12 +642,12 @@ export function ListPage({
           onClose={() => setCompleting(false)}
         />
       )}
-      {openCard && (
-        <IssueView
-          cardId={openCard}
+      {openKey && (
+        <SelectedIssue
+          issueKey={openKey}
+          knownId={cards.data?.cards.find((c) => c.key === openKey.toUpperCase())?.id}
           workspaceId={workspaceId}
-          variant="modal"
-          onClose={() => setParam('card', null)}
+          onClose={() => setParam(SELECTED_ISSUE, null)}
         />
       )}
     </div>

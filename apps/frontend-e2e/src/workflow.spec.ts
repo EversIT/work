@@ -103,5 +103,5 @@ test('Jira-style board: create issues, drag them across statuses, work in the is
   await page.getByTestId('issue-menu').click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('menuitem', { name: 'Delete' }).click();
-  await expect(page).toHaveURL(/projects\/[A-Z0-9]+$/);
+  await expect(page).toHaveURL(/software\/projects\/[A-Z0-9]+\/summary$/);
 });

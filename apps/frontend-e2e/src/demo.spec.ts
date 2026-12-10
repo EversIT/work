@@ -24,11 +24,11 @@ test('the demo opens signed in, with made-up data, and talks to no server', asyn
   await page.goto(`${BASE}/`);
   await expect(page.getByTestId('demo-banner')).toBeVisible();
   // Straight in, no sign-in: the projects and their issues are there.
-  await page.goto(`${BASE}/projects/ACME/lists/platform/backlog`);
+  await page.goto(`${BASE}/software/projects/ACME/boards/platform/backlog`);
   await expect(
     page.getByText('Burndown chart for the active sprint'),
   ).toBeVisible();
-  await page.goto(`${BASE}/projects/ACME/lists/mobile-app`);
+  await page.goto(`${BASE}/software/projects/ACME/boards/mobile-app`);
   await expect(page.getByText('Offline mode for issue lists')).toBeVisible();
   expect(api, 'API calls are answered in the browser').toEqual([]);
   expect(errors).toEqual([]);

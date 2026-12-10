@@ -13,9 +13,9 @@ import {
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PageOut } from '../../api/generated/model';
 import {
   deleteWikiPage,
@@ -58,15 +58,23 @@ export function WikiPage({
 }) {
   const t = useTranslations('wiki');
   const ctx = useWorkspaceCtx();
-  const workspaceKey = ctx.workspace?.key_prefix ?? '';
   const { space } = useWikiSpaces(ctx.workspaceId, spaceKey);
   const q = useGetWikiPage(pageId);
   const page = body(q.data);
   const search = useSearchParams();
   const router = useRouter();
   const editing = search.get('edit') === '1' && !!page?.can_edit;
+  // As in Confluence, the address ends in the page's current title (also after a rename).
+  const pathname = usePathname();
+  const canonical = page ? routes.wikiPage(spaceKey, pageId, page.title) : null;
+  useEffect(() => {
+    if (canonical && pathname !== canonical) {
+      const q = search.toString();
+      router.replace(q ? `${canonical}?${q}` : canonical, { scroll: false });
+    }
+  }, [canonical, pathname, router, search]);
   const setEditing = (on: boolean) => {
-    const url = routes.wikiPage(workspaceKey, spaceKey, pageId);
+    const url = routes.wikiPage(spaceKey, pageId, page?.title);
     router.replace(on ? `${url}?edit=1` : url, { scroll: false });
   };
 
@@ -91,14 +99,12 @@ export function WikiPage({
         <Breadcrumbs
           page={page}
           spaceName={space.name}
-          workspaceKey={workspaceKey}
           spaceKey={spaceKey}
         />
         <Header
           page={page}
           editing={editing}
           setEditing={setEditing}
-          workspaceKey={workspaceKey}
           spaceKey={spaceKey}
           isHome={space.homepage_id === page.id}
         />
@@ -144,12 +150,10 @@ export function WikiPage({
 function Breadcrumbs({
   page,
   spaceName,
-  workspaceKey,
   spaceKey,
 }: {
   page: PageOut;
   spaceName: string;
-  workspaceKey: string;
   spaceKey: string;
 }) {
   const t = useTranslations('wiki');
@@ -160,14 +164,14 @@ function Breadcrumbs({
       className="mb-3 flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted"
       data-testid="wiki-breadcrumbs"
     >
-      <Link href={routes.wikiSpace(workspaceKey, spaceKey)} className={crumb}>
+      <Link href={routes.wikiSpace(spaceKey)} className={crumb}>
         {spaceName}
       </Link>
       {page.ancestors.map((a) => (
         <span key={a.id} className="flex min-w-0 items-center gap-1">
           <ChevronRight size={12} className="shrink-0" />
           <Link
-            href={routes.wikiPage(workspaceKey, spaceKey, a.id)}
+            href={routes.wikiPage(spaceKey, a.id, a.title)}
             className={crumb}
           >
             {a.title}
@@ -182,14 +186,12 @@ function Header({
   page,
   editing,
   setEditing,
-  workspaceKey,
   spaceKey,
   isHome,
 }: {
   page: PageOut;
   editing: boolean;
   setEditing: (on: boolean) => void;
-  workspaceKey: string;
   spaceKey: string;
   isHome: boolean;
 }) {
@@ -284,7 +286,7 @@ function Header({
                 onAction={(key) => {
                   if (key === 'history')
                     router.push(
-                      routes.wikiHistory(workspaceKey, spaceKey, page.id),
+                      routes.wikiHistory(spaceKey, page.id),
                     );
                   else setDialog(key as 'child' | 'restrictions' | 'delete');
                 }}
@@ -356,7 +358,6 @@ function Header({
       <PageLabels page={page} />
       {dialog === 'child' && (
         <CreatePageDialog
-          workspaceKey={workspaceKey}
           spaceId={page.space_id}
           spaceKey={spaceKey}
           parentId={page.id}
@@ -388,8 +389,8 @@ function Header({
                   const parent = page.ancestors.at(-1);
                   router.push(
                     parent
-                      ? routes.wikiPage(workspaceKey, spaceKey, parent.id)
-                      : routes.wikiSpace(workspaceKey, spaceKey),
+                      ? routes.wikiPage(spaceKey, parent.id, parent.title)
+                      : routes.wikiSpace(spaceKey),
                   );
                 }}
               >

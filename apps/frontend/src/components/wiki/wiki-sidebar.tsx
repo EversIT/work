@@ -63,7 +63,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       data-testid="wiki-sidebar"
     >
       <Link
-        href={routes.wiki(workspaceKey)}
+        href={routes.wiki()}
         onClick={onNavigate}
         className="flex h-8 items-center gap-2 rounded-sm px-2 text-xs font-medium text-muted hover:bg-default"
         data-testid="back-to-wiki"
@@ -88,7 +88,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
       <Link
-        href={routes.wikiTrash(workspaceKey, space.key)}
+        href={routes.wikiTrash(space.key)}
         onClick={onNavigate}
         className="flex h-8 items-center gap-2 rounded-sm px-2 text-sm text-foreground hover:bg-default"
         data-testid="wiki-trash-link"
@@ -125,7 +125,6 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       {creating && (
         <CreatePageDialog
-          workspaceKey={workspaceKey}
           spaceId={space.id}
           spaceKey={space.key}
           isOpen
@@ -273,7 +272,7 @@ function Node({
           <span className="size-5 shrink-0" />
         )}
         <Link
-          href={routes.wikiPage(where.workspaceKey, where.spaceKey, page.id)}
+          href={routes.wikiPage(where.spaceKey, page.id, page.title)}
           onClick={onNavigate}
           className="flex min-w-0 flex-1 items-center gap-1.5"
           aria-current={active ? 'page' : undefined}

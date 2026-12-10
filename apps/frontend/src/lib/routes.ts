@@ -1,46 +1,65 @@
 /**
  * Every address of the app, in one place. A workspace is identified by its key (`ACME`, the prefix
- * of its issue keys), never by an id, so a link can be read and typed: `/projects/ACME`,
- * `/browse/ACME-12`.
+ * of its issue keys), never by an id, so a link can be read and typed:
+ * `/software/projects/ACME/summary`, `/browse/ACME-12`.
  */
 /** The path the app is served under (`/demo`), or nothing. Needed for links built by hand. */
 export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 
+/** Where a project of the given key lives (Jira: `/jira/software/projects/ACME`). */
+const project = (key: string) => `/software/projects/${key}`;
+
+/** A page title as it appears at the end of a wiki address: cosmetic, the id finds the page. */
+export function titleSlug(title: string | undefined): string {
+  return (title ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/[^A-Za-z0-9]+/g, '+')
+    .replace(/^\+|\+$/g, '')
+    .slice(0, 80);
+}
+
+/**
+ * The addresses of the app, laid out like Jira Cloud (`/software/projects/ACME/boards/team`,
+ * `/browse/ACME-12`) and Confluence (`/wiki/spaces/ENG/pages/<id>/Title`).
+ */
 export const routes = {
   home: () => '/',
-  /** A workspace: its projects and the issues assigned to you. */
-  workspace: (key: string) => `/projects/${key}`,
-  /** A project (a board or a backlog) inside a workspace. */
-  project: (key: string, slug: string) => `/projects/${key}/lists/${slug}`,
-  backlog: (key: string, slug: string) =>
-    `/projects/${key}/lists/${slug}/backlog`,
+  /** A workspace (a Jira project): its boards and the issues assigned to you. */
+  workspace: (key: string) => `${project(key)}/summary`,
+  /** A board or list inside a workspace. */
+  project: (key: string, slug: string) => `${project(key)}/boards/${slug}`,
+  backlog: (key: string, slug: string) => `${project(key)}/boards/${slug}/backlog`,
   projectSettings: (key: string, slug: string, section?: string) =>
-    `/projects/${key}/lists/${slug}/settings${section ? `/${section}` : ''}`,
+    `${project(key)}/boards/${slug}/settings${section ? `/${section}` : ''}`,
   workspaceSettings: (key: string, section?: string) =>
-    `/projects/${key}/settings${section ? `/${section}` : ''}`,
+    `${project(key)}/settings${section ? `/${section}` : ''}`,
   /** An issue reached from its workspace. */
-  issue: (key: string, issueKey: string) =>
-    `/projects/${key}/issue/${issueKey}`,
+  issue: (key: string, issueKey: string) => `${project(key)}/issues/${issueKey}`,
   /** The short address of an issue; what people share. */
   browse: (issueKey: string) => `/browse/${issueKey}`,
-  /** The wiki of a workspace: its spaces and the search. */
-  wiki: (key: string) => `/projects/${key}/wiki`,
+  /** All wiki spaces and the search. */
+  wiki: () => '/wiki/spaces',
   /** A wiki space; it opens on its home page. */
-  wikiSpace: (key: string, space: string) => `/projects/${key}/wiki/${space}`,
-  wikiPage: (key: string, space: string, page: string) =>
-    `/projects/${key}/wiki/${space}/pages/${page}`,
-  wikiHistory: (key: string, space: string, page: string) =>
-    `/projects/${key}/wiki/${space}/pages/${page}/history`,
-  wikiTrash: (key: string, space: string) =>
-    `/projects/${key}/wiki/${space}/trash`,
+  wikiSpace: (space: string) => `/wiki/spaces/${space}/overview`,
+  wikiPage: (space: string, page: string, title?: string) => {
+    const t = titleSlug(title);
+    return `/wiki/spaces/${space}/pages/${page}${t ? `/${t}` : ''}`;
+  },
+  wikiHistory: (space: string, page: string) => `/wiki/spaces/${space}/history/${page}`,
+  wikiTrash: (space: string) => `/wiki/spaces/${space}/trash`,
   automation: (key: string, id: string, listId?: string, describe?: string) => {
     const q = new URLSearchParams();
     if (listId) q.set('list', listId);
     if (describe) q.set('describe', describe);
     const query = q.toString();
-    return `/projects/${key}/automations/${id}${query ? `?${query}` : ''}`;
+    return `${project(key)}/settings/automations/rule/${id}${query ? `?${query}` : ''}`;
   },
 };
+
+/** The query parameter that opens an issue over a board or backlog (`?selectedIssue=ACME-12`). */
+export const SELECTED_ISSUE = 'selectedIssue';
 
 /** `ACME-12` -> `{ key: 'ACME', number: 12 }`, or null when it is not an issue key. */
 export function parseIssueKey(

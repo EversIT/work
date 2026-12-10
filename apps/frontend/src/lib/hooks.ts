@@ -57,7 +57,7 @@ export function useAllWorkspaces() {
   return { workspaces, projects, loading };
 }
 
-/** The workspace behind a key from the address (`/projects/ACME`), with the states a page must handle. */
+/** The workspace behind a key from the address (`/software/projects/ACME/...`), with the states a page must handle. */
 export function useWorkspaceByKey(key: string | undefined) {
   const q = useGetWorkspaceByKey(key ?? '', {
     query: { enabled: !!key, retry: false },

@@ -71,7 +71,7 @@ test('CRM layouts: a contact type gets its own fields and a contact header', asy
 }) => {
   await register(page);
   await createWorkspaceSpaceList(page);
-  const workspaceUrl = page.url().split('/lists/')[0];
+  const workspaceUrl = page.url().split('/boards/')[0];
   await page.goto(`${workspaceUrl}/settings`);
   await page.getByTestId('tab-types').click();
   await page.getByTestId('new-card-type').click();
@@ -85,7 +85,7 @@ test('CRM layouts: a contact type gets its own fields and a contact header', asy
     await expect(fields).toContainText(f);
 
   // Create a contact from the global Create dialog.
-  await page.goto(`${workspaceUrl}/lists/backlog`);
+  await page.goto(`${workspaceUrl}/boards/backlog`);
   await page.getByTestId('create-button').click();
   const create = page.getByTestId('create-issue');
   await create

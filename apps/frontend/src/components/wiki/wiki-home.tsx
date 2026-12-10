@@ -17,7 +17,6 @@ import { useWikiSpaces } from './wiki-api';
 export function WikiHome() {
   const t = useTranslations('wiki');
   const ctx = useWorkspaceCtx();
-  const workspaceKey = ctx.workspace?.key_prefix ?? '';
   const { spaces, loading } = useWikiSpaces(ctx.workspaceId);
   const [creating, setCreating] = useState(false);
   const label = useSearchParams().get('label')?.trim() || undefined;
@@ -70,7 +69,7 @@ export function WikiHome() {
         >
           {t('withLabel', { label })}
           <Link
-            href={routes.wiki(workspaceKey)}
+            href={routes.wiki()}
             className="text-accent hover:underline"
           >
             {t('clearFilter')}
@@ -90,7 +89,7 @@ export function WikiHome() {
                 return (
                   <li key={h.id}>
                     <Link
-                      href={routes.wikiPage(workspaceKey, s?.key ?? '', h.id)}
+                      href={routes.wikiPage(s?.key ?? '', h.id, h.title)}
                       className="block rounded-sm p-2 hover:bg-default"
                       data-testid={`wiki-hit-${h.title}`}
                     >
@@ -120,7 +119,7 @@ export function WikiHome() {
           {spaces.map((s) => (
             <li key={s.id}>
               <Link
-                href={routes.wikiSpace(workspaceKey, s.key)}
+                href={routes.wikiSpace(s.key)}
                 className="flex h-full flex-col gap-2 rounded-md border border-border p-4 hover:border-accent hover:bg-surface-secondary"
                 data-testid={`wiki-space-${s.key}`}
               >
@@ -152,7 +151,6 @@ export function WikiHome() {
       {creating && (
         <CreateWikiSpaceDialog
           workspaceId={ctx.workspaceId}
-          workspaceKey={workspaceKey}
           isOpen
           onClose={() => setCreating(false)}
         />
@@ -161,7 +159,7 @@ export function WikiHome() {
   );
 }
 
-/** `/projects/ACME/wiki/ENG` opens the space on its home page. */
+/** `/wiki/spaces/ENG/overview` opens the space on its home page. */
 export function WikiSpaceRedirect({ spaceKey }: { spaceKey: string }) {
   const t = useTranslations('wiki');
   const ctx = useWorkspaceCtx();
@@ -171,7 +169,7 @@ export function WikiSpaceRedirect({ spaceKey }: { spaceKey: string }) {
   useEffect(() => {
     if (space?.homepage_id)
       router.replace(
-        routes.wikiPage(workspaceKey, space.key, space.homepage_id),
+        routes.wikiPage(space.key, space.homepage_id),
       );
   }, [space, workspaceKey, router]);
   if (!loading && !space)

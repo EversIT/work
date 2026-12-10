@@ -5,7 +5,7 @@ import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useMemo } from 'react';
 import { preloadEditors } from '../rich/lazy';
-import { useWorkspaceByKey } from '../../lib/hooks';
+import { useAllWorkspaces, useWorkspaceByKey } from '../../lib/hooks';
 import { parseIssueKey } from '../../lib/routes';
 import { isDemo } from '../../demo';
 import { CreateIssueProvider } from './create-issue-context';
@@ -16,6 +16,7 @@ import { TopNav } from './top-nav';
 import { WorkspaceProvider } from './workspace-context';
 import { UpdateBanner } from '../version';
 import { WikiSidebar } from '../wiki/wiki-sidebar';
+import { useSpaceWorkspace } from '../wiki/wiki-api';
 
 /**
  * Jira Cloud layout: a top bar everywhere, and a project sidebar only inside a project. Pages
@@ -28,12 +29,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     key?: string;
     issueKey?: string;
     slug?: string;
+    spaceKey?: string;
   }>();
   const pathname = usePathname();
   const drawer = useOverlayState();
   const t = useTranslations('demo');
   const t2 = useTranslations('home');
-  // Addresses name the workspace by its key (`/projects/ACME`, `/browse/ACME-1`); pages outside a
+  // Addresses name the workspace by its key (`/software/projects/ACME/...`, `/browse/ACME-1`); pages outside a
   // workspace keep the one you were last in. Re-read on every navigation.
   const remembered = useMemo(() => {
     try {
@@ -47,13 +49,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     params.key ??
     (params.issueKey ? parseIssueKey(params.issueKey)?.key : undefined);
   const byKey = useWorkspaceByKey(keyParam);
-  const workspaceId = keyParam ? byKey.workspace?.id : remembered;
+  // Wiki addresses name only the space (`/wiki/spaces/ENG/...`), as in Confluence.
+  const bySpace = useSpaceWorkspace(keyParam ? undefined : params.spaceKey, remembered);
+  const resolved = keyParam ? byKey : params.spaceKey ? bySpace : null;
+  // The wiki directory names no workspace either: the last one, or else the first there is.
+  const { workspaces } = useAllWorkspaces();
+  const fallback = pathname.startsWith('/wiki') ? workspaces[0]?.id : undefined;
+  const workspaceId = resolved ? resolved.workspace?.id : (remembered ?? fallback);
   // Project settings bring their own sidebar.
   const inProject =
-    /^\/projects\/[^/]+\/lists\//.test(pathname) &&
+    /^\/software\/projects\/[^/]+\/boards\//.test(pathname) &&
     !pathname.includes('/settings');
   // Inside a wiki space the page tree takes the place of the project sidebar.
-  const inWikiSpace = /^\/projects\/[^/]+\/wiki\/[^/]+/.test(pathname);
+  const inWikiSpace = /^\/wiki\/spaces\/[^/]+/.test(pathname);
 
   const chrome = (inner: React.ReactNode, hasMenu = false) => (
     <div className="flex min-h-screen flex-col bg-surface text-foreground">
@@ -71,10 +79,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
-  if (keyParam && !byKey.workspace) {
+  if (resolved && !resolved.workspace) {
     return chrome(
       <main className="min-w-0 flex-1">
-        {byKey.failed ? (
+        {resolved.failed ? (
           <p
             className="p-12 text-center text-muted"
             data-testid="workspace-not-found"
@@ -96,7 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <WorkspaceProvider
       key={workspaceId}
       workspaceId={workspaceId}
-      initial={byKey.workspace}
+      initial={keyParam ? byKey.workspace : undefined}
     >
       <CreateIssueProvider workspaceId={workspaceId}>
         <CreateProjectProvider workspaceId={workspaceId}>

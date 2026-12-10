@@ -53,7 +53,7 @@ export function MobileNav({
         <Row href={routes.workspace(wsKey)} icon={Home} onNavigate={onNavigate}>
           {t('yourWork')}
         </Row>
-        <Row href={routes.wiki(wsKey)} icon={BookOpen} onNavigate={onNavigate}>
+        <Row href={routes.wiki()} icon={BookOpen} onNavigate={onNavigate}>
           {t('wiki')}
         </Row>
         <Row

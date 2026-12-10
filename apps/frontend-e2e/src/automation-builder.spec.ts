@@ -67,10 +67,10 @@ test('rules are built on their own page: drag actions in, re-order them, scope t
   // Automation lives with the project: its settings, its own section.
   await page.getByRole('link', { name: 'Project settings' }).click();
   await page.getByTestId('ptab-automations').click();
-  await expect(page).toHaveURL(/\/lists\/backlog\/settings\/automations$/);
+  await expect(page).toHaveURL(/\/boards\/backlog\/settings\/automations$/);
   await page.getByTestId('new-automation').first().click();
   await expect(page.getByTestId('automation-builder')).toBeVisible();
-  await expect(page).toHaveURL(/\/automations\/new\?list=/);
+  await expect(page).toHaveURL(/\/automations\/rule\/new\?list=/);
 
   await page.getByLabel('Rule name').fill('Welcome and follow up');
 
@@ -123,11 +123,11 @@ test('rules are built on their own page: drag actions in, re-order them, scope t
 
   await page.getByTestId('builder-save').click();
   await expect(page.getByTestId('builder-dirty')).toHaveCount(0);
-  await expect(page).toHaveURL(/\/automations\/[0-9a-f-]{36}\?list=/);
+  await expect(page).toHaveURL(/\/automations\/rule\/[0-9a-f-]{36}\?list=/);
 
   // Saved: it is in the project's list, in the saved order, and reopens as built.
   await page.getByTestId('builder-back').click();
-  await expect(page).toHaveURL(/\/lists\/backlog\/settings\/automations$/);
+  await expect(page).toHaveURL(/\/boards\/backlog\/settings\/automations$/);
   const row = page.getByTestId('automation-Welcome and follow up');
   await expect(row).toContainText('Create a comment');
   await expect(row).toContainText('Create a sub-task');
@@ -144,7 +144,7 @@ test('rules are built on their own page: drag actions in, re-order them, scope t
 
   // The workspace settings list all rules and say where each one applies.
   await page.goto(
-    page.url().replace(/\/automations\/.*/, '/settings/automations'),
+    page.url().replace(/\/automations\/rule\/.*/, '/automations'),
   );
   await expect(
     page.getByTestId('automation-Welcome and follow up'),

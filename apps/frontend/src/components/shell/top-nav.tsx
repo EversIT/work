@@ -228,7 +228,7 @@ export function TopNav({
           )}
           {ctx && wsKey && (
             <Link
-              href={routes.wiki(wsKey)}
+              href={routes.wiki()}
               className={link}
               data-testid="wiki-link"
             >

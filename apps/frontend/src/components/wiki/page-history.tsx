@@ -18,7 +18,6 @@ import { formatDate } from '../../lib/format';
 import { routes } from '../../lib/routes';
 import { diffBlocks, diffStats } from '../../lib/wiki';
 import { RichView } from '../rich/rich-view';
-import { useWorkspaceCtx } from '../shell/workspace-context';
 import { refreshWiki } from './wiki-api';
 import { pageText } from './wiki-page';
 
@@ -35,8 +34,6 @@ export function PageHistory({
 }) {
   const t = useTranslations('wiki');
   const locale = useLocale();
-  const ctx = useWorkspaceCtx();
-  const workspaceKey = ctx.workspace?.key_prefix ?? '';
   const qc = useQueryClient();
   const router = useRouter();
   const page = body(useGetWikiPage(pageId).data);
@@ -72,7 +69,7 @@ export function PageHistory({
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-6 md:px-10">
       <Link
-        href={routes.wikiPage(workspaceKey, spaceKey, pageId)}
+        href={routes.wikiPage(spaceKey, pageId)}
         className="flex w-fit items-center gap-1 text-xs text-muted hover:underline"
       >
         <ArrowLeft size={14} />
@@ -160,7 +157,7 @@ export function PageHistory({
                     await restoreWikiPageVersion(pageId, shown);
                     await refreshWiki(qc, page.space_id);
                     router.push(
-                      routes.wikiPage(workspaceKey, spaceKey, pageId),
+                      routes.wikiPage(spaceKey, pageId),
                     );
                   } finally {
                     setRestoring(false);

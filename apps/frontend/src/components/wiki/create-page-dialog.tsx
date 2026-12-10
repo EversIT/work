@@ -13,14 +13,12 @@ import { refreshWiki } from './wiki-api';
 
 /** Asks for a title, creates the page (below `parentId`) and opens it for editing. */
 export function CreatePageDialog({
-  workspaceKey,
   spaceId,
   spaceKey,
   parentId,
   isOpen,
   onClose,
 }: {
-  workspaceKey: string;
   spaceId: string;
   spaceKey: string;
   parentId?: string | null;
@@ -55,7 +53,7 @@ export function CreatePageDialog({
           onClose();
           if (page)
             router.push(
-              `${routes.wikiPage(workspaceKey, spaceKey, page.id)}?edit=1`,
+              `${routes.wikiPage(spaceKey, page.id)}?edit=1`,
             );
         } catch (e) {
           setError(serverMessage(e) ?? te(errorKind(e)));

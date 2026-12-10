@@ -1,10 +1,12 @@
-import type { QueryClient } from '@tanstack/react-query';
+import { useQueries, type QueryClient } from '@tanstack/react-query';
 import {
+  getListWikiSpacesQueryOptions,
   syncWikiPage,
   useListWikiSpaces,
   wikiPagePresence,
 } from '../../api/generated/wiki/wiki';
 import { body } from '../../lib/api';
+import { useAllWorkspaces } from '../../lib/hooks';
 import { invalidatePath } from '../../lib/query';
 import type { CollabEndpoints } from '../rich/collab-client';
 
@@ -38,4 +40,27 @@ export async function refreshWiki(qc: QueryClient, spaceId?: string) {
     invalidatePath(qc, '/api/v1/pages/'),
     invalidatePath(qc, '/api/v1/workspaces/'),
   ]);
+}
+
+/**
+ * The workspace a wiki space belongs to, found from the space key alone: wiki addresses are
+ * Confluence-like (`/wiki/spaces/ENG/...`) and do not name the workspace. A key is unique within
+ * a workspace only, so the one the user was last in wins a tie.
+ */
+export function useSpaceWorkspace(spaceKey: string | undefined, preferred?: string) {
+  const { workspaces, loading } = useAllWorkspaces();
+  const key = spaceKey?.toUpperCase();
+  const results = useQueries({
+    queries: key ? workspaces.map((w) => getListWikiSpacesQueryOptions(w.id)) : [],
+  });
+  const holders = workspaces.filter((w, i) =>
+    (body(results[i]?.data) ?? []).some((s) => s.key === key),
+  );
+  const pending = loading || results.some((r) => r.isPending);
+  const found = holders.find((w) => w.id === preferred) ?? holders[0];
+  return {
+    workspace: found,
+    loading: !!key && !found && pending,
+    failed: !!key && !found && !pending,
+  };
 }

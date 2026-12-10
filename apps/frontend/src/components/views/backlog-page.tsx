@@ -1,6 +1,6 @@
 'use client';
 
-import { routes } from '../../lib/routes';
+import { routes, SELECTED_ISSUE } from '../../lib/routes';
 import {
   Button,
   Dropdown,
@@ -27,7 +27,7 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { useCards } from '../../lib/cards';
 import { formatDate } from '../../lib/format';
 import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
-import { IssueView } from '../cards/issue-view';
+import { SelectedIssue } from '../cards/selected-issue';
 import {
   IssueTypeIcon,
   Lozenge,
@@ -75,7 +75,7 @@ export function BacklogPage({
   );
   const [starting, setStarting] = useState<SprintOut | null>(null);
   const [completing, setCompleting] = useState<SprintOut | null>(null);
-  const openCard = params.get('card');
+  const openKey = params.get(SELECTED_ISSUE);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
 
@@ -111,8 +111,9 @@ export function BacklogPage({
   const hasActive = live.some((s) => s.state === 'active');
   const open = (id: string | null) => {
     const p = new URLSearchParams(params.toString());
-    if (id) p.set('card', id);
-    else p.delete('card');
+    const key = id ? all.find((c) => c.id === id)?.key : undefined;
+    if (key) p.set(SELECTED_ISSUE, key);
+    else p.delete(SELECTED_ISSUE);
     router.replace(`${pathname}?${p.toString()}`);
   };
 
@@ -513,11 +514,11 @@ export function BacklogPage({
           onClose={() => setCompleting(null)}
         />
       )}
-      {openCard && (
-        <IssueView
-          cardId={openCard}
+      {openKey && (
+        <SelectedIssue
+          issueKey={openKey}
+          knownId={all.find((c) => c.key === openKey.toUpperCase())?.id}
           workspaceId={workspaceId}
-          variant="modal"
           onClose={() => open(null)}
         />
       )}

@@ -70,13 +70,15 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
       query: { enabled: !!slug },
     }).data,
   );
-  const base = routes.workspace(ctx.workspace?.key_prefix ?? '');
+  const wsKey = ctx.workspace?.key_prefix ?? '';
+  const base = routes.workspace(wsKey);
   const activeView = search.get('view') ?? list?.views[0]?.id;
-  if (!list || !brief)
+  if (!list || !brief || !slug)
     return (
       <div className="h-full bg-surface-secondary" data-testid="side-nav" />
     );
 
+  const board = routes.project(wsKey, slug);
   return (
     <div
       className="flex h-full flex-col gap-3 bg-surface-secondary p-3"
@@ -116,9 +118,9 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           .map((v) => (
             <NavItem
               key={v.id}
-              href={`${base}/lists/${slug}?view=${v.id}`}
+              href={`${board}?view=${v.id}`}
               active={
-                pathname === `${base}/lists/${slug}` && activeView === v.id
+                pathname === board && activeView === v.id
               }
               icon={VIEW_ICON.gantt}
               testId={`nav-view-${v.name}`}
@@ -128,7 +130,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         {brief.methodology === 'scrum' && (
           <NavItem
-            href={`${base}/lists/${slug}/backlog`}
+            href={routes.backlog(wsKey, slug)}
             active={pathname.endsWith('/backlog')}
             icon={ListChecks}
             testId="nav-backlog"
@@ -143,9 +145,9 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
             return (
               <NavItem
                 key={v.id}
-                href={`${base}/lists/${slug}?view=${v.id}`}
+                href={`${board}?view=${v.id}`}
                 active={
-                  pathname === `${base}/lists/${slug}` && activeView === v.id
+                  pathname === board && activeView === v.id
                 }
                 icon={Icon}
                 testId={`nav-view-${v.name}`}
@@ -157,7 +159,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       <div className="my-1 border-t border-border" />
       <NavItem
-        href={`${base}/lists/${slug}/settings`}
+        href={routes.projectSettings(wsKey, slug)}
         active={pathname.includes('/settings')}
         icon={Settings}
       >

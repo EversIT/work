@@ -194,11 +194,11 @@ export async function createIssue(
 }
 
 /**
- * The key of the workspace the page is in (`/projects/ACME/...`). Keys are unique per instance,
+ * The key of the workspace the page is in (`/software/projects/ACME/...`). Keys are unique per instance,
  * so the second workspace called "Acme" gets `ACME2`; tests must not assume `ACME`.
  */
 export function workspaceKey(page: Page): string {
-  const m = /\/projects\/([A-Z][A-Z0-9]*)/.exec(page.url());
+  const m = /\/software\/projects\/([A-Z][A-Z0-9]*)/.exec(page.url());
   if (!m) throw new Error(`not inside a workspace: ${page.url()}`);
   return m[1];
 }
