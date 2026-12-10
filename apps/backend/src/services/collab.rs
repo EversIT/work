@@ -51,6 +51,9 @@ use crate::{
 
 const MAX_UPDATE: usize = 256 * 1024;
 const MAX_STATE: usize = 2 * 1024 * 1024;
+/// Wiki pages are long: the first editor seeds the whole page in one update.
+pub(crate) const MAX_PAGE_UPDATE: usize = 6 * 1024 * 1024;
+const MAX_PAGE_STATE: usize = 24 * 1024 * 1024;
 /// Streams end after this long, so a revoked member is cut off at the next reconnect.
 const STREAM_LIFETIME: Duration = Duration::from_secs(10 * 60);
 
@@ -65,6 +68,105 @@ pub fn router() -> OpenApiRouter<AppState> {
 pub(crate) fn room(card: Uuid, slug: &str) -> Uuid {
     let digest = Sha256::digest(format!("collab:{card}:{slug}").as_bytes());
     Uuid::from_slice(&digest[..16]).expect("16 bytes")
+}
+
+/// The room of a wiki page.
+pub(crate) fn page_room(page: Uuid) -> Uuid {
+    let digest = Sha256::digest(format!("collab-page:{page}").as_bytes());
+    Uuid::from_slice(&digest[..16]).expect("16 bytes")
+}
+
+/// Which shared document a request is about. Access is checked by the caller before any of the
+/// functions below run; they only know how to store and relay the document.
+#[derive(Clone, Copy)]
+pub(crate) enum DocKey<'a> {
+    /// A rich field of an issue.
+    Field(Uuid, &'a str),
+    /// The body of a wiki page.
+    Page(Uuid),
+}
+
+impl DocKey<'_> {
+    fn room(self) -> Uuid {
+        match self {
+            DocKey::Field(card, slug) => room(card, slug),
+            DocKey::Page(page) => page_room(page),
+        }
+    }
+
+    /// Largest update (a seed is a whole document) and largest merged state.
+    fn limits(self) -> (usize, usize) {
+        match self {
+            DocKey::Field(..) => (MAX_UPDATE, MAX_STATE),
+            DocKey::Page(_) => (MAX_PAGE_UPDATE, MAX_PAGE_STATE),
+        }
+    }
+
+    async fn load(
+        self,
+        tx: &mut sqlx::PgConnection,
+        lock: bool,
+    ) -> Result<Option<Vec<u8>>, sqlx::Error> {
+        let lock = if lock { " FOR UPDATE" } else { "" };
+        match self {
+            DocKey::Field(card, slug) => {
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                    "SELECT state FROM collab_docs WHERE card_id = $1 AND slug = $2{lock}"
+                )))
+                .bind(card)
+                .bind(slug)
+                .fetch_optional(tx)
+                .await
+            }
+            DocKey::Page(page) => {
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                    "SELECT state FROM page_collab_docs WHERE page_id = $1{lock}"
+                )))
+                .bind(page)
+                .fetch_optional(tx)
+                .await
+            }
+        }
+    }
+
+    /// Stores the first seed; a concurrent one that came first wins.
+    async fn seed(self, tx: &mut sqlx::PgConnection, state: &[u8]) -> Result<(), sqlx::Error> {
+        match self {
+            DocKey::Field(card, slug) => sqlx::query(
+                "INSERT INTO collab_docs (card_id, slug, state) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+            )
+            .bind(card)
+            .bind(slug)
+            .bind(state),
+            DocKey::Page(page) => sqlx::query(
+                "INSERT INTO page_collab_docs (page_id, state) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+            )
+            .bind(page)
+            .bind(state),
+        }
+        .execute(tx)
+        .await
+        .map(|_| ())
+    }
+
+    async fn store(self, tx: &mut sqlx::PgConnection, state: &[u8]) -> Result<(), sqlx::Error> {
+        match self {
+            DocKey::Field(card, slug) => sqlx::query(
+                "UPDATE collab_docs SET state = $3, updated_at = now() WHERE card_id = $1 AND slug = $2",
+            )
+            .bind(card)
+            .bind(slug)
+            .bind(state),
+            DocKey::Page(page) => sqlx::query(
+                "UPDATE page_collab_docs SET state = $2, updated_at = now() WHERE page_id = $1",
+            )
+            .bind(page)
+            .bind(state),
+        }
+        .execute(tx)
+        .await
+        .map(|_| ())
+    }
 }
 
 fn b64(bytes: &[u8]) -> String {
@@ -177,6 +279,20 @@ async fn sync(
     )
     .await?;
     rich_field(&s, card, &slug, scope.workspace_id).await?;
+    sync_doc(&s, user.id, DocKey::Field(card, &slug), b)
+        .await
+        .map(Json)
+}
+
+/// Pushes and pulls for one shared document. The caller has checked read access, and write access
+/// if the body carries an update or a seed.
+pub(crate) async fn sync_doc(
+    s: &AppState,
+    user_id: Uuid,
+    key: DocKey<'_>,
+    b: SyncBody,
+) -> ApiResult<SyncOut> {
+    let (max_update, max_state) = key.limits();
     let client_sv = b
         .state_vector
         .as_deref()
@@ -184,32 +300,14 @@ async fn sync(
         .transpose()?;
 
     let mut tx = s.db.begin().await?;
-    let mut state: Option<Vec<u8>> = sqlx::query_scalar(
-        "SELECT state FROM collab_docs WHERE card_id = $1 AND slug = $2 FOR UPDATE",
-    )
-    .bind(card)
-    .bind(&slug)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let mut state = key.load(&mut tx, true).await?;
 
     if state.is_none() {
         if let Some(seed) = &b.seed {
-            let seed = unb64(seed, MAX_UPDATE)?;
+            let seed = unb64(seed, max_update)?;
             let merged = blocking(move || merge(None, Some(&seed))).await?;
-            // A concurrent seed wins by being first; ours is then simply ignored.
-            sqlx::query("INSERT INTO collab_docs (card_id, slug, state) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING")
-                .bind(card)
-                .bind(&slug)
-                .bind(&merged)
-                .execute(&mut *tx)
-                .await?;
-            state = sqlx::query_scalar(
-                "SELECT state FROM collab_docs WHERE card_id = $1 AND slug = $2",
-            )
-            .bind(card)
-            .bind(&slug)
-            .fetch_optional(&mut *tx)
-            .await?;
+            key.seed(&mut tx, &merged).await?;
+            state = key.load(&mut tx, false).await?;
         }
     }
 
@@ -217,29 +315,24 @@ async fn sync(
         let Some(current) = state.clone() else {
             return Err(ApiError::Conflict); // nothing to apply it to: seed first
         };
-        let raw = unb64(update, MAX_UPDATE)?;
+        let raw = unb64(update, max_update)?;
         let (apply_raw, current_copy) = (raw.clone(), current);
         let merged = blocking(move || merge(Some(&current_copy), Some(&apply_raw))).await?;
-        if merged.len() > MAX_STATE {
+        if merged.len() > max_state {
             return Err(ApiError::BadRequest("document too large".into()));
         }
-        sqlx::query("UPDATE collab_docs SET state = $3, updated_at = now() WHERE card_id = $1 AND slug = $2")
-            .bind(card)
-            .bind(&slug)
-            .bind(&merged)
-            .execute(&mut *tx)
-            .await?;
+        key.store(&mut tx, &merged).await?;
         state = Some(merged);
         tx.commit().await?;
         s.hub.publish(
-            room(card, &slug),
-            serde_json::json!({"t": "update", "u": b64(&raw), "from": user.id}).to_string(),
+            key.room(),
+            serde_json::json!({"t": "update", "u": b64(&raw), "from": user_id}).to_string(),
         );
     } else {
         tx.commit().await?;
     }
 
-    Ok(Json(match state {
+    Ok(match state {
         None => SyncOut {
             empty: true,
             update: String::new(),
@@ -253,7 +346,7 @@ async fn sync(
                 state_vector: b64(&sv),
             }
         }
-    }))
+    })
 }
 
 /// Updates of the other editors as server-sent events: `{"t":"update","u":<base64>,"from":<user>}`,
@@ -283,16 +376,30 @@ async fn events(
                     .is_ok()
         }
     };
+    Ok(doc_events(&s, DocKey::Field(card, &slug), permit, allowed))
+}
+
+/// The event stream of one shared document. `allowed` is re-checked while it runs.
+pub(crate) fn doc_events<F, Fut>(
+    s: &AppState,
+    key: DocKey<'_>,
+    permit: crate::services::hub::StreamPermit,
+    allowed: F,
+) -> impl axum::response::IntoResponse
+where
+    F: Fn() -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = bool> + Send + 'static,
+{
     // A reader that fell behind lost updates: it resyncs, as after an outside write.
     let stream = live_stream(
         s.hub.clone(),
-        room(card, &slug),
+        key.room(),
         permit,
         r#"{"t":"reset"}"#,
         STREAM_LIFETIME,
         allowed,
     );
-    Ok((
+    (
         [
             (axum::http::header::CACHE_CONTROL, "no-store, no-transform"),
             (
@@ -301,7 +408,7 @@ async fn events(
             ),
         ],
         Sse::new(stream).keep_alive(KeepAlive::default()),
-    ))
+    )
 }
 
 /// Largest presence state accepted: two Yjs relative positions are well below this.
@@ -369,29 +476,43 @@ async fn presence(
     // Only people who may edit show a caret. The field is not looked up: a room nobody can open
     // (see `events`) has no listeners, so a wrong slug reaches no one.
     require_card_role(&s.db, user.id, card, Role::Member).await?;
+    if slug.len() > 100 {
+        return Err(ApiError::BadRequest("invalid presence".into()));
+    }
+    publish_presence(&s, user.id, DocKey::Field(card, &slug), b).await?;
+    Ok(Json(crate::routes::OkOut { ok: true }))
+}
+
+/// Relays an editor's presence to the others. The caller has checked write access.
+pub(crate) async fn publish_presence(
+    s: &AppState,
+    user_id: Uuid,
+    key: DocKey<'_>,
+    b: PresenceBody,
+) -> ApiResult<()> {
     let cursor = b.cursor.unwrap_or(Value::Null);
-    if slug.len() > 100 || !valid_cursor(&cursor) {
+    if !valid_cursor(&cursor) {
         return Err(ApiError::BadRequest("invalid presence".into()));
     }
     let name: String =
         sqlx::query_scalar("SELECT first_name || ' ' || last_name FROM users WHERE id = $1")
-            .bind(user.id)
+            .bind(user_id)
             .fetch_optional(&s.db)
             .await?
             .ok_or(ApiError::Unauthorized)?;
     s.hub.publish(
-        room(card, &slug),
+        key.room(),
         serde_json::json!({
             "t": "presence",
             "client": b.client,
-            "user": {"id": user.id, "name": name},
+            "user": {"id": user_id, "name": name},
             "cursor": if b.gone { Value::Null } else { cursor },
             "hello": b.hello,
             "gone": b.gone,
         })
         .to_string(),
     );
-    Ok(Json(crate::routes::OkOut { ok: true }))
+    Ok(())
 }
 
 /// Called when a rich field was written through the API: the session document is stale.
@@ -412,6 +533,22 @@ pub async fn discard(s: &AppState, card: Uuid, slugs: &[String]) -> Result<(), s
                 serde_json::json!({"t": "reset"}).to_string(),
             );
         }
+    }
+    Ok(())
+}
+
+/// Called when a page's body was written outside the editor: the session document is stale.
+pub(crate) async fn discard_page(s: &AppState, page: Uuid) -> Result<(), sqlx::Error> {
+    let gone = sqlx::query("DELETE FROM page_collab_docs WHERE page_id = $1")
+        .bind(page)
+        .execute(&s.db)
+        .await?
+        .rows_affected();
+    if gone > 0 {
+        s.hub.publish(
+            page_room(page),
+            serde_json::json!({"t": "reset"}).to_string(),
+        );
     }
     Ok(())
 }

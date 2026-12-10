@@ -164,6 +164,96 @@ pub async fn require_space_role(
     })
 }
 
+/// Where a wiki space or page lives, and what the caller may do there.
+#[derive(Debug, Clone, Copy)]
+pub struct WikiScope {
+    pub project_id: Uuid,
+    pub space_id: Uuid,
+    /// The caller's effective role on the wiki space.
+    pub role: Role,
+}
+
+/// Effective role on a wiki space, by the same rules as a space of lists: public spaces follow the
+/// project role (not for restricted members), private ones need admin or an explicit grant.
+pub async fn require_wiki_space_role(
+    db: &PgPool,
+    user_id: Uuid,
+    space_id: Uuid,
+    min: Role,
+) -> ApiResult<WikiScope> {
+    let row: Option<(Uuid, String)> = sqlx::query_as(
+        "SELECT w.project_id, ws.access_type FROM wiki_spaces ws
+         JOIN workspaces w ON w.id = ws.workspace_id WHERE ws.id = $1 AND ws.deleted_at IS NULL",
+    )
+    .bind(space_id)
+    .fetch_optional(db)
+    .await?;
+    let (project_id, access) = row.ok_or(ApiError::NotFound)?;
+    let (project_role, restricted) =
+        require_membership(db, user_id, project_id, Role::Viewer).await?;
+    let role = if (access == "public" && !restricted) || project_role >= Role::Admin {
+        project_role
+    } else {
+        grant_role(db, user_id, "wiki_space", space_id)
+            .await?
+            .ok_or(ApiError::NotFound)?
+    };
+    if role < min {
+        return Err(ApiError::Forbidden);
+    }
+    Ok(WikiScope {
+        project_id,
+        space_id,
+        role,
+    })
+}
+
+/// Page restrictions (Confluence's rules): a view restriction on a page or any page above it hides
+/// it from everyone not listed there; an edit restriction on the page itself keeps everyone not
+/// listed from changing it. Space admins pass both, so a page can never be lost to its space.
+pub async fn require_page_role(
+    db: &PgPool,
+    user_id: Uuid,
+    page_id: Uuid,
+    min: Role,
+) -> ApiResult<WikiScope> {
+    let row: Option<(Uuid, bool, bool)> = sqlx::query_as(
+        "WITH RECURSIVE chain AS (
+             SELECT id, parent_id, 0 AS depth FROM pages WHERE id = $1 AND deleted_at IS NULL
+             UNION ALL
+             SELECT p.id, p.parent_id, c.depth + 1 FROM pages p JOIN chain c ON p.id = c.parent_id
+             WHERE c.depth < 200
+         )
+         SELECT pg.space_id,
+                EXISTS (SELECT 1 FROM chain c
+                         WHERE EXISTS (SELECT 1 FROM page_restrictions r WHERE r.page_id = c.id AND r.kind = 'view')
+                           AND NOT EXISTS (SELECT 1 FROM page_restrictions r
+                                            WHERE r.page_id = c.id AND r.kind = 'view' AND r.user_id = $2)),
+                EXISTS (SELECT 1 FROM page_restrictions r WHERE r.page_id = $1 AND r.kind = 'edit')
+                  AND NOT EXISTS (SELECT 1 FROM page_restrictions r
+                                   WHERE r.page_id = $1 AND r.kind = 'edit' AND r.user_id = $2)
+           FROM pages pg WHERE pg.id = $1 AND pg.deleted_at IS NULL",
+    )
+    .bind(page_id)
+    .bind(user_id)
+    .fetch_optional(db)
+    .await?;
+    let (space_id, view_blocked, edit_blocked) = row.ok_or(ApiError::NotFound)?;
+    let mut scope = require_wiki_space_role(db, user_id, space_id, Role::Viewer).await?;
+    if scope.role < Role::Admin {
+        if view_blocked {
+            return Err(ApiError::NotFound);
+        }
+        if edit_blocked {
+            scope.role = scope.role.min(Role::Viewer);
+        }
+    }
+    if scope.role < min {
+        return Err(ApiError::Forbidden);
+    }
+    Ok(scope)
+}
+
 /// Same for lists; a list is also hidden when its space is private.
 async fn list_role(
     db: &PgPool,

@@ -19,6 +19,7 @@ pub mod sessions;
 pub mod spaces;
 pub mod sprints;
 pub mod users;
+pub mod wiki;
 pub mod workspaces;
 
 use serde::Serialize;
