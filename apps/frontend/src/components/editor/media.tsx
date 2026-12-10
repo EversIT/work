@@ -128,7 +128,14 @@ export function MediaProvider({
           onSave={saveDiagram}
           onClose={() => {
             setDiagram(null);
-            editor.tf.focus();
+            // Once a diagram that was just put in is drawn: Slate cannot place the caret before.
+            requestAnimationFrame(() => {
+              try {
+                editor.tf.focus();
+              } catch {
+                // the page is already gone
+              }
+            });
           }}
         />
       )}

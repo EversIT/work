@@ -1567,7 +1567,10 @@
     "slash": {
       "basic": "Blocks",
       "callouts": "Callouts",
-      "inline": "Inline"
+      "inline": "Inline",
+      "navigate": "navigate",
+      "select": "insert",
+      "close": "close"
     },
     "callout": {
       "info": "Info",
@@ -1631,6 +1634,7 @@
     "copy": "Copy",
     "copied": "Copied",
     "diagram": "Diagram (draw.io)",
+    "diagramShort": "Diagram",
     "editDiagram": "Edit diagram",
     "diagramTitle": "draw.io diagram",
     "diagramHint": "Save & exit in the editor puts the diagram on the page.",
@@ -1641,6 +1645,25 @@
     "uploading": "Uploading {name}…",
     "attached": "{name} was attached to the page.",
     "uploadFailed": "{name} could not be uploaded.",
-    "dropHere": "Drop to upload"
+    "dropHere": "Drop to upload",
+    "addBlock": "Add block",
+    "addBlockHint": "Click: below · Alt+click: above",
+    "slashDesc": {
+      "p": "Plain text",
+      "h1": "Large section heading",
+      "h2": "Medium section heading",
+      "h3": "Small section heading",
+      "ul": "A simple bulleted list",
+      "ol": "A list with numbers",
+      "todo": "Track tasks with checkboxes",
+      "toggle": "Content that folds away",
+      "quote": "Set off a quotation",
+      "code": "A block of code with highlighting",
+      "table": "Rows and columns",
+      "hr": "A line between sections",
+      "drawio": "Draw a diagram with draw.io",
+      "callout": "A highlighted box",
+      "date": "A date in the text"
+    }
   }
 }

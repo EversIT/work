@@ -99,7 +99,7 @@ export function EditorFrame({
             data-testid={testId}
             onKeyDown={onKeyDown}
           >
-            <FixedToolbar className="-mx-2 mb-2 w-auto items-center rounded-none border-b-separator bg-surface/90 px-1 py-1 supports-backdrop-blur:bg-surface/75">
+            <FixedToolbar className="ed-dock top-2 -mx-2 mb-3 w-auto items-center px-1.5 py-1 supports-backdrop-blur:bg-transparent">
               {buttons}
               {status && (
                 <div className="ml-auto flex shrink-0 items-center gap-2 pr-1 pl-3">
@@ -125,7 +125,7 @@ export function EditorFrame({
             data-testid={testId}
             onKeyDown={onKeyDown}
           >
-            <FixedToolbar className="static rounded-t-lg bg-surface">
+            <FixedToolbar className="static rounded-none border-separator bg-surface-secondary/60 px-1.5 py-1">
               {buttons}
             </FixedToolbar>
             <EditorContainer

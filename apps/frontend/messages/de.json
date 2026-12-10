@@ -1567,7 +1567,10 @@
     "slash": {
       "basic": "Blöcke",
       "callouts": "Hinweisboxen",
-      "inline": "Im Text"
+      "inline": "Im Text",
+      "navigate": "auswählen",
+      "select": "einfügen",
+      "close": "schließen"
     },
     "callout": {
       "info": "Info",
@@ -1631,6 +1634,7 @@
     "copy": "Kopieren",
     "copied": "Kopiert",
     "diagram": "Diagramm (draw.io)",
+    "diagramShort": "Diagramm",
     "editDiagram": "Diagramm bearbeiten",
     "diagramTitle": "draw.io-Diagramm",
     "diagramHint": "„Speichern & beenden“ im Editor setzt das Diagramm in die Seite.",
@@ -1641,6 +1645,25 @@
     "uploading": "{name} wird hochgeladen…",
     "attached": "{name} wurde an die Seite angehängt.",
     "uploadFailed": "{name} konnte nicht hochgeladen werden.",
-    "dropHere": "Zum Hochladen loslassen"
+    "dropHere": "Zum Hochladen loslassen",
+    "addBlock": "Block hinzufügen",
+    "addBlockHint": "Klick: darunter · Alt+Klick: darüber",
+    "slashDesc": {
+      "p": "Normaler Text",
+      "h1": "Große Abschnittsüberschrift",
+      "h2": "Mittlere Abschnittsüberschrift",
+      "h3": "Kleine Abschnittsüberschrift",
+      "ul": "Eine einfache Aufzählung",
+      "ol": "Eine Liste mit Nummern",
+      "todo": "Aufgaben mit Häkchen verfolgen",
+      "toggle": "Inhalt zum Auf- und Zuklappen",
+      "quote": "Ein Zitat hervorheben",
+      "code": "Code mit Hervorhebung",
+      "table": "Zeilen und Spalten",
+      "hr": "Eine Linie zwischen Abschnitten",
+      "drawio": "Ein Diagramm mit draw.io zeichnen",
+      "callout": "Ein hervorgehobener Kasten",
+      "date": "Ein Datum im Text"
+    }
   }
 }

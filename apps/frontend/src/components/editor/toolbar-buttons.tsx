@@ -138,11 +138,13 @@ function DiagramButton() {
   if (!media.diagrams) return null;
   return (
     <ToolbarButton
-      tooltip={t('diagram')}
+      tooltip={t('slashDesc.drawio')}
       data-testid="rich-diagram"
+      className="gap-1.5 border border-separator px-2.5 text-foreground"
       onClick={() => media.openDiagram()}
     >
-      <Shapes />
+      <Shapes className="text-[#f08705]" />
+      <span>{t('diagramShort')}</span>
     </ToolbarButton>
   );
 }

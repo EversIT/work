@@ -57,6 +57,7 @@ export function ImageElement(props: PlateElementProps) {
           alt={element.alt}
           width={element.width}
           align={element.align}
+          diagram={element.diagram === true}
         />
       </div>
       {props.children}

@@ -46,6 +46,7 @@ type Item = {
   icon: React.ReactNode;
   value: string;
   label: string;
+  description?: string;
   keywords?: string[];
   onSelect: (editor: PlateEditor) => void;
 };
@@ -59,31 +60,32 @@ function useGroups(): { group: string; items: Item[] }[] {
     {
       group: t('slash.basic'),
       items: [
-        { icon: <PilcrowIcon />, value: KEYS.p, label: t('paragraph'), keywords: ['text', 'paragraph', 'absatz'], onSelect: block(KEYS.p) },
-        { icon: <Heading1Icon />, value: KEYS.h1, label: t('heading1'), keywords: ['h1', 'title', 'titel'], onSelect: block(KEYS.h1) },
-        { icon: <Heading2Icon />, value: KEYS.h2, label: t('heading2'), keywords: ['h2'], onSelect: block(KEYS.h2) },
-        { icon: <Heading3Icon />, value: KEYS.h3, label: t('heading3'), keywords: ['h3'], onSelect: block(KEYS.h3) },
-        { icon: <ListIcon />, value: KEYS.ul, label: t('bulletList'), keywords: ['ul', 'list', 'liste', '-'], onSelect: block(KEYS.ul) },
-        { icon: <ListOrdered />, value: KEYS.ol, label: t('orderedList'), keywords: ['ol', 'numbered', 'nummeriert', '1'], onSelect: block(KEYS.ol) },
-        { icon: <Square />, value: KEYS.listTodo, label: t('taskList'), keywords: ['todo', 'task', 'aufgabe', 'checkbox', '[]'], onSelect: block(KEYS.listTodo) },
-        { icon: <ChevronRightIcon />, value: KEYS.toggle, label: t('toggle'), keywords: ['expand', 'collapse', 'aufklappen'], onSelect: block(KEYS.toggle) },
-        { icon: <Quote />, value: KEYS.blockquote, label: t('quote'), keywords: ['blockquote', 'zitat', '>'], onSelect: block(KEYS.blockquote) },
-        { icon: <Code2 />, value: KEYS.codeBlock, label: t('codeBlock'), keywords: ['code', '```'], onSelect: block(KEYS.codeBlock) },
-        { icon: <Table />, value: KEYS.table, label: t('table'), keywords: ['table', 'tabelle'], onSelect: block(KEYS.table) },
-        { icon: <MinusIcon />, value: KEYS.hr, label: t('divider'), keywords: ['hr', 'divider', 'trenner', '---'], onSelect: block(KEYS.hr) },
+        { icon: <PilcrowIcon />, value: KEYS.p, description: t('slashDesc.p'), label: t('paragraph'), keywords: ['text', 'paragraph', 'absatz'], onSelect: block(KEYS.p) },
+        { icon: <Heading1Icon />, value: KEYS.h1, description: t('slashDesc.h1'), label: t('heading1'), keywords: ['h1', 'title', 'titel'], onSelect: block(KEYS.h1) },
+        { icon: <Heading2Icon />, value: KEYS.h2, description: t('slashDesc.h2'), label: t('heading2'), keywords: ['h2'], onSelect: block(KEYS.h2) },
+        { icon: <Heading3Icon />, value: KEYS.h3, description: t('slashDesc.h3'), label: t('heading3'), keywords: ['h3'], onSelect: block(KEYS.h3) },
+        { icon: <ListIcon />, value: KEYS.ul, description: t('slashDesc.ul'), label: t('bulletList'), keywords: ['ul', 'list', 'liste', '-'], onSelect: block(KEYS.ul) },
+        { icon: <ListOrdered />, value: KEYS.ol, description: t('slashDesc.ol'), label: t('orderedList'), keywords: ['ol', 'numbered', 'nummeriert', '1'], onSelect: block(KEYS.ol) },
+        { icon: <Square />, value: KEYS.listTodo, description: t('slashDesc.todo'), label: t('taskList'), keywords: ['todo', 'task', 'aufgabe', 'checkbox', '[]'], onSelect: block(KEYS.listTodo) },
+        { icon: <ChevronRightIcon />, value: KEYS.toggle, description: t('slashDesc.toggle'), label: t('toggle'), keywords: ['expand', 'collapse', 'aufklappen'], onSelect: block(KEYS.toggle) },
+        { icon: <Quote />, value: KEYS.blockquote, description: t('slashDesc.quote'), label: t('quote'), keywords: ['blockquote', 'zitat', '>'], onSelect: block(KEYS.blockquote) },
+        { icon: <Code2 />, value: KEYS.codeBlock, description: t('slashDesc.code'), label: t('codeBlock'), keywords: ['code', '```'], onSelect: block(KEYS.codeBlock) },
+        { icon: <Table />, value: KEYS.table, description: t('slashDesc.table'), label: t('table'), keywords: ['table', 'tabelle'], onSelect: block(KEYS.table) },
+        { icon: <MinusIcon />, value: KEYS.hr, description: t('slashDesc.hr'), label: t('divider'), keywords: ['hr', 'divider', 'trenner', '---'], onSelect: block(KEYS.hr) },
         ...(media.diagrams
-          ? [{ icon: <Shapes />, value: 'drawio', label: t('diagram'), keywords: ['drawio', 'draw.io', 'diagram', 'diagramm', 'flowchart', 'skizze'], onSelect: () => media.openDiagram() }]
+          ? [{ icon: <Shapes />, value: 'drawio', description: t('slashDesc.drawio'), label: t('diagram'), keywords: ['drawio', 'draw.io', 'diagram', 'diagramm', 'flowchart', 'skizze'], onSelect: () => media.openDiagram() }]
           : []),
       ],
     },
     {
       group: t('slash.callouts'),
       items: CALLOUT_VARIANTS.map((variant) => {
-        const Icon = calloutStyle[variant].icon;
+        const { icon: Icon, iconClass } = calloutStyle[variant];
         return {
-          icon: <Icon />,
+          icon: <Icon className={iconClass} />,
           value: `callout_${variant}`,
           label: t(`callout.${variant}`),
+          description: t('slashDesc.callout'),
           keywords: ['callout', 'panel', variant],
           onSelect: (editor: PlateEditor) => insertCallout(editor, variant),
         };
@@ -92,7 +94,7 @@ function useGroups(): { group: string; items: Item[] }[] {
     {
       group: t('slash.inline'),
       items: [
-        { icon: <CalendarIcon />, value: KEYS.date, label: t('date'), keywords: ['date', 'datum', 'time'], onSelect: (editor) => insertInlineElement(editor, KEYS.date) },
+        { icon: <CalendarIcon />, value: KEYS.date, description: t('slashDesc.date'), label: t('date'), keywords: ['date', 'datum', 'time'], onSelect: (editor) => insertInlineElement(editor, KEYS.date) },
       ],
     },
   ];
@@ -111,14 +113,14 @@ export function SlashInputElement(
       <InlineCombobox element={element} trigger="/">
         <InlineComboboxInput />
 
-        <InlineComboboxContent data-testid="slash-menu">
+        <InlineComboboxContent className="pb-0" data-testid="slash-menu">
           <InlineComboboxEmpty>{t('noResults')}</InlineComboboxEmpty>
 
           {groups.map(({ group, items }) => (
             <InlineComboboxGroup key={group}>
               <InlineComboboxGroupLabel>{group}</InlineComboboxGroupLabel>
 
-              {items.map(({ icon, keywords, label, value, onSelect }) => (
+              {items.map(({ icon, keywords, label, description, value, onSelect }) => (
                 <InlineComboboxItem
                   key={value}
                   value={value}
@@ -139,14 +141,34 @@ export function SlashInputElement(
                   keywords={keywords}
                   data-testid={`slash-${value}`}
                 >
-                  <div className="mr-2 text-pl-muted-foreground [&_svg]:size-4">
+                  <span className="ed-tile" aria-hidden>
                     {icon}
-                  </div>
-                  {label}
+                  </span>
+                  <span className="ed-item-text">
+                    <span className="ed-item-title">{label}</span>
+                    {description && (
+                      <span className="ed-item-desc">{description}</span>
+                    )}
+                  </span>
                 </InlineComboboxItem>
               ))}
             </InlineComboboxGroup>
           ))}
+          <div className="ed-menu-footer sticky bottom-0 z-10 -mx-1.5 mt-1 bg-overlay" aria-hidden>
+            <span>
+              <kbd className="ed-kbd">↑</kbd>
+              <kbd className="ed-kbd">↓</kbd>
+              {t('slash.navigate')}
+            </span>
+            <span>
+              <kbd className="ed-kbd">↵</kbd>
+              {t('slash.select')}
+            </span>
+            <span>
+              <kbd className="ed-kbd">esc</kbd>
+              {t('slash.close')}
+            </span>
+          </div>
         </InlineComboboxContent>
       </InlineCombobox>
 

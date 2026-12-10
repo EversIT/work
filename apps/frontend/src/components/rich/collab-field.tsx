@@ -2,6 +2,7 @@
 
 import { YjsEditor } from '@slate-yjs/core';
 import { useRemoteCursorOverlayPositions } from '@slate-yjs/react';
+import { CheckIcon, LoaderCircleIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { createPlateEditor, createPlatePlugin, Plate } from 'platejs/react';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
@@ -298,25 +299,51 @@ function Editing({
     };
   }, [client]);
 
+  const connection =
+    status === 'live' ? text.live : status === 'offline' ? text.offline : text.connecting;
+  const saving =
+    saved === 'saving' ? text.saving : saved === 'saved' ? text.saved : '';
+  const fullStatus = saving ? `${connection} · ${saving}` : connection;
   const state = (
     <>
       <Peers peers={peers} label={text.alsoEditing} />
-      <p
-        className="text-xs whitespace-nowrap text-muted"
-        aria-live="polite"
-        data-testid="collab-status"
-      >
-        {status === 'live'
-          ? text.live
-          : status === 'offline'
-            ? text.offline
-            : text.connecting}
-        {saved === 'saving'
-          ? ` · ${text.saving}`
-          : saved === 'saved'
-            ? ` · ${text.saved}`
-            : ''}
-      </p>
+      {page ? (
+        // In a page's toolbar, where room is short: a dot for the connection, a mark for saving;
+        // the words for the tooltip and screen readers.
+        <p
+          className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted"
+          title={fullStatus}
+          aria-live="polite"
+          data-testid="collab-status"
+        >
+          <span
+            aria-hidden
+            className={`size-2 rounded-full ${
+              status === 'live'
+                ? 'bg-success shadow-[0_0_0_3px_color-mix(in_srgb,var(--success)_20%,transparent)]'
+                : status === 'offline'
+                  ? 'bg-danger'
+                  : 'animate-pulse bg-warning'
+            }`}
+          />
+          <span aria-hidden>{connection}</span>
+          {saved === 'saving' && (
+            <LoaderCircleIcon aria-hidden className="size-3.5 animate-spin" />
+          )}
+          {saved === 'saved' && (
+            <CheckIcon aria-hidden className="size-3.5 text-success" />
+          )}
+          <span className="sr-only">{fullStatus}</span>
+        </p>
+      ) : (
+        <p
+          className="text-xs whitespace-nowrap text-muted"
+          aria-live="polite"
+          data-testid="collab-status"
+        >
+          {fullStatus}
+        </p>
+      )}
     </>
   );
 

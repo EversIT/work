@@ -91,14 +91,14 @@ export function DrawioDialog({
       } else if (msg.event === 'save') {
         // "Save & exit" closes; Ctrl+S only saves.
         exitAfterSave = (msg as { exit?: boolean }).exit === true;
-        // The picture with the diagram inside, so it can be opened again later; on white, so its
-        // lines stay visible on a dark page too.
+        // The picture with the diagram inside, so it can be opened again later. Transparent: the
+        // page draws it in the colours of light or dark mode (`.rich-diagram`).
         post({
           action: 'export',
           format: 'xmlpng',
           spinKey: 'saving',
           border: 8,
-          background: '#ffffff',
+          transparent: true,
         });
       } else if (msg.event === 'export') {
         const blob = pngFromDataUri((msg as { data: string }).data);

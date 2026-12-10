@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
+@import './editor-ui.css';
 
 /*
  * The editor's parts come from Plate UI (shadcn style). Their colours are named the shadcn way
@@ -386,20 +387,33 @@ body {
 .rich-prose .rich-hr {
   padding: 0.75em 0;
 }
+/*
+ * draw.io diagrams follow the theme: saved with dark lines on a transparent background, they are
+ * turned around in dark mode (dark lines become light, white fills dark; the hue of a colour stays).
+ */
+:is(.dark, [data-theme='dark']) .rich-diagram {
+  filter: invert(0.9) hue-rotate(180deg);
+}
 /* Tables, the same in the editor and the read view. */
 .rich-prose .rich-table {
   padding: 0.25em 0;
 }
 .rich-prose .rich-table table {
-  border-collapse: collapse;
+  /* Separate borders: only then can the corners be round. */
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
+  --table-radius: 10px;
 }
 .rich-prose .rich-table table[data-auto-cols] :is(td, th) {
   max-width: none !important;
   min-width: 0 !important;
 }
 .rich-prose .rich-table:not(.slate-table) :is(td, th) {
-  border: 1px solid var(--border);
+  /* As the editor draws them: every cell its right and bottom line, the outer ones the rest. */
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
   padding: 0.5rem 0.75rem;
   text-align: left;
   vertical-align: top;
@@ -407,6 +421,47 @@ body {
 .rich-prose .rich-table:not(.slate-table) th {
   background: var(--surface-secondary);
   font-weight: 600;
+}
+.rich-prose .rich-table:not(.slate-table) tr > :first-child {
+  border-left: 1px solid var(--border);
+}
+.rich-prose .rich-table:not(.slate-table) :is(thead, tbody):not(thead ~ tbody) > tr:first-child > * {
+  border-top: 1px solid var(--border);
+}
+/*
+ * Round corners: the corner cells, and in the editor the line drawn over them (`::before`); there a
+ * row starts with a narrow control cell, so the first cell is the first `.slate-td`/`.slate-th`.
+ */
+.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :first-child,
+.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :first-child::before,
+.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :nth-child(1 of .slate-td, .slate-th),
+.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :nth-child(1 of .slate-td, .slate-th)::before {
+  border-top-left-radius: var(--table-radius);
+}
+.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :last-child,
+.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :last-child::before {
+  border-top-right-radius: var(--table-radius);
+}
+.rich-prose .rich-table tbody:last-of-type > tr:last-child > :first-child,
+.rich-prose .rich-table tbody:last-of-type > tr:last-child > :first-child::before,
+.rich-prose .rich-table tbody:last-of-type > tr:last-child > :nth-child(1 of .slate-td, .slate-th),
+.rich-prose .rich-table tbody:last-of-type > tr:last-child > :nth-child(1 of .slate-td, .slate-th)::before {
+  border-bottom-left-radius: var(--table-radius);
+}
+.rich-prose .rich-table tbody:last-of-type > tr:last-child > :last-child,
+.rich-prose .rich-table tbody:last-of-type > tr:last-child > :last-child::before {
+  border-bottom-right-radius: var(--table-radius);
+}
+/*
+ * In the editor the column handles reach a few pixels past the last column: room for them, so a
+ * table that fits gets no scroll bar, and a thin, quiet one for a table that is really wider.
+ */
+.rich-prose .slate-table.rich-table {
+  margin-right: -8px;
+  padding-right: 8px;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--separator) transparent;
 }
 /* Code colours (highlight.js classes), shared by the editor and the read view. */
 .rich-prose .hljs-keyword,

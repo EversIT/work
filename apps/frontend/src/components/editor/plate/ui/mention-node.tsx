@@ -79,6 +79,13 @@ export function MentionElement(
   );
 }
 
+/** A steady colour per person, so the same face shows up in the same colour every time. */
+function avatarColor(id: string) {
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `oklch(0.58 0.13 ${h})`;
+}
+
 /** What is typed after `@`: offers the project's people; choosing one inserts the mention. */
 export function MentionInputElement(
   props: PlateElementProps<TComboboxInputElement>
@@ -99,11 +106,11 @@ export function MentionInputElement(
         trigger="@"
         filter={false}
       >
-        <span className="inline-block rounded-md bg-pl-muted px-1.5 py-0.5 align-baseline text-sm ring-pl-ring focus-within:ring-2">
+        <span className="inline-block rounded-full bg-accent-soft px-2 py-px align-baseline text-accent-soft-foreground">
           @<InlineComboboxInput />
         </span>
 
-        <InlineComboboxContent className="my-1.5" data-testid="mention-list">
+        <InlineComboboxContent className="my-1.5 w-[280px]" data-testid="mention-list">
           <InlineComboboxEmpty>{t('noPeople')}</InlineComboboxEmpty>
 
           <InlineComboboxGroup>
@@ -128,9 +135,10 @@ export function MentionInputElement(
                 <span
                   aria-hidden
                   data-initials={initials(person.label)}
-                  className="mr-2 flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[0.6rem] font-semibold text-accent-soft-foreground before:content-[attr(data-initials)]"
+                  style={{ backgroundColor: avatarColor(person.id) }}
+                  className="flex size-7 shrink-0 items-center justify-center rounded-full font-semibold text-[11px] text-white before:content-[attr(data-initials)]"
                 />
-                {person.label}
+                <span className="ed-item-title">{person.label}</span>
               </InlineComboboxItem>
             ))}
           </InlineComboboxGroup>

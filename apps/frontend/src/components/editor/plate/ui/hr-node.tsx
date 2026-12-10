@@ -23,7 +23,7 @@ export function HrElement(props: PlateElementProps) {
       <div className="rich-hr" contentEditable={false}>
         <hr
           className={cn(
-            'h-0.5 rounded-sm border-none bg-pl-muted bg-clip-content',
+            'h-px rounded-full border-none bg-separator bg-clip-content',
             selected && focused && 'ring-2 ring-pl-ring ring-offset-2',
             !readOnly && 'cursor-pointer'
           )}

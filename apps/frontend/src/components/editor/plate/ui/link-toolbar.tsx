@@ -33,7 +33,7 @@ import { buttonVariants } from '@/components/editor/plate/base/button';
 import { Separator } from '@/components/editor/plate/base/separator';
 
 const popoverVariants = cva(
-  'z-50 w-auto rounded-md border bg-pl-popover p-1 text-pl-popover-foreground shadow-md outline-hidden'
+  'ed-pop z-50 w-auto p-1.5 outline-hidden'
 );
 
 const inputVariants = cva(

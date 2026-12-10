@@ -58,7 +58,7 @@ export function ToolbarSeparator({
 }: React.ComponentProps<typeof ToolbarPrimitive.Separator>) {
   return (
     <ToolbarPrimitive.Separator
-      className={cn('mx-2 my-1 w-px shrink-0 bg-border', className)}
+      className={cn('mx-1.5 h-5 w-px shrink-0 bg-separator', className)}
       {...props}
     />
   );
@@ -66,7 +66,8 @@ export function ToolbarSeparator({
 
 // From toggleVariants
 const toolbarButtonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-md font-medium text-sm outline-none transition-[color,box-shadow] hover:bg-pl-muted hover:text-pl-muted-foreground focus-visible:border-pl-ring focus-visible:ring-[3px] focus-visible:ring-pl-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-checked:bg-pl-accent aria-checked:text-pl-accent-foreground aria-invalid:border-pl-destructive aria-invalid:ring-pl-destructive/20 dark:aria-invalid:ring-pl-destructive/40 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  // Quiet until touched: muted icons, a soft tint on hover, the accent for what is switched on.
+  "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium text-[13px] text-muted outline-none transition-[color,background-color,box-shadow] duration-100 hover:bg-(--ed-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent/50 disabled:pointer-events-none disabled:opacity-40 aria-checked:bg-accent-soft aria-checked:text-accent-soft-foreground data-[state=open]:bg-(--ed-hover) data-[state=open]:text-foreground aria-invalid:ring-danger/30 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     defaultVariants: {
       size: 'default',
@@ -81,7 +82,7 @@ const toolbarButtonVariants = cva(
       variant: {
         default: 'bg-transparent',
         outline:
-          'border border-pl-input bg-transparent shadow-xs hover:bg-pl-accent hover:text-pl-accent-foreground',
+          'border border-separator bg-transparent hover:bg-(--ed-hover) hover:text-foreground',
       },
     },
   }
@@ -121,14 +122,11 @@ export const ToolbarButton = withTooltip(function ToolbarButtonContent({
       >
         {isDropdown ? (
           <>
-            <div className="flex flex-1 items-center gap-2 whitespace-nowrap">
+            <div className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap">
               {children}
             </div>
             <div>
-              <ChevronDown
-                className="size-3.5 text-pl-muted-foreground"
-                data-icon
-              />
+              <ChevronDown className="size-3 opacity-60" data-icon />
             </div>
           </>
         ) : (
@@ -225,8 +223,8 @@ export function ToolbarGroup({
     >
       <div className="flex items-center">{children}</div>
 
-      <div className="group-last/toolbar-group:hidden! mx-1.5 py-0.5">
-        <Separator orientation="vertical" />
+      <div className="group-last/toolbar-group:hidden! mx-0.5 flex items-center">
+        <Separator orientation="vertical" className="h-5! bg-separator" />
       </div>
     </div>
   );
@@ -289,18 +287,40 @@ function TooltipContent({
       <TooltipPrimitive.Content
         data-react-aria-top-layer=""
         className={cn(
-          'z-(--z-editor-popup) w-fit origin-(--radix-tooltip-content-transform-origin) text-balance rounded-md bg-pl-primary px-3 py-1.5 text-pl-primary-foreground text-xs',
+          'ed-tooltip z-(--z-editor-popup) flex w-fit items-center gap-2 text-balance rounded-lg bg-foreground px-2.5 py-1.5 font-medium text-background text-xs shadow-lg',
           className
         )}
         data-slot="tooltip-content"
         sideOffset={sideOffset}
         {...props}
       >
-        {children}
+        <TooltipText>{children}</TooltipText>
         {/* CHANGE */}
         {/* <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-pl-primary fill-pl-primary" /> */}
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>
+  );
+}
+
+/**
+ * A tooltip like "Bold (Ctrl+B)": the name, then the shortcut drawn as keys, so it reads at a
+ * glance which keys to press.
+ */
+function TooltipText({ children }: { children: React.ReactNode }) {
+  if (typeof children !== 'string') return <>{children}</>;
+  const m = /^(.*?)\s*\(((?:Ctrl|Cmd|Alt|Shift|Mod)\+[^)]+)\)$/.exec(children);
+  if (!m) return <>{children}</>;
+  return (
+    <>
+      <span>{m[1]}</span>
+      <span className="flex items-center gap-0.5">
+        {m[2].split('+').map((key) => (
+          <kbd key={key} className="ed-kbd">
+            {key}
+          </kbd>
+        ))}
+      </span>
+    </>
   );
 }
 

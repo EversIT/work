@@ -274,7 +274,13 @@ function Block({
     case 'img':
       return (
         <div style={style}>
-          <FileImage fileId={b.fileId} alt={b.alt} width={b.width} align={b.align} />
+          <FileImage
+            fileId={b.fileId}
+            alt={b.alt}
+            width={b.width}
+            align={b.align}
+            diagram={b.diagram === true}
+          />
         </div>
       );
     case 'legacy_macro':

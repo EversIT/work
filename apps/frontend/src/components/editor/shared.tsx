@@ -28,23 +28,38 @@ export type CalloutVariant = PanelKind;
 
 export const calloutStyle: Record<
   CalloutVariant,
-  { icon: ElementType; className: string }
+  { icon: ElementType; className: string; iconClass: string }
 > = {
-  info: { icon: Info, className: 'bg-accent-soft [&>svg]:text-accent' },
+  info: {
+    icon: Info,
+    className: 'border-accent bg-accent-soft [&>svg]:text-accent',
+    iconClass: 'text-accent',
+  },
   note: {
     icon: StickyNote,
-    className: 'bg-surface-secondary [&>svg]:text-muted',
+    className: 'border-muted/50 bg-surface-secondary [&>svg]:text-muted',
+    iconClass: 'text-muted',
   },
-  tip: { icon: Lightbulb, className: 'bg-success-soft [&>svg]:text-success' },
+  tip: {
+    icon: Lightbulb,
+    className: 'border-success bg-success-soft [&>svg]:text-success',
+    iconClass: 'text-success',
+  },
   success: {
     icon: CircleCheck,
-    className: 'bg-success-soft [&>svg]:text-success',
+    className: 'border-success bg-success-soft [&>svg]:text-success',
+    iconClass: 'text-success',
   },
   warning: {
     icon: TriangleAlert,
-    className: 'bg-warning-soft [&>svg]:text-warning',
+    className: 'border-warning bg-warning-soft [&>svg]:text-warning',
+    iconClass: 'text-warning',
   },
-  error: { icon: CircleAlert, className: 'bg-danger-soft [&>svg]:text-danger' },
+  error: {
+    icon: CircleAlert,
+    className: 'border-danger bg-danger-soft [&>svg]:text-danger',
+    iconClass: 'text-danger',
+  },
 };
 
 export function calloutVariant(v: unknown): CalloutVariant {
@@ -54,7 +69,8 @@ export function calloutVariant(v: unknown): CalloutVariant {
 }
 
 /** The frame of a callout; its content goes after the icon. */
-export const calloutClass = 'my-1 flex gap-2.5 rounded-md p-3';
+export const calloutClass =
+  'my-1.5 flex gap-3 rounded-lg border-l-[3px] py-3 pr-4 pl-3.5';
 
 export const STATUS_CLASS: Record<StatusColor, string> = {
   neutral: 'bg-surface-tertiary text-foreground',
@@ -91,11 +107,14 @@ export function FileImage({
   alt: altValue,
   width: widthValue,
   align,
+  diagram = false,
 }: {
   fileId: unknown;
   alt?: unknown;
   width?: unknown;
   align?: unknown;
+  /** A draw.io diagram: drawn in the colours of the theme (see `.rich-diagram`). */
+  diagram?: boolean;
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -135,7 +154,7 @@ export function FileImage({
         src={src}
         alt={alt}
         width={Number.isInteger(width) && width > 0 ? width : undefined}
-        className="rich-image inline-block h-auto max-w-full rounded-md align-top"
+        className={`rich-image inline-block h-auto max-w-full rounded-md align-top${diagram ? ' rich-diagram' : ''}`}
       />
     </div>
   ) : (

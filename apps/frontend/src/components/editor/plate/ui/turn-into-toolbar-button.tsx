@@ -74,13 +74,14 @@ export function TurnIntoToolbarButton(props: DropdownMenuProps) {
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
       <DropdownMenuTrigger asChild>
         <ToolbarButton
-          className="min-w-[125px]"
+          // A fixed width: the bar does not jump (or wrap) when the cursor moves to another block.
+          className="w-[108px] text-foreground"
           pressed={open}
           tooltip={t('turnInto')}
           data-testid="rich-text-style"
           isDropdown
         >
-          {selectedItem.label}
+          <span className="truncate">{selectedItem.label}</span>
         </ToolbarButton>
       </DropdownMenuTrigger>
 

@@ -318,7 +318,7 @@ const InlineComboboxContent: typeof ComboboxPopover = ({
       <ComboboxPopover
         data-react-aria-top-layer=""
         className={cn(
-          'z-(--z-editor-popup) max-h-[288px] w-[300px] overflow-y-auto rounded-md bg-pl-popover shadow-md',
+          'ed-pop ed-scroll ed-menu z-(--z-editor-popup) max-h-[min(380px,50vh)] w-[320px] overflow-y-auto',
           className
         )}
         onKeyDownCapture={handleKeyDown}
@@ -329,15 +329,15 @@ const InlineComboboxContent: typeof ComboboxPopover = ({
 };
 
 const comboboxItemVariants = cva(
-  'relative mx-1 flex h-[28px] select-none items-center rounded-sm px-2 text-foreground text-sm outline-none [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'ed-item relative [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     defaultVariants: {
       interactive: true,
     },
     variants: {
       interactive: {
-        false: '',
-        true: 'cursor-pointer transition-colors hover:bg-pl-accent hover:text-pl-accent-foreground data-[active-item=true]:bg-pl-accent data-[active-item=true]:text-pl-accent-foreground',
+        false: 'cursor-default text-muted hover:bg-transparent',
+        true: '',
       },
     },
   }
@@ -424,7 +424,7 @@ function InlineComboboxGroup({
     <ComboboxGroup
       {...props}
       className={cn(
-        'hidden not-last:border-b py-1.5 [&:has([role=option])]:block',
+        'hidden not-last:mb-1 not-last:border-separator not-last:border-b not-last:pb-1 [&:has([role=option])]:block',
         className
       )}
     />
@@ -439,7 +439,7 @@ function InlineComboboxGroupLabel({
     <ComboboxGroupLabel
       {...props}
       className={cn(
-        'mt-1.5 mb-2 px-3 font-medium text-pl-muted-foreground text-xs',
+        'ed-group-label',
         className
       )}
     />

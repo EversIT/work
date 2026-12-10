@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { DndPlugin, useDraggable, useDropLine } from '@platejs/dnd';
 import { expandListItemsWithChildren } from '@platejs/list';
 import { BlockSelectionPlugin } from '@platejs/selection/react';
-import { GripVertical } from 'lucide-react';
+import { GripVertical, PlusIcon } from 'lucide-react';
 import { type TElement, getPluginByType, isType, KEYS } from 'platejs';
 import {
   type PlateEditor,
@@ -20,7 +20,6 @@ import {
 } from 'platejs/react';
 import { useSelected } from 'platejs/react';
 
-import { buttonVariants } from '@/components/editor/plate/base/button';
 import {
   Tooltip,
   TooltipContent,
@@ -143,27 +142,29 @@ function Draggable(props: PlateElementProps) {
           >
             <div
               className={cn(
-                'slate-blockToolbar relative w-4.5',
-                'pointer-events-auto mr-1 flex items-center',
+                'slate-blockToolbar relative w-[46px]',
+                'pointer-events-auto mr-1.5 flex items-center',
                 isInColumn && 'mr-1.5'
               )}
             >
-              {/* The drag source; the button inside is what a keyboard or screen reader uses. */}
               <div
-                ref={handleRef}
-                className={cn(
-                  buttonVariants({ variant: 'ghost' }),
-                  '-left-0 absolute h-6 w-full cursor-grab p-0 active:cursor-grabbing'
-                )}
+                className="absolute left-0 flex items-center gap-0.5"
                 style={{ top: `${dragButtonTop + 3}px` }}
-                data-plate-prevent-deselect
               >
-                <DragHandle
-                  isDragging={isDragging}
-                  previewRef={previewRef}
-                  resetPreview={resetPreview}
-                  setPreviewTop={setPreviewTop}
-                />
+                <AddBlockButton />
+                {/* The drag source; the button inside is what a keyboard or screen reader uses. */}
+                <div
+                  ref={handleRef}
+                  className="ed-gutter-btn cursor-grab active:cursor-grabbing"
+                  data-plate-prevent-deselect
+                >
+                  <DragHandle
+                    isDragging={isDragging}
+                    previewRef={previewRef}
+                    resetPreview={resetPreview}
+                    setPreviewTop={setPreviewTop}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -223,6 +224,63 @@ function Gutter({
     >
       {children}
     </div>
+  );
+}
+
+/**
+ * "+" beside a block: a new line below it (above with Alt) with the `/` menu already open, so
+ * the next block is one click and a word away.
+ */
+function AddBlockButton() {
+  const editor = useEditorRef();
+  const element = useElement();
+  const t = useTranslations('editor');
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t('addBlock')}
+          className="ed-gutter-btn"
+          data-testid="block-add"
+          data-plate-prevent-deselect
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            // The editor itself handles this click too: keep it to the button.
+            e.stopPropagation();
+            const path = editor.api.findPath(element);
+            if (!path) return;
+            const at = e.altKey ? path : [...path.slice(0, -1), path.at(-1)! + 1];
+            editor.tf.insertNodes(
+              { type: KEYS.p, children: [{ text: '' }] },
+              { at, select: true }
+            );
+            // After the click has settled; then the menu's field gets the focus, which the editor
+            // would otherwise keep for itself.
+            setTimeout(() => {
+              editor.tf.insertNodes({
+                type: KEYS.slashInput,
+                // In a shared page only the one who opened the menu types into it.
+                ...(editor.meta.userId ? { userId: editor.meta.userId } : {}),
+                children: [{ text: '' }],
+              });
+              requestAnimationFrame(() => {
+                const entry = editor.api.node({ at: [], match: { type: KEYS.slashInput } });
+                const input = entry && editor.api.toDOMNode(entry[0])?.querySelector('input');
+                input?.focus();
+              });
+            }, 0);
+          }}
+        >
+          <PlusIcon />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="flex-col items-start gap-0.5">
+        <span>{t('addBlock')}</span>
+        <span className="font-normal opacity-70">{t('addBlockHint')}</span>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -333,7 +391,7 @@ const DragHandle = React.memo(function DragHandle({
           }}
           data-plate-prevent-deselect
         >
-          <GripVertical className="text-pl-muted-foreground" />
+          <GripVertical />
         </button>
       </TooltipTrigger>
       <TooltipContent>{t('dragHandle')}</TooltipContent>
@@ -354,8 +412,8 @@ const DropLine = React.memo(function DropLine({
       {...props}
       className={cn(
         'slate-dropLine',
-        'absolute inset-x-0 h-0.5 opacity-100 transition-opacity',
-        'bg-pl-brand/50',
+        'absolute inset-x-0 h-[3px] rounded-full opacity-100 transition-opacity',
+        'bg-accent shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_20%,transparent)]',
         dropLine === 'top' && '-top-px',
         dropLine === 'bottom' && '-bottom-px',
         className
