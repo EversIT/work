@@ -14,6 +14,7 @@ import { MobileNav } from './mobile-nav';
 import { SideNav } from './side-nav';
 import { TopNav } from './top-nav';
 import { WorkspaceProvider } from './workspace-context';
+import { UpdateBanner } from '../version';
 import { WikiSidebar } from '../wiki/wiki-sidebar';
 
 /**
@@ -64,6 +65,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {t('banner')}
         </p>
       )}
+      {!isDemo() && <UpdateBanner />}
       <TopNav onMenu={drawer.open} showMenu={hasMenu || inWikiSpace} />
       {inner}
     </div>

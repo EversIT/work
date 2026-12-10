@@ -109,7 +109,7 @@ async fn handle(s: &AppState, user: &AuthUser, msg: Value) -> Option<Value> {
             json!({
                 "protocolVersion": version,
                 "capabilities": {"tools": {"listChanged": false}},
-                "serverInfo": {"name": "work", "title": "work", "version": env!("CARGO_PKG_VERSION")},
+                "serverInfo": {"name": "work", "title": "work", "version": s.config.version},
                 "instructions": INSTRUCTIONS,
             })
         }

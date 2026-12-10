@@ -25,6 +25,7 @@ import { useCreateIssue } from './create-issue-context';
 import { SearchBox } from './search-box';
 import { Brand, useBranding } from '../brand';
 import { UserAvatar } from './user-avatar';
+import { useFrontendVersion, useVersionInfo } from '../version';
 import { useCreateProject } from './create-project-context';
 import { useOptionalWorkspaceCtx } from './workspace-context';
 import { useAllWorkspaces } from '../../lib/hooks';
@@ -53,6 +54,10 @@ export function TopNav({
   showMenu: boolean;
 }) {
   const t = useTranslations('nav');
+  const frontend = useFrontendVersion();
+  const backend = useVersionInfo()?.version;
+  // The backend's version is the one that matters; the frontend's own while it is unknown.
+  const shownVersion = backend ?? frontend;
   const router = useRouter();
   const qc = useQueryClient();
   const branding = useBranding();
@@ -335,6 +340,18 @@ export function TopNav({
                     {t('admin')}
                   </Dropdown.Item>
                 ) : null}
+                <Dropdown.Item
+                  id="version"
+                  textValue={t('version', { version: shownVersion })}
+                  isDisabled
+                >
+                  <span
+                    className="text-xs text-muted"
+                    data-testid="app-version"
+                  >
+                    {t('version', { version: shownVersion })}
+                  </span>
+                </Dropdown.Item>
                 <Dropdown.Item
                   id="signout"
                   textValue={t('signOut')}

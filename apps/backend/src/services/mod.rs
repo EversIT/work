@@ -12,3 +12,4 @@ pub mod migrate;
 pub mod notify;
 pub mod scheduler;
 pub mod storage;
+pub mod version;

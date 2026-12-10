@@ -16,5 +16,6 @@ mod realtime;
 mod security;
 mod sso;
 mod storage;
+mod version;
 mod wiki;
 mod wiki_extras;

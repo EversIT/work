@@ -9,6 +9,8 @@ import { DEFAULT_BRANDING, getBranding } from '../lib/branding';
 import { accentVars } from '../lib/theme';
 import { DemoFlag } from '../components/demo-flag';
 import { Providers } from './providers';
+import { VersionProvider } from '../components/version';
+import { frontendVersion } from '../lib/version';
 
 /** Title, description and favicon are the administrator's (Admin > Appearance). */
 export async function generateMetadata(): Promise<Metadata> {
@@ -48,7 +50,12 @@ export default async function RootLayout({
         <DemoFlag nonce={nonce} />
         <NextIntlClientProvider locale={locale}>
           <BrandingProvider branding={branding}>
-            <Providers nonce={nonce}>{children}</Providers>
+            {/* Read on the server per request: the image sets WORK_VERSION from its release. */}
+            <VersionProvider
+              version={frontendVersion(process.env.WORK_VERSION)}
+            >
+              <Providers nonce={nonce}>{children}</Providers>
+            </VersionProvider>
           </BrandingProvider>
         </NextIntlClientProvider>
       </body>

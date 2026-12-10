@@ -1062,6 +1062,7 @@ on('POST', '/pages/{id}/collab/sync', ({ p, b }) =>
   collabSync(`page/${p[0]}`, b),
 );
 wikiRoutes(on);
+on('GET', '/version', () => ok({ version: 'demo', update: null }));
 on('GET', '/watchers', () => ok([]));
 on('GET', '/watchers/is-watching', () => ok({ watching: false }));
 

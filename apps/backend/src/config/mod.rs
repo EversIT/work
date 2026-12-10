@@ -38,6 +38,10 @@ pub struct Config {
     pub webhook_allow_http: bool,
     /// Allow automations to e-mail addresses that are not project members. Off by default (spam relay protection).
     pub allow_external_email: bool,
+    /// The released version (`0.2.0`), set in the image from the release tag; `dev` otherwise.
+    pub version: String,
+    /// Look up the newest release on GitHub now and then, to tell administrators about updates.
+    pub update_check: bool,
     /// Sign-in, registration and similar attempts allowed per source address and minute.
     pub auth_rate_limit: u32,
     /// Keep rate-limit counters in Postgres so several instances share one budget.
@@ -88,6 +92,22 @@ fn required(name: &'static str) -> Result<String, ConfigError> {
     match env::var(name) {
         Ok(v) if !v.trim().is_empty() => Ok(v),
         _ => Err(ConfigError::Missing(name)),
+    }
+}
+
+/// The version as the image states it (`0.2.0`, `v0.2.0`, `dev-1a2b3c4`); anything odd is `dev`.
+pub fn version_from(value: Option<&str>) -> String {
+    let v = value.map(str::trim).unwrap_or("");
+    let v = v.strip_prefix('v').unwrap_or(v);
+    let ok = !v.is_empty()
+        && v.len() <= 64
+        && v.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && v.chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".+-".contains(c));
+    if ok {
+        v.to_owned()
+    } else {
+        "dev".to_owned()
     }
 }
 
@@ -260,6 +280,11 @@ impl Config {
             webhook_allow_private: flag("WORK_WEBHOOK_ALLOW_PRIVATE"),
             webhook_allow_http: flag("WORK_WEBHOOK_ALLOW_HTTP"),
             allow_external_email: flag("WORK_ALLOW_EXTERNAL_EMAIL"),
+            version: version_from(env::var("WORK_VERSION").ok().as_deref()),
+            update_check: !matches!(
+                env::var("WORK_UPDATE_CHECK").ok().as_deref().map(str::trim),
+                Some("false" | "0" | "off" | "no")
+            ),
             auth_rate_limit: env::var("WORK_AUTH_RATE_LIMIT")
                 .ok()
                 .and_then(|v| v.parse().ok())
@@ -304,6 +329,8 @@ impl Config {
             webhook_allow_private: true,
             webhook_allow_http: true,
             allow_external_email: false,
+            version: "dev".into(),
+            update_check: false,
             auth_rate_limit: 1000,
             shared_rate_limit: false,
             require_email_verification: false,

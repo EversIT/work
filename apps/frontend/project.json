@@ -61,7 +61,7 @@
           ]
         },
         "engine": "docker",
-        "build-args": ["APP_NAME=frontend"]
+        "build-args": ["APP_NAME=frontend", "VERSION=${WORK_VERSION}"]
       },
       "executor": "@nx-tools/nx-container:build",
       "dependsOn": ["build"]
