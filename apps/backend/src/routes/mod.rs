@@ -11,6 +11,7 @@ pub mod files;
 pub mod links;
 pub mod lists;
 pub mod mcp;
+pub mod mcp_wiki;
 pub mod mfa;
 pub mod notifications;
 pub mod passkeys;

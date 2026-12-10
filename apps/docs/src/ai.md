@@ -120,8 +120,17 @@ Keep the token in an environment variable or your client's secret store, not in 
 | `update_issue`        | yes          | Title, description (Markdown) and other fields.                    |
 | `transition_issue`    | yes          | Move an issue to another status by name.                           |
 | `add_comment`         | yes          | Comment (Markdown).                                                |
+| `list_wiki_spaces`    | no           | The wiki spaces of a workspace you can see.                        |
+| `list_wiki_pages`     | no           | One level of a space's page tree.                                  |
+| `search_wiki`         | no           | Full-text search over pages you can read, by words and/or label.   |
+| `get_wiki_page`       | no           | A page as Markdown, with breadcrumbs, labels and child pages.      |
+| `create_wiki_page`    | yes          | New page from Markdown, at the top of a space or below a page.     |
+| `update_wiki_page`    | yes          | New title or text; always a new version that people can undo.      |
+| `add_wiki_comment`    | yes          | Comment (Markdown) below a page.                                   |
 
-There is deliberately no delete tool.
+There is deliberately no delete tool. Wiki changes made through MCP are marked _Changed through MCP_ in the page
+history, so people can tell them apart and restore an earlier version. Page restrictions apply to agents exactly as
+to their owner: a page the owner cannot read does not exist for the agent, not even in the search.
 
 ### Using it safely
 

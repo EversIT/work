@@ -123,7 +123,16 @@ async fn create_comment(
     Path(page): Path<Uuid>,
     Json(b): Json<CommentBody>,
 ) -> ApiResult<Json<PageCommentOut>> {
-    require_page_role(&s.db, user.id, page, Role::Member).await?;
+    create_comment_for(&s, user.id, page, b).await.map(Json)
+}
+
+pub(crate) async fn create_comment_for(
+    s: &AppState,
+    user_id: Uuid,
+    page: Uuid,
+    b: CommentBody,
+) -> ApiResult<PageCommentOut> {
+    require_page_role(&s.db, user_id, page, Role::Member).await?;
     rich::validate_doc(&b.body).map_err(|e| ApiError::BadRequest(format!("body: {e}")))?;
     if let Some(parent) = b.parent_id {
         let ok: Option<(Uuid,)> = sqlx::query_as(
@@ -143,27 +152,27 @@ async fn create_comment(
     .bind(id)
     .bind(page)
     .bind(b.parent_id)
-    .bind(user.id)
+    .bind(user_id)
     .bind(&b.body)
     .execute(&s.db)
     .await?
     .rows_affected();
-    let row = comment(&s, id).await?;
+    let row = comment(s, id).await?;
     if inserted == 0 {
         // A retry of the same post returns it; an id taken by something else is a conflict.
-        return if row.author_id == Some(user.id) && row.page_id == page {
-            Ok(Json(row))
+        return if row.author_id == Some(user_id) && row.page_id == page {
+            Ok(row)
         } else {
             Err(ApiError::Conflict)
         };
     }
-    changed(&s, page);
+    changed(s, page);
 
     let wanted: Vec<Uuid> = b
         .mentions
         .unwrap_or_default()
         .into_iter()
-        .filter(|u| *u != user.id)
+        .filter(|u| *u != user_id)
         .take(MAX_MENTIONS)
         .collect();
     if !wanted.is_empty() {
@@ -172,7 +181,7 @@ async fn create_comment(
                FROM pages p JOIN wiki_spaces ws ON ws.id = p.space_id WHERE p.id = $1",
         )
         .bind(page)
-        .bind(user.id)
+        .bind(user_id)
         .fetch_one(&s.db)
         .await?;
         for who in wanted {
@@ -182,7 +191,7 @@ async fn create_comment(
                 .is_ok()
             {
                 notify::create_for_page(
-                    &s,
+                    s,
                     who,
                     workspace,
                     "mention",
@@ -193,7 +202,7 @@ async fn create_comment(
             }
         }
     }
-    Ok(Json(row))
+    Ok(row)
 }
 
 async fn comment(s: &AppState, id: Uuid) -> ApiResult<PageCommentOut> {
