@@ -213,6 +213,7 @@ function Objects({
     ? (serverMessage(results.error) ?? te(errorKind(results.error)))
     : null;
   const columns = attrs.filter((a) => a.type !== 'textarea').slice(0, 4);
+  const columnIds = columns.map((a) => a.id).join(',');
   const canEdit = schema.role !== 'viewer';
 
   return (
@@ -323,7 +324,12 @@ function Objects({
                     ))}
                     <Table.Column id="updated">{t('updated')}</Table.Column>
                   </Table.Header>
-                  <Table.Body items={results.data.objects}>
+                  <Table.Body
+                    items={results.data.objects}
+                    // The rows are cached per object; they must render again when the columns
+                    // change (another type, while the previous objects are still shown).
+                    dependencies={[columnIds]}
+                  >
                     {(o) => (
                       <Table.Row id={o.id}>
                         <Table.Cell>
