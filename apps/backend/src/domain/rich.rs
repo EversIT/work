@@ -1060,6 +1060,32 @@ fn list_item(style: &str, level: usize, content: Vec<Value>) -> Value {
     item
 }
 
+/// Plain text as people type it in a mail or a form: paragraphs at blank lines, line breaks kept,
+/// nothing read as Markdown (a `#` or `*` in a mail is just a character). Text beyond `max_chars`
+/// is cut off.
+pub fn from_plain_text(raw: &str, max_chars: usize) -> Value {
+    let cut: String = raw.chars().take(max_chars).collect();
+    let mut blocks = vec![];
+    for para in cut.replace("\r\n", "\n").split("\n\n") {
+        let lines: Vec<&str> = para.lines().map(str::trim_end).collect();
+        if lines.iter().all(|l| l.trim().is_empty()) {
+            continue;
+        }
+        let mut content = vec![];
+        for (i, l) in lines.iter().enumerate() {
+            if i > 0 {
+                content.push(text("\n"));
+            }
+            content.push(text(*l));
+        }
+        blocks.push(paragraph_of(content));
+    }
+    if blocks.is_empty() {
+        blocks.push(empty_paragraph());
+    }
+    Value::Array(blocks)
+}
+
 /// Turns Markdown (headings, lists, quotes, code fences, bold, code, links) into a document the
 /// editor shows. Anything else stays text. The result is validated; `Err` means it was too large.
 pub fn from_markdown(md: &str) -> Result<Value, String> {

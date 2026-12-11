@@ -75,7 +75,12 @@ export function CreateProjectDialog({
               name: String(f.get('name')),
               access_type: priv ? 'private' : 'public',
               default_card_type_id: cardType,
-              methodology: methodology ?? 'kanban',
+              // A service desk is a kanban board of its own type: a queue of requests.
+              methodology: methodology === 'scrum' ? 'scrum' : 'kanban',
+              type:
+                methodology === 'service_desk'
+                  ? 'service_desk'
+                  : 'default_list',
             },
           });
           await qc.invalidateQueries();
@@ -104,6 +109,7 @@ export function CreateProjectDialog({
         options={[
           { value: 'kanban', label: t('kanban') },
           { value: 'scrum', label: t('scrum') },
+          { value: 'service_desk', label: t('serviceDesk') },
         ]}
         testId="list-template"
       />

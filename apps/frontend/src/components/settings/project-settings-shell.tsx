@@ -1,7 +1,14 @@
 'use client';
 
 import { routes } from '../../lib/routes';
-import { Info, ListChecks, Shield, SlidersHorizontal, Zap } from 'lucide-react';
+import {
+  Headset,
+  Info,
+  ListChecks,
+  Shield,
+  SlidersHorizontal,
+  Zap,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { notFound } from 'next/navigation';
 import { useGetListBySlug } from '../../api/generated/lists/lists';
@@ -12,6 +19,7 @@ import { ProjectAccess } from './project-access';
 import { ProjectDetails } from './project-details';
 import { ProjectFields } from './project-fields';
 import { ProjectWorkflow } from './project-workflow';
+import { ServiceDeskSettings } from './service-desk-settings';
 import { SettingsShell, type NavGroup } from './settings-shell';
 
 const SECTIONS = [
@@ -20,6 +28,7 @@ const SECTIONS = [
   'workflow',
   'fields',
   'automations',
+  'service-desk',
 ] as const;
 export type ProjectSection = (typeof SECTIONS)[number];
 
@@ -36,6 +45,7 @@ const ICON = {
   workflow: ListChecks,
   fields: SlidersHorizontal,
   automations: Zap,
+  'service-desk': Headset,
 } as const;
 
 const TEST_ID = {
@@ -44,6 +54,7 @@ const TEST_ID = {
   workflow: 'ptab-workflow',
   fields: 'ptab-fields',
   automations: 'ptab-automations',
+  'service-desk': 'ptab-service-desk',
 } as const;
 
 /**
@@ -76,8 +87,18 @@ export function ProjectSettingsShell({
     label: t(`nav.${s}`),
     testId: TEST_ID[s],
   });
+  const isDesk = list?.type === 'service_desk';
+  // The service desk section exists only on service desks; anywhere else its address is a 404.
+  if (list && section === 'service-desk' && !isDesk) notFound();
   const groups: NavGroup[] = [
-    { label: t('group.project'), items: [item('details'), item('access')] },
+    {
+      label: t('group.project'),
+      items: [
+        item('details'),
+        item('access'),
+        ...(isDesk ? [item('service-desk')] : []),
+      ],
+    },
     {
       label: t('group.work'),
       items: [item('workflow'), item('fields'), item('automations')],
@@ -131,6 +152,9 @@ export function ProjectSettingsShell({
           workspaceId={workspaceId}
           canEdit={isAdmin}
         />
+      )}
+      {list && isDesk && section === 'service-desk' && (
+        <ServiceDeskSettings list={list} canEdit={isAdmin} />
       )}
       {list && section === 'automations' && (
         <AutomationList workspaceId={workspaceId} listId={list.id} />

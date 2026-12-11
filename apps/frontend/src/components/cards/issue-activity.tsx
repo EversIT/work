@@ -49,9 +49,12 @@ type Tab = 'all' | 'comments' | 'history';
 export function IssueActivity({
   cardId,
   projectId,
+  serviceRequest = false,
 }: {
   cardId: string;
   projectId?: string;
+  /** A service desk request: comments are either a reply the customer sees or an internal note. */
+  serviceRequest?: boolean;
 }) {
   const t = useTranslations('issue');
   const te = useTranslations('errors');
@@ -69,6 +72,9 @@ export function IssueActivity({
   const [tab, setTab] = useState<Tab>('all');
   const [composing, setComposing] = useState(false);
   const [doc, setDoc] = useState<unknown>(null);
+  // Internal by default, so nothing reaches a customer by mistake.
+  const [reply, setReply] = useState(false);
+  const tr = useTranslations('serviceRequest');
   const [editorKey, setEditorKey] = useState(0);
   const [files, setFiles] = useState<
     { id: string; name: string; content_type: string }[]
@@ -99,7 +105,11 @@ export function IssueActivity({
   const post = async () => {
     if (isEmptyDoc(doc) && files.length === 0) return;
     const id = newId();
-    const content = { content: isEmptyDoc(doc) ? '' : doc, files };
+    const content = {
+      content: isEmptyDoc(doc) ? '' : doc,
+      files,
+      ...(serviceRequest && reply ? { public: true } : {}),
+    };
     const draft = { doc, files };
     await qc.cancelQueries({ queryKey: getListCardActivitiesQueryKey(cardId) });
     patchActivities(qc, cardId, (l) =>
@@ -172,6 +182,37 @@ export function IssueActivity({
               data-testid="add-comment"
               onFocusCapture={() => setComposing(true)}
             >
+              {serviceRequest && (
+                <div
+                  aria-label={tr('commentKind')}
+                  className="flex gap-1 self-start rounded-lg bg-default p-0.5 text-xs"
+                  data-testid="comment-kind"
+                >
+                  {([false, true] as const).map((v) => (
+                    <button
+                      key={String(v)}
+                      type="button"
+                      aria-pressed={reply === v}
+                      data-testid={
+                        v ? 'comment-kind-reply' : 'comment-kind-internal'
+                      }
+                      onClick={() => {
+                        setReply(v);
+                        setComposing(true);
+                      }}
+                      className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+                        reply === v
+                          ? v
+                            ? 'bg-accent text-accent-foreground'
+                            : 'bg-warning/20 text-foreground'
+                          : 'text-muted hover:text-foreground'
+                      }`}
+                    >
+                      {v ? tr('replyToCustomer') : tr('internalNote')}
+                    </button>
+                  ))}
+                </div>
+              )}
               <RichEditor
                 key={editorKey}
                 label={t('comment')}
@@ -206,7 +247,7 @@ export function IssueActivity({
                     isPending={create.isPending}
                     data-testid="post-comment"
                   >
-                    {t('save')}
+                    {serviceRequest && reply ? tr('send') : t('save')}
                   </Button>
                   <Button
                     size="sm"
@@ -278,6 +319,7 @@ export function IssueActivity({
             key={a.id}
             a={a}
             author={who(a.created_by)}
+            serviceRequest={serviceRequest}
             locale={locale}
             members={members}
             // Authors edit their own comments, project admins may moderate (the server checks too).
@@ -328,6 +370,7 @@ export function IssueActivity({
 function ActivityItem({
   a,
   author,
+  serviceRequest,
   locale,
   members,
   canEdit,
@@ -336,6 +379,7 @@ function ActivityItem({
 }: {
   a: ActivityOut;
   author?: Member;
+  serviceRequest: boolean;
   locale: string;
   members: Member[];
   canEdit: boolean;
@@ -348,12 +392,28 @@ function ActivityItem({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  const tr = useTranslations('serviceRequest');
   const c = a.content as Record<string, unknown>;
-  const name = author
-    ? fullName(author)
-    : a.created_by_type === 'system'
-      ? t('system')
-      : t('someone');
+  // A customer's comment (portal or mail) names its author itself: they are no project member.
+  const customer =
+    typeof c.via === 'string' && c.author && typeof c.author === 'object'
+      ? (c.author as { name?: string; email?: string })
+      : null;
+  const name = customer
+    ? customer.name || customer.email || t('someone')
+    : author
+      ? fullName(author)
+      : a.created_by_type === 'system'
+        ? t('system')
+        : t('someone');
+  const kind =
+    a.type !== 'comment' || !serviceRequest
+      ? null
+      : customer
+        ? 'customer'
+        : c.public === true
+          ? 'reply'
+          : 'internal';
   return (
     <li className="flex gap-3" data-type={a.type}>
       {author ? (
@@ -366,6 +426,23 @@ function ActivityItem({
           <span className="font-semibold text-foreground">{name}</span> ·{' '}
           {relativeTime(a.created_at, locale)}
           {a.type === 'update' && <span> · {t('changedFields')}</span>}
+          {kind && (
+            <Chip
+              size="sm"
+              variant="soft"
+              color={
+                kind === 'internal'
+                  ? 'warning'
+                  : kind === 'reply'
+                    ? 'accent'
+                    : 'success'
+              }
+              className="ml-2 align-middle"
+              data-testid={`comment-${kind}`}
+            >
+              <Chip.Label>{tr(`kind.${kind}`)}</Chip.Label>
+            </Chip>
+          )}
         </p>
         {a.type === 'comment' && editing && (
           <div className="flex flex-col gap-2" data-testid="comment-edit">

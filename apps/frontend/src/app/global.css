@@ -124,6 +124,68 @@
   --ground: #161a1d;
 }
 
+/*
+ * Status colours (a stage's `color`, picked in the project's workflow settings): a tinted
+ * background, a stronger tint on hover and a dark text on it, after Atlassian's lozenge palette.
+ * Dark mode turns this around (deep background, light text), so the contrast holds in both.
+ */
+:root,
+.light,
+[data-theme='light'],
+[data-theme='default'] {
+  --status-grey: #dcdfe4;
+  --status-grey-hover: #b3b9c4;
+  --status-grey-fg: #44546f;
+  --status-blue: #cce0ff;
+  --status-blue-hover: #85b8ff;
+  --status-blue-fg: #0055cc;
+  --status-purple: #dfd8fd;
+  --status-purple-hover: #b8acf6;
+  --status-purple-fg: #5e4db2;
+  --status-green: #baf3db;
+  --status-green-hover: #7ee2b8;
+  --status-green-fg: #216e4e;
+  --status-orange: #fedec8;
+  --status-orange-hover: #fec195;
+  --status-orange-fg: #a54800;
+  --status-red: #ffd5d2;
+  --status-red-hover: #fd9891;
+  --status-red-fg: #ae2e24;
+  --status-teal: #c6edfb;
+  --status-teal-hover: #9dd9ee;
+  --status-teal-fg: #206a83;
+  /* Not a workflow colour: the P3 of operations alerts. */
+  --status-yellow: #f8e6a0;
+  --status-yellow-fg: #7f5f01;
+}
+
+.dark,
+[data-theme='dark'] {
+  --status-grey: #38414a;
+  --status-grey-hover: #454f59;
+  --status-grey-fg: #dee4ea;
+  --status-blue: #09326c;
+  --status-blue-hover: #0055cc;
+  --status-blue-fg: #cce0ff;
+  --status-purple: #352c63;
+  --status-purple-hover: #5e4db2;
+  --status-purple-fg: #dfd8fd;
+  --status-green: #164b35;
+  --status-green-hover: #216e4e;
+  --status-green-fg: #baf3db;
+  --status-orange: #702e00;
+  --status-orange-hover: #a54800;
+  --status-orange-fg: #fedec8;
+  --status-red: #5d1f1a;
+  --status-red-hover: #ae2e24;
+  --status-red-fg: #ffd5d2;
+  --status-teal: #164555;
+  --status-teal-hover: #206a83;
+  --status-teal-fg: #c6edfb;
+  --status-yellow: #533f04;
+  --status-yellow-fg: #f8e6a0;
+}
+
 /* Each app has its colour (its mark in the app switcher, see `lib/apps.ts`): Home violet, the wiki
    green; projects keep the blue. */
 :root[data-app='home'] {

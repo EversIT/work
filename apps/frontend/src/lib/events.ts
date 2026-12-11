@@ -11,6 +11,10 @@ export type ServerEvent =
       message: string;
       workspace_id: string | null;
       card_id: string | null;
+      /** Alerts and incidents: what it is about, and the address to open. */
+      resource_type?: string;
+      resource_id?: string;
+      url?: string;
       created_at: string;
     }
   /** The stream fell behind and dropped notifications: reload them. */

@@ -5,13 +5,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
 import { stageOf } from '../../lib/cards';
 import { formatDate } from '../../lib/format';
-import {
-  IssueTypeIcon,
-  Lozenge,
-  PointsBadge,
-  PriorityIcon,
-  stageKind,
-} from '../jira/issue-ui';
+import { IssueTypeIcon, PointsBadge, PriorityIcon } from '../jira/issue-ui';
+import { StatusPicker } from '../jira/status-picker';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { groupCards } from '../../lib/grouping';
@@ -28,10 +23,13 @@ export function ListView({
   view,
   onOpen,
   onPeek,
+  onMove,
 }: ViewProps) {
   const locale = useLocale();
   const t = useTranslations('views');
   const ctx = useWorkspaceCtx();
+  const canWrite =
+    ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
   const groups = groupCards(
     cards,
     ((view.options ?? {}) as ViewOptions).groupBy,
@@ -80,9 +78,12 @@ export function ListView({
               <PriorityIcon value={card.data.priority} />
               <PointsBadge value={card.data.story_points} />
               {stage && (
-                <Lozenge kind={stageKind(stage, stages[0]?.id === stage.id)}>
-                  {stage.name}
-                </Lozenge>
+                <StatusPicker
+                  stages={stages}
+                  stage={stage}
+                  canWrite={canWrite}
+                  onChange={(stageId) => onMove(card, stageId)}
+                />
               )}
               <span className="w-6">
                 {people[0] && <UserAvatar user={people[0]} size="sm" />}

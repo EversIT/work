@@ -3,7 +3,10 @@
 //! configured frontend URL.
 
 use lettre::{
-    message::{header::ContentType, Mailbox},
+    message::{
+        header::{ContentType, HeaderName, HeaderValue},
+        Mailbox,
+    },
     transport::smtp::authentication::Credentials,
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
 };
@@ -47,6 +50,29 @@ pub fn enabled(state: &AppState) -> bool {
 
 /// Fire-and-forget: a mail failure never fails the request that caused it.
 pub fn send(state: &AppState, to: String, subject: String, html: String) {
+    send_mail(
+        state,
+        Outgoing {
+            to,
+            subject,
+            html,
+            reply_to: None,
+        },
+    );
+}
+
+pub struct Outgoing {
+    pub to: String,
+    pub subject: String,
+    pub html: String,
+    /// Where answers go, e.g. the address of a service desk, so a reply lands on the request.
+    pub reply_to: Option<String>,
+}
+
+/// Like `send`, with the options of `Outgoing`. Every message is marked `Auto-Submitted`
+/// (RFC 3834), so mail servers and service desks do not answer it automatically: two desks
+/// mailing each other could otherwise loop forever.
+pub fn send_mail(state: &AppState, out: Outgoing) {
     let Some(cfg) = state.config.smtp.clone() else {
         return;
     };
@@ -56,13 +82,25 @@ pub fn send(state: &AppState, to: String, subject: String, html: String) {
                 .from
                 .parse()
                 .map_err(|e| format!("invalid WORK_SMTP_FROM: {e}"))?;
-            let to: Mailbox = to.parse().map_err(|e| format!("invalid recipient: {e}"))?;
-            let msg = Message::builder()
+            let to: Mailbox = out
+                .to
+                .parse()
+                .map_err(|e| format!("invalid recipient: {e}"))?;
+            let mut builder = Message::builder()
                 .from(from)
                 .to(to)
-                .subject(subject)
+                .subject(out.subject)
+                .raw_header(HeaderValue::new(
+                    HeaderName::new_from_ascii_str("Auto-Submitted"),
+                    "auto-generated".into(),
+                ));
+            if let Some(r) = out.reply_to {
+                let r: Mailbox = r.parse().map_err(|e| format!("invalid reply-to: {e}"))?;
+                builder = builder.reply_to(r);
+            }
+            let msg = builder
                 .header(ContentType::TEXT_HTML)
-                .body(html)
+                .body(out.html)
                 .map_err(|e| e.to_string())?;
             transport(&cfg)
                 .map_err(|e| e.to_string())?

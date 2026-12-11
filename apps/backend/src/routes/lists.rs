@@ -128,7 +128,7 @@ async fn detail(s: &AppState, user_id: Uuid, list: ListRow) -> ApiResult<ListDet
 fn check_list_type(t: &str) -> ApiResult<()> {
     if matches!(
         t,
-        "default_list" | "crm_contacts" | "crm_organizations" | "crm_deals"
+        "default_list" | "crm_contacts" | "crm_organizations" | "crm_deals" | "service_desk"
     ) {
         Ok(())
     } else {
@@ -226,30 +226,72 @@ async fn create_list(
         .bind(methodology)
         .fetch_one(&mut *tx)
         .await?;
-    for (i, (name, color, done)) in [
-        ("To Do", "grey", false),
-        ("In Progress", "blue", false),
-        ("Done", "green", true),
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    let desk = ty == "service_desk";
+    // A service desk starts with the statuses of a support queue, as in Jira Service Management.
+    let stages: &[(&str, &str, bool)] = if desk {
+        &[
+            ("Waiting for support", "grey", false),
+            ("In Progress", "blue", false),
+            ("Waiting for customer", "orange", false),
+            ("Resolved", "green", true),
+        ]
+    } else {
+        &[
+            ("To Do", "grey", false),
+            ("In Progress", "blue", false),
+            ("Done", "green", true),
+        ]
+    };
+    for (i, &(name, color, done)) in stages.iter().enumerate() {
         sqlx::query("INSERT INTO list_stages (id, list_id, name, color, sort_order, is_completed) VALUES ($1,$2,$3,$4,$5,$6)")
             .bind(Uuid::new_v4()).bind(id).bind(name).bind(color).bind(i as i32 * 100).bind(done).execute(&mut *tx).await?;
     }
     // Jira-style navigation: board, list, calendar and timeline are views of every project.
-    for (name, ty, options) in [
-        ("Board", "board", serde_json::json!({"hideChildren": true})),
-        ("List", "list", serde_json::json!({})),
-        ("Calendar", "calendar", serde_json::json!({})),
-        ("Timeline", "gantt", serde_json::json!({})),
-    ] {
+    // A service desk opens on its queue: the open requests, oldest first.
+    let views = if desk {
+        vec![
+            ("Queue", "list", serde_json::json!({"hideCompleted": true})),
+            ("Board", "board", serde_json::json!({"hideChildren": true})),
+            ("Calendar", "calendar", serde_json::json!({})),
+        ]
+    } else {
+        vec![
+            ("Board", "board", serde_json::json!({"hideChildren": true})),
+            ("List", "list", serde_json::json!({})),
+            ("Calendar", "calendar", serde_json::json!({})),
+            ("Timeline", "gantt", serde_json::json!({})),
+        ]
+    };
+    for (name, ty, options) in views {
         sqlx::query("INSERT INTO views (id, list_id, name, type, options, created_at) VALUES ($1,$2,$3,$4,$5,clock_timestamp())")
             .bind(Uuid::new_v4())
             .bind(id)
             .bind(name)
             .bind(ty)
             .bind(SqlJson(options))
+            .execute(&mut *tx)
+            .await?;
+    }
+    if desk {
+        // Its own address right away, when the instance has a mail domain for desks: the
+        // board's slug, unless another desk has it.
+        let local = s
+            .config
+            .service_desk_mail
+            .as_ref()
+            .map(|_| crate::services::service_desk::local_part_of(&slug));
+        let taken: Option<(Uuid,)> = match &local {
+            Some(l) => {
+                sqlx::query_as("SELECT list_id FROM service_desks WHERE email_local = $1")
+                    .bind(l)
+                    .fetch_optional(&mut *tx)
+                    .await?
+            }
+            None => None,
+        };
+        sqlx::query("INSERT INTO service_desks (list_id, email_local) VALUES ($1,$2)")
+            .bind(id)
+            .bind(local.filter(|_| taken.is_none()))
             .execute(&mut *tx)
             .await?;
     }

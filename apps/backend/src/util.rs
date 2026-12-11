@@ -49,6 +49,21 @@ pub fn short(text: &str, max: usize, name: &str) -> ApiResult<()> {
     Ok(())
 }
 
+/// `ACME-12`: a workspace key prefix (a letter, then 1–9 letters or digits) and an issue number.
+/// Case-insensitive, as people type keys in mail subjects.
+pub fn is_issue_key(s: &str) -> bool {
+    let Some((prefix, number)) = s.rsplit_once('-') else {
+        return false;
+    };
+    let prefix_ok = (2..=10).contains(&prefix.len())
+        && prefix.starts_with(|c: char| c.is_ascii_alphabetic())
+        && prefix.chars().all(|c| c.is_ascii_alphanumeric());
+    let number_ok = (1..=9).contains(&number.len())
+        && !number.starts_with('0')
+        && number.chars().all(|c| c.is_ascii_digit());
+    prefix_ok && number_ok
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

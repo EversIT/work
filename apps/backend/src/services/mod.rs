@@ -2,6 +2,7 @@
 //! scheduler, live collaboration, third-party integrations and the one-off upstream import.
 
 pub mod ai;
+pub mod backup;
 pub mod collab;
 pub mod events;
 pub mod hub;
@@ -11,6 +12,8 @@ pub mod intel;
 pub mod mailer;
 pub mod migrate;
 pub mod notify;
+pub mod ops;
 pub mod scheduler;
+pub mod service_desk;
 pub mod storage;
 pub mod version;

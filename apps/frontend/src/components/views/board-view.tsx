@@ -6,7 +6,13 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
 import { stageOf } from '../../lib/cards';
-import { IssueTypeIcon, PointsBadge, PriorityIcon } from '../jira/issue-ui';
+import {
+  IssueTypeIcon,
+  PointsBadge,
+  PriorityIcon,
+  statusColor,
+  statusVars,
+} from '../jira/issue-ui';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
@@ -71,6 +77,13 @@ export function BoardView({
             }}
           >
             <header className="px-1.5 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted">
+              <span
+                className="mr-1.5 inline-block size-2.5 rounded-full border border-(--pill-fg) bg-(--pill-bg) align-[-1px]"
+                style={statusVars(
+                  statusColor(stage, stages[0]?.id === stage.id),
+                )}
+                aria-hidden
+              />
               {stage.name}{' '}
               <span className="ml-1 font-normal">{inStage.length}</span>
               {stage.is_completed && (

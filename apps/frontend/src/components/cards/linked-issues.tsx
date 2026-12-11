@@ -25,7 +25,7 @@ import {
   IssueTypeIcon,
   Lozenge,
   PriorityIcon,
-  stageKind,
+  StageLozenge,
 } from '../jira/issue-ui';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { SimpleSelect } from '../ui/inputs';
@@ -73,7 +73,12 @@ export function LinkedIssues({
   cardId: string;
   canWrite: boolean;
   /** Stages of the issue's own list; a linked issue from another list shows no status. */
-  stages?: { id: string; name: string; is_completed: boolean }[];
+  stages?: {
+    id: string;
+    name: string;
+    color?: string;
+    is_completed: boolean;
+  }[];
   listId?: string;
 }) {
   const t = useTranslations('issue');
@@ -177,7 +182,12 @@ function LinkRow({
   onRemove,
 }: {
   link: CardLinkOut;
-  stages?: { id: string; name: string; is_completed: boolean }[];
+  stages?: {
+    id: string;
+    name: string;
+    color?: string;
+    is_completed: boolean;
+  }[];
   canWrite: boolean;
   onRemove: () => void;
 }) {
@@ -200,11 +210,7 @@ function LinkRow({
         {issueTitle(c, ctx.cardTypes)}
       </Link>
       <PriorityIcon value={c.data.priority} />
-      {stage && stages && (
-        <Lozenge kind={stageKind(stage, stages[0]?.id === stage.id)}>
-          {stage.name}
-        </Lozenge>
-      )}
+      {stage && stages && <StageLozenge stage={stage} stages={stages} />}
       {canWrite && (
         <Button
           isIconOnly

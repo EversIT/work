@@ -2,6 +2,7 @@
 
 import {
   Activity,
+  ArchiveRestore,
   Bot,
   Building2,
   LayoutDashboard,
@@ -20,6 +21,7 @@ import { useBranding } from '../brand';
 import { AiSettings } from './ai-settings';
 import { Appearance } from './appearance';
 import { AuditLog } from './audit-log';
+import { Backups } from './backups';
 import { Overview } from './overview';
 import { Permissions } from './permissions';
 import { Projects } from './projects';
@@ -34,6 +36,7 @@ const SECTIONS = [
   'ai',
   'appearance',
   'system',
+  'backups',
   'audit',
 ] as const;
 type Section = (typeof SECTIONS)[number];
@@ -45,6 +48,7 @@ const ICON = {
   ai: Bot,
   appearance: Palette,
   system: Server,
+  backups: ArchiveRestore,
   audit: ScrollText,
 } as const;
 
@@ -77,7 +81,7 @@ export function AdminPage({ segment }: { segment?: string }) {
   const groups: NavGroup[] = [
     {
       label: t('group.instance'),
-      items: [item('overview'), item('system'), item('audit')],
+      items: [item('overview'), item('system'), item('backups'), item('audit')],
     },
     {
       label: t('group.people'),
@@ -110,6 +114,7 @@ export function AdminPage({ segment }: { segment?: string }) {
         {section === 'ai' && <AiSettings />}
         {section === 'appearance' && <Appearance />}
         {section === 'system' && <System />}
+        {section === 'backups' && <Backups />}
         {section === 'audit' && <AuditLog />}
       </SettingsShell>
     </div>

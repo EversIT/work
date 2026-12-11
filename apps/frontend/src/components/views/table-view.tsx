@@ -5,12 +5,8 @@ import { useTranslations } from 'next-intl';
 import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
 import { stageOf } from '../../lib/cards';
 import { FieldValue } from '../cards/field-value';
-import {
-  IssueTypeIcon,
-  Lozenge,
-  PriorityIcon,
-  stageKind,
-} from '../jira/issue-ui';
+import { IssueTypeIcon, PriorityIcon } from '../jira/issue-ui';
+import { StatusPicker } from '../jira/status-picker';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { groupCards } from '../../lib/grouping';
@@ -26,9 +22,12 @@ export function TableView({
   members,
   view,
   onOpen,
+  onMove,
 }: ViewProps) {
   const t = useTranslations('views');
   const ctx = useWorkspaceCtx();
+  const canWrite =
+    ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
   const opts = (view.options ?? {}) as ViewOptions;
   const shown = fields.filter(
     (f) =>
@@ -93,11 +92,12 @@ export function TableView({
                   <Table.Cell>{issueTitle(card, ctx.cardTypes)}</Table.Cell>
                   <Table.Cell>
                     {stage && (
-                      <Lozenge
-                        kind={stageKind(stage, stages[0]?.id === stage.id)}
-                      >
-                        {stage.name}
-                      </Lozenge>
+                      <StatusPicker
+                        stages={stages}
+                        stage={stage}
+                        canWrite={canWrite}
+                        onChange={(stageId) => onMove(card, stageId)}
+                      />
                     )}
                   </Table.Cell>
                   <Table.Cell>

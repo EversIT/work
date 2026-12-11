@@ -51,7 +51,8 @@ test('views group issues by status and by a field, and remember the choice', asy
   // A group collapses.
   await page
     .getByTestId('group-To Do')
-    .getByRole('button', { name: /To Do/ })
+    // Anchored: the rows' status buttons ("Status: To Do") match too.
+    .getByRole('button', { name: /^To Do/ })
     .click();
   await expect(page.getByTestId('group-To Do')).not.toContainText('Alpha');
 

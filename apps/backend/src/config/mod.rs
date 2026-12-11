@@ -2,14 +2,19 @@
 //! a missing or weak secret stops the server at startup.
 
 mod ai;
+mod service_desk;
 mod sso;
 pub mod storage;
 
 use std::{env, net::SocketAddr};
 
-use self::{ai::ai_from_env, sso::sso_from_env, storage::storage_from_env};
+use self::{
+    ai::ai_from_env, service_desk::service_desk_from_env, sso::sso_from_env,
+    storage::storage_from_env,
+};
 pub use self::{
     ai::{AiConfig, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MODEL_NAME},
+    service_desk::{ImapConfig, ServiceDeskMailConfig},
     sso::{OAuthProvider, OidcMeta, OidcSettings, SamlConfig, SsoConfig},
     storage::StorageConfig,
 };
@@ -68,6 +73,14 @@ pub struct Config {
     /// The self-hosted language model from the environment. An admin can set or replace it in the
     /// app (Administration → AI); that choice wins. `None` and nothing set there: the AI features are off.
     pub ai: Option<AiConfig>,
+    /// Addresses of the instance for service desks, and the mailbox they arrive in.
+    pub service_desk_mail: Option<ServiceDeskMailConfig>,
+    /// Mailboxes of service desks may be on internal addresses. Off by default (SSRF protection).
+    pub mailbox_allow_private: bool,
+    /// Where local backups are kept, and where archives are put together (`WORK_BACKUP_DIR`).
+    pub backup_dir: String,
+    /// Encrypts backup archives (32 bytes, base64; `WORK_BACKUP_KEY`). Without it they are plain.
+    pub backup_key: Option<[u8; 32]>,
 }
 
 #[derive(Clone)]
@@ -115,6 +128,25 @@ pub fn version_from(value: Option<&str>) -> String {
         v.to_owned()
     } else {
         "dev".to_owned()
+    }
+}
+
+/// A 32-byte key in base64 from the environment; unset or empty is `None`.
+fn key_from_env(name: &str) -> Result<Option<[u8; 32]>, ConfigError> {
+    match env::var(name) {
+        Ok(v) if !v.trim().is_empty() => {
+            use base64::Engine;
+            let raw = base64::engine::general_purpose::STANDARD
+                .decode(v.trim())
+                .map_err(|_| ConfigError::Invalid(format!("{name} must be base64")))?;
+            let key: [u8; 32] = raw.try_into().map_err(|_| {
+                ConfigError::Invalid(format!(
+                    "{name} must decode to 32 bytes (openssl rand -base64 32)"
+                ))
+            })?;
+            Ok(Some(key))
+        }
+        _ => Ok(None),
     }
 }
 
@@ -321,6 +353,13 @@ impl Config {
                 .map(|v| v.trim().to_lowercase())
                 .filter(|v| !v.is_empty()),
             ai: ai_from_env()?,
+            service_desk_mail: service_desk_from_env()?,
+            mailbox_allow_private: flag("WORK_SERVICEDESK_ALLOW_PRIVATE"),
+            backup_dir: env::var("WORK_BACKUP_DIR")
+                .ok()
+                .filter(|d| !d.trim().is_empty())
+                .unwrap_or_else(|| "backups".into()),
+            backup_key: key_from_env("WORK_BACKUP_KEY")?,
         })
     }
 }
@@ -362,6 +401,13 @@ impl Config {
             scheduler: false,
             webauthn_rp_id: None,
             ai: None,
+            service_desk_mail: None,
+            mailbox_allow_private: true,
+            backup_dir: std::env::temp_dir()
+                .join(format!("work-test-backups-{}", uuid::Uuid::new_v4()))
+                .to_string_lossy()
+                .into_owned(),
+            backup_key: None,
         }
     }
 }

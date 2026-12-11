@@ -92,13 +92,26 @@ export function PriorityIcon({
   );
 }
 
-const LOZENGE = {
-  todo: { bg: '#DFE1E6', fg: '#42526E' },
-  progress: { bg: '#CCE0FF', fg: '#0747A6' },
-  done: { bg: '#DCFFF1', fg: '#216E4E' },
-} as const;
+/** The colours a status can have (see the `--status-*` variables in `global.css`). */
+export const STATUS_COLORS = [
+  'grey',
+  'blue',
+  'purple',
+  'green',
+  'orange',
+  'red',
+  'teal',
+] as const;
+export type StatusColor = (typeof STATUS_COLORS)[number];
 
-export type LozengeKind = keyof typeof LOZENGE;
+/** Where nothing (or the legacy `default`) is picked, the colour follows where the status stands. */
+const KIND_COLOR = {
+  todo: 'grey',
+  progress: 'blue',
+  done: 'green',
+} as const satisfies Record<string, StatusColor>;
+
+export type LozengeKind = keyof typeof KIND_COLOR;
 
 export function stageKind(
   stage: { is_completed: boolean },
@@ -108,27 +121,88 @@ export function stageKind(
   return isFirst ? 'todo' : 'progress';
 }
 
-/** The status "lozenge": bold upper-case text on a tinted background. */
+const isStatusColor = (c: unknown): c is StatusColor =>
+  STATUS_COLORS.includes(c as StatusColor);
+
+/** The colour a status is drawn in: the configured one, else the one of its kind. */
+export function statusColor(
+  stage: { color?: string | null; is_completed: boolean },
+  isFirst: boolean,
+): StatusColor {
+  return isStatusColor(stage.color)
+    ? stage.color
+    : KIND_COLOR[stageKind(stage, isFirst)];
+}
+
+/**
+ * The colours as CSS variables (`--pill-bg`, `--pill-bg-hover`, `--pill-fg`), so that hover and
+ * dark mode stay with the stylesheet: `bg-(--pill-bg) hover:bg-(--pill-bg-hover)`.
+ */
+export function statusVars(color: StatusColor): React.CSSProperties {
+  return {
+    '--pill-bg': `var(--status-${color})`,
+    '--pill-bg-hover': `var(--status-${color}-hover)`,
+    '--pill-fg': `var(--status-${color}-fg)`,
+  } as React.CSSProperties;
+}
+
+/**
+ * The status "lozenge": bold upper-case text on a tinted background. `color` (a status colour)
+ * wins over `kind`; an unknown colour falls back to the kind.
+ */
 export function Lozenge({
   children,
   kind = 'todo',
+  color,
   className = '',
   trailing,
+  title,
+  testId,
 }: {
   children: React.ReactNode;
   kind?: LozengeKind;
+  color?: string | null;
   className?: string;
   trailing?: React.ReactNode;
+  title?: string;
+  testId?: string;
 }) {
-  const c = LOZENGE[kind];
+  const c = isStatusColor(color) ? color : KIND_COLOR[kind];
   return (
     <span
-      className={`inline-flex max-w-full items-center rounded-sm px-1 py-px text-[11px] font-bold uppercase leading-4 tracking-wide ${className}`}
-      style={{ background: c.bg, color: c.fg }}
+      title={title}
+      data-testid={testId}
+      className={`inline-flex max-w-full items-center rounded-sm bg-(--pill-bg) px-1 py-px text-[11px] font-bold uppercase leading-4 tracking-wide text-(--pill-fg) ${className}`}
+      style={statusVars(c)}
     >
       <span className="truncate">{children}</span>
       {trailing}
     </span>
+  );
+}
+
+/** A status as a lozenge in its colour. `stages` (in workflow order) tells the first one. */
+export function StageLozenge({
+  stage,
+  stages,
+  className,
+}: {
+  stage: {
+    id: string;
+    name: string;
+    color?: string | null;
+    is_completed: boolean;
+  };
+  stages: { id: string }[];
+  className?: string;
+}) {
+  return (
+    <Lozenge
+      color={statusColor(stage, stages[0]?.id === stage.id)}
+      className={className}
+    >
+      {stage.name}
+    </Lozenge>
   );
 }
 
