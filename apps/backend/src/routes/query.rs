@@ -289,6 +289,10 @@ fn custom_ops(ty: &str, ranked: bool) -> (&'static [&'static str], bool) {
             true,
         ),
         "rich" => (&["~", "!~", "is", "is not"], false),
+        "asset" => (
+            &["=", "!=", "~", "!~", "in", "not in", "is", "is not"],
+            false,
+        ),
         "number" | "percentage" | "currency" | "date" | "date_time" => (ORDER_OPS, true),
         "checkbox" => (&["=", "!=", "is", "is not"], true),
         "dropdown" if ranked => (
@@ -424,7 +428,7 @@ fn catalog_out(cat: &Catalog) -> QueryCatalogOut {
             source: "custom".into(),
             r#type: f.ty.clone(),
             operators: ops(operators),
-            history: !matches!(f.ty.as_str(), "rich" | "card"),
+            history: !matches!(f.ty.as_str(), "rich" | "card" | "asset"),
             sortable: sortable || f.ty == "user",
             values: f.items.clone(),
         });
@@ -448,6 +452,7 @@ fn catalog_out(cat: &Catalog) -> QueryCatalogOut {
             "issue",
             "linkedIssues(issueKey[, linkType])",
         ),
+        ("aql", "asset", "aql(\"objectType = Server\")"),
     ]
     .into_iter()
     .map(|(name, kind, signature)| QueryFunctionOut {

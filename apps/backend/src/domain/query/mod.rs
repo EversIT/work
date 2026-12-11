@@ -2,6 +2,7 @@
 //! ORDER BY priority DESC`). `syntax` parses text into a tree, `catalog` loads what a project's
 //! queries can name, and `compile` turns the tree into SQL with bound values.
 
+pub mod aql;
 pub mod catalog;
 pub mod compile;
 pub mod dates;

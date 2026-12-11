@@ -4,8 +4,8 @@
 
 # work
 
-**Boards, service desks, operations and a wiki you host yourself**, in the spirit of Jira, Jira Service Management
-and Confluence: one sign-in, one set of people, your data on your server.
+**Boards, service desks, operations, assets and a wiki you host yourself**, in the spirit of Jira, Jira Service Management,
+Jira Assets and Confluence: one sign-in, one set of people, your data on your server.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EversIT/work/ci.yml?branch=main&label=CI)](https://github.com/EversIT/work/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/EversIT/work?label=release)](https://github.com/EversIT/work/releases)
@@ -24,14 +24,16 @@ and Confluence: one sign-in, one set of people, your data on your server.
 
 The app switcher in the top bar opens every app, once per workspace you belong to.
 
-| App                | What it does                                                                                                                                          |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Home**           | Where you are a member, what happened lately and what is assigned to you, across all apps.                                                            |
-| **Boards**         | Kanban and Scrum projects: board, backlog, sprints, list, table, calendar, timeline. Issues with keys like `WORK-12`, workflows, fields, automations. |
-| **Service desks**  | A board type that takes requests through a portal and by e-mail; agents reply to the customer or write internal notes.                                |
-| **Operations**     | Alerts from your monitoring (Opsgenie-compatible API), on-call schedules, escalations and incidents with a post-incident review.                      |
-| **Wiki**           | Spaces with page trees, live editing, templates, labels, page properties reports, comments, history, and guests invited to one space.                 |
-| **Administration** | People and their access, who may create workspaces, insights, the state of the deployment, backups, appearance, AI and the audit log.                 |
+| App                | What it does                                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Home**           | Where you are a member, what happened lately and what is assigned to you, across all apps.                                                                 |
+| **Boards**         | Kanban and Scrum projects: board, backlog, sprints, list, table, calendar, timeline. Issues with keys like `WORK-12`, workflows, fields, automations.      |
+| **Filters**        | A query language like JQL across all projects (`assignee = currentUser() AND status WAS Done`), saved and shared filters, and a query mode on every board. |
+| **Service desks**  | A board type that takes requests through a portal and by e-mail; agents reply to the customer or write internal notes.                                     |
+| **Operations**     | Alerts from your monitoring (Opsgenie-compatible API), on-call schedules, escalations and incidents with a post-incident review.                           |
+| **Wiki**           | Spaces with page trees, live editing, templates, labels, page properties reports, comments, history, and guests invited to one space.                      |
+| **Assets**         | A database for servers, services, devices and contracts: object types with inheritance, attributes, references, history, AQL search, objects on issues.    |
+| **Administration** | People and their access, who may create workspaces, insights, the state of the deployment, backups, appearance, AI and the audit log.                      |
 
 Also: an **AI assistant** on your own hardware (off until you connect a model), an **MCP server** for agents such as
 Claude Code, **passkeys, authenticator codes and SSO** (Google, GitHub, Microsoft, Slack, OIDC, SAML), a documented

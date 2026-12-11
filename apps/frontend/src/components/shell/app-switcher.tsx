@@ -84,6 +84,7 @@ export function AppTitle({
 
 /** Where an app of a workspace opens. */
 function appHome(app: AppId, w: WorkspaceAccess): string {
+  if (app === 'assets') return routes.assets();
   return app === 'wiki' ? routes.wiki() : routes.workspace(w.key_prefix);
 }
 

@@ -4,6 +4,7 @@
 mod accounts;
 mod admin;
 mod ai;
+mod assets;
 mod backups;
 mod collab;
 mod domain;

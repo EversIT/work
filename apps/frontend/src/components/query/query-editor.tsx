@@ -19,6 +19,10 @@ import {
   useGetQueryCatalog,
   validateQuery,
 } from '../../api/generated/query/query';
+import {
+  useGetAqlCatalog,
+  validateAql,
+} from '../../api/generated/assets/assets';
 import type { QueryCatalogOut, QueryError } from '../../api/generated/model';
 import { body } from '../../lib/api';
 import {
@@ -55,15 +59,34 @@ const toChars = (s: string, utf16: number) =>
 const toUtf16 = (s: string, chars: number) =>
   Array.from(s).slice(0, chars).join('').length;
 
+/** Which language: issue queries, or AQL over asset objects. */
+export type QueryLanguage = 'issues' | 'assets';
+
 /** The project's catalog: what queries can name, for suggestions. Shared by every editor. */
 export function useQueryCatalog(
   projectId: string | undefined,
+  language: QueryLanguage = 'issues',
 ): QueryCatalogOut | undefined {
-  return body(
-    useGetQueryCatalog(projectId ?? '', {
-      query: { enabled: !!projectId, staleTime: 60_000 },
-    }).data,
-  );
+  const options = { query: { enabled: !!projectId, staleTime: 60_000 } };
+  const issues = useGetQueryCatalog(projectId ?? '', {
+    query: { ...options.query, enabled: !!projectId && language === 'issues' },
+  });
+  const assets = useGetAqlCatalog(projectId ?? '', {
+    query: { ...options.query, enabled: !!projectId && language === 'assets' },
+  });
+  return body(language === 'issues' ? issues.data : assets.data);
+}
+
+async function check(
+  projectId: string,
+  language: QueryLanguage,
+  query: string,
+): Promise<QueryError | undefined | null> {
+  const res =
+    language === 'issues'
+      ? body(await validateQuery(projectId, { query }))
+      : body(await validateAql(projectId, { query }));
+  return res ? res.errors[0] : null;
 }
 
 /** The query with each token coloured, and the part an error is about underlined. */
@@ -127,6 +150,9 @@ function Highlighted({ text, error }: { text: string; error?: QueryError }) {
  */
 export function QueryEditor({
   projectId,
+  language = 'issues',
+  placeholder,
+  examples,
   value,
   onChange,
   onSubmit,
@@ -134,6 +160,10 @@ export function QueryEditor({
   submitLabel,
 }: {
   projectId: string | undefined;
+  language?: QueryLanguage;
+  placeholder?: string;
+  /** Example queries for the help popover (default: issue queries). */
+  examples?: string[];
   value: string;
   onChange: (v: string) => void;
   onSubmit: (v: string) => void;
@@ -142,7 +172,7 @@ export function QueryEditor({
   submitLabel?: string;
 }) {
   const t = useTranslations('query');
-  const catalog = useQueryCatalog(projectId);
+  const catalog = useQueryCatalog(projectId, language);
   const area = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
   const [focused, setFocused] = useState(false);
@@ -161,14 +191,14 @@ export function QueryEditor({
     if (!projectId || !value.trim()) return;
     const timer = setTimeout(async () => {
       try {
-        const res = body(await validateQuery(projectId, { query: value }));
-        if (res) setChecked({ query: value, error: res.errors[0] });
+        const res = await check(projectId, language, value);
+        if (res !== null) setChecked({ query: value, error: res });
       } catch {
         /* the search will say what is wrong */
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [projectId, value]);
+  }, [projectId, language, value]);
   const error =
     value.trim() && checked.query === value ? checked.error : undefined;
 
@@ -264,7 +294,9 @@ export function QueryEditor({
               {value ? (
                 <Highlighted text={value} error={error} />
               ) : (
-                <span className="text-muted">{t('placeholder')}</span>
+                <span className="text-muted">
+                  {placeholder ?? t('placeholder')}
+                </span>
               )}
             </pre>
             <textarea
@@ -339,7 +371,7 @@ export function QueryEditor({
             </ul>
           )}
         </div>
-        <QueryHelp />
+        <QueryHelp examples={examples} />
         {submitLabel && (
           <Button
             variant="primary"
@@ -365,9 +397,9 @@ export function QueryEditor({
 }
 
 /** Examples of the language, one click away from the input. */
-function QueryHelp() {
+function QueryHelp({ examples: given }: { examples?: string[] }) {
   const t = useTranslations('query');
-  const examples = [
+  const examples = given ?? [
     'assignee = currentUser() AND statusCategory != Done',
     'project = WEB AND type = Bug AND priority >= High ORDER BY created DESC',
     'text ~ "login" AND updated >= -7d',

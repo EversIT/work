@@ -52,12 +52,13 @@ export function useAccess(): {
     const apps: AppId[] = [];
     if (!guest || projectCount > 0) apps.push('projects');
     if (!guest || spaceCount > 0) apps.push('wiki');
+    if (!guest) apps.push('assets');
     return { ...w, projectCount, spaceCount, guest, apps };
   });
   const apps = new Set<AppId>(['home']);
   for (const w of list) w.apps.forEach((a) => apps.add(a));
   // Until it is known, nothing is hidden: no app flickers away and back.
   if (pending && list.length === 0)
-    ['projects', 'wiki'].forEach((a) => apps.add(a as AppId));
+    ['projects', 'wiki', 'assets'].forEach((a) => apps.add(a as AppId));
   return { loading: pending, workspaces: list, apps };
 }

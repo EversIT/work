@@ -6,6 +6,10 @@ import { useLocale } from 'next-intl';
 import type { FieldOut } from '../../api/generated/model';
 import { asStrings } from '../../lib/cards';
 import { formatDate, fullName } from '../../lib/format';
+import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
+import { routes } from '../../lib/routes';
+import { resolveObjects, useAssetProject } from '../assets/asset-api';
 
 type Member = { user_id: string; first_name: string; last_name: string };
 
@@ -77,9 +81,35 @@ export function FieldValue({
       ) : (
         <span>{String(value)}</span>
       );
+    case 'asset':
+      return <AssetValue ids={asStrings(value)} />;
     case 'rich':
       return <span className="line-clamp-2">{plainText(toDoc(value))}</span>;
     default:
       return <span>{String(value)}</span>;
   }
+}
+
+/** Objects held by an asset field, as links to them. */
+export function AssetValue({ ids }: { ids: string[] }) {
+  const projectId = useAssetProject();
+  const named = useQuery({
+    queryKey: ['pick-names', `objects:${projectId}`, [...ids].sort().join(',')],
+    queryFn: () => resolveObjects(projectId as string, ids),
+    enabled: !!projectId && ids.length > 0,
+    staleTime: 60_000,
+  });
+  return (
+    <span className="flex flex-wrap gap-1">
+      {(named.data ?? []).map((o) => (
+        <Link
+          key={o.id}
+          href={routes.assetObject(o.detail ?? '')}
+          className="text-accent hover:underline"
+        >
+          {o.label}
+        </Link>
+      ))}
+    </span>
+  );
 }

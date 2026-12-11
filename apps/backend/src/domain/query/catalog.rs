@@ -83,8 +83,61 @@ impl User {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct AssetSchema {
+    pub id: Uuid,
+    pub key: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AssetType {
+    pub id: Uuid,
+    pub parent_id: Option<Uuid>,
+    pub name: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AssetAttribute {
+    pub id: Uuid,
+    pub object_type_id: Uuid,
+    pub name: String,
+    pub ty: String,
+    pub multiple: bool,
+    pub options: Vec<String>,
+}
+
+/// The asset schemas the caller can read, with their types and attributes.
+#[derive(Debug, Clone, Default)]
+pub struct AssetCatalog {
+    pub schemas: Vec<AssetSchema>,
+    pub types: Vec<AssetType>,
+    pub attributes: Vec<AssetAttribute>,
+}
+
+impl AssetCatalog {
+    /// A type and every type below it.
+    pub fn with_subtypes(&self, id: Uuid) -> Vec<Uuid> {
+        let mut out = vec![id];
+        let mut i = 0;
+        while i < out.len() {
+            let parent = out[i];
+            out.extend(
+                self.types
+                    .iter()
+                    .filter(|t| t.parent_id == Some(parent) && !out.contains(&t.id))
+                    .map(|t| t.id)
+                    .collect::<Vec<_>>(),
+            );
+            i += 1;
+        }
+        out
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Catalog {
+    pub project_id: Uuid,
     pub workspaces: Vec<Workspace>,
     pub card_types: Vec<CardType>,
     pub fields: Vec<Field>,
@@ -93,6 +146,7 @@ pub struct Catalog {
     pub stages: Vec<Stage>,
     pub sprints: Vec<Sprint>,
     pub users: Vec<User>,
+    pub assets: AssetCatalog,
     /// The caller, for `currentUser()`.
     pub me: Uuid,
     pub now: DateTime<Utc>,
@@ -183,6 +237,7 @@ impl Catalog {
         .fetch_all(db)
         .await?;
 
+        let assets = AssetCatalog::load(db, project_id, caller).await?;
         let mut spaces: Vec<Space> = vec![];
         for l in &lists {
             if !spaces.iter().any(|s| s.id == l.2) {
@@ -193,6 +248,8 @@ impl Catalog {
             }
         }
         Ok(Catalog {
+            project_id,
+            assets,
             workspaces: workspaces
                 .into_iter()
                 .map(|(id, key, name)| Workspace { id, key, name })
@@ -263,6 +320,75 @@ impl Catalog {
                 .collect(),
             me: caller.user_id,
             now: Utc::now(),
+        })
+    }
+}
+
+impl AssetCatalog {
+    /// The same rule as `services::assets::schema_role`: project admins read every schema, others
+    /// public ones (unless restricted) and those they hold a grant on.
+    pub async fn load(db: &PgPool, project_id: Uuid, caller: Caller) -> ApiResult<AssetCatalog> {
+        let schemas: Vec<(Uuid, String, String)> = sqlx::query_as(
+            "SELECT sc.id, sc.key, sc.name FROM assets.schemas sc
+              WHERE sc.project_id = $1
+                AND ($2 OR (sc.access_type = 'public' AND NOT $3)
+                     OR EXISTS (SELECT 1 FROM assets.schema_grants g WHERE g.schema_id = sc.id AND g.user_id = $4))
+              ORDER BY sc.key",
+        )
+        .bind(project_id)
+        .bind(caller.admin)
+        .bind(caller.restricted)
+        .bind(caller.user_id)
+        .fetch_all(db)
+        .await?;
+        let ids: Vec<Uuid> = schemas.iter().map(|s| s.0).collect();
+        let types: Vec<(Uuid, Uuid, Option<Uuid>, String)> = sqlx::query_as(
+            "SELECT id, schema_id, parent_id, name FROM assets.object_types WHERE schema_id = ANY($1) ORDER BY position, name",
+        )
+        .bind(&ids)
+        .fetch_all(db)
+        .await?;
+        let attributes: Vec<(Uuid, Uuid, String, String, bool, SqlJson<Value>)> = sqlx::query_as(
+            "SELECT a.id, a.object_type_id, a.name, a.type, a.multiple, a.options FROM assets.attributes a
+               JOIN assets.object_types t ON t.id = a.object_type_id
+              WHERE t.schema_id = ANY($1) ORDER BY a.position, a.name",
+        )
+        .bind(&ids)
+        .fetch_all(db)
+        .await?;
+        Ok(AssetCatalog {
+            schemas: schemas
+                .into_iter()
+                .map(|(id, key, name)| AssetSchema { id, key, name })
+                .collect(),
+            types: types
+                .into_iter()
+                .map(|(id, _, parent_id, name)| AssetType {
+                    id,
+                    parent_id,
+                    name,
+                })
+                .collect(),
+            attributes: attributes
+                .into_iter()
+                .map(
+                    |(id, object_type_id, name, ty, multiple, SqlJson(options))| AssetAttribute {
+                        id,
+                        object_type_id,
+                        name,
+                        ty,
+                        multiple,
+                        options: options
+                            .as_array()
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(|v| v.as_str().map(str::to_owned))
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
+                    },
+                )
+                .collect(),
         })
     }
 }
