@@ -807,7 +807,7 @@ mod tests {
     #[test]
     fn every_tool_is_described_and_only_reads_are_marked_read_only() {
         let all = tools();
-        assert_eq!(all.len(), 16);
+        assert_eq!(all.len(), 17);
         for t in &all {
             assert!(
                 t["description"].as_str().is_some_and(|d| d.len() > 20),
@@ -940,7 +940,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 16);
+        assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 17);
     }
 
     #[tokio::test]
