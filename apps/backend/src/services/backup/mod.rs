@@ -65,6 +65,19 @@ fn quote(ident: &str) -> String {
     format!("\"{}\"", ident.replace('"', "\"\""))
 }
 
+/// A table as named in the manifest: `cards` in `public`, `assets.objects` in another schema.
+fn quote_table(name: &str) -> String {
+    match name.split_once('.') {
+        Some((schema, table)) if SCHEMAS.contains(&schema) => {
+            format!("{}.{}", quote(schema), quote(table))
+        }
+        _ => quote(name),
+    }
+}
+
+/// The database schemas a backup holds: the application's, and the asset store's.
+const SCHEMAS: &[&str] = &["public", "assets"];
+
 async fn current_migration(db: &sqlx::PgPool) -> Result<i64, String> {
     let (v,): (Option<i64>,) =
         sqlx::query_as("SELECT max(version) FROM _sqlx_migrations WHERE success")
@@ -78,14 +91,15 @@ async fn current_migration(db: &sqlx::PgPool) -> Result<i64, String> {
 /// computed again on load).
 async fn tables_of(conn: &mut sqlx::PgConnection) -> Result<Vec<TableInfo>, sqlx::Error> {
     let rows: Vec<(String, Vec<String>)> = sqlx::query_as(
-        "SELECT c.relname::text,
+        "SELECT CASE WHEN n.nspname = 'public' THEN c.relname::text ELSE n.nspname || '.' || c.relname END AS name,
                 array_agg(a.attname::text ORDER BY a.attnum)
            FROM pg_class c
-           JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+           JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = ANY($1)
            JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped AND a.attgenerated = ''
           WHERE c.relkind IN ('r','p')
-          GROUP BY c.relname ORDER BY c.relname",
+          GROUP BY n.nspname, c.relname ORDER BY 1",
     )
+    .bind(SCHEMAS)
     .fetch_all(&mut *conn)
     .await?;
     Ok(rows
@@ -156,7 +170,11 @@ pub async fn create_archive(s: &AppState, path: &FsPath) -> Result<Summary, Stri
         for t in &manifest.tables {
             archive::begin_table(&mut gz, &t.name).map_err(|e| err(&e))?;
             let cols: Vec<String> = t.columns.iter().map(|c| quote(c)).collect();
-            let sql = format!("COPY {} ({}) TO STDOUT", quote(&t.name), cols.join(","));
+            let sql = format!(
+                "COPY {} ({}) TO STDOUT",
+                quote_table(&t.name),
+                cols.join(",")
+            );
             let mut stream = conn.copy_out_raw(&sql).await.map_err(|e| err(&e))?;
             while let Some(chunk) = stream.next().await {
                 let chunk = chunk.map_err(|e| err(&e))?;
@@ -231,8 +249,10 @@ pub async fn restore_archive(s: &AppState, path: &FsPath) -> Result<Summary, Str
     // Foreign keys aside: tables load in any order, and rows may point at each other.
     let fks: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT conrelid::regclass::text, conname::text, pg_get_constraintdef(oid)
-           FROM pg_constraint WHERE contype = 'f' AND connamespace = 'public'::regnamespace",
+           FROM pg_constraint WHERE contype = 'f'
+            AND connamespace IN (SELECT oid FROM pg_namespace WHERE nspname = ANY($1))",
     )
+    .bind(SCHEMAS)
     .fetch_all(&mut *tx)
     .await
     .map_err(|e| err(&e))?;
@@ -245,7 +265,7 @@ pub async fn restore_archive(s: &AppState, path: &FsPath) -> Result<Summary, Str
             .map_err(|e| err(&e))?;
     }
     if !current.is_empty() {
-        let all: Vec<String> = current.iter().map(|t| quote(&t.name)).collect();
+        let all: Vec<String> = current.iter().map(|t| quote_table(&t.name)).collect();
         let sql = format!("TRUNCATE {}", all.join(", "));
         sqlx::query(sqlx::AssertSqlSafe(sql))
             .execute(&mut *tx)
@@ -268,7 +288,11 @@ pub async fn restore_archive(s: &AppState, path: &FsPath) -> Result<Summary, Str
                     return Err(format!("column {name}.{c} does not exist here"));
                 }
                 let cols: Vec<String> = wanted.columns.iter().map(|c| quote(c)).collect();
-                let sql = format!("COPY {} ({}) FROM STDIN", quote(&name), cols.join(","));
+                let sql = format!(
+                    "COPY {} ({}) FROM STDIN",
+                    quote_table(&name),
+                    cols.join(",")
+                );
                 let mut copy = tx.copy_in_raw(&sql).await.map_err(|e| err(&e))?;
                 loop {
                     match archive::read_record(&mut r) {

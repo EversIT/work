@@ -4,6 +4,7 @@ pub mod admin;
 pub mod ai;
 pub mod ai_reports;
 pub mod api_tokens;
+pub mod assets;
 pub mod auth;
 pub mod backups;
 pub mod card_types;

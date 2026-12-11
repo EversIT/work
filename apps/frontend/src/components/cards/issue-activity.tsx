@@ -18,6 +18,8 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { fullName, relativeTime } from '../../lib/format';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
+import { asStrings } from '../../lib/cards';
+import { AssetValue } from './field-value';
 import {
   isElement,
   isEmptyDoc,
@@ -389,6 +391,13 @@ function ActivityItem({
 }) {
   const people = usePeople();
   const t = useTranslations('issue');
+  // Slugs of asset fields: their values are objects, shown as links rather than ids.
+  const assetSlugs = new Set(
+    useWorkspaceCtx()
+      .cardTypes.flatMap((ct) => ct.fields)
+      .filter((f) => f.type === 'asset')
+      .map((f) => f.slug),
+  );
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
@@ -509,8 +518,22 @@ function ActivityItem({
             ).map((x) => (
               <li key={x.field}>
                 <span className="font-medium">{x.field}</span>:{' '}
-                <span className="line-through">{show(x.from, members)}</span> →{' '}
-                {show(x.to, members)}
+                {assetSlugs.has(x.field) ? (
+                  <span className="inline-flex flex-wrap items-center gap-1">
+                    <span className="line-through">
+                      <AssetValue ids={asStrings(x.from)} />
+                    </span>
+                    →
+                    <AssetValue ids={asStrings(x.to)} />
+                  </span>
+                ) : (
+                  <>
+                    <span className="line-through">
+                      {show(x.from, members)}
+                    </span>{' '}
+                    → {show(x.to, members)}
+                  </>
+                )}
               </li>
             ))}
           </ul>

@@ -221,6 +221,39 @@ pub async fn validate_data(
             "stage" => {
                 string_values(v, slug)?;
             }
+            "asset" => {
+                let vals = string_values(v, slug)?;
+                if !f.multiple && vals.len() > 1 {
+                    return Err(bad(format!("{slug}: only one value allowed")));
+                }
+                let mut ids = vals
+                    .iter()
+                    .map(|x| {
+                        Uuid::parse_str(x).map_err(|_| bad(format!("{slug}: invalid object id")))
+                    })
+                    .collect::<ApiResult<Vec<Uuid>>>()?;
+                ids.sort();
+                ids.dedup();
+                // Objects of the organisation, of the field's type or one below it.
+                let (n,): (i64,) = sqlx::query_as(
+                    "WITH RECURSIVE sub AS (
+                         SELECT id FROM assets.object_types WHERE id = $1
+                         UNION SELECT t.id FROM assets.object_types t JOIN sub ON t.parent_id = sub.id)
+                     SELECT count(*) FROM assets.objects o JOIN assets.schemas sc ON sc.id = o.schema_id
+                      WHERE o.id = ANY($2) AND sc.project_id = $3
+                        AND ($1::uuid IS NULL OR o.object_type_id IN (SELECT id FROM sub))",
+                )
+                .bind(f.data_asset_type_id)
+                .bind(&ids)
+                .bind(scope.project_id)
+                .fetch_one(&s.db)
+                .await?;
+                if n as usize != ids.len() {
+                    return Err(bad(format!(
+                        "{slug}: an object does not exist or has the wrong type"
+                    )));
+                }
+            }
             _ => return Err(bad(format!("{slug}: unsupported field type"))),
         }
     }

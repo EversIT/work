@@ -44,6 +44,7 @@ pub const FIELD_TYPES: &[&str] = &[
     "stage",
     "rich",
     "card",
+    "asset",
 ];
 
 #[derive(Serialize, ToSchema, sqlx::FromRow, Clone)]
@@ -52,6 +53,8 @@ pub struct FieldOut {
     pub workspace_id: Uuid,
     pub card_type_id: Option<Uuid>,
     pub data_card_type_id: Option<Uuid>,
+    /// For `asset` fields: the object type (and its subtypes) the field holds.
+    pub data_asset_type_id: Option<Uuid>,
     pub name: String,
     pub slug: String,
     pub r#type: String,
@@ -68,7 +71,7 @@ pub struct FieldOut {
     pub created_by_type: String,
 }
 
-const FIELD_COLS: &str = "id, workspace_id, card_type_id, data_card_type_id, name, slug, type, icon, required, multiple, items, is_title, is_description, is_photo, is_assignee, is_pinned, created_by_type";
+const FIELD_COLS: &str = "id, workspace_id, card_type_id, data_card_type_id, data_asset_type_id, name, slug, type, icon, required, multiple, items, is_title, is_description, is_photo, is_assignee, is_pinned, created_by_type";
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct CardTypeRow {
@@ -499,6 +502,8 @@ pub struct FieldBody {
     pub items: Option<Value>,
     pub card_type_id: Option<Uuid>,
     pub data_card_type_id: Option<Uuid>,
+    /// Required for `asset` fields: the object type of the values.
+    pub data_asset_type_id: Option<Uuid>,
     pub is_title: Option<bool>,
     pub is_description: Option<bool>,
     pub is_photo: Option<bool>,
@@ -557,6 +562,36 @@ async fn create_field(
             ));
         }
     }
+    // An asset field names an object type of the organisation's schemas.
+    match (b.r#type.as_str(), b.data_asset_type_id) {
+        ("asset", Some(t)) => {
+            let ok: Option<(Uuid,)> = sqlx::query_as(
+                "SELECT t.id FROM assets.object_types t JOIN assets.schemas sc ON sc.id = t.schema_id
+                   JOIN workspaces w ON w.project_id = sc.project_id
+                  WHERE t.id = $1 AND w.id = $2",
+            )
+            .bind(t)
+            .bind(wid)
+            .fetch_optional(&s.db)
+            .await?;
+            if ok.is_none() {
+                return Err(ApiError::BadRequest(
+                    "object type not found in this organisation".into(),
+                ));
+            }
+        }
+        ("asset", None) => {
+            return Err(ApiError::BadRequest(
+                "an asset field needs data_asset_type_id".into(),
+            ))
+        }
+        (_, Some(_)) => {
+            return Err(ApiError::BadRequest(
+                "data_asset_type_id is only for asset fields".into(),
+            ))
+        }
+        _ => {}
+    }
     let slug = field_slug(b.slug.as_deref().unwrap_or(&b.name));
     // Card data is keyed by slug, so a slug must be unambiguous across workspace-wide and per-type fields.
     let clash: (i64,) = sqlx::query_as(
@@ -584,8 +619,8 @@ async fn create_field(
         }
     }
     let sql = format!(
-        "INSERT INTO fields (id, workspace_id, card_type_id, data_card_type_id, name, slug, type, icon, required, multiple, items, is_title, is_description, is_photo, is_assignee, is_pinned, created_by, created_by_type)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,'text'),$9,$10,$11,$12,$13,$14,$15,$16,$17,'user') RETURNING {FIELD_COLS}");
+        "INSERT INTO fields (id, workspace_id, card_type_id, data_card_type_id, name, slug, type, icon, required, multiple, items, is_title, is_description, is_photo, is_assignee, is_pinned, created_by, created_by_type, data_asset_type_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8,'text'),$9,$10,$11,$12,$13,$14,$15,$16,$17,'user',$18) RETURNING {FIELD_COLS}");
     let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(Uuid::new_v4())
         .bind(wid)
@@ -604,6 +639,7 @@ async fn create_field(
         .bind(b.is_assignee.unwrap_or(false))
         .bind(b.is_pinned.unwrap_or(false))
         .bind(user.id)
+        .bind(b.data_asset_type_id)
         .fetch_one(&s.db)
         .await?; // duplicate slug / second title field -> 409
     Ok(Json(row))

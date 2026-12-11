@@ -10,6 +10,12 @@ import { asStrings } from '../../lib/cards';
 import { fullName, toDateInput, toDateTimeInput } from '../../lib/format';
 import { UserAvatar } from '../shell/user-avatar';
 import { InlinePicker } from '../ui/inline-picker';
+import { AsyncPicker } from '../ui/async-picker';
+import {
+  resolveObjects,
+  searchObjects,
+  useAssetProject,
+} from '../assets/asset-api';
 import {
   MultiCheck,
   SimpleSelect,
@@ -226,7 +232,50 @@ export function FieldInput({
         />
       );
     }
+    case 'asset':
+      return (
+        <AssetFieldInput
+          field={field}
+          value={value}
+          onChange={onChange}
+          label={name}
+          hideLabel={hideLabel}
+        />
+      );
     default:
       return null; // stage / card references are managed elsewhere
   }
+}
+
+/** Objects of the field's type (or a type below it), searched by name. */
+function AssetFieldInput({
+  field,
+  value,
+  onChange,
+  label,
+  hideLabel,
+}: {
+  field: FieldOut;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  label: string;
+  hideLabel?: boolean;
+}) {
+  const projectId = useAssetProject();
+  if (!projectId) return null;
+  return (
+    <AsyncPicker
+      label={label}
+      hideLabel={hideLabel}
+      value={asStrings(value)}
+      multiple={field.multiple}
+      onChange={(v) =>
+        onChange(v.length === 0 ? null : field.multiple ? v : v[0])
+      }
+      queryKey={`objects:${field.data_asset_type_id ?? 'any'}`}
+      search={(q) => searchObjects(projectId, q, field.data_asset_type_id)}
+      resolve={(ids) => resolveObjects(projectId, ids)}
+      testId={`asset-${field.slug}`}
+    />
+  );
 }

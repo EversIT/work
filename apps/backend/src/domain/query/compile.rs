@@ -18,7 +18,7 @@ use super::syntax::{
 // ---- SQL fragments with their bound values ------------------------------------------------------
 
 #[derive(Debug, Clone)]
-enum Bind {
+pub(super) enum Bind {
     Text(String),
     Texts(Vec<String>),
     Uuids(Vec<Uuid>),
@@ -42,26 +42,26 @@ enum Piece {
 pub struct Frag(Vec<Piece>);
 
 impl Frag {
-    fn sql(s: &str) -> Self {
+    pub(super) fn sql(s: &str) -> Self {
         Frag(vec![Piece::Sql(s.to_owned())])
     }
 
-    fn s(mut self, s: &str) -> Self {
+    pub(super) fn s(mut self, s: &str) -> Self {
         self.0.push(Piece::Sql(s.to_owned()));
         self
     }
 
-    fn b(mut self, b: Bind) -> Self {
+    pub(super) fn b(mut self, b: Bind) -> Self {
         self.0.push(Piece::Bind(b));
         self
     }
 
-    fn f(mut self, other: Frag) -> Self {
+    pub(super) fn f(mut self, other: Frag) -> Self {
         self.0.extend(other.0);
         self
     }
 
-    fn not(self) -> Frag {
+    pub(super) fn not(self) -> Frag {
         Frag::sql("NOT (").f(self).s(")")
     }
 
@@ -82,12 +82,34 @@ impl Frag {
         }
     }
 
-    fn or(parts: Vec<Frag>) -> Frag {
+    pub(super) fn or(parts: Vec<Frag>) -> Frag {
         Frag::join(parts, " OR ")
     }
 
-    fn and(parts: Vec<Frag>) -> Frag {
+    pub(super) fn and(parts: Vec<Frag>) -> Frag {
         Frag::join(parts, " AND ")
+    }
+
+    /// A condition that holds for every row.
+    pub fn sql_true() -> Frag {
+        Frag::sql("TRUE")
+    }
+
+    /// All of the conditions.
+    pub fn and_all(parts: Vec<Frag>) -> Frag {
+        Frag::and(parts)
+    }
+
+    /// `col = ANY(ids)`, for a column named by the caller's own code.
+    pub fn in_uuids(col: &'static str, ids: Vec<Uuid>) -> Frag {
+        Frag::sql(&format!("{col} = ANY("))
+            .b(Bind::Uuids(ids))
+            .s(")")
+    }
+
+    /// `col = id`, for a column named by the caller's own code.
+    pub fn eq_uuid(col: &'static str, id: Uuid) -> Frag {
+        Frag::sql(&format!("{col} = ")).b(Bind::Uuid(id))
     }
 
     pub fn render(self, qb: &mut QueryBuilder<Postgres>) {
@@ -187,6 +209,10 @@ pub struct Group {
     pub card_types: Vec<Uuid>,
     /// ... and workspaces where it is a field of every card type.
     pub workspaces: Vec<Uuid>,
+    /// Asset attributes: the object types the attribute applies to (its own and the subtypes).
+    pub object_types: Vec<Uuid>,
+    /// Where the values are: `c.data` for issues, `o.data` for asset objects.
+    pub data: &'static str,
 }
 
 #[derive(Debug, Clone)]
@@ -208,6 +234,8 @@ fn groups_of<'a>(fields: impl Iterator<Item = &'a Field>) -> Vec<Group> {
                     items: vec![],
                     card_types: vec![],
                     workspaces: vec![],
+                    object_types: vec![],
+                    data: "c.data",
                 });
                 out.last_mut().unwrap()
             }
@@ -271,7 +299,7 @@ pub fn resolve(cat: &Catalog, field: &Ident) -> Result<Resolved, QueryError> {
 
 /// A clause in a normal form: membership (=, !=, IN, NOT IN, with EMPTY folded in), an ordering
 /// comparison, a text match or an emptiness test.
-enum Cond<'q> {
+pub(super) enum Cond<'q> {
     In {
         negated: bool,
         values: Vec<&'q Value>,
@@ -282,14 +310,14 @@ enum Cond<'q> {
     Empty(bool),
 }
 
-fn values_of(op: &Operand) -> Vec<&Value> {
+pub(super) fn values_of(op: &Operand) -> Vec<&Value> {
     match op {
         Operand::One(v) => vec![v],
         Operand::List(v, _) => v.iter().collect(),
     }
 }
 
-fn fold_membership(negated: bool, all: Vec<&Value>) -> Cond<'_> {
+pub(super) fn fold_membership(negated: bool, all: Vec<&Value>) -> Cond<'_> {
     let empty = all.iter().any(|v| matches!(v, Value::Empty(_)));
     let values: Vec<&Value> = all
         .into_iter()
@@ -306,7 +334,7 @@ fn fold_membership(negated: bool, all: Vec<&Value>) -> Cond<'_> {
     }
 }
 
-fn normalize(kind: &ClauseKind) -> Cond<'_> {
+pub(super) fn normalize(kind: &ClauseKind) -> Cond<'_> {
     let membership = fold_membership;
     match kind {
         ClauseKind::Cmp(CmpOp::Eq, v) => membership(false, vec![v]),
@@ -323,7 +351,7 @@ fn normalize(kind: &ClauseKind) -> Cond<'_> {
 
 /// Jira semantics: `a = x` / `a IN (x, EMPTY)` match the values (or no value); `a != x` /
 /// `a NOT IN (..)` match issues that have a value and it is none of them.
-fn membership(negated: bool, matches: Frag, has_empty: bool, empty: Frag) -> Frag {
+pub(super) fn membership(negated: bool, matches: Frag, has_empty: bool, empty: Frag) -> Frag {
     if negated {
         Frag::and(vec![matches.not(), empty.not()])
     } else if has_empty {
@@ -333,19 +361,19 @@ fn membership(negated: bool, matches: Frag, has_empty: bool, empty: Frag) -> Fra
     }
 }
 
-fn lit(v: &Value) -> Option<(&str, Span)> {
+pub(super) fn lit(v: &Value) -> Option<(&str, Span)> {
     match v {
         Value::Lit { text, span, .. } => Some((text.as_str(), *span)),
         _ => None,
     }
 }
 
-fn err(span: Span, msg: impl Into<String>) -> QueryError {
+pub(super) fn err(span: Span, msg: impl Into<String>) -> QueryError {
     QueryError::at(span, msg)
 }
 
 /// `*` and `?` are wildcards; everything else in a `~` pattern is literal.
-fn like_pattern(s: &str) -> String {
+pub(super) fn like_pattern(s: &str) -> String {
     let escaped = s
         .replace('\\', "\\\\")
         .replace('%', "\\%")
@@ -356,7 +384,7 @@ fn like_pattern(s: &str) -> String {
 }
 
 /// Words for a full-text search, each matched as a prefix (`deplo` finds "deployment").
-fn ts_query(s: &str, span: Span) -> Result<String, QueryError> {
+pub(super) fn ts_query(s: &str, span: Span) -> Result<String, QueryError> {
     let words: Vec<String> = s
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -442,7 +470,7 @@ impl<'a> Compiler<'a> {
 
     // ---- value resolution ----------------------------------------------------------------------
 
-    fn when(&self, v: &Value) -> Result<When, QueryError> {
+    pub(super) fn when(&self, v: &Value) -> Result<When, QueryError> {
         match v {
             Value::Lit { text, span, .. } => dates::literal(text, self.cat.now).ok_or_else(|| {
                 err(
@@ -466,7 +494,7 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    fn users(&self, values: &[&Value]) -> Result<Vec<Uuid>, QueryError> {
+    pub(super) fn users(&self, values: &[&Value]) -> Result<Vec<Uuid>, QueryError> {
         let mut out = vec![];
         for v in values {
             match v {
@@ -539,7 +567,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Issue keys (`WEB-12`) as (prefix, number) pairs, checked against the project's workspaces.
-    fn keys(&self, values: &[&Value]) -> Result<(Vec<String>, Vec<i32>), QueryError> {
+    pub(super) fn keys(&self, values: &[&Value]) -> Result<(Vec<String>, Vec<i32>), QueryError> {
         let (mut prefixes, mut numbers) = (vec![], vec![]);
         for v in values {
             let (text, span) =
@@ -625,7 +653,7 @@ impl<'a> Compiler<'a> {
     }
 
     /// Issues named by keys and `linkedIssues()` calls, as a condition on `id_expr`.
-    fn issue_match(&self, id_expr: &str, values: &[&Value]) -> Result<Frag, QueryError> {
+    pub(super) fn issue_match(&self, id_expr: &str, values: &[&Value]) -> Result<Frag, QueryError> {
         let mut parts = vec![];
         let mut plain = vec![];
         for v in values {
@@ -748,7 +776,7 @@ impl<'a> Compiler<'a> {
         Ok(out)
     }
 
-    fn no_func(&self, values: &[&Value]) -> Result<(), QueryError> {
+    pub(super) fn no_func(&self, values: &[&Value]) -> Result<(), QueryError> {
         match values.iter().find(|v| matches!(v, Value::Func { .. })) {
             Some(Value::Func { name, span, .. }) => Err(err(
                 *span,
@@ -1047,10 +1075,20 @@ impl<'a> Compiler<'a> {
 
     // ---- custom fields -------------------------------------------------------------------------
 
-    fn custom(&self, name: &str, g: &Group, c: &Clause, cond: &Cond) -> Result<Frag, QueryError> {
+    pub(super) fn custom(
+        &self,
+        name: &str,
+        g: &Group,
+        c: &Clause,
+        cond: &Cond,
+    ) -> Result<Frag, QueryError> {
         let slug = || Bind::Text(g.slug.clone());
-        let text = || Frag::sql("(c.data ->> ").b(slug()).s(")");
-        let json = || Frag::sql("(c.data -> ").b(slug()).s(")");
+        let text = || {
+            Frag::sql(&format!("({d} ->> ", d = g.data))
+                .b(slug())
+                .s(")")
+        };
+        let json = || Frag::sql(&format!("({d} -> ", d = g.data)).b(slug()).s(")");
         let empty = json().s(" IS NULL");
         let unsupported = |what: &str| {
             err(
@@ -1060,26 +1098,29 @@ impl<'a> Compiler<'a> {
         };
         // Exact membership in a scalar or an array value.
         let member = |vals: Vec<String>| {
-            Frag::sql("(CASE WHEN jsonb_typeof(c.data -> ")
+            Frag::sql(&format!("(CASE WHEN jsonb_typeof({d} -> ", d = g.data))
                 .b(slug())
-                .s(") = 'array' THEN (c.data -> ")
+                .s(&format!(") = 'array' THEN ({d} -> ", d = g.data))
                 .b(slug())
                 .s(") ?| ")
                 .b(Bind::Texts(vals.clone()))
-                .s("::text[] ELSE (c.data ->> ")
+                .s(&format!("::text[] ELSE ({d} ->> ", d = g.data))
                 .b(slug())
                 .s(") = ANY(")
                 .b(Bind::Texts(vals))
                 .s("::text[]) END)")
         };
         let like_any = |pattern: String| {
-            Frag::sql("(CASE WHEN jsonb_typeof(c.data -> ")
+            Frag::sql(&format!("(CASE WHEN jsonb_typeof({d} -> ", d = g.data))
                 .b(slug())
-                .s(") = 'array' THEN EXISTS (SELECT 1 FROM jsonb_array_elements_text(c.data -> ")
+                .s(&format!(
+                    ") = 'array' THEN EXISTS (SELECT 1 FROM jsonb_array_elements_text({d} -> ",
+                    d = g.data
+                ))
                 .b(slug())
                 .s(") e(v) WHERE e.v ILIKE ")
                 .b(Bind::Text(pattern.clone()))
-                .s(" ESCAPE '\\') ELSE (c.data ->> ")
+                .s(&format!(" ESCAPE '\\') ELSE ({d} ->> ", d = g.data))
                 .b(slug())
                 .s(") ILIKE ")
                 .b(Bind::Text(pattern))
@@ -1295,10 +1336,33 @@ impl<'a> Compiler<'a> {
                     let m = Frag::sql("EXISTS (SELECT 1 FROM cards i WHERE ")
                         .f(ids)
                         .s(" AND ")
-                        .f(member_sub("i.id::text", &g.slug));
+                        .f(member_sub("i.id::text", g));
                     Ok(membership(*negated, m.s(")"), *e, empty))
                 }
                 _ => Err(unsupported("only `=`, `!=`, IN and EMPTY")),
+            },
+            "asset" => match cond {
+                Cond::In {
+                    negated,
+                    values,
+                    empty: e,
+                } => Ok(membership(
+                    *negated,
+                    super::aql::asset_values(self.cat, g, values)?,
+                    *e,
+                    empty,
+                )),
+                Cond::Like(negated, v) => {
+                    let (t, _) =
+                        lit(v).ok_or_else(|| err(v.span(), "expected the text to search for"))?;
+                    let m = Frag::sql("EXISTS (SELECT 1 FROM assets.objects o WHERE o.name ILIKE ")
+                        .b(Bind::Text(like_pattern(t)))
+                        .s(" ESCAPE '\\' AND ")
+                        .f(member_sub("o.id::text", g))
+                        .s(")");
+                    Ok(if *negated { m.not() } else { m })
+                }
+                _ => Err(unsupported("only `=`, `!=`, `~`, IN and EMPTY")),
             },
             other => Err(unsupported(&format!("fields of type {other}"))),
         }
@@ -1322,7 +1386,7 @@ impl<'a> Compiler<'a> {
             Resolved::Custom(_, groups) => groups
                 .iter()
                 .map(|g| {
-                    if matches!(g.ty.as_str(), "rich" | "card") {
+                    if matches!(g.ty.as_str(), "rich" | "card" | "asset") {
                         return Err(err(c.field.span, format!("WAS and CHANGED do not work with fields of type {}", g.ty)));
                     }
                     Ok((History::Data(g.clone()), Some(scope(g))))
@@ -1535,7 +1599,12 @@ fn link_type_names() -> String {
 }
 
 /// Where a field applies: its card types, or every card of the workspaces where it is shared.
-fn scope(g: &Group) -> Frag {
+pub(super) fn scope(g: &Group) -> Frag {
+    if g.data == "o.data" {
+        return Frag::sql("o.object_type_id = ANY(")
+            .b(Bind::Uuids(g.object_types.clone()))
+            .s(")");
+    }
     Frag::sql("(c.card_type_id = ANY(")
         .b(Bind::Uuids(g.card_types.clone()))
         .s(") OR c.workspace_id = ANY(")
@@ -1543,13 +1612,14 @@ fn scope(g: &Group) -> Frag {
         .s("))")
 }
 
-/// `value` (a text expression) is in `c.data -> slug`, a scalar or an array.
-fn member_sub(value: &str, slug: &str) -> Frag {
-    Frag::sql("(CASE WHEN jsonb_typeof(c.data -> ")
+/// `value` (a text expression) is in the group's value, a scalar or an array.
+pub(super) fn member_sub(value: &str, g: &Group) -> Frag {
+    let (d, slug) = (g.data, &g.slug);
+    Frag::sql(&format!("(CASE WHEN jsonb_typeof({d} -> "))
         .b(Bind::Text(slug.to_owned()))
-        .s(") = 'array' THEN (c.data -> ")
+        .s(&format!(") = 'array' THEN ({d} -> "))
         .b(Bind::Text(slug.to_owned()))
-        .s(&format!(") ? {value} ELSE (c.data ->> "))
+        .s(&format!(") ? {value} ELSE ({d} ->> "))
         .b(Bind::Text(slug.to_owned()))
         .s(&format!(") = {value} END)"))
 }
@@ -1639,7 +1709,7 @@ fn day_of(w: When) -> (DateTime<Utc>, DateTime<Utc>) {
     }
 }
 
-fn time_eq_frag(col: Frag, w: When) -> Frag {
+pub(super) fn time_eq_frag(col: Frag, w: When) -> Frag {
     match w {
         When::Day(d) => Frag::sql("(")
             .f(col.clone())
@@ -1660,7 +1730,7 @@ fn time_eq(col: &str, w: When) -> Frag {
 
 /// A whole day compares as a span: `due < 2026-12-01` is before that day, `due <= 2026-12-01`
 /// includes it.
-fn time_cmp_frag(col: Frag, op: CmpOp, w: When) -> Frag {
+pub(super) fn time_cmp_frag(col: Frag, op: CmpOp, w: When) -> Frag {
     let (sql, at) = match op {
         CmpOp::Lt => ("<", w.start()),
         CmpOp::Lte => ("<", w.end()),
@@ -1704,7 +1774,7 @@ fn sort_kind(ty: &str, multiple: bool, has_items: bool) -> SortKind {
 
 /// One expression for a field that may sit under different slugs and types in different card
 /// types. Mixed types sort as text.
-fn sort_expr(groups: &[Group]) -> Frag {
+pub(super) fn sort_expr(groups: &[Group]) -> Frag {
     let kinds: Vec<SortKind> = groups
         .iter()
         .map(|g| sort_kind(&g.ty, g.multiple, !g.items.is_empty()))
@@ -1716,7 +1786,7 @@ fn sort_expr(groups: &[Group]) -> Frag {
     };
     let mut out = Frag::sql("(CASE");
     for g in groups {
-        let text = Frag::sql("(c.data ->> ")
+        let text = Frag::sql(&format!("({} ->> ", g.data))
             .b(Bind::Text(g.slug.clone()))
             .s(")");
         let e = match common {
@@ -1770,6 +1840,8 @@ mod tests {
 
     fn cat() -> Catalog {
         Catalog {
+            project_id: id(0),
+            assets: AssetCatalog::default(),
             workspaces: vec![Workspace {
                 id: id(1),
                 key: "WEB".into(),

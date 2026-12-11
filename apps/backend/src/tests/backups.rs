@@ -120,6 +120,38 @@ async fn a_restore_brings_back_exactly_what_was_backed_up(db: PgPool) {
     let first = card(&c, &w.admin, &w.list, "Kept").await;
     let file = upload(&c, &w.admin, &w.project).await;
     let file_id = file["id"].as_str().unwrap().to_owned();
+    // Assets live in their own database schema; they are part of the backup too.
+    let schema = c
+        .ok(
+            "POST",
+            &format!("/projects/{}/assets/schemas", w.project),
+            &w.admin,
+            Some(json!({"key": "IT", "name": "IT"})),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let types = c
+        .ok(
+            "POST",
+            &format!("/assets/schemas/{schema}/types"),
+            &w.admin,
+            Some(json!({"name": "Server"})),
+        )
+        .await;
+    let server = types[0]["id"].as_str().unwrap().to_owned();
+    let asset = c
+        .ok(
+            "POST",
+            &format!("/assets/types/{server}/objects"),
+            &w.admin,
+            Some(json!({"name": "web-01"})),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
 
     let dir = std::path::PathBuf::from(&c.state.config.backup_dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -134,6 +166,13 @@ async fn a_restore_brings_back_exactly_what_was_backed_up(db: PgPool) {
     // Things change after the backup...
     c.ok("DELETE", &format!("/cards/{first}"), &w.admin, None)
         .await;
+    c.ok(
+        "DELETE",
+        &format!("/assets/objects/{asset}"),
+        &w.admin,
+        None,
+    )
+    .await;
     card(&c, &w.admin, &w.list, "Added later").await;
     sqlx::query("UPDATE users SET first_name = 'Changed'")
         .execute(&db)
@@ -160,6 +199,17 @@ async fn a_restore_brings_back_exactly_what_was_backed_up(db: PgPool) {
     let restored = backup::restore_archive(&c.state, &path).await.unwrap();
     assert_eq!(restored.tables, summary.tables);
     assert_eq!(titles(&db).await, ["Kept"]);
+    let back = c
+        .ok("GET", &format!("/assets/objects/{asset}"), &w.admin, None)
+        .await;
+    assert_eq!(back["object"]["key"], "IT-1");
+    let (asset_fks,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM pg_constraint WHERE contype = 'f' AND connamespace = 'assets'::regnamespace",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(asset_fks >= 10, "{asset_fks}");
     let (name,): (String,) = sqlx::query_as("SELECT first_name FROM users LIMIT 1")
         .fetch_one(&db)
         .await

@@ -54,7 +54,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // The wiki directory names no workspace either: the last one, or else the first there is.
   const all = useAllWorkspaces();
   const inWiki = pathname.startsWith('/wiki');
-  const fallback = inWiki ? all.workspaces[0]?.id : undefined;
+  // Assets belong to the organisation; any workspace of it will do as the place to be.
+  const needsWorkspace = inWiki || pathname.startsWith('/assets');
+  const fallback = needsWorkspace ? all.workspaces[0]?.id : undefined;
   const workspaceId = resolved
     ? resolved.workspace?.id
     : (remembered ?? fallback);
@@ -118,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>,
     );
   }
-  if (!workspaceId && inWiki) {
+  if (!workspaceId && needsWorkspace) {
     // The wiki lives in a workspace; wait for one, or say there is none.
     return chrome(
       <main className={`${sheet} mx-2 mb-2`}>

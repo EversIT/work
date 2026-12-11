@@ -52,6 +52,13 @@ export const routes = {
   /** The instance administration, or one of its sections. */
   admin: (section?: string) => (section ? `/admin/${section}` : '/admin'),
   wiki: () => '/wiki/spaces',
+  /** Assets: the object schemas of the organisation. */
+  assets: () => '/assets',
+  /** An object schema, optionally with a query. */
+  assetSchema: (key: string, query?: string) =>
+    `/assets/schemas/${key}${query ? `?aql=${encodeURIComponent(query)}` : ''}`,
+  /** An asset object by its key (`IT-12`). */
+  assetObject: (key: string) => `/assets/objects/${key}`,
   /** The service desk portal: the desks the user may raise requests with, and their requests. */
   portal: () => '/servicedesk',
   /** One desk of the portal (by its board id): raise a request, see your requests there. */

@@ -21,6 +21,7 @@ import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
 import { Panel } from '../ui/settings';
 import { confirmAction } from '../ui/confirm-bar';
+import { useAllObjectTypes, useAssetProject } from '../assets/asset-api';
 
 const FIELD_TYPES = [
   'text',
@@ -37,6 +38,7 @@ const FIELD_TYPES = [
   'user',
   'email',
   'url',
+  'asset',
 ];
 const LAYOUTS = ['default', 'person', 'organization', 'deal'];
 
@@ -56,6 +58,8 @@ export function CardTypeSettings({ workspaceId }: { workspaceId: string }) {
   const [layout, setLayout] = useState<string | null>('default');
   const [multiple, setMultiple] = useState(false);
   const [required, setRequired] = useState(false);
+  const [assetType, setAssetType] = useState<string | null>(null);
+  const objectTypes = useAllObjectTypes(useAssetProject());
   const [error, setError] = useState<string | null>(null);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
@@ -248,6 +252,8 @@ export function CardTypeSettings({ workspaceId }: { workspaceId: string }) {
                 items: ['dropdown', 'label'].includes(fType ?? '')
                   ? (items as unknown as never)
                   : undefined,
+                data_asset_type_id:
+                  fType === 'asset' ? (assetType ?? undefined) : undefined,
               },
             });
             await refresh();
@@ -275,7 +281,17 @@ export function CardTypeSettings({ workspaceId }: { workspaceId: string }) {
             placeholder={t('optionsHint')}
           />
         )}
-        {['dropdown', 'label', 'user'].includes(fType ?? '') && (
+        {fType === 'asset' && (
+          <SimpleSelect
+            label={t('objectType')}
+            value={assetType}
+            onChange={setAssetType}
+            options={objectTypes.map((x) => ({ value: x.id, label: x.label }))}
+            placeholder={t('objectTypeHint')}
+            testId="field-object-type"
+          />
+        )}
+        {['dropdown', 'label', 'user', 'asset'].includes(fType ?? '') && (
           <Switch
             className="flex flex-row items-center gap-2"
             isSelected={multiple}

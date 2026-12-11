@@ -38,22 +38,23 @@ activity feed, status and sprint changes were not recorded before.
 
 ## Fields
 
-| Field                                | Values                                                                   |
-| ------------------------------------ | ------------------------------------------------------------------------ |
-| `project`                            | workspace key or name                                                    |
-| `key`, `issue`                       | issue key (`WEB-12`), `linkedIssues(WEB-12[, "is blocked by"])`          |
-| `type`                               | issue type name                                                          |
-| `status`, `statusCategory`           | status name; category `"To Do"`, `"In Progress"` or `Done`               |
-| `list`, `space`                      | name of a board/list or space                                            |
-| `sprint`                             | sprint name, `openSprints()`, `closedSprints()`, `futureSprints()`       |
-| `parent`                             | issue key                                                                |
-| `created`, `updated`                 | date or time                                                             |
-| `creator`                            | person                                                                   |
-| `text`                               | full-text search over all text of an issue (`text ~ "login error"`)      |
-| `comment`                            | full-text search over its comments                                       |
-| `issueLinkType`                      | `blocks`, `"is blocked by"`, `duplicates`, `relates to`, `clones`, …     |
-| `summary`, `description`, `assignee` | the title, description and assignee field of every issue type            |
-| any issue field                      | by its name or slug (`priority`, `labels`, `"Due date"`, `story_points`) |
+| Field                                | Values                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------- |
+| `project`                            | workspace key or name                                                      |
+| `key`, `issue`                       | issue key (`WEB-12`), `linkedIssues(WEB-12[, "is blocked by"])`            |
+| `type`                               | issue type name                                                            |
+| `status`, `statusCategory`           | status name; category `"To Do"`, `"In Progress"` or `Done`                 |
+| `list`, `space`                      | name of a board/list or space                                              |
+| `sprint`                             | sprint name, `openSprints()`, `closedSprints()`, `futureSprints()`         |
+| `parent`                             | issue key                                                                  |
+| `created`, `updated`                 | date or time                                                               |
+| `creator`                            | person                                                                     |
+| `text`                               | full-text search over all text of an issue (`text ~ "login error"`)        |
+| `comment`                            | full-text search over its comments                                         |
+| `issueLinkType`                      | `blocks`, `"is blocked by"`, `duplicates`, `relates to`, `clones`, …       |
+| `summary`, `description`, `assignee` | the title, description and assignee field of every issue type              |
+| any issue field                      | by its name or slug (`priority`, `labels`, `"Due date"`, `story_points`)   |
+| asset fields                         | object keys or names, `aql("objectType = Server")` ([Assets](./assets.md)) |
 
 People are written as their e-mail address, their full name or `currentUser()`.
 

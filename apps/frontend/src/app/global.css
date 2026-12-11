@@ -187,7 +187,7 @@
 }
 
 /* Each app has its colour (its mark in the app switcher, see `lib/apps.ts`): Home violet, the wiki
-   green; projects keep the blue. */
+   green, assets orange; projects keep the blue. */
 :root[data-app='home'] {
   --accent: #6e5dc6;
   --accent-hover: #5e4db2;
@@ -228,6 +228,27 @@
   --accent-soft-hover: #164b35;
   --accent-soft-foreground: #7ee2b8;
   --field-border-focus: #4bce97;
+}
+
+:root[data-app='assets'] {
+  --accent: #c25100;
+  --accent-hover: #a54800;
+  --accent-foreground: #ffffff;
+  --accent-soft: #fff3eb;
+  --accent-soft-hover: #fedec8;
+  --accent-soft-foreground: #a54800;
+  --field-border-focus: #c25100;
+}
+
+:root.dark[data-app='assets'],
+:root[data-theme='dark'][data-app='assets'] {
+  --accent: #fea362;
+  --accent-hover: #fec195;
+  --accent-foreground: #101214;
+  --accent-soft: #38291e;
+  --accent-soft-hover: #702e00;
+  --accent-soft-foreground: #fec195;
+  --field-border-focus: #fea362;
 }
 
 html {

@@ -159,6 +159,8 @@ function functionKinds(type: string): string[] {
     return ['date'];
   if (type === 'sprint') return ['sprint'];
   if (type === 'key' || type === 'issue') return ['issue'];
+  if (type === 'asset') return ['asset'];
+  if (type === 'object_type') return ['object_type'];
   return [];
 }
 

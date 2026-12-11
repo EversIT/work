@@ -37,6 +37,7 @@ export default defineConfig({
           { text: 'People and access', link: '/access' },
           { text: 'Searching with queries', link: '/queries' },
           { text: 'Wiki', link: '/wiki' },
+          { text: 'Assets', link: '/assets' },
           { text: 'Operations', link: '/operations' },
           { text: 'Using the API', link: '/api' },
           { text: 'AI assistant and MCP', link: '/ai' },

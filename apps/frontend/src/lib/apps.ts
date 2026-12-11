@@ -1,4 +1,10 @@
-import { BookOpen, House, KanbanSquare, type LucideIcon } from 'lucide-react';
+import {
+  BookOpen,
+  Boxes,
+  House,
+  KanbanSquare,
+  type LucideIcon,
+} from 'lucide-react';
 import { routes } from './routes';
 
 /**
@@ -6,7 +12,7 @@ import { routes } from './routes';
  * page and settings. The shell (top bar, switcher, colours) is built from this list only, so a new
  * app is one entry here plus its pages.
  */
-export type AppId = 'home' | 'projects' | 'wiki';
+export type AppId = 'home' | 'projects' | 'wiki' | 'assets';
 
 /** What an app needs to know to build its links. */
 export type AppPlace = {
@@ -64,6 +70,15 @@ export const APPS: readonly AppDef[] = [
       at.spaceKey
         ? routes.wikiSpaceSettings(at.spaceKey)
         : routes.wikiSettings(),
+  },
+  {
+    id: 'assets',
+    icon: Boxes,
+    tone: 'from-[#ff991f] to-[#e56910]',
+    testId: 'assets-app',
+    match: (p) => p.startsWith('/assets'),
+    href: () => routes.assets(),
+    settings: () => routes.assets(),
   },
 ];
 

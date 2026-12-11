@@ -21,6 +21,10 @@ features:
     details: Passkeys, authenticator codes, SSO (OIDC and SAML), lock-out, revocable sessions and no default secrets.
   - title: One docker compose file
     details: Two small images and PostgreSQL. Migrations run on start, files go to disk, S3 or Azure.
+  - title: Queries like JQL
+    details: Search every project with a query language, keep filters and share them, see what changed and when.
+  - title: Assets
+    details: A database for servers, services and devices with types, attributes and references, searchable with AQL and linked to issues.
   - title: Open API
     details: Everything the UI does is a documented REST call, with personal API tokens.
 ---
