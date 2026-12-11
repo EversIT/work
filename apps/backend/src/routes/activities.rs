@@ -110,6 +110,16 @@ async fn check_content(s: &AppState, project_id: Uuid, ty: &str, content: &Value
             if let Some(doc @ (Value::Array(_) | Value::Object(_))) = obj.get("content") {
                 crate::domain::rich::validate_doc(doc).map_err(|e| bad(format!("comment: {e}")))?;
             }
+            // On a service request: `true` is a reply the customer sees (and is mailed), anything
+            // else an internal note.
+            if obj.get("public").is_some_and(|v| !v.is_boolean()) {
+                return Err(bad("public must be a boolean"));
+            }
+            // Who a customer's comment came from is written by the server alone, so nobody can
+            // post in a customer's name.
+            if obj.contains_key("author") || obj.contains_key("via") {
+                return Err(bad("author and via are set by the server"));
+            }
         }
         "task" => {
             let title_ok = obj
@@ -282,8 +292,15 @@ async fn update_activity(
 ) -> ApiResult<Json<ActivityOut>> {
     let (_, ty, scope) = writable_activity(&s, &user, id).await?;
     check_content(&s, scope.project_id, &ty, &b.content).await?;
-    let row: ActivityOut = sqlx::query_as("UPDATE card_activities SET content = $2 WHERE id = $1 RETURNING id, card_id, type, content, created_by, created_by_type, created_at")
-        .bind(id).bind(SqlJson(b.content)).fetch_one(&s.db).await?;
+    // An edit (an admin moderating a customer's comment) keeps who wrote it.
+    let row: ActivityOut = sqlx::query_as(
+        "UPDATE card_activities SET content = $2 || jsonb_strip_nulls(jsonb_build_object('author', content->'author', 'via', content->'via'))
+          WHERE id = $1 RETURNING id, card_id, type, content, created_by, created_by_type, created_at",
+    )
+    .bind(id)
+    .bind(SqlJson(b.content))
+    .fetch_one(&s.db)
+    .await?;
     publish_activity(&s, "updated", &row);
     Ok(Json(row))
 }

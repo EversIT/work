@@ -89,6 +89,15 @@ impl Storage {
             .map_err(internal)
     }
 
+    /// Writes a file back from a backup; an existing copy is replaced by the same bytes.
+    pub async fn restore(&self, key: Uuid, bytes: Bytes) -> Result<(), ApiError> {
+        self.0
+            .put(&Self::path(key), PutPayload::from_bytes(bytes))
+            .await
+            .map(|_| ())
+            .map_err(internal)
+    }
+
     pub async fn get(&self, key: Uuid) -> Result<Bytes, ApiError> {
         match self.0.get(&Self::path(key)).await {
             Ok(r) => r.bytes().await.map_err(internal),

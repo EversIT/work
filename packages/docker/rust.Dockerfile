@@ -23,7 +23,7 @@ ARG BIN_ARM64=dist/target/aarch64-unknown-linux-gnu/release/${APP_NAME}
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --no-create-home --shell /usr/sbin/nologin --uid 10001 appuser \
-    && mkdir -p /data/uploads && chown appuser /data/uploads
+    && mkdir -p /data/uploads /data/backups && chown appuser /data/uploads /data/backups
 
 COPY ${BIN_AMD64} /tmp/bin-amd64
 COPY ${BIN_ARM64} /tmp/bin-arm64
@@ -42,6 +42,8 @@ ARG VERSION=dev
 ENV WORK_VERSION=${VERSION}
 
 ENV WORK_UPLOAD_DIR=/data/uploads
+ENV WORK_BACKUP_DIR=/data/backups
 VOLUME /data/uploads
+VOLUME /data/backups
 USER appuser
 CMD ["/usr/local/bin/app"]

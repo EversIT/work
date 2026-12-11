@@ -64,6 +64,17 @@ services:
       WORK_AZURE_ACCOUNT: ${WORK_AZURE_ACCOUNT:-}
       WORK_AZURE_CONTAINER: ${WORK_AZURE_CONTAINER:-}
       WORK_AZURE_ACCESS_KEY: ${WORK_AZURE_ACCESS_KEY:-}
+      # Backups (Administration → Backups): local ones go to the `backups` volume. With a key the
+      # archives are encrypted (openssl rand -base64 32); keep it safe, without it they cannot be restored.
+      WORK_BACKUP_DIR: /data/backups
+      WORK_BACKUP_KEY: ${WORK_BACKUP_KEY:-}
+      # Service desks: own addresses on this domain, read from one catch-all IMAP mailbox.
+      WORK_SERVICEDESK_MAIL_DOMAIN: ${WORK_SERVICEDESK_MAIL_DOMAIN:-}
+      WORK_SERVICEDESK_MAIL_USER: ${WORK_SERVICEDESK_MAIL_USER:-}
+      WORK_SERVICEDESK_IMAP_HOST: ${WORK_SERVICEDESK_IMAP_HOST:-}
+      WORK_SERVICEDESK_IMAP_PORT: ${WORK_SERVICEDESK_IMAP_PORT:-}
+      WORK_SERVICEDESK_IMAP_USER: ${WORK_SERVICEDESK_IMAP_USER:-}
+      WORK_SERVICEDESK_IMAP_PASS: ${WORK_SERVICEDESK_IMAP_PASS:-}
       # Optional: single sign-on. Register `${WORK_FRONTEND_URL}/api/v1/auth/sso/<provider>/callback` as the
       # redirect URI at the provider. Microsoft needs a pinned tenant (never common/organizations).
       WORK_SSO_GOOGLE_CLIENT_ID: ${WORK_SSO_GOOGLE_CLIENT_ID:-}
@@ -91,6 +102,7 @@ services:
       WORK_AI_MAX_OUTPUT_TOKENS: ${WORK_AI_MAX_OUTPUT_TOKENS:-1024}
     volumes:
       - uploads:/data/uploads
+      - backups:/data/backups
     depends_on:
       db:
         condition: service_healthy
@@ -156,3 +168,4 @@ networks:
 volumes:
   db-data:
   uploads:
+  backups:

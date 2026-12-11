@@ -14,6 +14,7 @@ import {
 import { body } from '../../lib/api';
 import { relativeTime } from '../../lib/format';
 import { digest } from '../../lib/notification-digest';
+import { opsHref } from '../../lib/ops-links';
 import { routes } from '../../lib/routes';
 import { useAiStatus } from '../../lib/ai';
 
@@ -141,6 +142,10 @@ export function NotificationsPage() {
         {items.map((n) => {
           const cardId =
             n.related_resource_type === 'card' ? n.related_resource_id : null;
+          // Alerts and incidents of operations open on their own pages.
+          const ops =
+            n.related_resource_type === 'ops_alert' ||
+            n.related_resource_type === 'ops_incident';
           const text = (
             <>
               <span className={n.is_read ? 'text-muted' : 'font-medium'}>
@@ -156,7 +161,7 @@ export function NotificationsPage() {
               key={n.id}
               className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
             >
-              {cardId ? (
+              {cardId || ops ? (
                 <button
                   type="button"
                   className="text-left"
@@ -166,6 +171,15 @@ export function NotificationsPage() {
                         .mutateAsync({ id: n.id })
                         .catch(() => undefined);
                     await qc.invalidateQueries();
+                    if (ops) {
+                      const href = await opsHref(
+                        n.related_resource_type,
+                        n.related_resource_id,
+                      );
+                      if (href) router.push(href);
+                      return;
+                    }
+                    if (!cardId) return;
                     // Notifications know the issue by id; the address uses its key.
                     const card = body(
                       await getCard(cardId).catch(() => undefined),

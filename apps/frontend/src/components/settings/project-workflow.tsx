@@ -14,12 +14,16 @@ import {
 } from '../../api/generated/lists/lists';
 import type { ListDetail } from '../../api/generated/model';
 import { errorKind, serverMessage } from '../../lib/api';
+import {
+  Lozenge,
+  STATUS_COLORS,
+  statusColor,
+  statusVars,
+} from '../jira/issue-ui';
 import { InlinePicker } from '../ui/inline-picker';
 import { SimpleSelect, TextInput } from '../ui/inputs';
 import { EditScope, Panel, Stagger, nth } from '../ui/settings';
 import { SuggestStatuses } from './ai-suggest';
-
-const COLORS = ['grey', 'blue', 'purple', 'green', 'orange', 'red', 'teal'];
 
 /** The statuses an issue moves through, in order. They are the columns of the board. */
 export function ProjectWorkflow({
@@ -78,11 +82,13 @@ export function ProjectWorkflow({
                 style={nth(i)}
                 className="flex flex-wrap items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-secondary"
               >
-                <span
-                  className="size-3 shrink-0 rounded-full bg-accent"
-                  style={{ opacity: s.is_completed ? 1 : 0.45 }}
-                  aria-hidden
-                />
+                {/* The status as issues show it: what is picked is what is seen. */}
+                <Lozenge
+                  color={statusColor(s, i === 0)}
+                  className="w-28 shrink-0 justify-center"
+                >
+                  {s.name}
+                </Lozenge>
                 <TextField
                   aria-label={ts('stageName')}
                   defaultValue={s.name}
@@ -100,7 +106,7 @@ export function ProjectWorkflow({
                     hideLabel
                     label={t('color')}
                     value={s.color}
-                    options={COLORS.map((c) => ({
+                    options={STATUS_COLORS.map((c) => ({
                       value: c,
                       label: t(`colors.${c}`),
                     }))}
@@ -209,7 +215,11 @@ export function ProjectWorkflow({
                 className="grid grid-cols-[minmax(8rem,12rem)_auto_minmax(0,1fr)] items-center gap-3 px-5 py-2.5"
                 data-testid={`transition-${s.name}`}
               >
-                <span className="truncate text-sm font-medium">{s.name}</span>
+                <span className="min-w-0">
+                  <Lozenge color={statusColor(s, stages[0]?.id === s.id)}>
+                    {s.name}
+                  </Lozenge>
+                </span>
                 <ArrowRight size={14} className="text-muted" aria-hidden />
                 <InlinePicker
                   label={t('transitionsFrom', { status: s.name })}
@@ -218,7 +228,19 @@ export function ProjectWorkflow({
                   value={s.next ?? []}
                   options={stages
                     .filter((o) => o.id !== s.id)
-                    .map((o) => ({ value: o.id, label: o.name }))}
+                    .map((o) => ({
+                      value: o.id,
+                      label: o.name,
+                      lead: (
+                        <span
+                          className="size-2.5 shrink-0 rounded-full border border-(--pill-fg) bg-(--pill-bg)"
+                          style={statusVars(
+                            statusColor(o, stages[0]?.id === o.id),
+                          )}
+                          aria-hidden
+                        />
+                      ),
+                    }))}
                   onChange={async (to) => {
                     try {
                       await putStageTransitions(s.id, { to });

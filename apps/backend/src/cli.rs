@@ -23,6 +23,14 @@ pub enum Command {
     MakeAdmin {
         email: String,
     },
+    /// `backup [file]`: writes a complete backup (default: into WORK_BACKUP_DIR).
+    Backup {
+        out: Option<String>,
+    },
+    /// `restore <file> --yes`: replaces all data with the backup's.
+    Restore {
+        file: String,
+    },
 }
 
 impl Command {
@@ -44,6 +52,16 @@ impl Command {
                     email: email.trim().to_lowercase(),
                 },
                 None => fail(2, "usage: work-backend make-admin <e-mail>"),
+            },
+            Some("backup") => Command::Backup {
+                out: args.get(1).cloned(),
+            },
+            Some("restore") => match (args.get(1), args.iter().any(|a| a == "--yes")) {
+                (Some(file), true) if file != "--yes" => Command::Restore { file: file.clone() },
+                _ => fail(
+                    2,
+                    "usage: work-backend restore <file> --yes   (replaces ALL data with the backup's)",
+                ),
             },
             _ => Command::Serve,
         }
@@ -73,6 +91,46 @@ pub async fn make_admin(state: &AppState, email: &str) {
         fail(1, &format!("no account with the e-mail address {email}"));
     }
     println!("{email} is an instance administrator now");
+}
+
+/// A backup from the command line, for scripts and for when the web interface is out of reach.
+pub async fn backup(state: &AppState, out: Option<String>) {
+    let path = match out {
+        Some(p) => std::path::PathBuf::from(p),
+        None => {
+            let dir = std::path::Path::new(&state.config.backup_dir).join("default");
+            if let Err(e) = std::fs::create_dir_all(&dir) {
+                fail(2, &format!("{}: {e}", dir.display()));
+            }
+            dir.join(crate::services::backup::object_name(chrono::Utc::now()))
+        }
+    };
+    match crate::services::backup::create_archive(state, &path).await {
+        Ok(s) => println!(
+            "backup written to {} ({} tables, {} files, {} bytes{})",
+            path.display(),
+            s.tables,
+            s.files,
+            s.size,
+            if state.config.backup_key.is_some() {
+                ", encrypted"
+            } else {
+                ""
+            }
+        ),
+        Err(e) => fail(1, &format!("backup failed: {e}")),
+    }
+}
+
+/// Restores a backup file. All or nothing: on an error the data is as it was.
+pub async fn restore(state: &AppState, file: &str) {
+    match crate::services::backup::restore_archive(state, std::path::Path::new(file)).await {
+        Ok(s) => println!(
+            "restored {} tables and {} files from {file}",
+            s.tables, s.files
+        ),
+        Err(e) => fail(1, &format!("restore failed, nothing was changed: {e}")),
+    }
 }
 
 /// See `docs/DATA-MIGRATION.md`. The exit status is 0 for a clean import, 1 when the report lists

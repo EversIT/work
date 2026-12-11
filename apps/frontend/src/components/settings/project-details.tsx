@@ -78,7 +78,11 @@ export function ProjectDetails({
           <SettingsRow label={t('template')} help={t('templateHelp')}>
             <Chip size="md" data-testid="project-template">
               <Chip.Label>
-                {list.methodology === 'scrum' ? t('scrum') : t('kanban')}
+                {list.type === 'service_desk'
+                  ? t('serviceDesk')
+                  : list.methodology === 'scrum'
+                    ? t('scrum')
+                    : t('kanban')}
               </Chip.Label>
             </Chip>
           </SettingsRow>

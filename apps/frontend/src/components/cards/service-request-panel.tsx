@@ -1,0 +1,68 @@
+'use client';
+
+import { Chip } from '@heroui/react';
+import { ExternalLink, Globe, Mail } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import Link from 'next/link';
+import { useGetCardServiceRequest } from '../../api/generated/service-desk/service-desk';
+import type { RequestOut } from '../../api/generated/model';
+import { body } from '../../lib/api';
+import { routes } from '../../lib/routes';
+import { Panel } from '../ui/settings';
+
+/** Who raised a service desk request, or nothing for an ordinary issue. */
+export function useServiceRequest(
+  cardId: string,
+  enabled: boolean,
+): RequestOut | null {
+  const res = useGetCardServiceRequest(cardId, { query: { enabled } });
+  return (enabled && body(res.data)) || null;
+}
+
+/**
+ * The reporter of a service desk request, in the issue's sidebar: who asked, how (portal or
+ * e-mail), and where they follow it. Agents answer them with "Reply to customer" in the activity.
+ */
+export function ServiceRequestPanel({
+  request,
+  issueKey,
+}: {
+  request: RequestOut;
+  issueKey: string;
+}) {
+  const t = useTranslations('serviceRequest');
+  const Icon = request.channel === 'email' ? Mail : Globe;
+  return (
+    <Panel testId="service-request">
+      <Panel.Header className="py-3">
+        <Panel.Title>{t('title')}</Panel.Title>
+        <Chip size="sm" variant="soft">
+          <Icon size={12} />
+          <Chip.Label>{t(`channel.${request.channel}`)}</Chip.Label>
+        </Chip>
+      </Panel.Header>
+      <div className="flex flex-col gap-1 px-5 py-3 text-sm">
+        <span className="font-medium text-foreground">
+          {request.reporter_name || request.reporter_email}
+        </span>
+        <a
+          className="truncate text-muted hover:underline"
+          href={`mailto:${request.reporter_email}`}
+        >
+          {request.reporter_email}
+        </a>
+        {!request.reporter_id && (
+          <span className="text-xs text-muted">{t('noAccount')}</span>
+        )}
+        <Link
+          href={routes.portalRequest(issueKey)}
+          className="mt-2 inline-flex items-center gap-1 text-xs text-accent hover:underline"
+          data-testid="open-in-portal"
+        >
+          <ExternalLink size={12} />
+          {t('openInPortal')}
+        </Link>
+      </div>
+    </Panel>
+  );
+}

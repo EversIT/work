@@ -25,23 +25,36 @@ restoring a backup taken before the upgrade.
 
 ## Backup and restore
 
-Two things hold state: the database and, unless you use S3 or Azure, the `uploads` volume. Keep `.env` too: without
-`WORK_JWT_SECRET` and `WORK_ENCRYPTION_KEY`, stored two-factor secrets and Slack tokens cannot be read after a
-restore.
+**Administration → Backups** backs up the whole instance: every table of the database, read in one
+consistent snapshot, and every stored file, in one archive. Archives go to one or more targets:
+
+- **Server**: a folder in `WORK_BACKUP_DIR` (the `backups` volume with Compose). It is set up from the start.
+- **S3-compatible**: AWS S3, MinIO, Wasabi, Hetzner Object Storage, Cloudflare R2, … (bucket, region, endpoint, prefix).
+- **Azure Blob Storage**: account, container, prefix.
+
+Switch on the **daily backup** and pick a time; each target keeps its newest backups (14 by default) and
+deletes older ones. **Back up now** runs one at once. Every backup can be downloaded, to keep a copy on your
+own computer. Access keys of targets are stored encrypted (they need `WORK_ENCRYPTION_KEY`).
+
+Set `WORK_BACKUP_KEY` (`openssl rand -base64 32`) to encrypt the archives (AES-256-GCM). Keep that key
+somewhere else than the backups: without it an encrypted backup cannot be restored. Keep `.env` too: without
+`WORK_JWT_SECRET` and `WORK_ENCRYPTION_KEY`, stored two-factor secrets and tokens cannot be read after a restore.
+
+**Restore** (from a target or an uploaded file) replaces all data with the backup's, in one transaction: if
+anything fails, nothing has changed. Everybody signs in again afterwards. A backup restores into the version
+that made it; to go back to an older backup after an upgrade, start that version, restore, then upgrade. The
+backup settings and history themselves are not replaced.
+
+When the instance cannot be reached any more, the same works from the command line:
 
 ```sh
-# database
-docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > work-$(date +%F).dump
-
-# uploads (local storage only)
-docker run --rm -v work_uploads:/data -v "$PWD":/backup ubuntu:24.04 tar czf /backup/uploads-$(date +%F).tgz -C /data .
-
-# restore the database
-docker compose exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists' < work-2026-01-31.dump
+# a backup into the backups volume (or give a file name)
+docker compose exec backend app backup
+# restore a backup file (it must be inside the container, e.g. in /data/backups)
+docker compose exec backend app restore /data/backups/default/work-backup-20261211-020000.workbackup --yes
 ```
 
-The volume name starts with your Compose project name (the folder name by default); check it with
-`docker volume ls`. Test the restore on another machine before you need it.
+Test a restore on another machine before you need it.
 
 ## Demo
 

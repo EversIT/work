@@ -45,6 +45,12 @@ export const routes = {
   /** The instance administration, or one of its sections. */
   admin: (section?: string) => (section ? `/admin/${section}` : '/admin'),
   wiki: () => '/wiki/spaces',
+  /** The service desk portal: the desks the user may raise requests with, and their requests. */
+  portal: () => '/servicedesk',
+  /** One desk of the portal (by its board id): raise a request, see your requests there. */
+  portalDesk: (id: string) => `/servicedesk/${id}`,
+  /** A request as its reporter sees it in the portal. */
+  portalRequest: (key: string) => `/servicedesk/requests/${key}`,
   /** A wiki space; it opens on its home page. */
   wikiSpace: (space: string) => `/wiki/spaces/${space}/overview`,
   /** A page by its number in the space; the title at the end is only for people to read. */
@@ -61,6 +67,16 @@ export const routes = {
   /** Settings of the wiki as a whole. */
   wikiSettings: (section?: string) =>
     `/wiki/settings${section ? `/${section}` : ''}`,
+  /** Operations of a workspace: alerts, incidents, who is on call, and their set-up. */
+  opsAlerts: (key: string) => `${project(key)}/operations/alerts`,
+  opsAlert: (key: string, n: number | string) =>
+    `${project(key)}/operations/alerts/${n}`,
+  opsIncidents: (key: string) => `${project(key)}/operations/incidents`,
+  opsIncident: (key: string, n: number | string) =>
+    `${project(key)}/operations/incidents/${n}`,
+  opsOnCall: (key: string) => `${project(key)}/operations/on-call`,
+  opsSettings: (key: string, section?: string) =>
+    `${project(key)}/operations/settings${section ? `/${section}` : ''}`,
   automation: (key: string, id: string, listId?: string, describe?: string) => {
     const q = new URLSearchParams();
     if (listId) q.set('list', listId);

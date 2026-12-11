@@ -32,6 +32,7 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
     let (router, spec) = OpenApiRouter::with_openapi(crate::openapi::ApiDoc::openapi())
         .merge(crate::routes::auth::router())
         .merge(crate::routes::admin::router())
+        .merge(crate::routes::backups::router())
         .merge(crate::routes::version::router())
         .merge(crate::routes::imports::router())
         .merge(crate::routes::ai::router())
@@ -48,6 +49,10 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(crate::routes::workspaces::router())
         .merge(crate::routes::spaces::router())
         .merge(crate::routes::lists::router())
+        .merge(crate::routes::service_desk::router())
+        .merge(crate::routes::ops::router())
+        .merge(crate::routes::ops_alerts::router())
+        .merge(crate::routes::ops_intake::router())
         .merge(crate::routes::card_types::router())
         .merge(crate::routes::cards::router())
         .merge(crate::routes::links::router())
@@ -173,6 +178,12 @@ pub async fn serve(state: AppState, events: EventReceiver) {
     tokio::spawn(services::import::run(state.clone()));
     if state.config.scheduler {
         tokio::spawn(services::scheduler::run(state.clone()));
+        // Requests by e-mail: reads the service desk mailboxes once a minute.
+        tokio::spawn(services::service_desk::mailbox::run(state.clone()));
+        // Operations: escalation steps and snoozed alerts.
+        tokio::spawn(services::ops::run(state.clone()));
+        // The nightly backup, when switched on.
+        tokio::spawn(services::backup::run(state.clone()));
     }
     if state.config.shared_rate_limit {
         let db = state.db.clone();

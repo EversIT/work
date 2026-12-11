@@ -19,6 +19,7 @@ import { useLogout } from '../../api/generated/auth/auth';
 import { useListNotifications } from '../../api/generated/notifications/notifications';
 import { body } from '../../lib/api';
 import { useServerEvents } from '../../lib/events';
+import { appPath } from '../../lib/ops-links';
 import { fullName } from '../../lib/format';
 import { useCurrentUser } from '../../lib/hooks';
 import { useCreateIssue } from './create-issue-context';
@@ -103,7 +104,22 @@ export function TopNav({
   useServerEvents((e) => {
     reloadNotifications();
     // `resync`: the stream missed notifications; reload them without a toast.
-    if (e.type === 'notification') toast(e.message, { timeout: 6000 });
+    if (e.type !== 'notification') return;
+    // A page about an alert or incident carries where to look; it stays longer.
+    const path = e.url ? appPath(e.url) : null;
+    toast(
+      e.message,
+      path
+        ? {
+            timeout: 15000,
+            actionProps: {
+              children: t('open'),
+              variant: 'tertiary',
+              onPress: () => router.push(path),
+            },
+          }
+        : { timeout: 6000 },
+    );
   }, reloadNotifications);
 
   const wsKey = ctx?.workspace?.key_prefix;
@@ -310,6 +326,7 @@ export function TopNav({
                 aria-label={t('account')}
                 onAction={async (key) => {
                   if (key === 'settings') router.push('/settings');
+                  if (key === 'portal') router.push(routes.portal());
                   if (key === 'admin') router.push(routes.admin());
                   if (key === 'signout') {
                     await logout.mutateAsync().catch(() => undefined);
@@ -323,6 +340,14 @@ export function TopNav({
                 </Dropdown.Item>
                 <Dropdown.Item id="settings" textValue={t('settings')}>
                   {t('settings')}
+                </Dropdown.Item>
+                {/* Not an app of its own: the place to ask the service desks for help. */}
+                <Dropdown.Item
+                  id="portal"
+                  textValue={t('servicePortal')}
+                  data-testid="service-portal-link"
+                >
+                  {t('servicePortal')}
                 </Dropdown.Item>
                 {me.is_instance_admin ? (
                   <Dropdown.Item id="admin" textValue={t('admin')}>

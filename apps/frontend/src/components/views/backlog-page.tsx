@@ -35,6 +35,7 @@ import {
   PriorityIcon,
   stageKind,
 } from '../jira/issue-ui';
+import { StatusPicker } from '../jira/status-picker';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
@@ -79,6 +80,8 @@ export function BacklogPage({
   const openKey = params.get(SELECTED_ISSUE);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
+  const canWrite =
+    ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
 
   if (!list)
     return (
@@ -132,6 +135,19 @@ export function BacklogPage({
     c.lists.find((l) => l.list_id === list.id)?.sort_order ?? 0;
   const stageIdOf = (c: CardOut) =>
     c.lists.find((l) => l.list_id === list.id)?.list_stage_id ?? '';
+
+  /** A new status from the row's picker. The order is sent along: left out, it goes to the end. */
+  const setStatus = async (card: CardOut, stageId: string) => {
+    try {
+      await putCardList(card.id, list.id, {
+        stage_id: stageId,
+        order: orderOf(card),
+      });
+      await invalidateCards(qc);
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   /**
    * Puts `card` into `sec` next to `ref` (before it, or after it), or at the end when there is no
@@ -468,11 +484,12 @@ export function BacklogPage({
                             {issueTitle(card, ctx.cardTypes)}
                           </button>
                           {st && (
-                            <Lozenge
-                              kind={stageKind(st, list.stages[0]?.id === st.id)}
-                            >
-                              {st.name}
-                            </Lozenge>
+                            <StatusPicker
+                              stages={list.stages}
+                              stage={st}
+                              canWrite={canWrite}
+                              onChange={(stageId) => setStatus(card, stageId)}
+                            />
                           )}
                           <PriorityIcon value={card.data.priority} />
                           <PointsBadge value={card.data.story_points} />

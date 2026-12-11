@@ -63,6 +63,31 @@ another. Name, description, favicon and accent colour are changed in the admin p
 | `WORK_SMTP_HOST`, `WORK_SMTP_PORT` (587), `WORK_SMTP_USER`, `WORK_SMTP_PASS`, `WORK_SMTP_FROM` | Outgoing mail: password reset, confirmation, invitations, notifications, automations. Empty host disables mail. |
 | `WORK_SMTP_TLS`                                                                                | `starttls` (default), `tls` or `none` (only for a local test relay).                                            |
 
+## Service desks
+
+A service desk takes requests by e-mail in two ways, as in Jira Service Management: an address of
+its own on a domain of the instance, read from one catch-all mailbox configured here, and mailboxes
+of a customer's own mail server, which a desk's admins connect in **Project settings → Service
+desk** (that needs `WORK_ENCRYPTION_KEY`; the password is stored encrypted). Mail is read once a
+minute by the scheduler (`WORK_SCHEDULER`). Replies and status changes reach the reporter through
+the SMTP settings above.
+
+| Variable                                                      | Meaning                                                                                                                         |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `WORK_SERVICEDESK_MAIL_DOMAIN`                                | Domain of the desks' own addresses (`help.example.com` gives `it@help.example.com`). Empty: desks have no address of their own. |
+| `WORK_SERVICEDESK_MAIL_USER`                                  | With a single mailbox instead of a catch-all domain: desks get `<user>+<desk>@<domain>` (plus addressing).                      |
+| `WORK_SERVICEDESK_IMAP_HOST`, `_PORT` (993), `_USER`, `_PASS` | The mailbox all of these addresses are delivered to (IMAP over TLS). Required with the domain.                                  |
+| `WORK_SERVICEDESK_IMAP_FOLDER`                                | Folder to read (`INBOX`).                                                                                                       |
+| `WORK_SERVICEDESK_IMAP_INSECURE`                              | `true`: plain IMAP without TLS. Only for a local test server.                                                                   |
+| `WORK_SERVICEDESK_ALLOW_PRIVATE`                              | `true`: mailboxes connected by desks may be on internal addresses. Off by default (SSRF protection).                            |
+
+## Backups
+
+| Variable          | Meaning                                                                                                                  |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `WORK_BACKUP_DIR` | Folder of the **Server** backup target and of archives being put together (`backups`; `/data/backups` in the image).     |
+| `WORK_BACKUP_KEY` | 32 bytes, base64 (`openssl rand -base64 32`). Encrypts backup archives. Without it they are not encrypted; keep it safe. |
+
 ## Files
 
 | Variable                                                                                                                           | Meaning                                                                                                         |

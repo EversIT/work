@@ -50,6 +50,14 @@ ciborium = "0.2"
 p256 = { version = "0.14", default-features = false, features = ["ecdsa", "std"] }
 yrs = "0.28"
 bcrypt = "0.19"
+# Service desk: read requests from IMAP mailboxes.
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
+mail-parser = "1"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
+webpki-roots = "1"
+# Backups: gzip-compressed archives.
+flate2 = "1"
 saml = { version = "0.1.0-alpha.1", default-features = false, features = ["rsa-sha", "ecdsa-sha", "xmlenc", "slo", "metadata-emit", "xsd-validate"] }
 
 [dev-dependencies]

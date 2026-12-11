@@ -14,7 +14,6 @@ import {
   invalidatePath,
 } from '../../lib/query';
 import {
-  ChevronDown,
   ChevronRight,
   Eye,
   EyeOff,
@@ -48,7 +47,8 @@ import { formatDate } from '../../lib/format';
 import { asStrings } from '../../lib/cards';
 import { issueTitle, issueType } from '../../lib/issue';
 import { BASE_PATH, routes } from '../../lib/routes';
-import { IssueTypeIcon, Lozenge, stageKind } from '../jira/issue-ui';
+import { IssueTypeIcon } from '../jira/issue-ui';
+import { StatusPicker } from '../jira/status-picker';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { usePeople } from '../rich/use-people';
@@ -61,6 +61,10 @@ import { CrmHeader } from './crm-header';
 import { CollabField } from '../rich/lazy';
 import { FieldEditor } from './field-editor';
 import { IssueActivity } from './issue-activity';
+import {
+  ServiceRequestPanel,
+  useServiceRequest,
+} from './service-request-panel';
 import { InlineTitle } from './inline-title';
 import { LinkedIssues } from './linked-issues';
 import { confirmAction } from '../ui/confirm-bar';
@@ -125,6 +129,10 @@ export function IssueView({
   const list = body(
     useGetList(primary?.list_id ?? '', { query: { enabled: !!primary } }).data,
   );
+  const serviceRequest = useServiceRequest(
+    cardId,
+    list?.type === 'service_desk',
+  );
   const sprints =
     body(
       useListSprints(primary?.list_id ?? '', {
@@ -138,6 +146,15 @@ export function IssueView({
   const removeWatcher = useRemoveWatcher();
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
+  // A new status for this issue or one of its sub-tasks (the picker offers only allowed ones).
+  const moveTo = async (id: string, listId: string, stageId: string) => {
+    try {
+      await putList.mutateAsync({ id, listId, data: { stage_id: stageId } });
+      await invalidateCards(qc);
+    } catch (e) {
+      fail(e);
+    }
+  };
 
   const content = (() => {
     if (!card || !type) {
@@ -322,11 +339,16 @@ export function IssueView({
                             {issueTitle(c, ctx.cardTypes)}
                           </Link>
                           {st && list && (
-                            <Lozenge
-                              kind={stageKind(st, list.stages[0]?.id === st.id)}
-                            >
-                              {st.name}
-                            </Lozenge>
+                            <StatusPicker
+                              stages={list.stages}
+                              stage={st}
+                              canWrite={
+                                canWrite && c.lists[0]?.list_id === list.id
+                              }
+                              onChange={(stageId) =>
+                                moveTo(c.id, list.id, stageId)
+                              }
+                            />
                           )}
                         </li>
                       );
@@ -362,61 +384,25 @@ export function IssueView({
           <IssueActivity
             cardId={card.id}
             projectId={ctx.workspace?.project_id}
+            serviceRequest={!!serviceRequest}
           />
         </div>
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
           {list && stage && (
-            <Dropdown>
-              <Dropdown.Trigger
-                className={buttonVariants({
-                  variant: 'secondary',
-                  className:
-                    'h-10 w-full !flex !flex-row !items-center justify-between px-3',
-                })}
-                data-testid="status-button"
-                aria-label={t('status')}
-              >
-                <Lozenge
-                  kind={stageKind(stage, list.stages[0]?.id === stage.id)}
-                  className="gap-1 px-2 py-1 text-xs"
-                >
-                  {stage.name}
-                </Lozenge>
-                <ChevronDown size={14} className="text-muted" />
-              </Dropdown.Trigger>
-              <Dropdown.Popover>
-                <Dropdown.Menu
-                  aria-label={t('status')}
-                  onAction={async (key) => {
-                    try {
-                      await putList.mutateAsync({
-                        id: card.id,
-                        listId: list.id,
-                        data: { stage_id: String(key) },
-                      });
-                      await invalidateCards(qc);
-                    } catch (e) {
-                      fail(e);
-                    }
-                  }}
-                >
-                  {list.stages
-                    .map((s, i) => ({ s, first: i === 0 }))
-                    // The workflow: only the statuses this one may lead to.
-                    .filter(
-                      ({ s }) =>
-                        s.id !== stage.id &&
-                        (!stage.next?.length || stage.next.includes(s.id)),
-                    )
-                    .map(({ s, first }) => (
-                      <Dropdown.Item key={s.id} id={s.id} textValue={s.name}>
-                        <Lozenge kind={stageKind(s, first)}>{s.name}</Lozenge>
-                      </Dropdown.Item>
-                    ))}
-                </Dropdown.Menu>
-              </Dropdown.Popover>
-            </Dropdown>
+            <StatusPicker
+              size="md"
+              testId="status-button"
+              className="self-start"
+              stages={list.stages}
+              stage={stage}
+              canWrite={canWrite}
+              onChange={(stageId) => moveTo(card.id, list.id, stageId)}
+            />
+          )}
+
+          {serviceRequest && (
+            <ServiceRequestPanel request={serviceRequest} issueKey={card.key} />
           )}
 
           <Panel testId="issue-details">

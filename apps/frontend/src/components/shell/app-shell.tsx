@@ -14,6 +14,7 @@ import { CreateIssueProvider } from './create-issue-context';
 import { CreateProjectProvider } from './create-project-context';
 import { MobileNav } from './mobile-nav';
 import { SideNav } from './side-nav';
+import { OpsSideNav } from '../ops/ops-side-nav';
 import { TopNav } from './top-nav';
 import { WorkspaceProvider } from './workspace-context';
 import { UpdateBanner } from '../version';
@@ -61,6 +62,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const inProject =
     /^\/software\/projects\/[^/]+\/boards\//.test(pathname) &&
     !pathname.includes('/settings');
+  // A workspace's operations (alerts, incidents, on call) have their own sidebar.
+  const inOps = /^\/software\/projects\/[^/]+\/operations(\/|$)/.test(pathname);
   // Inside a wiki space the page tree takes the place of the project sidebar.
   // Its settings bring their own sidebar, as a project's do.
   const inWikiSpace =
@@ -92,7 +95,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </p>
       )}
       {!isDemo() && <UpdateBanner />}
-      <TopNav onMenu={drawer.open} showMenu={hasMenu || inWikiSpace} />
+      <TopNav onMenu={drawer.open} showMenu={hasMenu || inWikiSpace || inOps} />
       {inner}
     </div>
   );
@@ -156,6 +159,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <SideNav />
                 </aside>
               )}
+              {inOps && (
+                <aside className="sticky top-0 hidden w-60 shrink-0 self-start md:block md:h-[calc(100dvh-3.75rem)]">
+                  <OpsSideNav />
+                </aside>
+              )}
               {inWikiSpace && (
                 <aside className="sticky top-0 hidden max-h-dvh w-72 shrink-0 self-start md:block md:h-[calc(100dvh-3.75rem)]">
                   <WikiSidebar />
@@ -168,6 +176,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <Drawer.Body className="p-0">
                         {inWikiSpace ? (
                           <WikiSidebar onNavigate={drawer.close} />
+                        ) : inOps ? (
+                          <OpsSideNav onNavigate={drawer.close} />
                         ) : (
                           <MobileNav
                             inProject={inProject}
