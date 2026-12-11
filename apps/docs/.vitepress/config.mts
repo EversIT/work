@@ -8,8 +8,8 @@ import { defineConfig } from 'vitepress';
 //                  links the demo and sends addresses it was not built with to its start page
 const base = process.env.DOCS_BASE ?? '/';
 const demoPath = process.env.DOCS_DEMO_PATH ?? '';
-const demo =
-  process.env.DOCS_DEMO_URL || (demoPath ? `${base}${demoPath}` : '');
+// VitePress puts `base` in front of a link that starts with `/` on its own.
+const demo = process.env.DOCS_DEMO_URL || (demoPath ? `/${demoPath}` : '');
 
 /**
  * The host serves the site's 404 page for any missing address, the demo's too. A demo address it
