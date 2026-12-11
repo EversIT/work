@@ -1,5 +1,9 @@
 import { notFound } from 'next/navigation';
 import { AccountSettingsShell } from '../../../../components/settings/account-settings-shell';
+import { staticParams } from '../../../../demo/static-params';
+
+/** The addresses the static demo is built with (none otherwise). */
+export const generateStaticParams = staticParams.account;
 
 export default async function Page({
   params,

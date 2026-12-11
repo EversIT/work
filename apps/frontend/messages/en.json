@@ -1398,7 +1398,8 @@
     "confirmOthers": "Sign out all other sessions?"
   },
   "demo": {
-    "banner": "Demo with made-up data: nothing is saved, and a reload starts over."
+    "banner": "Demo with made-up data: nothing is saved, and a reload starts over.",
+    "missing": "This page is not part of the online demo, so you are back at the start."
   },
   "admin": {
     "title": "Administration",
@@ -2507,6 +2508,7 @@
     "apps": "Your apps",
     "projectsStat": "{projects, plural, one {# project} other {# projects}} · {assigned} assigned to you",
     "wikiStat": "{spaces, plural, one {# space} other {# spaces}}",
+    "assetsStat": "{schemas, plural, =0 {No object schemas yet} one {# object schema} other {# object schemas}}",
     "recent": "Recently opened",
     "assigned": "Assigned to me",
     "noAssigned": "Nothing is assigned to you right now.",

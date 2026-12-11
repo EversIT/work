@@ -11,7 +11,7 @@ Jira Assets and Confluence: one sign-in, one set of people, your data on your se
 [![Release](https://img.shields.io/github/v/release/EversIT/work?label=release)](https://github.com/EversIT/work/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[**Install**](apps/docs/src/install.md) · [**Docs**](https://eversit.github.io/work/) · [**Demo**](#try-it) · [**Configuration**](apps/docs/src/CONFIGURATION.md)
+[**Install**](apps/docs/src/install.md) · [**Docs**](https://eversit.github.io/work/) · [**Demo**](https://eversit.github.io/work/demo/) · [**Configuration**](apps/docs/src/CONFIGURATION.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="apps/docs/src/public/screenshots/board-dark.png">
@@ -53,7 +53,8 @@ Claude Code, **passkeys, authenticator codes and SSO** (Google, GitHub, Microsof
 
 ## Try it
 
-The demo is the real frontend with made-up data in the browser; nothing is stored.
+The demo is the real frontend with made-up data in the browser; nothing is stored. Try it online at
+**[eversit.github.io/work/demo](https://eversit.github.io/work/demo/)** ([Deutsch](https://eversit.github.io/work/demo/de/)), or run it yourself:
 
 ```sh
 docker run --rm -p 3000:3000 -e DEMO_MODE=true eversit/work-frontend

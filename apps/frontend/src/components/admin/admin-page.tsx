@@ -27,18 +27,9 @@ import { Permissions } from './permissions';
 import { Projects } from './projects';
 import { System } from './system';
 import { Users } from './users';
+import { ADMIN_SECTIONS } from '../../lib/sections';
 
-const SECTIONS = [
-  'overview',
-  'users',
-  'permissions',
-  'projects',
-  'ai',
-  'appearance',
-  'system',
-  'backups',
-  'audit',
-] as const;
+const SECTIONS = ADMIN_SECTIONS;
 type Section = (typeof SECTIONS)[number];
 const ICON = {
   overview: LayoutDashboard,

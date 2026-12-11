@@ -1,4 +1,8 @@
 import { PageHistory } from '../../../../../../../components/wiki/page-history';
+import { staticParams } from '../../../../../../../demo/static-params';
+
+/** The addresses the static demo is built with (none otherwise). */
+export const generateStaticParams = staticParams.wikiHistory;
 
 export default async function Page({
   params,

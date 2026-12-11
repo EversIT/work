@@ -54,8 +54,9 @@ import {
   usePeopleById,
 } from './ops-common';
 import { SettingsShell, type NavGroup } from '../settings/settings-shell';
+import { OPS_SECTIONS } from '../../lib/sections';
 
-const SECTIONS = ['teams', 'schedules', 'escalations', 'integrations'] as const;
+const SECTIONS = OPS_SECTIONS;
 type Section = (typeof SECTIONS)[number];
 
 const ICON = {

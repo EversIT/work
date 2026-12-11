@@ -1,5 +1,9 @@
 import { Suspense } from 'react';
 import { WikiPage } from '../../../../../../../../components/wiki/wiki-page';
+import { staticParams } from '../../../../../../../../demo/static-params';
+
+/** The addresses the static demo is built with (none otherwise). */
+export const generateStaticParams = staticParams.wikiPage;
 
 export default async function Page({
   params,

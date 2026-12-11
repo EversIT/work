@@ -24,16 +24,9 @@ import { ApiTokenSettings } from './api-token-settings';
 import { McpSettings } from './mcp-settings';
 import { SessionSettings } from './session-settings';
 import { SettingsShell, type NavGroup } from './settings-shell';
+import { ACCOUNT_SECTIONS } from '../../lib/sections';
 
-const SECTIONS = [
-  'overview',
-  'profile',
-  'appearance',
-  'notifications',
-  'security',
-  'sessions',
-  'api-tokens',
-] as const;
+const SECTIONS = ACCOUNT_SECTIONS;
 export type AccountSection = (typeof SECTIONS)[number];
 
 function accountSectionFrom(segment?: string): AccountSection {

@@ -11,14 +11,9 @@ import { WorkspaceDetails } from './workspace-details';
 import { SettingsShell, type NavGroup } from './settings-shell';
 import { SpaceListSettings } from './space-list-settings';
 import { WorkspacePeople } from './workspace-people';
+import { WORKSPACE_SECTIONS } from '../../lib/sections';
 
-const SECTIONS = [
-  'details',
-  'people',
-  'issue-types',
-  'spaces',
-  'automations',
-] as const;
+const SECTIONS = WORKSPACE_SECTIONS;
 export type WorkspaceSection = (typeof SECTIONS)[number];
 
 function workspaceSectionFrom(segment?: string): WorkspaceSection {

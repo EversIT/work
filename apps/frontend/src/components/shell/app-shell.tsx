@@ -1,6 +1,6 @@
 'use client';
 
-import { Drawer, Spinner, useOverlayState } from '@heroui/react';
+import { Drawer, Spinner, toast, useOverlayState } from '@heroui/react';
 import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect } from 'react';
@@ -26,8 +26,18 @@ import { useSpaceWorkspace } from '../wiki/wiki-api';
  * outside a project (all projects, issues, settings) use the full width.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const tDemo = useTranslations('demo');
   // The editor code is split off; fetch it once the page is idle (see `rich/lazy.tsx`).
   useEffect(preloadEditors, []);
+  // The static demo was sent here from an address it was not built with (see `demo/static-params.ts`).
+  useEffect(() => {
+    if (process.env.NEXT_PUBLIC_STATIC_EXPORT !== '1') return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('missing')) return;
+    url.searchParams.delete('missing');
+    window.history.replaceState(null, '', url);
+    toast(tDemo('missing'), { timeout: 8000 });
+  }, [tDemo]);
   const params = useParams<{
     key?: string;
     issueKey?: string;

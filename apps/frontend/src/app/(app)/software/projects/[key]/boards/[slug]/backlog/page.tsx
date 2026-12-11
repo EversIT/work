@@ -1,5 +1,9 @@
 import { Suspense } from 'react';
 import { BacklogRoute } from '../../../../../../../../components/shell/route-pages';
+import { staticParams } from '../../../../../../../../demo/static-params';
+
+/** The addresses the static demo is built with (none otherwise). */
+export const generateStaticParams = staticParams.board;
 
 export default async function Page({
   params,

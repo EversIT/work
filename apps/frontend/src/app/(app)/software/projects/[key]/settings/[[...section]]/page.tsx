@@ -3,6 +3,10 @@ import {
   AutomationRoute,
   WorkspaceSettingsRoute,
 } from '../../../../../../../components/shell/route-pages';
+import { staticParams } from '../../../../../../../demo/static-params';
+
+/** The addresses the static demo is built with (none otherwise). */
+export const generateStaticParams = staticParams.workspaceSettings;
 
 export default async function Page({
   params,

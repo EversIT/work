@@ -43,6 +43,23 @@ The browser tests expect a stack with SMTP (for confirmation mails; Mailpit's we
 default `http://127.0.0.1:58025`) and `WORK_ENCRYPTION_KEY` (for two-factor authentication). Run against a
 fresh database: the first account becomes the administrator, which `admin.spec.ts` relies on.
 
+## Docs and the online demo
+
+The docs workflow publishes one GitHub Pages site: the docs at its root and the demo below `demo/`
+(English) and `demo/de/` (German). Build it locally with
+
+```sh
+npx nx run frontend:orval
+DOCS_BASE=/work/ ./scripts/build-pages.sh   # into dist/pages
+```
+
+The demo there is the frontend exported as static files (`STATIC_EXPORT=1`): no server, every page
+rendered at build time, every API call answered in the browser from the made-up data in
+`apps/frontend/src/demo`. A dynamic route lists the addresses it is built with in
+`src/demo/static-params.ts`, with some room for what visitors create; an address past that lands
+on the site's 404 page, which sends it to the demo's start. The language switcher moves between the
+two builds. A new dynamic route needs `export const generateStaticParams = staticParams.<name>`.
+
 ## Conventions
 
 - **Commits and pull request titles:** `type(scope): subject`, enforced by `scripts/commit-lint.js`.
