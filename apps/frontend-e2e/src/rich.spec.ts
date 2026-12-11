@@ -24,7 +24,8 @@ test('comments are rich text; links are limited to safe addresses and markup sta
   await page.keyboard.type(' note <img src=x onerror=alert(1)> unsafe');
   // A link with a dangerous address is refused by the editor...
   for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
-  await editor.getByTestId('rich-link').click();
+  // With text selected the floating toolbar shows a second link button.
+  await editor.getByTestId('rich-link').first().click();
   await page.getByTestId('link-url').fill('javascript:alert(1)');
   await page.keyboard.press('Enter');
   await expect(box.locator('a')).toHaveCount(0);
@@ -34,7 +35,7 @@ test('comments are rich text; links are limited to safe addresses and markup sta
   await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' and docs');
   for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
-  await editor.getByTestId('rich-link').click();
+  await editor.getByTestId('rich-link').first().click();
   await page.getByTestId('link-url').fill('https://example.test/docs');
   await page.keyboard.press('Enter');
   await expect(box.locator('a')).toHaveCount(1);

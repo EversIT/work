@@ -23,7 +23,9 @@ test('the bar shows the app you are in, its gear leads to its settings, and the 
     '/wiki/settings',
   );
   await page.getByTestId('app-settings-link').click();
-  await expect(page.getByRole('heading', { name: 'Spaces' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Spaces', level: 1 }),
+  ).toBeVisible();
 
   // A second workspace, made from the app switcher.
   await page.getByTestId('app-switcher').click();

@@ -100,13 +100,14 @@ test('the administrator sees the instance and changes its name, colour and favic
     'src',
     /\/api\/v1\/branding\/favicon\?v=/,
   );
-  // The navigation bar follows at once: the new name and the uploaded logo.
-  await expect(
-    page.getByTestId('top-nav').getByTestId('brand-name'),
-  ).toHaveText('Acme Tracker');
-  await expect(
-    page.getByTestId('top-nav').getByTestId('brand-logo').locator('img'),
-  ).toHaveAttribute('src', /\/api\/v1\/branding\/favicon\?v=/);
+  // The app switcher follows at once: the new name and the uploaded logo.
+  await page.getByTestId('app-switcher').click();
+  await expect(page.getByTestId('brand-name')).toHaveText('Acme Tracker');
+  await expect(page.getByTestId('brand-logo').locator('img')).toHaveAttribute(
+    'src',
+    /\/api\/v1\/branding\/favicon\?v=/,
+  );
+  await page.keyboard.press('Escape');
 
   await page.reload();
   await expect(page).toHaveTitle('Acme Tracker');
