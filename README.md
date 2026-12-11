@@ -4,8 +4,8 @@
 
 # work
 
-**Boards and a wiki you host yourself**, in the spirit of Jira and Confluence: one sign-in, one set of people,
-your data on your server.
+**Boards, service desks, operations and a wiki you host yourself**, in the spirit of Jira, Jira Service Management
+and Confluence: one sign-in, one set of people, your data on your server.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EversIT/work/ci.yml?branch=main&label=CI)](https://github.com/EversIT/work/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/EversIT/work?label=release)](https://github.com/EversIT/work/releases)
@@ -28,12 +28,26 @@ The app switcher in the top bar opens every app, once per workspace you belong t
 | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Home**           | Where you are a member, what happened lately and what is assigned to you, across all apps.                                                            |
 | **Boards**         | Kanban and Scrum projects: board, backlog, sprints, list, table, calendar, timeline. Issues with keys like `WORK-12`, workflows, fields, automations. |
+| **Service desks**  | A board type that takes requests through a portal and by e-mail; agents reply to the customer or write internal notes.                                |
+| **Operations**     | Alerts from your monitoring (Opsgenie-compatible API), on-call schedules, escalations and incidents with a post-incident review.                      |
 | **Wiki**           | Spaces with page trees, live editing, templates, labels, page properties reports, comments, history, and guests invited to one space.                 |
-| **Administration** | People and their access, who may create workspaces, insights, the state of the deployment, appearance, AI and the audit log.                          |
+| **Administration** | People and their access, who may create workspaces, insights, the state of the deployment, backups, appearance, AI and the audit log.                 |
 
 Also: an **AI assistant** on your own hardware (off until you connect a model), an **MCP server** for agents such as
 Claude Code, **passkeys, authenticator codes and SSO** (Google, GitHub, Microsoft, Slack, OIDC, SAML), a documented
 **REST API**, English and German, light and dark.
+
+## A look inside
+
+| Issue with its workflow status                                                                                    | Backlog and sprints                                                                                                               |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| ![An issue with its status and details](apps/docs/src/public/screenshots/issue.png)                               | ![The backlog with the active sprint](apps/docs/src/public/screenshots/backlog.png)                                               |
+| **Service desk: the customer's view in the portal**                                                               | **Service desk: the agent's view**                                                                                                |
+| ![A request in the service portal with the conversation](apps/docs/src/public/screenshots/servicedesk-portal.png) | ![The request as an issue, with its reporter and replies to the customer](apps/docs/src/public/screenshots/servicedesk-agent.png) |
+| **Operations: alerts**                                                                                            | **Operations: who is on call**                                                                                                    |
+| ![Open alerts by priority](apps/docs/src/public/screenshots/ops-alerts.png)                                       | ![On-call schedules with the shifts of two weeks](apps/docs/src/public/screenshots/ops-oncall.png)                                |
+| **Operations: an incident**                                                                                       | **Backups of the whole instance**                                                                                                 |
+| ![An incident with its timeline, stakeholders and alerts](apps/docs/src/public/screenshots/ops-incident.png)      | ![The backup settings: schedule, targets, restore and history](apps/docs/src/public/screenshots/backups.png)                      |
 
 ## Try it
 
