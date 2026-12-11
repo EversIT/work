@@ -22,6 +22,7 @@ pub mod ops_alerts;
 pub mod ops_intake;
 pub mod passkeys;
 pub mod projects;
+pub mod query;
 pub mod service_desk;
 pub mod sessions;
 pub mod spaces;

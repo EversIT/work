@@ -424,6 +424,9 @@ pub struct SearchBody {
     pub keyword: Option<String>,
     /// Scrum lists: `backlog` (not in any sprint), `active` (the running sprint) or a sprint id.
     pub sprint: Option<String>,
+    /// A query in the query language (`assignee = currentUser() AND priority >= High`), AND-ed
+    /// with the other conditions. Its ORDER BY applies when `sort_by` is not given.
+    pub query: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -438,6 +441,7 @@ fn push_list_base(
     b: &SearchBody,
     ctx: &Ctx<'_>,
     parsed: &Option<filters::Group>,
+    query: Option<&crate::domain::query::Frag>,
 ) -> ApiResult<()> {
     qb.push(" FROM cards c JOIN card_lists cl ON cl.card_id = c.id AND cl.list_id = ")
         .push_bind(list_id)
@@ -483,6 +487,10 @@ fn push_list_base(
         qb.push(" AND ");
         filters::push_group(qb, g, ctx)?;
     }
+    if let Some(q) = query {
+        qb.push(" AND ");
+        q.clone().render(qb);
+    }
     Ok(())
 }
 
@@ -506,17 +514,42 @@ async fn search_cards(
         None => None,
     };
 
+    let compiled = match b.query.as_deref().filter(|q| !q.trim().is_empty()) {
+        Some(q) => {
+            let cat = crate::domain::query::catalog_for(&s.db, user.id, scope.project_id).await?;
+            Some(crate::domain::query::compile(&cat, q)?)
+        }
+        None => None,
+    };
+    let condition = compiled.as_ref().and_then(|c| c.condition.as_ref());
+
     let mut count = QueryBuilder::<Postgres>::new("SELECT count(*)");
-    push_list_base(&mut count, list_id, &b, &ctx, &parsed)?;
+    push_list_base(&mut count, list_id, &b, &ctx, &parsed, condition)?;
     let total: (i64,) = count.build_query_as().fetch_one(&s.db).await?;
 
     let mut qb = QueryBuilder::<Postgres>::new(format!("SELECT {CARD_COLS}"));
-    push_list_base(&mut qb, list_id, &b, &ctx, &parsed)?;
+    push_list_base(&mut qb, list_id, &b, &ctx, &parsed, condition)?;
     let dir = match b.sort_order.as_deref().unwrap_or("asc") {
         "asc" => " ASC",
         "desc" => " DESC",
         _ => return Err(bad("sort_order must be asc or desc")),
     };
+    let query_order = compiled
+        .as_ref()
+        .filter(|c| c.has_order && b.sort_by.is_none())
+        .map(|c| c.order.clone());
+    if let Some(order) = query_order {
+        order.render(&mut qb);
+        qb.push(" LIMIT ")
+            .push_bind(limit)
+            .push(" OFFSET ")
+            .push_bind((page - 1) * limit);
+        let cards: Vec<CardOut> = qb.build_query_as().fetch_all(&s.db).await?;
+        return Ok(Json(CardPage {
+            total: total.0,
+            cards,
+        }));
+    }
     match b.sort_by.as_deref().unwrap_or("order") {
         "order" => {
             qb.push(" ORDER BY cl.sort_order").push(dir);
@@ -688,6 +721,10 @@ pub async fn update_card_data_keeping(
         sqlx::query("INSERT INTO card_activities (id, card_id, type, content, created_by, created_by_type) VALUES ($1,$2,'update',$3,$4,$5)")
             .bind(Uuid::new_v4()).bind(card_id).bind(SqlJson(serde_json::json!({"changes": diff}))).bind(actor).bind(if by_system { "system" } else { "user" })
             .execute(&mut *tx).await?;
+        for (field, from, to) in &changes {
+            crate::services::history::record(&mut tx, card_id, field, None, from, to, actor)
+                .await?;
+        }
     }
     tx.commit().await?;
     if !changes.is_empty() {
@@ -873,16 +910,31 @@ pub async fn set_card_stage(
             )));
         }
     }
+    let mut tx = s.db.begin().await?;
     sqlx::query(
         "INSERT INTO card_lists (id, card_id, list_id, list_stage_id, sort_order)
          VALUES ($1,$2,$3,$4,COALESCE($5,(SELECT COALESCE(max(sort_order),0)+100 FROM card_lists WHERE list_id = $3 AND list_stage_id = $4)))
          ON CONFLICT (card_id, list_id) DO UPDATE SET list_stage_id = EXCLUDED.list_stage_id, sort_order = EXCLUDED.sort_order",
     )
-    .bind(Uuid::new_v4()).bind(card_id).bind(list_id).bind(stage_id).bind(order).execute(&s.db).await?;
+    .bind(Uuid::new_v4()).bind(card_id).bind(list_id).bind(stage_id).bind(order).execute(&mut *tx).await?;
     sqlx::query("UPDATE cards SET updated_at = now() WHERE id = $1")
         .bind(card_id)
-        .execute(&s.db)
+        .execute(&mut *tx)
         .await?;
+    if prev.map(|p| p.0) != Some(stage_id) {
+        let id_value = |id: Option<Uuid>| id.map_or(Value::Null, |i| Value::String(i.to_string()));
+        crate::services::history::record(
+            &mut tx,
+            card_id,
+            "status",
+            Some(list_id),
+            &id_value(prev.map(|p| p.0)),
+            &id_value(Some(stage_id)),
+            actor,
+        )
+        .await?;
+    }
+    tx.commit().await?;
     if prev.map(|p| p.0) != Some(stage_id) {
         emit(
             s,
@@ -1110,6 +1162,14 @@ async fn put_card_sprint(
             return Err(bad("sprint not found in this list or already completed"));
         }
     }
+    let mut tx = s.db.begin().await?;
+    let prev: Option<(Option<Uuid>,)> = sqlx::query_as(
+        "SELECT sprint_id FROM card_lists WHERE card_id = $1 AND list_id = $2 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(b.list_id)
+    .fetch_optional(&mut *tx)
+    .await?;
     let r = sqlx::query(
         "UPDATE card_lists cl SET sprint_id = $3 FROM cards c, lists l
          WHERE cl.card_id = $1 AND cl.list_id = $2 AND c.id = cl.card_id AND l.id = cl.list_id
@@ -1118,11 +1178,26 @@ async fn put_card_sprint(
     .bind(id)
     .bind(b.list_id)
     .bind(b.sprint_id)
-    .execute(&s.db)
+    .execute(&mut *tx)
     .await?;
     if r.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
+    let before = prev.and_then(|p| p.0);
+    if before != b.sprint_id {
+        let id_value = |id: Option<Uuid>| id.map_or(Value::Null, |i| Value::String(i.to_string()));
+        crate::services::history::record(
+            &mut tx,
+            id,
+            "sprint",
+            Some(b.list_id),
+            &id_value(before),
+            &id_value(b.sprint_id),
+            Some(user.id),
+        )
+        .await?;
+    }
+    tx.commit().await?;
     Ok(Json(load_card(&s, id).await?))
 }
 

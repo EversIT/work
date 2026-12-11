@@ -5,6 +5,7 @@ pub mod ai;
 pub mod backup;
 pub mod collab;
 pub mod events;
+pub mod history;
 pub mod hub;
 pub mod import;
 pub mod integrations;

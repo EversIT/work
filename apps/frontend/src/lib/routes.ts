@@ -39,6 +39,13 @@ export const routes = {
   /** An issue reached from its workspace. */
   issue: (key: string, issueKey: string) =>
     `${project(key)}/issues/${issueKey}`,
+  /** Issue search with the query language, optionally with a query or a saved filter. */
+  issues: (key: string, query?: string, filter?: string) => {
+    const p = new URLSearchParams();
+    if (query) p.set('jql', query);
+    if (filter) p.set('filter', filter);
+    return `${project(key)}/issues${p.size ? `?${p}` : ''}`;
+  },
   /** The short address of an issue; what people share. */
   browse: (issueKey: string) => `/browse/${issueKey}`,
   /** All wiki spaces and the search. */

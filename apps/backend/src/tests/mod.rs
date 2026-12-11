@@ -16,6 +16,7 @@ mod mcp_wiki;
 mod migrate;
 mod ops;
 mod passkeys;
+mod query;
 mod realtime;
 mod security;
 mod service_desk;

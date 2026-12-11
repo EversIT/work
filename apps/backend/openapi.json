@@ -4246,6 +4246,177 @@
         ]
       }
     },
+    "/filters/{id}": {
+      "delete": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "deleteSavedFilter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "updateSavedFilter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedFilterPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilterOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/filters/{id}/favourite": {
+      "put": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "favouriteSavedFilter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilterOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "unfavouriteSavedFilter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilterOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/groups/{id}": {
       "delete": {
         "tags": [
@@ -10572,6 +10743,98 @@
         ]
       }
     },
+    "/projects/{id}/filters": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "listSavedFilters",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SavedFilterOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "createSavedFilter",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedFilterBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedFilterOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/projects/{id}/invites": {
       "post": {
         "tags": [
@@ -10677,6 +10940,146 @@
           },
           "429": {
             "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/issues/query": {
+      "post": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "queryIssues",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueQueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueQueryOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/issues/query/catalog": {
+      "get": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "getQueryCatalog",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryCatalogOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/projects/{id}/issues/query/validate": {
+      "post": {
+        "tags": [
+          "query"
+        ],
+        "operationId": "validateQuery",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateQueryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidateQueryOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -18818,6 +19221,64 @@
           }
         }
       },
+      "IssueQueryBody": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "At most this many issues (default 50, at most 100)."
+          },
+          "query": {
+            "type": "string",
+            "description": "The query, such as `project = WEB AND status != Done ORDER BY priority DESC`. Empty: all\nissues the caller can see."
+          },
+          "start_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Index of the first issue to return (default 0)."
+          }
+        }
+      },
+      "IssueQueryOut": {
+        "type": "object",
+        "required": [
+          "issues",
+          "total",
+          "start_at",
+          "limit"
+        ],
+        "properties": {
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            }
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "start_at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Issues matching the query in all."
+          }
+        }
+      },
       "IssueTitle": {
         "type": "object",
         "required": [
@@ -20716,6 +21177,240 @@
           }
         }
       },
+      "QueryCatalogOut": {
+        "type": "object",
+        "required": [
+          "fields",
+          "statuses",
+          "issue_types",
+          "users",
+          "functions",
+          "keywords"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryFieldOut"
+            }
+          },
+          "functions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryFunctionOut"
+            }
+          },
+          "issue_types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryIssueTypeOut"
+            }
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryStatusOut"
+            }
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryUserOut"
+            }
+          }
+        }
+      },
+      "QueryError": {
+        "type": "object",
+        "description": "A mistake in a query, with the part of the text it is about.",
+        "required": [
+          "message",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "QueryFieldOut": {
+        "type": "object",
+        "required": [
+          "name",
+          "aliases",
+          "source",
+          "type",
+          "operators",
+          "history",
+          "sortable",
+          "values"
+        ],
+        "properties": {
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Other names the field answers to."
+          },
+          "history": {
+            "type": "boolean",
+            "description": "Whether `WAS` and `CHANGED` work with it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to write in a query (quote it when it has spaces)."
+          },
+          "operators": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sortable": {
+            "type": "boolean",
+            "description": "Whether ORDER BY works with it."
+          },
+          "source": {
+            "type": "string",
+            "description": "`system` or `custom`."
+          },
+          "type": {
+            "type": "string",
+            "description": "What its values are: `project`, `key`, `type`, `status`, `status_category`, `list`,\n`space`, `sprint`, `issue`, `datetime`, `user`, `text`, `link_type`, or a custom field type."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The values to suggest, when there is a closed set of them."
+          }
+        }
+      },
+      "QueryFunctionOut": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "signature"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What it stands for: `date`, `user`, `sprint` or `issue`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string",
+            "description": "How to call it, such as `startOfWeek([offset])`."
+          }
+        }
+      },
+      "QueryIssueTypeOut": {
+        "type": "object",
+        "description": "An issue type, with the slugs of the fields found issues are shown with.",
+        "required": [
+          "id",
+          "name",
+          "icon",
+          "color"
+        ],
+        "properties": {
+          "assignee_field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "color": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "title_field": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "QueryStatusOut": {
+        "type": "object",
+        "description": "A status of a list the caller can see, to show the status of found issues.",
+        "required": [
+          "id",
+          "name",
+          "color",
+          "is_completed",
+          "first"
+        ],
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "first": {
+            "type": "boolean",
+            "description": "The first status of its list."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "is_completed": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "QueryUserOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "RecoveryCodesOut": {
         "type": "object",
         "required": [
@@ -21202,6 +21897,128 @@
           }
         }
       },
+      "SavedFilterBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "query"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "shared": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
+      "SavedFilterOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "project_id",
+          "name",
+          "query",
+          "shared",
+          "owner_id",
+          "owner_name",
+          "mine",
+          "favourite",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "favourite": {
+            "type": "boolean",
+            "description": "Whether the caller marked it as a favourite."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Whether the caller owns it (and so may change it)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "owner_name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "query": {
+            "type": "string"
+          },
+          "shared": {
+            "type": "boolean",
+            "description": "Visible to every member of the project, not only to its owner."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SavedFilterPatch": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An empty text removes the description."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shared": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      },
       "ScheduleOut": {
         "type": "object",
         "required": [
@@ -21299,6 +22116,13 @@
               "null"
             ],
             "format": "int64"
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A query in the query language (`assignee = currentUser() AND priority >= High`), AND-ed\nwith the other conditions. Its ORDER BY applies when `sort_by` is not given."
           },
           "sort_by": {
             "type": [
@@ -22722,6 +23546,36 @@
           }
         }
       },
+      "ValidateQueryBody": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        }
+      },
+      "ValidateQueryOut": {
+        "type": "object",
+        "required": [
+          "valid",
+          "errors"
+        ],
+        "properties": {
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryError"
+            },
+            "description": "The first mistake, with the character range it is about."
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        }
+      },
       "VerifyEmailBody": {
         "type": "object",
         "required": [
@@ -22839,6 +23693,13 @@
               "null"
             ]
           },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A query in the query language."
+          },
           "type": {
             "type": "string",
             "description": "`table`, `board`, `calendar`, `gantt` or `list`"
@@ -22881,6 +23742,13 @@
           "options": {
             "type": "object"
           },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A query in the query language, AND-ed with `filters`."
+          },
           "type": {
             "type": "string"
           },
@@ -22910,6 +23778,13 @@
               "object",
               "null"
             ]
+          },
+          "query": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A query in the query language; an empty text removes it."
           }
         }
       },
