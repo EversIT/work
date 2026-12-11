@@ -28,7 +28,9 @@ export function FieldEditor({
   onCommit,
   label,
   hideLabel,
+  inline,
 }: {
+  inline?: boolean;
   field: FieldOut;
   value: unknown;
   members: Member[];
@@ -60,6 +62,7 @@ export function FieldEditor({
         members={members}
         label={label}
         hideLabel={hideLabel}
+        inline={inline}
         onChange={(v) => {
           setDraft(v);
           if (!blur) onCommit(v);

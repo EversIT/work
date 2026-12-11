@@ -106,3 +106,33 @@ test('Jira-style board: create issues, drag them across statuses, work in the is
   await page.getByTestId('confirm-yes').click();
   await expect(page).toHaveURL(/software\/projects\/[A-Z0-9]+\/summary$/);
 });
+
+test('a workflow decides which status may follow which', async ({ page }) => {
+  await register(page);
+  await createWorkspaceSpaceList(page);
+  await createIssue(page, 'Ticket');
+  const back = page.url();
+
+  // In the project's workflow: from "In Progress" only on to "Done", never back to "To Do".
+  await page.getByRole('link', { name: 'Project settings' }).click();
+  await page.getByTestId('ptab-workflow').click();
+  const row = page.getByTestId('transition-In Progress');
+  await expect(row).toContainText('Any status');
+  await row.getByRole('button', { name: /^From In Progress on to/ }).click();
+  await page.getByTestId('select-search').fill('Do');
+  await page.getByRole('option', { name: 'Done', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(row.getByTestId('selected-values')).toHaveText('Done');
+
+  // The issue view offers only what the workflow allows.
+  await page.goto(back);
+  await page.getByTestId('card-Ticket').click();
+  const issue = page.getByTestId('issue-dialog');
+  await issue.getByTestId('status-button').click();
+  await page.getByRole('menuitem', { name: 'In Progress' }).click();
+  await expect(issue.getByTestId('status-button')).toContainText('In Progress');
+  await issue.getByTestId('status-button').click();
+  await expect(page.getByRole('menuitem', { name: 'Done' })).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'To Do' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+});

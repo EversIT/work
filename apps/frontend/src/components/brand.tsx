@@ -36,9 +36,10 @@ export function Brand({
   const b = useBranding();
   return (
     <>
+      {/* A tile like the apps' marks: the brand colour as a soft gradient, the glyph in white. */}
       <Avatar
         size={size}
-        className="rounded-sm bg-(--brand) text-(--brand-foreground)"
+        className={`${size === 'md' ? 'size-9 rounded-lg' : 'size-6 rounded-md'} bg-gradient-to-br from-(--brand) to-[color-mix(in_oklab,var(--brand)_65%,black)] text-white shadow-sm`}
         data-testid="brand-logo"
       >
         {b.has_favicon && (
@@ -47,7 +48,7 @@ export function Brand({
             src={`/api/v1/branding/favicon?v=${b.version}`}
           />
         )}
-        <Avatar.Fallback className="rounded-sm bg-(--brand) font-bold text-(--brand-foreground)">
+        <Avatar.Fallback className="rounded-[inherit] bg-transparent text-sm font-bold text-white">
           {b.title.slice(0, 1).toLowerCase()}
         </Avatar.Fallback>
       </Avatar>

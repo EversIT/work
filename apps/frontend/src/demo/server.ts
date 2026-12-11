@@ -250,6 +250,7 @@ function createList(spaceId: string, b: Json): ListRow {
     db.stages.push({
       id: crypto.randomUUID(),
       list_id: id,
+      next: [],
       name,
       color,
       is_completed: completed,
@@ -879,6 +880,7 @@ on('POST', '/lists/{id}/stages', ({ p, b }) => {
   const s: StageOut = {
     id: crypto.randomUUID(),
     list_id: p[0],
+    next: [],
     name: String(b.name ?? 'Stage'),
     color: String(b.color ?? 'grey'),
     is_completed: Boolean(b.is_completed),
@@ -893,6 +895,12 @@ on('PUT', '/lists/{id}/stages/order', ({ b }) => {
     if (s) s.sort_order = (i + 1) * 100;
   });
   return done();
+});
+on('PUT', '/stages/{id}/transitions', ({ p, b }) => {
+  const s = db.stages.find((x) => x.id === p[0]);
+  if (!s) return notFound();
+  s.next = ((b as { to?: string[] }).to ?? []).filter((x) => x !== s.id);
+  return ok(s);
 });
 on('PATCH', '/stages/{id}', ({ p, b }) => {
   const s = db.stages.find((x) => x.id === p[0]);

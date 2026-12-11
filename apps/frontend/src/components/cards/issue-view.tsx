@@ -54,7 +54,7 @@ import { useWorkspaceCtx } from '../shell/workspace-context';
 import { usePeople } from '../rich/use-people';
 import { JiraDialog, PanelCloseButton } from '../ui/jira-dialog';
 import { Panel } from '../ui/settings';
-import { SimpleSelect } from '../ui/inputs';
+import { InlinePicker } from '../ui/inline-picker';
 import { AiAssistant } from './ai-assistant';
 import { InlineSuggestion, SuggestFieldsButton } from './ai-details';
 import { CrmHeader } from './crm-header';
@@ -401,11 +401,19 @@ export function IssueView({
                     }
                   }}
                 >
-                  {list.stages.map((s, i) => (
-                    <Dropdown.Item key={s.id} id={s.id} textValue={s.name}>
-                      <Lozenge kind={stageKind(s, i === 0)}>{s.name}</Lozenge>
-                    </Dropdown.Item>
-                  ))}
+                  {list.stages
+                    .map((s, i) => ({ s, first: i === 0 }))
+                    // The workflow: only the statuses this one may lead to.
+                    .filter(
+                      ({ s }) =>
+                        s.id !== stage.id &&
+                        (!stage.next?.length || stage.next.includes(s.id)),
+                    )
+                    .map(({ s, first }) => (
+                      <Dropdown.Item key={s.id} id={s.id} textValue={s.name}>
+                        <Lozenge kind={stageKind(s, first)}>{s.name}</Lozenge>
+                      </Dropdown.Item>
+                    ))}
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown>
@@ -426,6 +434,7 @@ export function IssueView({
                     value={card.data[f.slug]}
                     members={ctx.members}
                     hideLabel
+                    inline
                     onCommit={(v) => patch(f.slug, v)}
                   />
                   {canWrite &&
@@ -458,15 +467,14 @@ export function IssueView({
               ))}
               {primary && list?.methodology === 'scrum' && (
                 <DetailRow label={t('sprint')}>
-                  <SimpleSelect
-                    hideLabel
+                  <InlinePicker
                     label={t('sprint')}
-                    value={primary.sprint_id ?? '__backlog'}
+                    value={[primary.sprint_id ?? '__backlog']}
                     onChange={async (v) => {
                       try {
                         await putCardSprint(card.id, {
                           list_id: primary.list_id,
-                          sprint_id: !v || v === '__backlog' ? null : v,
+                          sprint_id: !v[0] || v[0] === '__backlog' ? null : v[0],
                         });
                         await invalidateCards(qc);
                       } catch (e) {
@@ -674,9 +682,9 @@ function DetailRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-1 px-3 py-0.5">
+    <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-2 px-3 py-0.5">
       <span
-        className="truncate pt-2.5 text-xs font-medium text-muted"
+        className="truncate pt-2 text-[13px] font-medium text-muted"
         title={label}
       >
         {label}

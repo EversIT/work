@@ -133,6 +133,7 @@ export const stages: StageOut[] = lists.flatMap((l, li) =>
   STAGES.map(([name, color, done], i) => ({
     id: uid(100 + li * 10 + i),
     list_id: l.id,
+    next: [],
     name,
     color,
     is_completed: done,

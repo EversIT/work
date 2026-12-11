@@ -27,6 +27,12 @@ export function BoardView({
   const ctx = useWorkspaceCtx();
   const create = useCreateIssue();
   const [over, setOver] = useState<string | null>(null);
+  // While an issue is dragged: the status it comes from, so that columns the workflow does not
+  // allow fade out and do not take it.
+  const [from, setFrom] = useState<string | null>(null);
+  const source = stages.find((s) => s.id === from);
+  const allowed = (to: string) =>
+    !source || to === source.id || !source.next?.length || source.next.includes(to);
 
   return (
     <div
@@ -35,13 +41,16 @@ export function BoardView({
     >
       {stages.map((stage) => {
         const inStage = cards.filter((c) => stageOf(c, list.id) === stage.id);
+        const open = allowed(stage.id);
         return (
           <div
             key={stage.id}
             aria-label={stage.name}
             data-testid={`stage-${stage.name}`}
-            className={`flex w-[272px] shrink-0 flex-col rounded-2xl bg-surface-secondary p-2 ${over === stage.id ? 'ring-2 ring-accent' : ''}`}
+            data-blocked={open ? undefined : 'true'}
+            className={`flex w-[272px] shrink-0 flex-col rounded-2xl bg-surface-secondary p-2 transition-opacity ${over === stage.id ? 'ring-2 ring-accent' : ''} ${open ? '' : 'opacity-40'}`}
             onDragOver={(e) => {
+              if (!open) return;
               e.preventDefault();
               setOver(stage.id);
             }}
@@ -49,6 +58,8 @@ export function BoardView({
             onDrop={(e) => {
               e.preventDefault();
               setOver(null);
+              setFrom(null);
+              if (!open) return;
               const card = cards.find(
                 (c) => c.id === e.dataTransfer.getData('text/card-id'),
               );
@@ -73,9 +84,11 @@ export function BoardView({
                     key={card.id}
                     draggable
                     data-testid={`card-${issueTitle(card, ctx.cardTypes)}`}
-                    onDragStart={(e) =>
-                      e.dataTransfer.setData('text/card-id', card.id)
-                    }
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData('text/card-id', card.id);
+                      setFrom(stage.id);
+                    }}
+                    onDragEnd={() => setFrom(null)}
                     onClick={() => onOpen(card.id)}
                     onMouseEnter={() => onPeek?.(card.id)}
                     onFocus={() => onPeek?.(card.id)}

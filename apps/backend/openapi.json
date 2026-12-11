@@ -8044,6 +8044,62 @@
         ]
       }
     },
+    "/stages/{id}/transitions": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "Sets which statuses may follow this one, the workflow of the project.",
+        "operationId": "putStageTransitions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransitionsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/system/info": {
       "get": {
         "tags": [
@@ -14674,7 +14730,8 @@
           "name",
           "color",
           "sort_order",
-          "is_completed"
+          "is_completed",
+          "next"
         ],
         "properties": {
           "color": {
@@ -14693,6 +14750,14 @@
           },
           "name": {
             "type": "string"
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The statuses an issue in this one may move to. Empty: any status (no rule)."
           },
           "sort_order": {
             "type": "integer",
@@ -15076,6 +15141,22 @@
               "null"
             ],
             "description": "A friendlier version with the same content, when it is not `ok`."
+          }
+        }
+      },
+      "TransitionsBody": {
+        "type": "object",
+        "required": [
+          "to"
+        ],
+        "properties": {
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The statuses issues in this one may move to. Empty: any (the rule is removed)."
           }
         }
       },

@@ -288,7 +288,8 @@
     "title": "Title",
     "unwatch": "Stop watching",
     "updated": "updated",
-    "watch": "Watch"
+    "watch": "Watch",
+    "unassigned": "Unassigned"
   },
   "views": {
     "add": "Add",
@@ -731,7 +732,8 @@
     "editComment": "Edit comment",
     "similarIssues": "Similar issues",
     "possibleDuplicate": "Possible duplicate",
-    "childSummary": "{progress} in progress · {todo} to do"
+    "childSummary": "{progress} in progress · {todo} to do",
+    "noTransitions": "The workflow allows no move from here."
   },
   "nav": {
     "account": "Account",
@@ -1310,7 +1312,11 @@
     "aiFieldsExample": "bug tracker for a mobile app",
     "aiFieldsCreate": "Create and switch on",
     "aiFieldsAdded": "{count, plural, one {# field} other {# fields}} switched on.",
-    "aiNothingFits": "Nothing fits that description. Try words like bugs, support, sales, hiring, marketing, mobile or website."
+    "aiNothingFits": "Nothing fits that description. Try words like bugs, support, sales, hiring, marketing, mobile or website.",
+    "transitions": "Transitions",
+    "transitionsHelp": "Where an issue may go from each status. Without a rule it may go to any; with one only to those named, e.g. not from “Waiting for customer” back to “To do”.",
+    "transitionsFrom": "From {status} on to",
+    "anyStatus": "Any status"
   },
   "asettings": {
     "title": "Account settings",
@@ -1731,8 +1737,8 @@
       "description": "An overview of everything you are part of"
     },
     "projects": {
-      "name": "Projects",
-      "description": "Boards, backlogs and issues"
+      "name": "Boards",
+      "description": "Boards, backlogs, issues and service desks"
     },
     "wiki": {
       "name": "Wiki",

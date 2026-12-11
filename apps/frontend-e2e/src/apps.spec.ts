@@ -7,8 +7,8 @@ test('the bar shows the app you are in, its gear leads to its settings, and the 
   await register(page);
   await createWorkspaceSpaceList(page, { ws: 'Acme', list: 'Backlog' });
 
-  // In projects: their mark and name; the gear leads to the workspace's settings.
-  await expect(page.getByTestId('app-title')).toContainText('Projects');
+  // In Boards: its mark and name; the gear leads to the workspace's settings.
+  await expect(page.getByTestId('app-title')).toContainText('Boards');
   await expect(page.getByTestId('workspace-settings-link')).toHaveAttribute(
     'href',
     /\/software\/projects\/[A-Z0-9]+\/settings$/,
@@ -39,7 +39,7 @@ test('the bar shows the app you are in, its gear leads to its settings, and the 
   await expect(page.getByTestId('current-workspace')).toContainText('Acme');
   // And over to Beta's projects.
   await page.getByTestId('app-switcher').click();
-  await page.getByRole('menuitem', { name: /Projects.*Beta/ }).click();
+  await page.getByRole('menuitem', { name: /Boards.*Beta/ }).click();
   await expect(page.getByTestId('workspace-title')).toHaveText('Beta');
 
   // Home holds both, and what happened in them.

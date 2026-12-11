@@ -2,10 +2,11 @@
 
 import { Button, Input, Label, Switch, TextField, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
+  putStageTransitions,
   useCreateStage,
   useDeleteStage,
   useReorderStages,
@@ -13,6 +14,7 @@ import {
 } from '../../api/generated/lists/lists';
 import type { ListDetail } from '../../api/generated/model';
 import { errorKind, serverMessage } from '../../lib/api';
+import { InlinePicker } from '../ui/inline-picker';
 import { SimpleSelect, TextInput } from '../ui/inputs';
 import { EditScope, Panel, Stagger, nth } from '../ui/settings';
 import { SuggestStatuses } from './ai-suggest';
@@ -192,6 +194,43 @@ export function ProjectWorkflow({
               {ts('add')}
             </Button>
           </form>
+        </Panel>
+        <Panel testId="transitions">
+          <Panel.Header>
+            <div>
+              <Panel.Title>{t('transitions')}</Panel.Title>
+              <Panel.Description>{t('transitionsHelp')}</Panel.Description>
+            </div>
+          </Panel.Header>
+          <ul className="divide-y divide-separator">
+            {stages.map((s) => (
+              <li
+                key={s.id}
+                className="grid grid-cols-[minmax(8rem,12rem)_auto_minmax(0,1fr)] items-center gap-3 px-5 py-2.5"
+                data-testid={`transition-${s.name}`}
+              >
+                <span className="truncate text-sm font-medium">{s.name}</span>
+                <ArrowRight size={14} className="text-muted" aria-hidden />
+                <InlinePicker
+                  label={t('transitionsFrom', { status: s.name })}
+                  multiple
+                  empty={t('anyStatus')}
+                  value={s.next ?? []}
+                  options={stages
+                    .filter((o) => o.id !== s.id)
+                    .map((o) => ({ value: o.id, label: o.name }))}
+                  onChange={async (to) => {
+                    try {
+                      await putStageTransitions(s.id, { to });
+                      await refresh();
+                    } catch (e) {
+                      fail(e);
+                    }
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
         </Panel>
         {canEdit && <SuggestStatuses list={list} />}
       </div>

@@ -32,6 +32,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_list_by_slug))
         .routes(routes!(create_stage, reorder_stages))
         .routes(routes!(update_stage, delete_stage))
+        .routes(routes!(put_stage_transitions))
         .routes(routes!(list_groups, create_group))
         .routes(routes!(update_group, delete_group))
         .routes(routes!(list_views, create_view))
@@ -49,7 +50,13 @@ pub struct StageOut {
     pub color: String,
     pub sort_order: i32,
     pub is_completed: bool,
+    /// The statuses an issue in this one may move to. Empty: any status (no rule).
+    #[sqlx(default)]
+    pub next: Vec<Uuid>,
 }
+
+/// The column with a stage's allowed next statuses, for `SELECT`/`RETURNING` on `list_stages`.
+const NEXT_COL: &str = "COALESCE((SELECT array_agg(t.to_stage) FROM list_stage_transitions t WHERE t.from_stage = list_stages.id), '{}') AS next";
 
 #[derive(Serialize, ToSchema, sqlx::FromRow, Clone)]
 pub struct ViewOut {
@@ -98,7 +105,7 @@ const VIEW_COLS: &str = "id, list_id, name, type, options, filters, created_at, 
 
 async fn detail(s: &AppState, user_id: Uuid, list: ListRow) -> ApiResult<ListDetail> {
     let (_, role) = list_access(&s.db, user_id, list.id, Role::Viewer).await?;
-    let stages = sqlx::query_as("SELECT id, list_id, name, color, sort_order, is_completed FROM list_stages WHERE list_id = $1 ORDER BY sort_order, name")
+    let stages = sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT id, list_id, name, color, sort_order, is_completed, {NEXT_COL} FROM list_stages WHERE list_id = $1 ORDER BY sort_order, name")))
         .bind(list.id).fetch_all(&s.db).await?;
     let sql = format!("SELECT {VIEW_COLS} FROM views WHERE list_id = $1 ORDER BY created_at");
     let views = sqlx::query_as(sqlx::AssertSqlSafe(sql))
@@ -420,12 +427,64 @@ async fn update_stage(
     if let Some(n) = &b.name {
         short(n, 100, "name")?;
     }
-    let row = sqlx::query_as(
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE list_stages SET name = COALESCE($2,name), color = COALESCE($3,color), is_completed = COALESCE($4,is_completed)
-         WHERE id = $1 RETURNING id, list_id, name, color, sort_order, is_completed",
-    )
+         WHERE id = $1 RETURNING id, list_id, name, color, sort_order, is_completed, {NEXT_COL}"
+    )))
     .bind(id).bind(b.name.as_deref().map(str::trim)).bind(&b.color).bind(b.is_completed)
     .fetch_one(&s.db).await?;
+    Ok(Json(row))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct TransitionsBody {
+    /// The statuses issues in this one may move to. Empty: any (the rule is removed).
+    pub to: Vec<Uuid>,
+}
+
+/// Sets which statuses may follow this one, the workflow of the project.
+#[utoipa::path(put, operation_id = "putStageTransitions", path = "/stages/{id}/transitions", tag = "lists",
+    params(("id" = Uuid, Path)), request_body = TransitionsBody,
+    responses((status = 200, body = StageOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn put_stage_transitions(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<TransitionsBody>,
+) -> ApiResult<Json<StageOut>> {
+    let list_id = stage_list(&s, id).await?;
+    require_list_role(&s.db, user.id, list_id, Role::Admin).await?;
+    let mut to = b.to;
+    to.sort();
+    to.dedup();
+    if to.contains(&id) {
+        return Err(ApiError::BadRequest("a status cannot lead to itself".into()));
+    }
+    let (same,): (i64,) = sqlx::query_as("SELECT count(*) FROM list_stages WHERE list_id = $1 AND id = ANY($2)")
+        .bind(list_id)
+        .bind(&to)
+        .fetch_one(&s.db)
+        .await?;
+    if same != to.len() as i64 {
+        return Err(ApiError::BadRequest("every status must belong to the same project".into()));
+    }
+    let mut tx = s.db.begin().await?;
+    sqlx::query("DELETE FROM list_stage_transitions WHERE from_stage = $1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("INSERT INTO list_stage_transitions (from_stage, to_stage) SELECT $1, unnest($2::uuid[])")
+        .bind(id)
+        .bind(&to)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT id, list_id, name, color, sort_order, is_completed, {NEXT_COL} FROM list_stages WHERE id = $1"
+    )))
+    .bind(id)
+    .fetch_one(&s.db)
+    .await?;
     Ok(Json(row))
 }
 

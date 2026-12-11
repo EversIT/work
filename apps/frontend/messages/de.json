@@ -288,7 +288,8 @@
     "title": "Titel",
     "unwatch": "Nicht mehr beobachten",
     "updated": "aktualisiert",
-    "watch": "Beobachten"
+    "watch": "Beobachten",
+    "unassigned": "Nicht zugewiesen"
   },
   "views": {
     "add": "Hinzufügen",
@@ -731,7 +732,8 @@
     "editComment": "Kommentar bearbeiten",
     "similarIssues": "Ähnliche Vorgänge",
     "possibleDuplicate": "Mögliches Duplikat",
-    "childSummary": "{progress} in Arbeit · {todo} offen"
+    "childSummary": "{progress} in Arbeit · {todo} offen",
+    "noTransitions": "Von hier geht es laut Workflow nicht weiter."
   },
   "nav": {
     "account": "Konto",
@@ -1310,7 +1312,11 @@
     "aiFieldsExample": "Fehlerverfolgung für eine mobile App",
     "aiFieldsCreate": "Anlegen und aktivieren",
     "aiFieldsAdded": "{count, plural, one {# Feld} other {# Felder}} aktiviert.",
-    "aiNothingFits": "Dazu passt nichts. Versuche Wörter wie Fehler, Support, Vertrieb, Recruiting, Marketing, mobil oder Website."
+    "aiNothingFits": "Dazu passt nichts. Versuche Wörter wie Fehler, Support, Vertrieb, Recruiting, Marketing, mobil oder Website.",
+    "transitions": "Übergänge",
+    "transitionsHelp": "Wohin ein Issue aus jedem Status weiter darf. Ohne Regel geht es in jeden Status; mit Regel nur in die genannten, z.B. von „Warte auf Kunde“ nicht zurück auf „To Do“.",
+    "transitionsFrom": "Von {status} weiter nach",
+    "anyStatus": "Jeder Status"
   },
   "asettings": {
     "title": "Kontoeinstellungen",
@@ -1731,8 +1737,8 @@
       "description": "Überblick über alles, wo du dabei bist"
     },
     "projects": {
-      "name": "Projekte",
-      "description": "Boards, Backlogs und Issues"
+      "name": "Boards",
+      "description": "Boards, Backlogs, Issues und Service Desks"
     },
     "wiki": {
       "name": "Wiki",
