@@ -13,7 +13,7 @@ import {
   Label,
 } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Filter, MoreHorizontal, Settings2 } from 'lucide-react';
+import { Code2, Filter, MoreHorizontal, Settings2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -53,6 +53,8 @@ import { TableView } from './table-view';
 import type { ViewOptions } from './types';
 import { invalidateCards, invalidateList, prefetchCard } from '../../lib/query';
 import { confirmAction } from '../ui/confirm-bar';
+import { QueryEditor } from '../query/query-editor';
+import { quote } from '../../lib/query-lang';
 
 const PAGE = 50;
 
@@ -64,6 +66,7 @@ export function ListPage({
   slug: string;
 }) {
   const t = useTranslations('views');
+  const tq = useTranslations('query');
   const te = useTranslations('errors');
   const qc = useQueryClient();
   const router = useRouter();
@@ -114,8 +117,24 @@ export function ListPage({
       : filterToRows(view?.filters);
   const setRows = (next: FilterRow[]) =>
     setEditedRows({ key: filterKey, rows: next });
+  // The view's query, in the query language: shown in place of the filter builder when set.
+  const queryKey = `${view?.id}:${view?.query ?? ''}`;
+  const [editedQuery, setEditedQuery] = useState<{
+    key: string;
+    mode: boolean;
+    draft: string;
+    run: string;
+  } | null>(null);
+  const saved = view?.query ?? '';
+  const q =
+    editedQuery?.key === queryKey
+      ? editedQuery
+      : { key: queryKey, mode: !!saved, draft: saved, run: saved };
+  const setQ = (patch: Partial<typeof q>) =>
+    setEditedQuery({ ...q, ...patch, key: queryKey });
   const pageKey = [
     view?.id,
+    q.mode ? q.run : '',
     keyword,
     JSON.stringify(rows),
     mine,
@@ -172,6 +191,7 @@ export function ListPage({
     sort_order: opts.sortOrder ?? 'asc',
     filters: and.length ? { and } : undefined,
     sprint: sprintScoped ? 'active' : undefined,
+    query: q.mode && q.run.trim() ? q.run : undefined,
   };
   const cards = useCards(list?.id, search);
 
@@ -211,6 +231,18 @@ export function ListPage({
         id: view.id,
         data: { filters: f ?? { and: [] } },
       });
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const canWrite =
+    ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
+  const saveQuery = async (text: string) => {
+    if (!canWrite || text.trim() === saved.trim()) return;
+    try {
+      await updateView.mutateAsync({ id: view.id, data: { query: text } });
+      await invalidateList(qc, list.id);
     } catch (e) {
       fail(e);
     }
@@ -407,26 +439,43 @@ export function ListPage({
             keyPrefix={ctx.workspace?.key_prefix ?? ''}
           />
         )}
-        <Popover>
-          <Button size="sm" variant="tertiary" data-testid="filters">
-            <Filter size={14} />
-            {t('filters')}
-            {rows.length > 0 ? ` (${rows.length})` : ''}
-          </Button>
-          <Popover.Content placement="bottom start">
-            <Popover.Dialog>
-              <FilterBuilder
-                rows={rows}
-                onChange={saveFilters}
-                fields={fields}
-                stages={list.stages}
-                members={ctx.members}
-                cardTypes={ctx.cardTypes}
-                meId={ctx.me?.id}
-              />
-            </Popover.Dialog>
-          </Popover.Content>
-        </Popover>
+        <Button
+          size="sm"
+          variant={q.mode ? 'primary' : 'tertiary'}
+          aria-pressed={q.mode}
+          onPress={() => {
+            if (q.mode) {
+              setQ({ mode: false, draft: '', run: '' });
+              void saveQuery('');
+            } else setQ({ mode: true });
+          }}
+          data-testid="query-mode"
+        >
+          <Code2 size={14} />
+          {q.mode ? tq('basic') : tq('advanced')}
+        </Button>
+        {!q.mode && (
+          <Popover>
+            <Button size="sm" variant="tertiary" data-testid="filters">
+              <Filter size={14} />
+              {t('filters')}
+              {rows.length > 0 ? ` (${rows.length})` : ''}
+            </Button>
+            <Popover.Content placement="bottom start">
+              <Popover.Dialog>
+                <FilterBuilder
+                  rows={rows}
+                  onChange={saveFilters}
+                  fields={fields}
+                  stages={list.stages}
+                  members={ctx.members}
+                  cardTypes={ctx.cardTypes}
+                  meId={ctx.me?.id}
+                />
+              </Popover.Dialog>
+            </Popover.Content>
+          </Popover>
+        )}
         <Popover>
           <Button size="sm" variant="tertiary" aria-label={t('viewSettings')}>
             <Settings2 size={14} />
@@ -566,6 +615,38 @@ export function ListPage({
           </Dropdown.Popover>
         </Dropdown>
       </div>
+
+      {q.mode && (
+        <div className="flex flex-col gap-1" data-testid="list-query">
+          <QueryEditor
+            projectId={ctx.workspace?.project_id}
+            value={q.draft}
+            onChange={(draft) => setQ({ draft })}
+            onSubmit={(run) => {
+              setQ({ run });
+              void saveQuery(run);
+            }}
+            submitLabel={tq('search')}
+            testId="list-query-editor"
+          />
+          {q.run.trim() && ctx.workspace && (
+            <Link
+              className="self-end text-xs text-accent hover:underline"
+              href={routes.issues(
+                ctx.workspace.key_prefix,
+                `list = ${quote(list.name)} AND (${q.run.replace(/\s+ORDER\s+BY[\s\S]*$/i, '')})`,
+              )}
+            >
+              {tq('openInSearch')}
+            </Link>
+          )}
+        </div>
+      )}
+      {q.mode && cards.error && (
+        <p className="text-sm text-danger" data-testid="list-query-error">
+          {serverMessage(cards.error) ?? te(errorKind(cards.error))}
+        </p>
+      )}
 
       {cards.isLoading ? (
         <div className="flex justify-center p-8">

@@ -68,6 +68,8 @@ pub struct ViewOut {
     pub options: SqlJson<Value>,
     #[schema(value_type = Option<Object>)]
     pub filters: Option<SqlJson<Value>>,
+    /// A query in the query language, AND-ed with `filters`.
+    pub query: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -101,7 +103,7 @@ pub struct ListDetail {
 }
 
 const LIST_COLS: &str = "id, workspace_id, space_id, default_card_type_id, name, slug, icon, icon_color, type, access_type, methodology, created_at";
-const VIEW_COLS: &str = "id, list_id, name, type, options, filters, created_at, updated_at";
+const VIEW_COLS: &str = "id, list_id, name, type, options, filters, query, created_at, updated_at";
 
 async fn detail(s: &AppState, user_id: Uuid, list: ListRow) -> ApiResult<ListDetail> {
     let (_, role) = list_access(&s.db, user_id, list.id, Role::Viewer).await?;
@@ -574,6 +576,16 @@ async fn delete_stage(
         return Err(ApiError::Conflict); // a list always needs one stage
     };
     // Deleted cards still hold their place in the list; they move to the first other stage.
+    crate::services::history::record_bulk(
+        &mut tx,
+        "status",
+        list_id,
+        id,
+        Some(other),
+        false,
+        Some(user.id),
+    )
+    .await?;
     sqlx::query("UPDATE card_lists SET list_stage_id = $2 WHERE list_stage_id = $1")
         .bind(id)
         .bind(other)
@@ -826,13 +838,20 @@ pub struct ViewBody {
     pub options: Option<Value>,
     #[schema(value_type = Option<Object>)]
     pub filters: Option<Value>,
+    /// A query in the query language.
+    pub query: Option<String>,
 }
 
 fn check_view(
     b_type: Option<&str>,
     options: &Option<Value>,
     filters: &Option<Value>,
+    query: Option<&str>,
 ) -> ApiResult<()> {
+    // Only the syntax: names are resolved when the view is shown, as fields can change.
+    if let Some(q) = query {
+        crate::domain::query::syntax::parse(q)?;
+    }
     if let Some(t) = b_type {
         if !matches!(t, "table" | "board" | "calendar" | "gantt" | "list") {
             return Err(ApiError::BadRequest("unknown view type".into()));
@@ -862,8 +881,8 @@ async fn create_view(
 ) -> ApiResult<Json<ViewOut>> {
     require_list_role(&s.db, user.id, id, Role::Member).await?;
     short(&b.name, 100, "name")?;
-    check_view(Some(&b.r#type), &b.options, &b.filters)?;
-    let sql = format!("INSERT INTO views (id, list_id, name, type, options, filters) VALUES ($1,$2,$3,$4,$5,$6) RETURNING {VIEW_COLS}");
+    check_view(Some(&b.r#type), &b.options, &b.filters, b.query.as_deref())?;
+    let sql = format!("INSERT INTO views (id, list_id, name, type, options, filters, query) VALUES ($1,$2,$3,$4,$5,$6,NULLIF(btrim($7), '')) RETURNING {VIEW_COLS}");
     let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(Uuid::new_v4())
         .bind(id)
@@ -871,6 +890,7 @@ async fn create_view(
         .bind(&b.r#type)
         .bind(SqlJson(b.options.unwrap_or_else(|| serde_json::json!({}))))
         .bind(b.filters.map(SqlJson))
+        .bind(b.query)
         .fetch_one(&s.db)
         .await?;
     Ok(Json(row))
@@ -883,6 +903,8 @@ pub struct ViewPatch {
     pub options: Option<Value>,
     #[schema(value_type = Option<Object>)]
     pub filters: Option<Value>,
+    /// A query in the query language; an empty text removes it.
+    pub query: Option<String>,
 }
 
 async fn view_list(s: &AppState, view_id: Uuid) -> ApiResult<Uuid> {
@@ -907,13 +929,16 @@ async fn update_view(
     if let Some(n) = &b.name {
         short(n, 100, "name")?;
     }
-    check_view(None, &b.options, &b.filters)?;
-    let sql = format!("UPDATE views SET name = COALESCE($2,name), options = COALESCE($3,options), filters = COALESCE($4,filters), updated_at = now() WHERE id = $1 RETURNING {VIEW_COLS}");
+    check_view(None, &b.options, &b.filters, b.query.as_deref())?;
+    let sql = format!("UPDATE views SET name = COALESCE($2,name), options = COALESCE($3,options), filters = COALESCE($4,filters),
+                              query = CASE WHEN $5::text IS NULL THEN query ELSE NULLIF(btrim($5), '') END, updated_at = now()
+                        WHERE id = $1 RETURNING {VIEW_COLS}");
     let row = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(id)
         .bind(b.name.as_deref().map(str::trim))
         .bind(b.options.map(SqlJson))
         .bind(b.filters.map(SqlJson))
+        .bind(b.query)
         .fetch_one(&s.db)
         .await?;
     Ok(Json(row))

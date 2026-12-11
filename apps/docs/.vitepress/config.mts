@@ -35,6 +35,7 @@ export default defineConfig({
           { text: 'Install with Docker', link: '/install' },
           { text: 'Upgrade and backup', link: '/operate' },
           { text: 'People and access', link: '/access' },
+          { text: 'Searching with queries', link: '/queries' },
           { text: 'Wiki', link: '/wiki' },
           { text: 'Operations', link: '/operations' },
           { text: 'Using the API', link: '/api' },

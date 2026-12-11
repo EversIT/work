@@ -272,6 +272,16 @@ async fn complete_sprint(
         }
     }
     let mut tx = s.db.begin().await?;
+    crate::services::history::record_bulk(
+        &mut tx,
+        "sprint",
+        list_id,
+        id,
+        b.move_to,
+        true,
+        Some(user.id),
+    )
+    .await?;
     sqlx::query(
         "UPDATE card_lists SET sprint_id = $2 WHERE sprint_id = $1
            AND list_stage_id IN (SELECT id FROM list_stages WHERE list_id = $3 AND NOT is_completed)",
