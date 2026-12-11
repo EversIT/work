@@ -1,5 +1,6 @@
 'use client';
 
+import { useListAssetSchemas } from '../../api/generated/assets/assets';
 import { Button, Chip, Spinner } from '@heroui/react';
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
 import {
@@ -94,6 +95,13 @@ export function HomePage({ workspaces }: { workspaces: Workspace[] }) {
   const access = useAccess();
   const first =
     access.workspaces.find((w) => w.apps.includes('projects')) ?? workspaces[0];
+  // Asset schemas belong to the organisation of the first workspace.
+  const schemaCount =
+    body(
+      useListAssetSchemas(workspaces[0]?.project_id ?? '', {
+        query: { enabled: !!workspaces[0]?.project_id },
+      }).data,
+    )?.length ?? 0;
 
   return (
     <GlowPage>
@@ -111,7 +119,10 @@ export function HomePage({ workspaces }: { workspaces: Workspace[] }) {
 
         <section aria-label={t('apps')}>
           <SectionTitle>{t('apps')}</SectionTitle>
-          <ul className="grid gap-4 sm:grid-cols-2" data-testid="home-apps">
+          <ul
+            className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            data-testid="home-apps"
+          >
             {access.apps.has('projects') && (
               <AppTile
                 app="projects"
@@ -131,6 +142,14 @@ export function HomePage({ workspaces }: { workspaces: Workspace[] }) {
                 href={routes.wiki()}
                 stat={t('wikiStat', { spaces: spaceCount })}
                 testId="home-app-wiki"
+              />
+            )}
+            {access.apps.has('assets') && (
+              <AppTile
+                app="assets"
+                href={routes.assets()}
+                stat={t('assetsStat', { schemas: schemaCount })}
+                testId="home-app-assets"
               />
             )}
           </ul>
@@ -187,7 +206,7 @@ function AppTile({
   stat,
   testId,
 }: {
-  app: 'projects' | 'wiki';
+  app: 'projects' | 'wiki' | 'assets';
   href: string;
   stat: string;
   testId: string;

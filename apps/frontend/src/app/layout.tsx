@@ -21,7 +21,8 @@ export async function generateMetadata(): Promise<Metadata> {
     icons: {
       icon: b.has_favicon
         ? `/api/v1/branding/favicon?v=${b.version}`
-        : '/icon.svg',
+        : // Metadata links do not get the base path on their own.
+          `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/icon.svg`,
     },
   };
 }
@@ -32,10 +33,14 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   // Pages are rendered per request: the CSP nonce differs every time, so nothing may be prerendered.
-  await connection();
+  // The static demo is the exception: it is all prerendered, and its host sends no CSP.
+  const staticExport = process.env.STATIC_EXPORT === '1';
+  if (!staticExport) await connection();
   const locale = await getLocale();
   const branding = await getBranding();
-  const nonce = (await headers()).get('x-nonce') ?? undefined;
+  const nonce = staticExport
+    ? undefined
+    : ((await headers()).get('x-nonce') ?? undefined);
   return (
     <html
       lang={locale}

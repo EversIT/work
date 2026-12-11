@@ -1398,7 +1398,8 @@
     "confirmOthers": "Alle anderen Sitzungen beenden?"
   },
   "demo": {
-    "banner": "Demo mit erfundenen Daten: nichts wird gespeichert, ein Neuladen beginnt von vorn."
+    "banner": "Demo mit erfundenen Daten: nichts wird gespeichert, ein Neuladen beginnt von vorn.",
+    "missing": "Diese Seite gehört nicht zur Online-Demo, deshalb bist du wieder am Anfang."
   },
   "admin": {
     "title": "Administration",
@@ -2507,6 +2508,7 @@
     "apps": "Deine Apps",
     "projectsStat": "{projects, plural, one {# Projekt} other {# Projekte}} · {assigned} dir zugewiesen",
     "wikiStat": "{spaces, plural, one {# Bereich} other {# Bereiche}}",
+    "assetsStat": "{schemas, plural, =0 {Noch keine Objektschemas} one {# Objektschema} other {# Objektschemas}}",
     "recent": "Zuletzt geöffnet",
     "assigned": "Mir zugewiesen",
     "noAssigned": "Gerade ist dir nichts zugewiesen.",

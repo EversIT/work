@@ -874,3 +874,20 @@ export function wikiRoutes(on: On) {
     return ok(hits);
   });
 }
+
+/** The pages of the demo wiki, for the static build: one address per page. */
+export function demoWikiPages(): {
+  id: string;
+  spaceKey: string;
+  number: number;
+  title: string;
+}[] {
+  return pages.map((x) => ({
+    id: x.id,
+    spaceKey: spaces.find((sp) => sp.id === x.space_id)?.key ?? '',
+    number: numberOf(x),
+    title: x.title,
+  }));
+}
+
+export const demoWikiSpaceKeys = () => spaces.map((sp) => sp.key);

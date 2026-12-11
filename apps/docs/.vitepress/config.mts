@@ -4,8 +4,27 @@ import { defineConfig } from 'vitepress';
 //   DOCS_BASE      path the site is served under (default `/`; GitHub Pages project sites need `/<repo>/`)
 //   DOCS_DEMO_URL  address of a demo (the frontend image started with DEMO_MODE=true); without it the
 //                  navigation has no "Live demo" link
+//   DOCS_DEMO_PATH path of the static demo published with the docs (`demo/`, see the docs workflow);
+//                  links the demo and sends addresses it was not built with to its start page
 const base = process.env.DOCS_BASE ?? '/';
-const demo = process.env.DOCS_DEMO_URL ?? '';
+const demoPath = process.env.DOCS_DEMO_PATH ?? '';
+const demo =
+  process.env.DOCS_DEMO_URL || (demoPath ? `${base}${demoPath}` : '');
+
+/**
+ * The host serves the site's 404 page for any missing address, the demo's too. A demo address it
+ * was not built with (something made in the demo after its last built number) goes to the start of
+ * the demo in that language, which says so. Only runs below the demo's path, so docs pages are left
+ * alone.
+ */
+const demoMissing = (root: string) => `(function () {
+  var root = ${JSON.stringify(root)};
+  var path = location.pathname;
+  if (path.indexOf(root) !== 0 || /[?&]missing=/.test(location.search)) return;
+  var start = path.indexOf(root + 'de/') === 0 ? root + 'de/' : root;
+  if (path === start) return;
+  location.replace(start + '?missing=' + encodeURIComponent(path.slice(start.length)));
+})();`;
 
 export default defineConfig({
   title: 'work',
@@ -19,6 +38,13 @@ export default defineConfig({
   lastUpdated: true,
   head: [
     ['link', { rel: 'icon', href: `${base}logo.svg`, type: 'image/svg+xml' }],
+    ...(demoPath
+      ? ([['script', {}, demoMissing(`${base}${demoPath}`)]] as [
+          string,
+          Record<string, string>,
+          string,
+        ][])
+      : []),
   ],
   themeConfig: {
     logo: '/logo.svg',
@@ -37,7 +63,7 @@ export default defineConfig({
           { text: 'People and access', link: '/access' },
           { text: 'Searching with queries', link: '/queries' },
           { text: 'Wiki', link: '/wiki' },
-          { text: 'Assets', link: '/assets' },
+          { text: 'Assets', link: '/asset-management' },
           { text: 'Operations', link: '/operations' },
           { text: 'Using the API', link: '/api' },
           { text: 'AI assistant and MCP', link: '/ai' },

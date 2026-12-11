@@ -20,8 +20,9 @@ import { Panel, Stagger, nth } from '../ui/settings';
 import { CreateWikiSpaceDialog } from './create-wiki-space-dialog';
 import { SpaceAvatar } from './space-avatar';
 import { useWikiSpaces } from './wiki-api';
+import { WIKI_SECTIONS } from '../../lib/sections';
 
-const SECTIONS = ['spaces', 'templates'] as const;
+const SECTIONS = WIKI_SECTIONS;
 type Section = (typeof SECTIONS)[number];
 const ICON = { spaces: FolderTree, templates: LayoutTemplate } as const;
 

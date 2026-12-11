@@ -21,15 +21,9 @@ import { ProjectFields } from './project-fields';
 import { ProjectWorkflow } from './project-workflow';
 import { ServiceDeskSettings } from './service-desk-settings';
 import { SettingsShell, type NavGroup } from './settings-shell';
+import { PROJECT_SECTIONS } from '../../lib/sections';
 
-const SECTIONS = [
-  'details',
-  'access',
-  'workflow',
-  'fields',
-  'automations',
-  'service-desk',
-] as const;
+const SECTIONS = PROJECT_SECTIONS;
 export type ProjectSection = (typeof SECTIONS)[number];
 
 function projectSectionFrom(segment?: string): ProjectSection {

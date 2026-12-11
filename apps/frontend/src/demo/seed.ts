@@ -239,6 +239,11 @@ export const fields: FieldOut[] = [
   field(57, 'Start date', 'starts_at', 'date', 'calendar-start'),
   field(58, 'Due date', 'due_at', 'date', 'calendar'),
   field(59, 'Original estimate (hours)', 'estimate_hours', 'number', 'clock'),
+  // Holds services of the demo's asset schema (see `assets.ts`).
+  field(60, 'Affected service', 'affected_service', 'asset', 'box', {
+    multiple: true,
+    data_asset_type_id: uid(8013),
+  }),
 ];
 
 export const sprints: SprintOut[] = [

@@ -36,6 +36,9 @@ import {
 } from './seed';
 import { demoStoreFile } from './files';
 import { wikiFeed, wikiRoutes } from './wiki';
+import { assetRoutes, demoObjectNames } from './assets';
+import { parseDemo, runDemo, unknownField, type Getter } from './query';
+import type { QueryCatalogOut, SavedFilterOut } from '../api/generated/model';
 
 type Json = Record<string, unknown>;
 type Result = { status: number; data: unknown };
@@ -1120,6 +1123,331 @@ on('POST', '/pages/{id}/collab/sync', ({ p, b }) =>
   collabSync(`page/${p[0]}`, b),
 );
 wikiRoutes(on);
+
+// ---- queries, saved filters and assets ----------------------------------------------------
+
+// Two issues already name the services they affect (objects IT-7 and IT-8 of `assets.ts`).
+db.cards[0].data.affected_service = [uid(8107)];
+db.cards[2].data.affected_service = [uid(8108)];
+
+const nameOf = (id: string) => {
+  const p = people.find((x) => x.id === id);
+  return p ? [id, `${p.first} ${p.last}`, p.email] : [id];
+};
+const vals = (v: unknown): string[] =>
+  Array.isArray(v)
+    ? v.map(String)
+    : v === undefined || v === null || v === ''
+      ? []
+      : [String(v)];
+
+/** An issue's values for a query field, as the demo understands them. */
+const issueField: Getter<CardOut> = (c, field) => {
+  const f = field.toLowerCase().replace(/\s+/g, ' ');
+  const stagesOf = () =>
+    c.lists
+      .map((l) => db.stages.find((s) => s.id === l.list_stage_id))
+      .filter((s) => !!s);
+  switch (f) {
+    case 'project':
+      return [workspace.key_prefix, workspace.name];
+    case 'key':
+    case 'issue':
+      return [c.key];
+    case 'type':
+    case 'issuetype':
+      return [cardTypes.find((t) => t.id === c.card_type_id)?.name ?? ''];
+    case 'status':
+      return stagesOf().map((s) => s.name);
+    case 'statuscategory':
+      return stagesOf().map((s) =>
+        s.is_completed ? 'done' : s.sort_order <= 100 ? 'to do' : 'in progress',
+      );
+    case 'list':
+    case 'board':
+      return c.lists.map(
+        (l) => db.lists.find((x) => x.id === l.list_id)?.name ?? '',
+      );
+    case 'sprint':
+      return c.lists
+        .map((l) => db.sprints.find((s) => s.id === l.sprint_id)?.name ?? '')
+        .filter(Boolean);
+    case 'parent':
+      return c.parent_id
+        ? [db.cards.find((x) => x.id === c.parent_id)?.key ?? '']
+        : [];
+    case 'created':
+      return [c.created_at];
+    case 'updated':
+      return [c.updated_at];
+    case 'creator':
+      return c.created_by ? nameOf(c.created_by) : [];
+    case 'summary':
+    case 'title':
+      return vals(c.data.title);
+    case 'text':
+      return [
+        String(c.data.title ?? ''),
+        JSON.stringify(c.data.description ?? ''),
+      ];
+    case 'comment':
+      return db.activities
+        .filter((a) => a.card_id === c.id && a.type === 'comment')
+        .map((a) => JSON.stringify(a.content));
+  }
+  const fl = fields.find(
+    (x) =>
+      x.slug === f ||
+      x.name.toLowerCase() === f ||
+      (f === 'due' && x.slug === 'due_at'),
+  );
+  if (!fl) return undefined;
+  const v = vals(c.data[fl.slug]);
+  if (fl.type === 'user') return v.flatMap(nameOf);
+  if (fl.type === 'asset')
+    return v.flatMap((id) => [id, ...demoObjectNames(id)]);
+  return v;
+};
+
+function issueQuery(src: string): CardOut[] | Result {
+  const p = parseDemo(src, ME);
+  if ('message' in p)
+    return { status: 400, data: { error: `invalid query: ${p.message}` } };
+  const u = unknownField(p, db.cards[0], issueField);
+  if (u) return { status: 400, data: { error: `invalid query: ${u.message}` } };
+  if (!p.order.length) p.order.push({ field: 'created', desc: true });
+  return runDemo(
+    db.cards.filter((c) => !c.parent_id || true),
+    p,
+    issueField,
+  );
+}
+
+on('POST', '/projects/{id}/issues/query', ({ b }) => {
+  const found = issueQuery(String(b.query ?? ''));
+  if (!Array.isArray(found)) return found;
+  const start = Number(b.start_at ?? 0);
+  const limit = Number(b.limit ?? 50);
+  return ok({
+    issues: found.slice(start, start + limit),
+    total: found.length,
+    start_at: start,
+    limit,
+  });
+});
+on('POST', '/projects/{id}/issues/query/validate', ({ b }) => {
+  const p = parseDemo(String(b.query ?? ''), ME);
+  const e = 'message' in p ? p : unknownField(p, db.cards[0], issueField);
+  return ok({ valid: !e, errors: e ? [e] : [] });
+});
+on('GET', '/projects/{id}/issues/query/catalog', () => {
+  const sys = (
+    name: string,
+    type: string,
+    operators: string[],
+    values: string[] = [],
+    history = false,
+  ) => ({
+    name,
+    aliases: [],
+    source: 'system',
+    type,
+    operators,
+    history,
+    sortable: true,
+    values,
+  });
+  const set = ['=', '!=', 'in', 'not in', 'is', 'is not'];
+  const ord = ['=', '!=', '<', '<=', '>', '>=', 'in', 'not in'];
+  const catalog: QueryCatalogOut = {
+    fields: [
+      sys(
+        'project',
+        'project',
+        ['=', '!=', 'in', 'not in'],
+        [workspace.key_prefix],
+      ),
+      sys('key', 'key', ord),
+      sys(
+        'type',
+        'type',
+        ['=', '!=', 'in', 'not in'],
+        cardTypes.map((t) => t.name),
+      ),
+      sys(
+        'status',
+        'status',
+        set,
+        [...new Set(db.stages.map((s) => s.name))],
+        true,
+      ),
+      sys('statusCategory', 'status_category', set, [
+        'To Do',
+        'In Progress',
+        'Done',
+      ]),
+      sys(
+        'list',
+        'list',
+        set,
+        db.lists.map((l) => l.name),
+      ),
+      sys(
+        'sprint',
+        'sprint',
+        set,
+        db.sprints.map((s) => s.name),
+        true,
+      ),
+      sys('created', 'datetime', ord),
+      sys('updated', 'datetime', ord),
+      sys('text', 'text', ['~', '!~']),
+      ...fields.map((f) => ({
+        name: f.name,
+        aliases: [f.slug],
+        source: 'custom',
+        type: f.type,
+        operators:
+          f.type === 'rich'
+            ? ['~', '!~']
+            : f.type === 'number' || f.type === 'date'
+              ? [...ord, 'is', 'is not']
+              : ['=', '!=', '~', '!~', 'in', 'not in', 'is', 'is not'],
+        history: f.type !== 'rich',
+        sortable: f.type !== 'rich',
+        values: Array.isArray(f.items)
+          ? (f.items as { item: string }[]).map((i) => i.item)
+          : [],
+      })),
+    ],
+    statuses: db.stages.map((s) => ({
+      id: s.id,
+      name: s.name,
+      color: s.color,
+      is_completed: s.is_completed,
+      first: s.sort_order <= 100,
+    })),
+    issue_types: cardTypes.map((t) => ({
+      id: t.id,
+      name: t.name,
+      icon: t.icon,
+      color: t.color,
+      title_field: 'title',
+      assignee_field: 'assignee',
+    })),
+    users: people.map((p) => ({
+      id: p.id,
+      name: `${p.first} ${p.last}`,
+      email: p.email,
+    })),
+    functions: [
+      { name: 'currentUser', kind: 'user', signature: 'currentUser()' },
+      { name: 'now', kind: 'date', signature: 'now()' },
+      { name: 'startOfWeek', kind: 'date', signature: 'startOfWeek([offset])' },
+      { name: 'openSprints', kind: 'sprint', signature: 'openSprints()' },
+      { name: 'aql', kind: 'asset', signature: 'aql("objectType = Service")' },
+    ],
+    keywords: [
+      'AND',
+      'OR',
+      'NOT',
+      'IN',
+      'IS',
+      'EMPTY',
+      'ORDER BY',
+      'ASC',
+      'DESC',
+      'WAS',
+      'CHANGED',
+    ],
+  };
+  return ok(catalog);
+});
+
+const savedFilters: SavedFilterOut[] = [
+  {
+    id: uid(9500),
+    project_id: PROJECT,
+    name: 'My open issues',
+    description: 'Assigned to me and not done, most important first.',
+    query:
+      'assignee = currentUser() AND statusCategory != Done ORDER BY priority DESC',
+    shared: true,
+    owner_id: ME,
+    owner_name: 'Demo User',
+    mine: true,
+    favourite: true,
+    created_at: iso(-10),
+    updated_at: iso(-10),
+  },
+  {
+    id: uid(9501),
+    project_id: PROJECT,
+    name: 'Bugs this month',
+    description: null,
+    query: 'type = Bug AND created >= -30d ORDER BY created DESC',
+    shared: true,
+    owner_id: people[1].id,
+    owner_name: `${people[1].first} ${people[1].last}`,
+    mine: false,
+    favourite: false,
+    created_at: iso(-8),
+    updated_at: iso(-8),
+  },
+];
+on('GET', '/projects/{id}/filters', () => ok(savedFilters));
+on('POST', '/projects/{id}/filters', ({ b }) => {
+  const f: SavedFilterOut = {
+    id: crypto.randomUUID(),
+    project_id: PROJECT,
+    name: String(b.name ?? 'Filter'),
+    description: (b.description as string) || null,
+    query: String(b.query ?? ''),
+    shared: !!b.shared,
+    owner_id: ME,
+    owner_name: 'Demo User',
+    mine: true,
+    favourite: false,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  savedFilters.push(f);
+  return ok(f);
+});
+const filterById = (id: string) => savedFilters.find((f) => f.id === id);
+on('PATCH', '/filters/{id}', ({ p, b }) => {
+  const f = filterById(p[0]);
+  if (!f) return notFound();
+  for (const k of ['name', 'description', 'query', 'shared'] as const)
+    if (b[k] !== undefined) (f as unknown as Record<string, unknown>)[k] = b[k];
+  return ok(f);
+});
+on('DELETE', '/filters/{id}', ({ p }) => {
+  const i = savedFilters.findIndex((f) => f.id === p[0]);
+  if (i >= 0) savedFilters.splice(i, 1);
+  return done();
+});
+on('PUT', '/filters/{id}/favourite', ({ p }) => {
+  const f = filterById(p[0]);
+  if (f) f.favourite = true;
+  return f ? ok(f) : notFound();
+});
+on('DELETE', '/filters/{id}/favourite', ({ p }) => {
+  const f = filterById(p[0]);
+  if (f) f.favourite = false;
+  return f ? ok(f) : notFound();
+});
+
+assetRoutes(on, (objectId) =>
+  db.cards
+    .filter((c) => vals(c.data.affected_service).includes(objectId))
+    .map((c) => ({
+      id: c.id,
+      key: c.key,
+      title: String(c.data.title ?? ''),
+      field_name: 'Affected service',
+    })),
+);
 on('GET', '/version', () => ok({ version: 'demo', update: null }));
 on('GET', '/watchers', () => ok([]));
 on('GET', '/watchers/is-watching', () => ok({ watching: false }));

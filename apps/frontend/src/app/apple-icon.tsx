@@ -2,6 +2,8 @@ import { ImageResponse } from 'next/og';
 
 export const size = { width: 180, height: 180 };
 export const contentType = 'image/png';
+// The same picture every time: rendered once at build time.
+export const dynamic = 'force-static';
 
 /** The home-screen icon on iOS; the browser tab uses `icon.svg`. */
 export default function AppleIcon() {

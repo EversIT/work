@@ -1,19 +1,33 @@
 name: docs
 
-# Builds the documentation site (apps/docs, VitePress) and publishes it to GitHub Pages.
-# One-time setup: Settings -> Pages -> Source: "GitHub Actions". The site is also available as static
-# files in dist/apps/docs, so any other host works too.
+# Builds the documentation site (apps/docs, VitePress) and the demo (the frontend in demo mode,
+# exported as static files below demo/ and demo/de/) and publishes both to GitHub Pages, see
+# scripts/build-pages.sh. One-time setup: Settings -> Pages -> Source: "GitHub Actions". The site is
+# also available as static files in dist/pages, so any other host works too.
 #
 # DOCS_BASE is the path the site is served under: a project site on GitHub Pages lives at
 # /<repo>/; with a custom domain set the repository variable DOCS_BASE to /.
-# DOCS_DEMO_URL (optional repository variable) adds a "Live demo" link to the navigation.
+# DOCS_DEMO_URL (optional repository variable) points the "Live demo" link elsewhere than the demo
+# published with the docs.
 on:
   push:
     branches: [main]
-    paths: ['apps/docs/**', '.github/workflows/docs.yml']
+    paths:
+      [
+        'apps/docs/**',
+        'apps/frontend/**',
+        'scripts/build-pages.sh',
+        '.github/workflows/docs.yml',
+      ]
   # Pull requests only build the site, so a broken build shows before it reaches main.
   pull_request:
-    paths: ['apps/docs/**', '.github/workflows/docs.yml']
+    paths:
+      [
+        'apps/docs/**',
+        'apps/frontend/**',
+        'scripts/build-pages.sh',
+        '.github/workflows/docs.yml',
+      ]
   workflow_dispatch:
 
 # Nothing by default; each job gets what it needs.
@@ -40,11 +54,13 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
-      - run: npx nx run docs:build
+      # The demo is built from the committed API description; no Rust needed.
+      - run: npx nx run frontend:orval
+      - run: ./scripts/build-pages.sh
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
-          path: dist/apps/docs
+          path: dist/pages
 
   # A job of its own, as in GitHub's Pages template: deploy-pages looks the artifact up through
   # the API, which right after an upload in the same job sometimes does not list it yet

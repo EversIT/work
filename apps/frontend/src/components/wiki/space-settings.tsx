@@ -45,8 +45,9 @@ import {
   nth,
 } from '../ui/settings';
 import { refreshWiki, useWikiSpaces } from './wiki-api';
+import { WIKI_SPACE_SECTIONS } from '../../lib/sections';
 
-const SECTIONS = ['details', 'permissions', 'templates'] as const;
+const SECTIONS = WIKI_SPACE_SECTIONS;
 type Section = (typeof SECTIONS)[number];
 const ICON = {
   details: Info,

@@ -20,7 +20,13 @@ async function detectLocale(): Promise<Locale> {
 }
 
 export default getRequestConfig(async () => {
-  const locale = await detectLocale();
+  // The static demo is built once per language (`STATIC_LOCALE`); there is no request to read.
+  const locale =
+    process.env.STATIC_EXPORT === '1'
+      ? isLocale(process.env.STATIC_LOCALE)
+        ? process.env.STATIC_LOCALE
+        : DEFAULT_LOCALE
+      : await detectLocale();
   return {
     locale,
     messages: (await import(`../../messages/${locale}.json`)).default,
