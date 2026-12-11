@@ -20,7 +20,12 @@ import { DrawioDialog } from './drawio-dialog';
 import type { UploadImage } from './toolbar-buttons';
 
 /** Images shown in the text; other files become attachments. */
-const INLINE_IMAGES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const INLINE_IMAGES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+]);
 
 type Media = {
   upload?: UploadImage;
@@ -30,7 +35,10 @@ type Media = {
   openDiagram: (target?: { id?: string; fileId: string }) => void;
 };
 
-const MediaContext = createContext<Media>({ diagrams: false, openDiagram: () => {} });
+const MediaContext = createContext<Media>({
+  diagrams: false,
+  openDiagram: () => {},
+});
 
 export function useMedia(): Media {
   return useContext(MediaContext);
@@ -60,7 +68,10 @@ async function asDataUri(blob: Blob): Promise<string> {
 /** Where a block with this id is now (the text may have changed meanwhile, by anyone). */
 function pathOf(editor: PlateEditor, id: string | undefined) {
   if (!id) return undefined;
-  return editor.api.node({ at: [], match: (n) => (n as { id?: unknown }).id === id })?.[1];
+  return editor.api.node({
+    at: [],
+    match: (n) => (n as { id?: unknown }).id === id,
+  })?.[1];
 }
 
 /**
@@ -100,7 +111,9 @@ export function MediaProvider({
 
   const saveDiagram = async (png: Blob) => {
     if (!upload || !diagram) throw new Error('no upload');
-    const stored = await upload(new File([png], 'diagram.png', { type: 'image/png' }));
+    const stored = await upload(
+      new File([png], 'diagram.png', { type: 'image/png' }),
+    );
     if (!stored) throw new Error('upload failed');
     const path = pathOf(editor, diagram.id);
     if (path) {
@@ -162,7 +175,9 @@ export function useFileDrop(upload: UploadImage | undefined) {
           const stored = await upload(file);
           if (!stored) throw new Error('upload failed');
           if (INLINE_IMAGES.has(file.type)) {
-            editor.tf.insertNodes(imageNode(stored.id, stored.name), { select: true });
+            editor.tf.insertNodes(imageNode(stored.id, stored.name), {
+              select: true,
+            });
           } else {
             toast.success(t('attached', { name: stored.name }));
           }
@@ -191,7 +206,12 @@ export function useFileDrop(upload: UploadImage | undefined) {
     (e: ClipboardEvent) => {
       // A screenshot from the clipboard; text that comes with files (an office app) stays text.
       const files = Array.from(e.clipboardData?.files ?? []);
-      if (!upload || files.length === 0 || e.clipboardData.getData('text/plain')) return false;
+      if (
+        !upload ||
+        files.length === 0 ||
+        e.clipboardData.getData('text/plain')
+      )
+        return false;
       e.preventDefault();
       void store(files, editor.selection);
       return true;

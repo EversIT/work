@@ -38,9 +38,15 @@ export function useAccess(): {
   const spaces = useQueries({
     queries: workspaces.map((w) => getListWikiSpacesQueryOptions(w.id)),
   });
-  const pending = loading || trees.some((q) => q.isLoading) || spaces.some((q) => q.isLoading);
+  const pending =
+    loading ||
+    trees.some((q) => q.isLoading) ||
+    spaces.some((q) => q.isLoading);
   const list = workspaces.map((w, i) => {
-    const projectCount = (body(trees[i]?.data)?.spaces ?? []).reduce((n, s) => n + s.lists.length, 0);
+    const projectCount = (body(trees[i]?.data)?.spaces ?? []).reduce(
+      (n, s) => n + s.lists.length,
+      0,
+    );
     const spaceCount = body(spaces[i]?.data)?.length ?? 0;
     const guest = !!w.project?.restricted;
     const apps: AppId[] = [];
@@ -51,6 +57,7 @@ export function useAccess(): {
   const apps = new Set<AppId>(['home']);
   for (const w of list) w.apps.forEach((a) => apps.add(a));
   // Until it is known, nothing is hidden: no app flickers away and back.
-  if (pending && list.length === 0) ['projects', 'wiki'].forEach((a) => apps.add(a as AppId));
+  if (pending && list.length === 0)
+    ['projects', 'wiki'].forEach((a) => apps.add(a as AppId));
   return { loading: pending, workspaces: list, apps };
 }

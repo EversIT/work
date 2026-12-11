@@ -28,7 +28,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * from before pages had numbers. The number is looked up once; from then on the page is read and
  * updated under its id, as everywhere else.
  */
-export function usePageAt(spaceId: string | undefined, ref: string | undefined) {
+export function usePageAt(
+  spaceId: string | undefined,
+  ref: string | undefined,
+) {
   const byId = !!ref && UUID.test(ref);
   const n = Number(ref);
   const lookup = useGetWikiPageByNumber(spaceId ?? '', n, {
@@ -38,7 +41,9 @@ export function usePageAt(spaceId: string | undefined, ref: string | undefined) 
   const id = byId ? ref : found?.id;
   const q = useGetWikiPage(id ?? '', { query: { enabled: !!id } });
   const page = body(q.data) ?? found;
-  const failed = id ? q.isError : lookup.isError || (!byId && !!ref && !(n > 0));
+  const failed = id
+    ? q.isError
+    : lookup.isError || (!byId && !!ref && !(n > 0));
   return { page, id, isError: failed, error: id ? q.error : lookup.error };
 }
 
@@ -70,11 +75,16 @@ export async function refreshWiki(qc: QueryClient, spaceId?: string) {
  * Confluence-like (`/wiki/spaces/ENG/...`) and do not name the workspace. A key is unique within
  * a workspace only, so the one the user was last in wins a tie.
  */
-export function useSpaceWorkspace(spaceKey: string | undefined, preferred?: string) {
+export function useSpaceWorkspace(
+  spaceKey: string | undefined,
+  preferred?: string,
+) {
   const { workspaces, loading } = useAllWorkspaces();
   const key = spaceKey?.toUpperCase();
   const results = useQueries({
-    queries: key ? workspaces.map((w) => getListWikiSpacesQueryOptions(w.id)) : [],
+    queries: key
+      ? workspaces.map((w) => getListWikiSpacesQueryOptions(w.id))
+      : [],
   });
   const holders = workspaces.filter((w, i) =>
     (body(results[i]?.data) ?? []).some((s) => s.key === key),

@@ -832,7 +832,8 @@ async fn me(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Me>
         "session"
     }
     .into();
-    me.can_create_workspaces = crate::routes::projects::may_create_workspaces(&state, user.id).await?;
+    me.can_create_workspaces =
+        crate::routes::projects::may_create_workspaces(&state, user.id).await?;
     Ok(Json(me))
 }
 

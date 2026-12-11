@@ -66,7 +66,9 @@ const ORDERED = new Set([
 const LIST_STYLES = new Set([...ORDERED, 'disc', 'circle', 'square']);
 
 const indentOf = (b: RichElement) =>
-  Number.isInteger(b.indent) ? Math.min(20, Math.max(0, b.indent as number)) : 0;
+  Number.isInteger(b.indent)
+    ? Math.min(20, Math.max(0, b.indent as number))
+    : 0;
 
 /**
  * A run of blocks. Lists are flat (a block with `listStyleType` and `indent`, as Plate keeps them);
@@ -120,13 +122,17 @@ function Blocks({ blocks }: { blocks: RichElement[] }): ReactNode {
           : 1;
       counters.set(level, { style, n: start });
       out.push(
-        <ListItem key={i} block={b} style={style} number={start} level={level} />,
+        <ListItem
+          key={i}
+          block={b}
+          style={style}
+          number={start}
+          level={level}
+        />,
       );
       continue;
     }
-    out.push(
-      <Block key={i} block={b} style={indentStyle(level)} />,
-    );
+    out.push(<Block key={i} block={b} style={indentStyle(level)} />);
   }
   return out;
 }
@@ -153,7 +159,9 @@ function ListItem({
   number: number;
   level: number;
 }) {
-  const inner = <Block block={{ ...block, listStyleType: undefined, indent: undefined }} />;
+  const inner = (
+    <Block block={{ ...block, listStyleType: undefined, indent: undefined }} />
+  );
   // As in the editor: the text of level n starts n steps in, the marker sits in the step before.
   const place = { marginLeft: Math.max(1, level) * INDENT_PX, paddingLeft: 0 };
   if (style === 'todo') {
@@ -178,7 +186,9 @@ function ListItem({
             />
           )}
         </span>
-        <div className={checked ? 'text-pl-muted-foreground line-through' : ''}>{inner}</div>
+        <div className={checked ? 'text-pl-muted-foreground line-through' : ''}>
+          {inner}
+        </div>
       </div>
     );
   }
@@ -197,11 +207,22 @@ function ListItem({
 /** A block of a quote, callout or cell: text directly, or blocks. */
 function Content({ nodes }: { nodes: RichNode[] }): ReactNode {
   const blocks = nodes.filter(isElement).filter((n) => !INLINE.has(n.type));
-  return blocks.length > 0 ? <Blocks blocks={blocks} /> : <Inlines nodes={nodes} />;
+  return blocks.length > 0 ? (
+    <Blocks blocks={blocks} />
+  ) : (
+    <Inlines nodes={nodes} />
+  );
 }
 
 const INLINE = new Set(['a', 'mention', 'date', 'status']);
-const HEADING_TAG = { h1: 'h2', h2: 'h3', h3: 'h4', h4: 'h5', h5: 'h6', h6: 'h6' } as const;
+const HEADING_TAG = {
+  h1: 'h2',
+  h2: 'h3',
+  h3: 'h4',
+  h4: 'h5',
+  h5: 'h6',
+  h6: 'h6',
+} as const;
 
 function Block({
   block: b,
@@ -213,7 +234,10 @@ function Block({
   switch (b.type) {
     case 'p':
       return (
-        <p className="whitespace-pre-wrap" style={{ ...style, ...alignStyle(b) }}>
+        <p
+          className="whitespace-pre-wrap"
+          style={{ ...style, ...alignStyle(b) }}
+        >
           <Inlines nodes={b.children} />
         </p>
       );
@@ -226,7 +250,10 @@ function Block({
       // One level below the page's own title, so the outline of the page stays right.
       const Tag = HEADING_TAG[b.type];
       return (
-        <Tag className={`rich-${b.type}`} style={{ ...style, ...alignStyle(b) }}>
+        <Tag
+          className={`rich-${b.type}`}
+          style={{ ...style, ...alignStyle(b) }}
+        >
           <Inlines nodes={b.children} />
         </Tag>
       );
@@ -241,7 +268,11 @@ function Block({
       const kind = calloutVariant(b.variant);
       const { icon: Icon, className } = calloutStyle[kind];
       return (
-        <div className={`${calloutClass} ${className}`} style={style} data-panel={kind}>
+        <div
+          className={`${calloutClass} ${className}`}
+          style={style}
+          data-panel={kind}
+        >
           <Icon className="mt-[0.2em] size-4 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
             <Content nodes={b.children} />
@@ -256,10 +287,16 @@ function Block({
         </p>
       );
     case 'code_block': {
-      const lang = typeof b.lang === 'string' && b.lang !== 'plaintext' ? b.lang : null;
+      const lang =
+        typeof b.lang === 'string' && b.lang !== 'plaintext' ? b.lang : null;
       const code = b.children
         .filter(isElement)
-        .map((line) => line.children.filter(isText).map((t) => t.text).join(''))
+        .map((line) =>
+          line.children
+            .filter(isText)
+            .map((t) => t.text)
+            .join(''),
+        )
         .join('\n');
       return <CodeBlock code={code} lang={lang} style={style} />;
     }
@@ -379,16 +416,30 @@ const COLUMN_PX = 120;
  * A table as the editor draws it: columns someone sized keep their width; a table nobody sized
  * fills the width with equal columns.
  */
-function Table({ table, style }: { table: RichElement; style?: CSSProperties }) {
+function Table({
+  table,
+  style,
+}: {
+  table: RichElement;
+  style?: CSSProperties;
+}) {
   const rows = table.children.filter(isElement);
-  const given = Array.isArray(table.colSizes) ? (table.colSizes as unknown[]) : [];
+  const given = Array.isArray(table.colSizes)
+    ? (table.colSizes as unknown[])
+    : [];
   const sized = given.some((n) => typeof n === 'number' && n > 0);
-  const sizes = given.map((n) => (typeof n === 'number' && n > 0 ? n : COLUMN_PX));
+  const sizes = given.map((n) =>
+    typeof n === 'number' && n > 0 ? n : COLUMN_PX,
+  );
   return (
     <div className="rich-table overflow-x-auto" style={style}>
       <table
         className="table-fixed border-collapse"
-        style={sized ? { width: sizes.reduce((a, n) => a + n, 0) } : { width: '100%' }}
+        style={
+          sized
+            ? { width: sizes.reduce((a, n) => a + n, 0) }
+            : { width: '100%' }
+        }
       >
         {sized && (
           <colgroup>
@@ -406,8 +457,16 @@ function Table({ table, style }: { table: RichElement; style?: CSSProperties }) 
                 return (
                   <Cell
                     key={c}
-                    colSpan={Number.isInteger(cell.colSpan) ? (cell.colSpan as number) : undefined}
-                    rowSpan={Number.isInteger(cell.rowSpan) ? (cell.rowSpan as number) : undefined}
+                    colSpan={
+                      Number.isInteger(cell.colSpan)
+                        ? (cell.colSpan as number)
+                        : undefined
+                    }
+                    rowSpan={
+                      Number.isInteger(cell.rowSpan)
+                        ? (cell.rowSpan as number)
+                        : undefined
+                    }
                     style={bg ? { backgroundColor: bg } : undefined}
                   >
                     <Content nodes={cell.children} />
@@ -458,7 +517,9 @@ function CodeBlock({
     void import('lowlight').then(({ common, createLowlight }) => {
       const low = createLowlight(common);
       const result =
-        lang && low.registered(lang) ? low.highlight(lang, code) : low.highlightAuto(code);
+        lang && low.registered(lang)
+          ? low.highlight(lang, code)
+          : low.highlightAuto(code);
       if (live) setTree((result as { children: Hast[] }).children);
     });
     return () => {
@@ -471,7 +532,9 @@ function CodeBlock({
         <code>{tree ? <HastNodes nodes={tree} /> : code}</code>
       </pre>
       {lang && (
-        <span className="absolute top-1 right-2 select-none text-xs text-muted">{lang}</span>
+        <span className="absolute top-1 right-2 select-none text-xs text-muted">
+          {lang}
+        </span>
       )}
     </div>
   );

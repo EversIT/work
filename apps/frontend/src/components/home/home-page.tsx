@@ -2,18 +2,33 @@
 
 import { Button, Chip, Spinner } from '@heroui/react';
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query';
-import { ArrowRight, BookOpen, FileText, MessageSquare, Pencil, Plus, SquarePen } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  FileText,
+  MessageSquare,
+  Pencil,
+  Plus,
+  SquarePen,
+} from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
-import { useListMyIssues, getListMyIssuesQueryOptions } from '../../api/generated/cards/cards';
+import {
+  useListMyIssues,
+  getListMyIssuesQueryOptions,
+} from '../../api/generated/cards/cards';
 import { homeActivity } from '../../api/generated/home/home';
 import type { HomeActivity } from '../../api/generated/model';
 import { getGetWorkspaceTreeQueryOptions } from '../../api/generated/spaces/spaces';
 import { getListWikiSpacesQueryOptions } from '../../api/generated/wiki/wiki';
 import { body } from '../../lib/api';
 import { formatDate, relativeTime } from '../../lib/format';
-import { useAllWorkspaces, useCardTypes, useCurrentUser } from '../../lib/hooks';
+import {
+  useAllWorkspaces,
+  useCardTypes,
+  useCurrentUser,
+} from '../../lib/hooks';
 import { issueTitle, issueType } from '../../lib/issue';
 import { useVisits } from '../../lib/recent';
 import { rememberWorkspace } from '../../lib/current-workspace';
@@ -37,9 +52,19 @@ const noSubscription = () => () => {};
 export function HomePage({ workspaces }: { workspaces: Workspace[] }) {
   const t = useTranslations('homePage');
   const me = useCurrentUser();
-  const hour = useSyncExternalStore(noSubscription, () => new Date().getHours(), () => null);
+  const hour = useSyncExternalStore(
+    noSubscription,
+    () => new Date().getHours(),
+    () => null,
+  );
   const greeting = t(
-    hour === null ? 'greetDay' : hour < 11 ? 'greetMorning' : hour < 18 ? 'greetDay' : 'greetEvening',
+    hour === null
+      ? 'greetDay'
+      : hour < 11
+        ? 'greetMorning'
+        : hour < 18
+          ? 'greetDay'
+          : 'greetEvening',
     { name: me?.first_name ?? '' },
   );
 
@@ -54,20 +79,31 @@ export function HomePage({ workspaces }: { workspaces: Workspace[] }) {
     queries: workspaces.map((w) => getListMyIssuesQueryOptions(w.id)),
   });
   const projectCount = trees.reduce(
-    (n, q) => n + (body(q.data)?.spaces ?? []).reduce((m, s) => m + s.lists.length, 0),
+    (n, q) =>
+      n + (body(q.data)?.spaces ?? []).reduce((m, s) => m + s.lists.length, 0),
     0,
   );
-  const spaceCount = spaces.reduce((n, q) => n + (body(q.data)?.length ?? 0), 0);
-  const assignedCount = assigned.reduce((n, q) => n + (body(q.data)?.length ?? 0), 0);
+  const spaceCount = spaces.reduce(
+    (n, q) => n + (body(q.data)?.length ?? 0),
+    0,
+  );
+  const assignedCount = assigned.reduce(
+    (n, q) => n + (body(q.data)?.length ?? 0),
+    0,
+  );
   const access = useAccess();
-  const first = access.workspaces.find((w) => w.apps.includes('projects')) ?? workspaces[0];
+  const first =
+    access.workspaces.find((w) => w.apps.includes('projects')) ?? workspaces[0];
 
   return (
     <GlowPage>
       <div className="mx-auto flex max-w-6xl flex-col gap-10 px-4 pt-10 pb-16 md:px-10">
         <header>
           <p className="text-sm font-medium text-muted">{greeting}</p>
-          <h1 className="mt-1 text-3xl font-bold tracking-tight text-foreground" data-testid="home-title">
+          <h1
+            className="mt-1 text-3xl font-bold tracking-tight text-foreground"
+            data-testid="home-title"
+          >
             {t('title')}
           </h1>
           <p className="mt-1.5 text-sm text-muted">{t('subtitle')}</p>
@@ -77,20 +113,25 @@ export function HomePage({ workspaces }: { workspaces: Workspace[] }) {
           <SectionTitle>{t('apps')}</SectionTitle>
           <ul className="grid gap-4 sm:grid-cols-2" data-testid="home-apps">
             {access.apps.has('projects') && (
-            <AppTile
-              app="projects"
-              href={first ? routes.workspace(first.key_prefix) : routes.home()}
-              stat={t('projectsStat', { projects: projectCount, assigned: assignedCount })}
-              testId="home-app-projects"
-            />
+              <AppTile
+                app="projects"
+                href={
+                  first ? routes.workspace(first.key_prefix) : routes.home()
+                }
+                stat={t('projectsStat', {
+                  projects: projectCount,
+                  assigned: assignedCount,
+                })}
+                testId="home-app-projects"
+              />
             )}
             {access.apps.has('wiki') && (
-            <AppTile
-              app="wiki"
-              href={routes.wiki()}
-              stat={t('wikiStat', { spaces: spaceCount })}
-              testId="home-app-wiki"
-            />
+              <AppTile
+                app="wiki"
+                href={routes.wiki()}
+                stat={t('wikiStat', { spaces: spaceCount })}
+                testId="home-app-wiki"
+              />
             )}
           </ul>
         </section>
@@ -102,11 +143,17 @@ export function HomePage({ workspaces }: { workspaces: Workspace[] }) {
             <section aria-label={t('assigned')}>
               <SectionTitle count={assignedCount}>{t('assigned')}</SectionTitle>
               {assignedCount === 0 ? (
-                <EmptyState testId="home-no-assigned">{t('noAssigned')}</EmptyState>
+                <EmptyState testId="home-no-assigned">
+                  {t('noAssigned')}
+                </EmptyState>
               ) : (
                 <div className="flex flex-col gap-4">
                   {workspaces.map((w) => (
-                    <AssignedIn key={w.id} workspace={w} showName={workspaces.length > 1} />
+                    <AssignedIn
+                      key={w.id}
+                      workspace={w}
+                      showName={workspaces.length > 1}
+                    />
                   ))}
                 </div>
               )}
@@ -120,7 +167,9 @@ export function HomePage({ workspaces }: { workspaces: Workspace[] }) {
               <Membership
                 key={w.id}
                 workspace={w}
-                projects={(body(trees[i]?.data)?.spaces ?? []).flatMap((s) => s.lists)}
+                projects={(body(trees[i]?.data)?.spaces ?? []).flatMap(
+                  (s) => s.lists,
+                )}
                 spaces={body(spaces[i]?.data) ?? []}
                 guest={!!w.project?.restricted}
               />
@@ -153,9 +202,15 @@ function AppTile({
       >
         <AppMark app={app} size="md" />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-semibold text-foreground">{ta(`${app}.name`)}</span>
-          <span className="truncate text-xs text-muted">{ta(`${app}.description`)}</span>
-          <span className="mt-1 text-xs font-medium text-foreground/80">{stat}</span>
+          <span className="font-semibold text-foreground">
+            {ta(`${app}.name`)}
+          </span>
+          <span className="truncate text-xs text-muted">
+            {ta(`${app}.description`)}
+          </span>
+          <span className="mt-1 text-xs font-medium text-foreground/80">
+            {stat}
+          </span>
         </span>
         <ArrowRight
           size={16}
@@ -185,12 +240,18 @@ function RecentlyOpened() {
               href={v.href}
               className="group flex h-full flex-col overflow-hidden rounded-2xl border border-separator bg-surface shadow-xs transition duration-200 hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-lg hover:shadow-black/5"
             >
-              <span aria-hidden className="h-10 opacity-80 transition group-hover:opacity-100" style={spaceGradient(v.mark ?? v.title)} />
+              <span
+                aria-hidden
+                className="h-10 opacity-80 transition group-hover:opacity-100"
+                style={spaceGradient(v.mark ?? v.title)}
+              />
               <span className="flex flex-1 flex-col gap-1 px-4 pb-4">
                 <span className="relative z-10 -mt-4 w-fit rounded-md ring-4 ring-surface">
                   <AppMark app={v.app} />
                 </span>
-                <span className="truncate text-sm font-semibold text-foreground">{v.title}</span>
+                <span className="truncate text-sm font-semibold text-foreground">
+                  {v.title}
+                </span>
                 <span className="truncate text-xs text-muted">
                   {v.caption ? `${v.caption} · ` : ''}
                   {relativeTime(new Date(v.at).toISOString(), locale)}
@@ -205,13 +266,23 @@ function RecentlyOpened() {
 }
 
 /** The issues assigned to you in one workspace. */
-function AssignedIn({ workspace, showName }: { workspace: Workspace; showName: boolean }) {
+function AssignedIn({
+  workspace,
+  showName,
+}: {
+  workspace: Workspace;
+  showName: boolean;
+}) {
   const mine = body(useListMyIssues(workspace.id).data) ?? [];
   const types = useCardTypes(workspace.id);
   if (mine.length === 0) return null;
   return (
     <div>
-      {showName && <p className="mb-1.5 px-1 text-xs font-medium text-muted">{workspace.name}</p>}
+      {showName && (
+        <p className="mb-1.5 px-1 text-xs font-medium text-muted">
+          {workspace.name}
+        </p>
+      )}
       <ListCard testId="home-assigned">
         {mine.slice(0, 8).map((c) => {
           const type = issueType(c, types);
@@ -221,8 +292,14 @@ function AssignedIn({ workspace, showName }: { workspace: Workspace; showName: b
                 href={routes.browse(c.key)}
                 className="group flex min-h-11 items-center gap-3 px-4 py-2 text-sm transition-colors hover:bg-default/60"
               >
-                <IssueTypeIcon icon={type?.icon} color={type?.color} title={type?.name} />
-                <span className="w-16 shrink-0 text-xs font-medium text-muted md:w-20">{c.key}</span>
+                <IssueTypeIcon
+                  icon={type?.icon}
+                  color={type?.color}
+                  title={type?.name}
+                />
+                <span className="w-16 shrink-0 text-xs font-medium text-muted md:w-20">
+                  {c.key}
+                </span>
                 <span className="min-w-0 flex-1 truncate text-foreground group-hover:text-accent">
                   {issueTitle(c, types)}
                 </span>
@@ -262,7 +339,8 @@ function Feed() {
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
       body(await homeActivity({ before: pageParam, limit: 30 })) ?? [],
-    getNextPageParam: (last) => (last.length === 30 ? last[last.length - 1].at : undefined),
+    getNextPageParam: (last) =>
+      last.length === 30 ? last[last.length - 1].at : undefined,
   });
   const entries = q.data?.pages.flat() ?? [];
   // Grouped by the reader's calendar day.
@@ -272,7 +350,11 @@ function Feed() {
     days.set(day, [...(days.get(day) ?? []), e]);
   }
   // The reader's calendar; none on the server.
-  const today = useSyncExternalStore(noSubscription, () => new Date().toDateString(), () => '');
+  const today = useSyncExternalStore(
+    noSubscription,
+    () => new Date().toDateString(),
+    () => '',
+  );
   const yesterday = useSyncExternalStore(
     noSubscription,
     () => new Date(Date.now() - 86_400_000).toDateString(),
@@ -300,7 +382,8 @@ function Feed() {
               </p>
               <ListCard testId="home-feed-day">
                 {list.map((e) => {
-                  const Icon = KIND_ICON[e.kind as keyof typeof KIND_ICON] ?? Pencil;
+                  const Icon =
+                    KIND_ICON[e.kind as keyof typeof KIND_ICON] ?? Pencil;
                   const where = e.issue_key
                     ? `${e.issue_key} · ${e.workspace_name}`
                     : (e.space_name ?? e.workspace_name);
@@ -319,12 +402,19 @@ function Feed() {
                             {t.rich(`kind.${e.kind}`, {
                               who: e.actor_name ?? t('someone'),
                               title: e.title || t('untitled'),
-                              b: (chunks) => <strong className="font-semibold">{chunks}</strong>,
+                              b: (chunks) => (
+                                <strong className="font-semibold">
+                                  {chunks}
+                                </strong>
+                              ),
                               count: e.count,
                             })}
                           </span>
                           <span className="flex items-center gap-1.5 truncate text-xs text-muted">
-                            <AppMark app={e.issue_key ? 'projects' : 'wiki'} size="xs" />
+                            <AppMark
+                              app={e.issue_key ? 'projects' : 'wiki'}
+                              size="xs"
+                            />
                             <span className="truncate">{where}</span>
                             <span aria-hidden>·</span>
                             <span className="shrink-0">
@@ -380,11 +470,19 @@ function Membership({
     >
       <Link
         // A guest of the wiki only has the wiki here.
-        href={guest && projects.length === 0 ? routes.wiki() : routes.workspace(workspace.key_prefix)}
+        href={
+          guest && projects.length === 0
+            ? routes.wiki()
+            : routes.workspace(workspace.key_prefix)
+        }
         onClick={() => rememberWorkspace(workspace.id)}
         className="group flex items-center gap-2.5"
       >
-        <ProjectAvatar name={workspace.name} slug={workspace.key_prefix} className="size-8 text-xs" />
+        <ProjectAvatar
+          name={workspace.name}
+          slug={workspace.key_prefix}
+          className="size-8 text-xs"
+        />
         <span className="min-w-0">
           <span className="flex items-center gap-1.5 truncate text-sm font-semibold group-hover:text-accent">
             {workspace.name}
@@ -394,7 +492,9 @@ function Membership({
               </Chip>
             )}
           </span>
-          <span className="block truncate text-xs text-muted">{workspace.project?.name}</span>
+          <span className="block truncate text-xs text-muted">
+            {workspace.project?.name}
+          </span>
         </span>
       </Link>
       {projects.length > 0 && (
@@ -410,7 +510,11 @@ function Membership({
                   href={routes.project(workspace.key_prefix, p.slug)}
                   className="flex h-8 items-center gap-2 rounded-lg px-1.5 text-[13px] hover:bg-default/70"
                 >
-                  <ProjectAvatar name={p.name} slug={p.slug} className="size-5 text-[9px]" />
+                  <ProjectAvatar
+                    name={p.name}
+                    slug={p.slug}
+                    className="size-5 text-[9px]"
+                  />
                   <span className="truncate">{p.name}</span>
                 </Link>
               </li>

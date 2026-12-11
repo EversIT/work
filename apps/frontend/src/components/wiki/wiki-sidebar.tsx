@@ -17,10 +17,7 @@ import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState, type DragEvent } from 'react';
 import type { PageBrief } from '../../api/generated/model';
-import {
-  moveWikiPage,
-  useListWikiPages,
-} from '../../api/generated/wiki/wiki';
+import { moveWikiPage, useListWikiPages } from '../../api/generated/wiki/wiki';
 import { body } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from '../shell/workspace-context';
@@ -45,10 +42,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { page } = usePageAt(space?.id, params.pageId);
   const createPage = useCreatePage(space?.id ?? '', space?.key ?? '');
   const pathname = usePathname();
-  if (!space)
-    return (
-      <div className="h-full" data-testid="wiki-sidebar" />
-    );
+  if (!space) return <div className="h-full" data-testid="wiki-sidebar" />;
   const where = { workspaceKey, spaceKey: space.key, spaceId: space.id };
   // The way down to the current page stays open.
   const path = new Set([
@@ -65,7 +59,9 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </BackLink>
       <div className="my-2">
         <SidebarHeader
-          avatar={<SpaceAvatar spaceKey={space.key} className="size-10 text-xs" />}
+          avatar={
+            <SpaceAvatar spaceKey={space.key} className="size-10 text-xs" />
+          }
           title={space.name}
           titleTestId="wiki-space-name"
           caption={space.access_type === 'private' ? t('private') : t('space')}
@@ -274,7 +270,10 @@ function Node({
           className="flex min-w-0 flex-1 items-center gap-1.5"
           aria-current={active ? 'page' : undefined}
         >
-          <Icon size={14} className={`shrink-0 ${active ? 'text-accent' : 'text-muted'}`} />
+          <Icon
+            size={14}
+            className={`shrink-0 ${active ? 'text-accent' : 'text-muted'}`}
+          />
           <span className="truncate">{page.title}</span>
           {page.restricted && (
             <Lock

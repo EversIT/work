@@ -1,5 +1,8 @@
 import { notFound } from 'next/navigation';
-import { AutomationRoute, WorkspaceSettingsRoute } from '../../../../../../../components/shell/route-pages';
+import {
+  AutomationRoute,
+  WorkspaceSettingsRoute,
+} from '../../../../../../../components/shell/route-pages';
 
 export default async function Page({
   params,
@@ -10,9 +13,16 @@ export default async function Page({
 }) {
   const { section = [] } = await params;
   // An automation rule: `settings/automations/rule/<id>`, as Jira keeps rules under settings.
-  if (section[0] === 'automations' && section[1] === 'rule' && section[2] && section.length === 3) {
+  if (
+    section[0] === 'automations' &&
+    section[1] === 'rule' &&
+    section[2] &&
+    section.length === 3
+  ) {
     const { list, describe } = await searchParams;
-    return <AutomationRoute id={section[2]} listId={list} describe={describe} />;
+    return (
+      <AutomationRoute id={section[2]} listId={list} describe={describe} />
+    );
   }
   if (section.length > 1) notFound();
   return <WorkspaceSettingsRoute segment={section[0]} />;

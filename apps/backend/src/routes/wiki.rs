@@ -248,7 +248,9 @@ async fn create_space(
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    row.can_admin = require_wiki_space_role(&s.db, user.id, id, Role::Admin).await.is_ok();
+    row.can_admin = require_wiki_space_role(&s.db, user.id, id, Role::Admin)
+        .await
+        .is_ok();
     Ok(Json(row))
 }
 
@@ -709,11 +711,12 @@ async fn get_page_by_number(
     user: AuthUser,
     Path((space, number)): Path<(Uuid, i32)>,
 ) -> ApiResult<Json<PageOut>> {
-    let id: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM pages WHERE space_id = $1 AND number = $2")
-        .bind(space)
-        .bind(number)
-        .fetch_optional(&s.db)
-        .await?;
+    let id: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM pages WHERE space_id = $1 AND number = $2")
+            .bind(space)
+            .bind(number)
+            .fetch_optional(&s.db)
+            .await?;
     let (id,) = id.ok_or(ApiError::NotFound)?;
     get_page_for(&s, user.id, id).await.map(Json)
 }

@@ -6,7 +6,14 @@ import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { APPS, appById, appOf, type AppDef, type AppId, type AppPlace } from '../../lib/apps';
+import {
+  APPS,
+  appById,
+  appOf,
+  type AppDef,
+  type AppId,
+  type AppPlace,
+} from '../../lib/apps';
 import { rememberWorkspace } from '../../lib/current-workspace';
 import { readVisits, type Visit } from '../../lib/recent';
 import { routes } from '../../lib/routes';
@@ -27,7 +34,11 @@ export function AppMark({
   size?: 'xs' | 'sm' | 'md';
 }) {
   const { icon: Icon, tone } = appById(app);
-  const box = { xs: 'size-5 rounded', sm: 'size-6 rounded-md', md: 'size-9 rounded-lg' }[size];
+  const box = {
+    xs: 'size-5 rounded',
+    sm: 'size-6 rounded-md',
+    md: 'size-9 rounded-lg',
+  }[size];
   return (
     <span
       aria-hidden
@@ -42,7 +53,13 @@ export function AppMark({
  * The app you are in, at the left of the top bar: its mark and name lead to its start page. With
  * several workspaces it also says which one you are in.
  */
-export function AppTitle({ place, workspace }: { place: AppPlace; workspace?: string }) {
+export function AppTitle({
+  place,
+  workspace,
+}: {
+  place: AppPlace;
+  workspace?: string;
+}) {
   const t = useTranslations('apps');
   const app = useCurrentApp();
   return (
@@ -103,7 +120,13 @@ export function AppSwitcher({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyW') {
+      if (
+        e.altKey &&
+        e.shiftKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        e.code === 'KeyW'
+      ) {
         e.preventDefault();
         setVisits(readVisits().slice(0, 5));
         setOpen((o) => !o);
@@ -134,7 +157,9 @@ export function AppSwitcher({
           <AppMark app={app.id} size="md" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="font-medium text-foreground">{name}</span>
-            <span className="text-xs text-muted">{t(`${app.id}.description`)}</span>
+            <span className="text-xs text-muted">
+              {t(`${app.id}.description`)}
+            </span>
           </span>
           {current.id === app.id && <Check size={16} className="text-accent" />}
         </Dropdown.Item>,
@@ -152,7 +177,9 @@ export function AppSwitcher({
             key={`${app.id}:${w.id}`}
             id={`${app.id}:${w.id}`}
             textValue={`${name} ${w.name}`}
-            data-testid={w.id === mainId ? app.testId : `app-${app.id}-${w.key_prefix}`}
+            data-testid={
+              w.id === mainId ? app.testId : `app-${app.id}-${w.key_prefix}`
+            }
             className="gap-3 py-1.5"
           >
             <AppMark app={app.id} size="md" />
@@ -162,7 +189,9 @@ export function AppSwitcher({
                 <span className="truncate">{w.name}</span>
                 {w.guest && (
                   <Chip size="sm" className="h-4 px-1">
-                    <Chip.Label className="text-[10px]">{t('guest')}</Chip.Label>
+                    <Chip.Label className="text-[10px]">
+                      {t('guest')}
+                    </Chip.Label>
                   </Chip>
                 )}
               </span>
@@ -228,8 +257,16 @@ export function AppSwitcher({
         >
           <Dropdown.Section aria-label={t('title')}>{items}</Dropdown.Section>
           {visits.length > 0 && !q ? (
-            <Dropdown.Section aria-label={t('recent')} className="border-t border-separator pt-1">
-              <Dropdown.Item id="recent-label" textValue={t('recent')} isDisabled className="py-1">
+            <Dropdown.Section
+              aria-label={t('recent')}
+              className="border-t border-separator pt-1"
+            >
+              <Dropdown.Item
+                id="recent-label"
+                textValue={t('recent')}
+                isDisabled
+                className="py-1"
+              >
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                   {t('recent')}
                 </span>
@@ -247,7 +284,9 @@ export function AppSwitcher({
                     <span className="flex min-w-0 flex-col">
                       <span className="truncate text-sm">{v.title}</span>
                       {v.caption && (
-                        <span className="truncate text-xs text-muted">{v.caption}</span>
+                        <span className="truncate text-xs text-muted">
+                          {v.caption}
+                        </span>
                       )}
                     </span>
                   </Dropdown.Item>
@@ -256,8 +295,15 @@ export function AppSwitcher({
             </Dropdown.Section>
           ) : null}
           {canCreate ? (
-            <Dropdown.Section aria-label={t('createWorkspace')} className="border-t border-separator pt-1">
-              <Dropdown.Item id="create" textValue={t('createWorkspace')} data-testid="workspace-create">
+            <Dropdown.Section
+              aria-label={t('createWorkspace')}
+              className="border-t border-separator pt-1"
+            >
+              <Dropdown.Item
+                id="create"
+                textValue={t('createWorkspace')}
+                data-testid="workspace-create"
+              >
                 <Plus size={15} className="text-muted" />
                 {t('createWorkspace')}
               </Dropdown.Item>
@@ -266,9 +312,17 @@ export function AppSwitcher({
         </Dropdown.Menu>
         <p className="border-t border-separator px-3 py-1.5 text-[11px] text-muted">
           {t('shortcut')}{' '}
-          <kbd className="rounded border border-separator bg-default px-1 font-sans">Alt</kbd>+
-          <kbd className="rounded border border-separator bg-default px-1 font-sans">Shift</kbd>+
-          <kbd className="rounded border border-separator bg-default px-1 font-sans">W</kbd>
+          <kbd className="rounded border border-separator bg-default px-1 font-sans">
+            Alt
+          </kbd>
+          +
+          <kbd className="rounded border border-separator bg-default px-1 font-sans">
+            Shift
+          </kbd>
+          +
+          <kbd className="rounded border border-separator bg-default px-1 font-sans">
+            W
+          </kbd>
         </p>
       </Dropdown.Popover>
     </Dropdown>

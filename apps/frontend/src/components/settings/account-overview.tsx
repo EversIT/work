@@ -5,7 +5,10 @@ import { ArrowRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useListApiTokens } from '../../api/generated/api-tokens/api-tokens';
-import { useListPasskeys, useListSessions } from '../../api/generated/auth/auth';
+import {
+  useListPasskeys,
+  useListSessions,
+} from '../../api/generated/auth/auth';
 import type { Me } from '../../api/generated/model';
 import { body } from '../../lib/api';
 import { fullName, initials } from '../../lib/format';
@@ -27,10 +30,29 @@ export function AccountOverview({ me }: { me: Me }) {
   const access = useAccess();
 
   const checks = [
-    { id: 'mfa', state: me.mfa_enabled ? 'ok' : 'warn', href: '/settings/security' },
-    { id: 'passkeys', state: passkeys.length ? 'ok' : 'off', href: '/settings/security', count: passkeys.length },
-    { id: 'sessions', state: 'ok', href: '/settings/sessions', count: sessions.length },
-    { id: 'tokens', state: tokens.length ? 'ok' : 'off', href: '/settings/api-tokens', count: tokens.length },
+    {
+      id: 'mfa',
+      state: me.mfa_enabled ? 'ok' : 'warn',
+      href: '/settings/security',
+    },
+    {
+      id: 'passkeys',
+      state: passkeys.length ? 'ok' : 'off',
+      href: '/settings/security',
+      count: passkeys.length,
+    },
+    {
+      id: 'sessions',
+      state: 'ok',
+      href: '/settings/sessions',
+      count: sessions.length,
+    },
+    {
+      id: 'tokens',
+      state: tokens.length ? 'ok' : 'off',
+      href: '/settings/api-tokens',
+      count: tokens.length,
+    },
   ] as const;
 
   return (
@@ -48,7 +70,10 @@ export function AccountOverview({ me }: { me: Me }) {
             <Chip.Label>{t('admin')}</Chip.Label>
           </Chip>
         )}
-        <Link href="/settings/profile" className="flex items-center gap-1 text-sm text-accent hover:underline">
+        <Link
+          href="/settings/profile"
+          className="flex items-center gap-1 text-sm text-accent hover:underline"
+        >
           {t('editProfile')}
           <ArrowRight size={14} />
         </Link>
@@ -73,9 +98,13 @@ export function AccountOverview({ me }: { me: Me }) {
               >
                 <CheckIcon state={c.state} />
                 <span className="flex min-w-0 flex-col">
-                  <span className="text-sm font-medium">{t(`check.${c.id}.title`)}</span>
+                  <span className="text-sm font-medium">
+                    {t(`check.${c.id}.title`)}
+                  </span>
                   <span className="text-xs text-muted">
-                    {t(`check.${c.id}.${c.state}`, { count: 'count' in c ? c.count : 0 })}
+                    {t(`check.${c.id}.${c.state}`, {
+                      count: 'count' in c ? c.count : 0,
+                    })}
                   </span>
                 </span>
               </Link>
@@ -97,12 +126,20 @@ export function AccountOverview({ me }: { me: Me }) {
           {access.workspaces.map((w) => (
             <li key={w.id}>
               <Link
-                href={w.apps.includes('projects') ? routes.workspace(w.key_prefix) : routes.wiki()}
+                href={
+                  w.apps.includes('projects')
+                    ? routes.workspace(w.key_prefix)
+                    : routes.wiki()
+                }
                 className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-secondary"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{w.name}</span>
-                  <span className="block truncate text-xs text-muted">{w.project?.name}</span>
+                  <span className="block truncate text-sm font-medium">
+                    {w.name}
+                  </span>
+                  <span className="block truncate text-xs text-muted">
+                    {w.project?.name}
+                  </span>
                 </span>
                 {w.guest && (
                   <Chip size="sm">
@@ -118,7 +155,9 @@ export function AccountOverview({ me }: { me: Me }) {
             </li>
           ))}
           {access.workspaces.length === 0 && (
-            <li className="px-5 py-3 text-sm text-muted">{t('noMemberships')}</li>
+            <li className="px-5 py-3 text-sm text-muted">
+              {t('noMemberships')}
+            </li>
           )}
         </ul>
       </Panel>

@@ -63,7 +63,9 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
         avatar={<ProjectAvatar name={brief.name} slug={slug} />}
         title={brief.name}
         titleTestId="side-list-name"
-        caption={brief.methodology === 'scrum' ? t('scrumProject') : t('kanbanProject')}
+        caption={
+          brief.methodology === 'scrum' ? t('scrumProject') : t('kanbanProject')
+        }
       />
       <nav aria-label={t('project')} className="flex flex-col gap-0.5">
         <NavLabel>{t('planning')}</NavLabel>

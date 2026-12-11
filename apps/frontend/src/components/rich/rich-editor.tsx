@@ -3,12 +3,7 @@
 import { useTranslations } from 'next-intl';
 import { Plate, usePlateEditor, type PlateEditor } from 'platejs/react';
 import { LinkPlugin } from '@platejs/link/react';
-import {
-  useEffect,
-  useRef,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cleanDoc, toDoc, type Doc } from '../../lib/rich';
 import type { People } from '../../lib/people';
 import { editorPlugins } from '../editor/editor-kit';
@@ -92,61 +87,64 @@ export function EditorFrame({
   return (
     <PeopleProvider value={people ?? NO_PEOPLE}>
       <MediaProvider upload={uploadImage}>
-      <TooltipProvider delayDuration={400}>
-        {page ? (
-          // A page is written where it is read: no frame, the text where the read view has it, the
-          // bar pinned to the top of the window while scrolling, drag handles in the left margin.
-          // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- only keeps Escape from inner popups
-          <div
-            className="relative"
-            data-testid={testId}
-            onKeyDown={onKeyDown}
-          >
-            <FixedToolbar className="ed-dock top-2 -mx-2 mb-3 w-auto items-center px-1.5 py-1 supports-backdrop-blur:bg-transparent">
-              {buttons}
-              {status && (
-                <div className="ml-auto flex shrink-0 items-center gap-2 pr-1 pl-3">
-                  {status}
-                </div>
-              )}
-            </FixedToolbar>
-            <EditorContainer variant="none" className="relative overflow-visible">
-              <Editor
-                variant="none"
-                aria-label={label}
-                onBlur={onBlur}
-                {...fileDrop}
-                // Visible overflow: the drag handles sit in the margin left of the text.
-                className={`rich-prose min-h-[40vh] overflow-x-visible px-0 pt-3 pb-32 ${pageTextClass}`}
-              />
-            </EditorContainer>
-          </div>
-        ) : (
-          // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- only keeps Escape from inner popups
-          <div
-            className={`${editorFrameClass} overflow-hidden`}
-            data-testid={testId}
-            onKeyDown={onKeyDown}
-          >
-            <FixedToolbar className="static rounded-none border-separator bg-surface-secondary/60 px-1.5 py-1">
-              {buttons}
-            </FixedToolbar>
-            <EditorContainer
-              variant="none"
-              className="relative max-h-[60vh] overflow-y-auto"
+        <TooltipProvider delayDuration={400}>
+          {page ? (
+            // A page is written where it is read: no frame, the text where the read view has it, the
+            // bar pinned to the top of the window while scrolling, drag handles in the left margin.
+            // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- only keeps Escape from inner popups
+            <div
+              className="relative"
+              data-testid={testId}
+              onKeyDown={onKeyDown}
             >
-              <Editor
+              <FixedToolbar className="ed-dock top-2 -mx-2 mb-3 w-auto items-center px-1.5 py-1 supports-backdrop-blur:bg-transparent">
+                {buttons}
+                {status && (
+                  <div className="ml-auto flex shrink-0 items-center gap-2 pr-1 pl-3">
+                    {status}
+                  </div>
+                )}
+              </FixedToolbar>
+              <EditorContainer
                 variant="none"
-                aria-label={label}
-                onBlur={onBlur}
-                {...fileDrop}
-                placeholder={placeholder}
-                className="rich-prose min-h-24 px-4 py-3"
-              />
-            </EditorContainer>
-          </div>
-        )}
-      </TooltipProvider>
+                className="relative overflow-visible"
+              >
+                <Editor
+                  variant="none"
+                  aria-label={label}
+                  onBlur={onBlur}
+                  {...fileDrop}
+                  // Visible overflow: the drag handles sit in the margin left of the text.
+                  className={`rich-prose min-h-[40vh] overflow-x-visible px-0 pt-3 pb-32 ${pageTextClass}`}
+                />
+              </EditorContainer>
+            </div>
+          ) : (
+            // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- only keeps Escape from inner popups
+            <div
+              className={`${editorFrameClass} overflow-hidden`}
+              data-testid={testId}
+              onKeyDown={onKeyDown}
+            >
+              <FixedToolbar className="static rounded-none border-separator bg-surface-secondary/60 px-1.5 py-1">
+                {buttons}
+              </FixedToolbar>
+              <EditorContainer
+                variant="none"
+                className="relative max-h-[60vh] overflow-y-auto"
+              >
+                <Editor
+                  variant="none"
+                  aria-label={label}
+                  onBlur={onBlur}
+                  {...fileDrop}
+                  placeholder={placeholder}
+                  className="rich-prose min-h-24 px-4 py-3"
+                />
+              </EditorContainer>
+            </div>
+          )}
+        </TooltipProvider>
       </MediaProvider>
     </PeopleProvider>
   );

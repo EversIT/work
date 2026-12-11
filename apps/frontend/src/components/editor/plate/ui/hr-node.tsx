@@ -25,7 +25,7 @@ export function HrElement(props: PlateElementProps) {
           className={cn(
             'h-px rounded-full border-none bg-separator bg-clip-content',
             selected && focused && 'ring-2 ring-pl-ring ring-offset-2',
-            !readOnly && 'cursor-pointer'
+            !readOnly && 'cursor-pointer',
           )}
         />
       </div>

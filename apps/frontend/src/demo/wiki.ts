@@ -333,7 +333,9 @@ const comments: DemoComment[] = [
     parent_id: null,
     author_id: uid(4),
     author_name: 'Jonas Weber',
-    body: doc(p('Should we link the architecture decision records here as well?')),
+    body: doc(
+      p('Should we link the architecture decision records here as well?'),
+    ),
     deleted: false,
     quote: 'architecture',
     occurrence: 0,
@@ -560,7 +562,8 @@ export function wikiRoutes(on: On) {
     if (!s) return missing();
     if (typeof b.name === 'string' && b.name.trim()) s.name = b.name.trim();
     if (typeof b.description === 'string') s.description = b.description.trim();
-    if (b.access_type === 'public' || b.access_type === 'private') s.access_type = b.access_type;
+    if (b.access_type === 'public' || b.access_type === 'private')
+      s.access_type = b.access_type;
     s.updated_at = iso();
     return ok(s);
   });
@@ -572,7 +575,12 @@ export function wikiRoutes(on: On) {
   });
   // Who has rights beyond the workspace, per space; the demo's people are its members.
   on('GET', '/wiki/spaces/{id}/grants', ({ p: [id] }) =>
-    ok(Object.entries(spaceGrants[id] ?? {}).map(([user_id, role]) => ({ user_id, role }))),
+    ok(
+      Object.entries(spaceGrants[id] ?? {}).map(([user_id, role]) => ({
+        user_id,
+        role,
+      })),
+    ),
   );
   on('PUT', '/wiki/spaces/{id}/grants/{userId}', ({ p: [id, userId], b }) => {
     (spaceGrants[id] ??= {})[userId] = String(b.role ?? 'member');
@@ -807,11 +815,17 @@ export function wikiRoutes(on: On) {
   on('POST', '/pages/{id}/attachments', ({ p: [id], b }) => {
     const a = demoAttachment(String(b.file_id ?? ''));
     if (!a) return { status: 404, data: { error: 'not found' } };
-    attachments.set(id, [...(attachments.get(id) ?? []).filter((x) => x.id !== a.id), a]);
+    attachments.set(id, [
+      ...(attachments.get(id) ?? []).filter((x) => x.id !== a.id),
+      a,
+    ]);
     return ok(a);
   });
   on('DELETE', '/pages/{id}/attachments/{fileId}', ({ p: [id, fileId] }) => {
-    attachments.set(id, (attachments.get(id) ?? []).filter((x) => x.id !== fileId));
+    attachments.set(
+      id,
+      (attachments.get(id) ?? []).filter((x) => x.id !== fileId),
+    );
     return ok({ ok: true });
   });
   on('GET', '/pages/{id}/labels', ({ p: [id] }) =>

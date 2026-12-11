@@ -79,8 +79,8 @@ export function SidePanel({
     const field = !focusField
       ? null
       : panel?.querySelector<HTMLElement>(
-      '[autofocus], input:not([type=hidden]):not([disabled]), textarea, select, [contenteditable=true]',
-    );
+          '[autofocus], input:not([type=hidden]):not([disabled]), textarea, select, [contenteditable=true]',
+        );
     (field ?? panel)?.focus({ preventScroll: true });
     return () => {
       if (before?.isConnected) before.focus({ preventScroll: true });
@@ -111,7 +111,9 @@ export function SidePanel({
     >
       {header ?? (
         <div className="flex items-center justify-between gap-3 border-separator border-b px-5 py-3.5">
-          <h2 className="truncate font-semibold text-[15px] text-foreground">{title}</h2>
+          <h2 className="truncate font-semibold text-[15px] text-foreground">
+            {title}
+          </h2>
           <PanelCloseButton onClose={onClose} />
         </div>
       )}

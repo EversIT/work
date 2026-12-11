@@ -225,7 +225,10 @@ export function ListPage({
     view,
     activeSprintId: activeSprint?.id,
     onOpen: (id: string) =>
-      setParam(SELECTED_ISSUE, cards.data?.cards.find((c) => c.id === id)?.key ?? null),
+      setParam(
+        SELECTED_ISSUE,
+        cards.data?.cards.find((c) => c.id === id)?.key ?? null,
+      ),
     onPeek: (id: string) => prefetchCard(qc, id),
     onMove: async (card: CardOut, stageId: string) => {
       // The card moves at once; if the server refuses, it goes back.
@@ -656,7 +659,9 @@ export function ListPage({
       {openKey && (
         <SelectedIssue
           issueKey={openKey}
-          knownId={cards.data?.cards.find((c) => c.key === openKey.toUpperCase())?.id}
+          knownId={
+            cards.data?.cards.find((c) => c.key === openKey.toUpperCase())?.id
+          }
           workspaceId={workspaceId}
           onClose={() => setParam(SELECTED_ISSUE, null)}
         />

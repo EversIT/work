@@ -40,7 +40,9 @@ export function usePageComments(pageId: string) {
   const comments = body(useListWikiPageComments(pageId).data);
   const reload = useCallback(
     () =>
-      void qc.invalidateQueries({ queryKey: getListWikiPageCommentsQueryKey(pageId) }),
+      void qc.invalidateQueries({
+        queryKey: getListWikiPageCommentsQueryKey(pageId),
+      }),
     [qc, pageId],
   );
   useLiveStream(`/api/v1/pages/${pageId}/comments/events`, reload, reload);
@@ -78,7 +80,11 @@ export function useCommentMarks(
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => setVersion((v) => v + 1));
     });
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    observer.observe(root, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
     return () => {
       observer.disconnect();
       cancelAnimationFrame(frame);
@@ -110,7 +116,9 @@ export function useCommentMarks(
       if (range) (c.id === active ? strong : marks).push(range);
     }
     setPositions((old) =>
-      old.size === next.size && [...next].every(([k, v]) => old.get(k) === v) ? old : next,
+      old.size === next.size && [...next].every(([k, v]) => old.get(k) === v)
+        ? old
+        : next,
     );
     if (registry) {
       registry.set(HIGHLIGHT, new Highlight(...marks));
@@ -149,7 +157,10 @@ export function useCommentMarks(
 
 function caretAt(x: number, y: number): { node: Node; offset: number } | null {
   const d = document as Document & {
-    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+    caretPositionFromPoint?: (
+      x: number,
+      y: number,
+    ) => { offsetNode: Node; offset: number } | null;
   };
   if (d.caretPositionFromPoint) {
     const p = d.caretPositionFromPoint(x, y);
@@ -185,10 +196,15 @@ export function SelectionCommentButton({
     const update = () => {
       const root = rootRef.current;
       const sel = document.getSelection();
-      if (!root || !sel || sel.isCollapsed || sel.rangeCount === 0) return setAt(null);
+      if (!root || !sel || sel.isCollapsed || sel.rangeCount === 0)
+        return setAt(null);
       const range = sel.getRangeAt(0);
       const text = range.toString().trim();
-      if (!text || text.length > 2000 || !root.contains(range.commonAncestorContainer))
+      if (
+        !text ||
+        text.length > 2000 ||
+        !root.contains(range.commonAncestorContainer)
+      )
         return setAt(null);
       const rect = range.getBoundingClientRect();
       setAt({ top: rect.top, left: rect.right });
@@ -225,7 +241,10 @@ export function SelectionCommentButton({
       onMouseDown={(e) => e.preventDefault()}
       onClick={take}
       className="fixed z-40 flex -translate-x-1/2 -translate-y-full items-center gap-1.5 rounded-lg border border-separator bg-overlay px-2.5 py-1.5 text-xs font-medium text-foreground shadow-lg transition hover:bg-default"
-      style={{ top: at.top - 6, left: Math.min(at.left, window.innerWidth - 80) }}
+      style={{
+        top: at.top - 6,
+        left: Math.min(at.left, window.innerWidth - 80),
+      }}
       data-testid="wiki-comment-selection"
     >
       <MessageSquarePlus size={14} className="text-accent" />
@@ -267,7 +286,9 @@ export function CommentsColumn({
   const open = top.filter((c) => !c.resolved);
   const resolved = top.filter((c) => c.resolved);
   const pos = (c: PageCommentOut) =>
-    c.quote ? (positions.get(c.id) ?? Number.MAX_SAFE_INTEGER - 1) : Number.MAX_SAFE_INTEGER;
+    c.quote
+      ? (positions.get(c.id) ?? Number.MAX_SAFE_INTEGER - 1)
+      : Number.MAX_SAFE_INTEGER;
   const sorted = [...open].sort((a, b) => {
     const pa = pos(a) < 0 ? Number.MAX_SAFE_INTEGER - 1 : pos(a);
     const pb = pos(b) < 0 ? Number.MAX_SAFE_INTEGER - 1 : pos(b);
@@ -282,10 +303,15 @@ export function CommentsColumn({
     let tries = 0;
     let frame = 0;
     const focus = () => {
-      const field = draftRef.current?.querySelector<HTMLElement>('[contenteditable="true"]');
+      const field = draftRef.current?.querySelector<HTMLElement>(
+        '[contenteditable="true"]',
+      );
       if (field) {
         field.focus();
-        draftRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        draftRef.current?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'nearest',
+        });
       } else if (tries++ < 60) frame = requestAnimationFrame(focus);
     };
     focus();
@@ -367,7 +393,9 @@ export function CommentsColumn({
             data-thread={c.id}
             onClick={() => setActive(c.id)}
             className={`flex flex-col gap-1 rounded-2xl border bg-surface p-3 shadow-xs transition ${
-              active === c.id ? 'border-accent/60 ring-4 ring-accent/10' : 'border-separator'
+              active === c.id
+                ? 'border-accent/60 ring-4 ring-accent/10'
+                : 'border-separator'
             } ${c.resolved ? 'opacity-70' : ''}`}
             data-testid="wiki-thread"
           >
@@ -384,7 +412,9 @@ export function CommentsColumn({
                 ) : (
                   <p className="text-xs text-muted">{t('wholePage')}</p>
                 )}
-                {detached && <p className="mt-1 text-xs text-muted">{t('detached')}</p>}
+                {detached && (
+                  <p className="mt-1 text-xs text-muted">{t('detached')}</p>
+                )}
               </div>
               {page.can_edit && !c.deleted && (
                 <ResolveButton comment={c} onDone={reload} />
@@ -407,7 +437,9 @@ function Quote({ text, muted }: { text: string; muted?: boolean }) {
   return (
     <span
       className={`line-clamp-2 border-l-2 pl-2 text-xs ${
-        muted ? 'border-separator text-muted line-through' : 'border-warning text-muted'
+        muted
+          ? 'border-separator text-muted line-through'
+          : 'border-warning text-muted'
       }`}
     >
       {text}
@@ -415,7 +447,13 @@ function Quote({ text, muted }: { text: string; muted?: boolean }) {
   );
 }
 
-function ResolveButton({ comment, onDone }: { comment: PageCommentOut; onDone: () => void }) {
+function ResolveButton({
+  comment,
+  onDone,
+}: {
+  comment: PageCommentOut;
+  onDone: () => void;
+}) {
   const t = useTranslations('wiki');
   const te = useTranslations('errors');
   const [busy, setBusy] = useState(false);
@@ -432,7 +470,9 @@ function ResolveButton({ comment, onDone }: { comment: PageCommentOut; onDone: (
       onPress={async () => {
         setBusy(true);
         try {
-          await resolveWikiPageComment(comment.id, { resolved: !comment.resolved });
+          await resolveWikiPageComment(comment.id, {
+            resolved: !comment.resolved,
+          });
           onDone();
         } catch (e) {
           toast.danger(serverMessage(e) ?? te(errorKind(e)));

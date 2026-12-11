@@ -32,12 +32,10 @@ import {
 import { buttonVariants } from '@/components/editor/plate/base/button';
 import { Separator } from '@/components/editor/plate/base/separator';
 
-const popoverVariants = cva(
-  'ed-pop z-50 w-auto p-1.5 outline-hidden'
-);
+const popoverVariants = cva('ed-pop z-50 w-auto p-1.5 outline-hidden');
 
 const inputVariants = cva(
-  'flex h-[28px] w-full rounded-md border-none bg-transparent px-1.5 py-1 text-base placeholder:text-pl-muted-foreground focus-visible:outline-none focus-visible:ring-transparent md:text-sm'
+  'flex h-[28px] w-full rounded-md border-none bg-transparent px-1.5 py-1 text-base placeholder:text-pl-muted-foreground focus-visible:outline-none focus-visible:ring-transparent md:text-sm',
 );
 
 export function LinkFloatingToolbar({
@@ -58,7 +56,7 @@ export function LinkFloatingToolbar({
       ],
       placement: 'bottom-start',
     }),
-    []
+    [],
   );
 
   const insertState = useFloatingLinkInsertState({
@@ -184,7 +182,7 @@ function LinkOpenButton() {
       return getLinkAttributes(editor, element);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [editor, selection]
+    [editor, selection],
   );
 
   return (

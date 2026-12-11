@@ -73,7 +73,7 @@ function TodoMarker(props: PlateElementProps) {
       <Checkbox
         className={cn(
           '-left-6 absolute top-1',
-          readOnly && 'pointer-events-none'
+          readOnly && 'pointer-events-none',
         )}
         {...checkboxProps}
       />
@@ -82,14 +82,14 @@ function TodoMarker(props: PlateElementProps) {
 }
 
 function TodoLi(
-  props: PlateElementProps & { lineBreakBadge?: React.ReactNode }
+  props: PlateElementProps & { lineBreakBadge?: React.ReactNode },
 ) {
   return (
     <li
       className={cn(
         'list-none',
         (props.element.checked as boolean) &&
-          'text-pl-muted-foreground line-through'
+          'text-pl-muted-foreground line-through',
       )}
     >
       {props.children}

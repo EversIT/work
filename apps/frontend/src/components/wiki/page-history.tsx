@@ -41,7 +41,9 @@ export function PageHistory({
   const { space } = useWikiSpaces(ctx.workspaceId, spaceKey);
   const { page, id } = usePageAt(space?.id, pageRef);
   const pageId = id ?? '';
-  const versions = body(useListWikiPageVersions(pageId, { query: { enabled: !!id } }).data);
+  const versions = body(
+    useListWikiPageVersions(pageId, { query: { enabled: !!id } }).data,
+  );
   const [selected, setSelected] = useState<number | null>(null);
   const [against, setAgainst] = useState<number | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -191,10 +193,7 @@ export function PageHistory({
                       : 'border-transparent'
                 }`}
               >
-                <RichView
-                  value={[c.node]}
-                  className={pageText}
-                />
+                <RichView value={[c.node]} className={pageText} />
               </div>
             ))}
           </div>

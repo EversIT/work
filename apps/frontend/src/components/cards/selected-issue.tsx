@@ -25,5 +25,12 @@ export function SelectedIssue({
   });
   const cardId = knownId ?? body(found.data)?.id;
   if (!cardId) return null;
-  return <IssueView cardId={cardId} workspaceId={workspaceId} variant="modal" onClose={onClose} />;
+  return (
+    <IssueView
+      cardId={cardId}
+      workspaceId={workspaceId}
+      variant="modal"
+      onClose={onClose}
+    />
+  );
 }

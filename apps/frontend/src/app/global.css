@@ -330,7 +330,9 @@ body {
 /* A page's editor wraps each block (for its drag handle): the spacing follows the block inside, so
    headings keep their room and the items of a list stay together, as in the read view. */
 .rich-prose
-  > :not(:first-child):has(> .slate-blockWrapper > :is(h1, h2, h3, h4, h5, h6)) {
+  > :not(:first-child):has(
+    > .slate-blockWrapper > :is(h1, h2, h3, h4, h5, h6)
+  ) {
   margin-top: 0;
 }
 .rich-prose
@@ -481,31 +483,75 @@ body {
 .rich-prose .rich-table:not(.slate-table) tr > :first-child {
   border-left: 1px solid var(--border);
 }
-.rich-prose .rich-table:not(.slate-table) :is(thead, tbody):not(thead ~ tbody) > tr:first-child > * {
+.rich-prose
+  .rich-table:not(.slate-table)
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > * {
   border-top: 1px solid var(--border);
 }
 /*
  * Round corners: the corner cells, and in the editor the line drawn over them (`::before`); there a
  * row starts with a narrow control cell, so the first cell is the first `.slate-td`/`.slate-th`.
  */
-.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :first-child,
-.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :first-child::before,
-.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :nth-child(1 of .slate-td, .slate-th),
-.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :nth-child(1 of .slate-td, .slate-th)::before {
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :first-child,
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :first-child::before,
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :nth-child(1 of .slate-td, .slate-th),
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :nth-child(1 of .slate-td, .slate-th)::before {
   border-top-left-radius: var(--table-radius);
 }
-.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :last-child,
-.rich-prose .rich-table :is(thead, tbody):not(thead ~ tbody) > tr:first-child > :last-child::before {
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :last-child,
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :last-child::before {
   border-top-right-radius: var(--table-radius);
 }
 .rich-prose .rich-table tbody:last-of-type > tr:last-child > :first-child,
-.rich-prose .rich-table tbody:last-of-type > tr:last-child > :first-child::before,
-.rich-prose .rich-table tbody:last-of-type > tr:last-child > :nth-child(1 of .slate-td, .slate-th),
-.rich-prose .rich-table tbody:last-of-type > tr:last-child > :nth-child(1 of .slate-td, .slate-th)::before {
+.rich-prose
+  .rich-table
+  tbody:last-of-type
+  > tr:last-child
+  > :first-child::before,
+.rich-prose
+  .rich-table
+  tbody:last-of-type
+  > tr:last-child
+  > :nth-child(1 of .slate-td, .slate-th),
+.rich-prose
+  .rich-table
+  tbody:last-of-type
+  > tr:last-child
+  > :nth-child(1 of .slate-td, .slate-th)::before {
   border-bottom-left-radius: var(--table-radius);
 }
 .rich-prose .rich-table tbody:last-of-type > tr:last-child > :last-child,
-.rich-prose .rich-table tbody:last-of-type > tr:last-child > :last-child::before {
+.rich-prose
+  .rich-table
+  tbody:last-of-type
+  > tr:last-child
+  > :last-child::before {
   border-bottom-right-radius: var(--table-radius);
 }
 /*
@@ -527,7 +573,19 @@ body {
 .rich-prose .hljs-type {
   color: #d73a49;
 }
-.rich-prose :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-variable) {
+.rich-prose
+  :is(
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-literal,
+    .hljs-meta,
+    .hljs-number,
+    .hljs-operator,
+    .hljs-selector-attr,
+    .hljs-selector-class,
+    .hljs-selector-id,
+    .hljs-variable
+  ) {
   color: #005cc5;
 }
 .rich-prose :is(.hljs-built_in, .hljs-symbol) {
@@ -536,7 +594,8 @@ body {
 .rich-prose :is(.hljs-comment, .hljs-code, .hljs-formula) {
   color: #6a737d;
 }
-.rich-prose :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+.rich-prose
+  :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
   color: #22863a;
 }
 .rich-prose :is(.hljs-regexp, .hljs-string) {
@@ -545,16 +604,39 @@ body {
 .rich-prose :is(.hljs-title, .hljs-section) {
   color: #6f42c1;
 }
-:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-keyword, .hljs-doctag, .hljs-template-tag, .hljs-template-variable, .hljs-type) {
+:is(.dark, [data-theme='dark'])
+  .rich-prose
+  :is(
+    .hljs-keyword,
+    .hljs-doctag,
+    .hljs-template-tag,
+    .hljs-template-variable,
+    .hljs-type
+  ) {
   color: #ee6960;
 }
-:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-attr, .hljs-attribute, .hljs-literal, .hljs-meta, .hljs-number, .hljs-operator, .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-variable) {
+:is(.dark, [data-theme='dark'])
+  .rich-prose
+  :is(
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-literal,
+    .hljs-meta,
+    .hljs-number,
+    .hljs-operator,
+    .hljs-selector-attr,
+    .hljs-selector-class,
+    .hljs-selector-id,
+    .hljs-variable
+  ) {
   color: #6596cf;
 }
 :is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-built_in, .hljs-symbol) {
   color: #c3854e;
 }
-:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+:is(.dark, [data-theme='dark'])
+  .rich-prose
+  :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
   color: #36a84f;
 }
 :is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-regexp, .hljs-string) {
@@ -616,4 +698,3 @@ body {
 .collaboration-carets__label::after {
   content: attr(data-name);
 }
-

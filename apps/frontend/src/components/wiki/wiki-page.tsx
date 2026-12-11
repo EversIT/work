@@ -42,7 +42,12 @@ import { useWorkspaceCtx } from '../shell/workspace-context';
 import { useCreatePage } from './create-page';
 import { RestrictionsDialog } from './restrictions-dialog';
 import { SpaceAvatar } from './space-avatar';
-import { pageEndpoints, refreshWiki, usePageAt, useWikiSpaces } from './wiki-api';
+import {
+  pageEndpoints,
+  refreshWiki,
+  usePageAt,
+  useWikiSpaces,
+} from './wiki-api';
 import { PageAttachments, PageLabels, useAttachUpload } from './page-extras';
 import {
   CommentsColumn,
@@ -79,11 +84,15 @@ export function WikiPage({
   const editing = search.get('edit') === '1' && !!page?.can_edit;
   // As in Confluence, the address ends in the page's current title (also after a rename).
   const pathname = usePathname();
-  const canonical = page ? routes.wikiPage(spaceKey, page.number, page.title) : null;
+  const canonical = page
+    ? routes.wikiPage(spaceKey, page.number, page.title)
+    : null;
   useEffect(() => {
     if (canonical && pathname !== canonical) {
       // The query as it is now (`?edit=1` may have been set a moment ago), not as last rendered.
-      router.replace(`${canonical}${window.location.search}`, { scroll: false });
+      router.replace(`${canonical}${window.location.search}`, {
+        scroll: false,
+      });
     }
   }, [canonical, pathname, router]);
   const pageTitle = page?.title;
@@ -154,17 +163,30 @@ function PageLayout({
   const outline = headings(page.body);
   const viewRef = useRef<HTMLDivElement>(null);
   const { comments, reload } = usePageComments(page.id);
-  const threads = useMemo(() => (comments ?? []).filter((c) => !c.parent_id), [comments]);
+  const threads = useMemo(
+    () => (comments ?? []).filter((c) => !c.parent_id),
+    [comments],
+  );
   const [draft, setDraft] = useState<Draft | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
-  const positions = useCommentMarks(viewRef, threads, active, setActive, !editing);
+  const positions = useCommentMarks(
+    viewRef,
+    threads,
+    active,
+    setActive,
+    !editing,
+  );
   // A page just made starts with the choice of a template, where its text will be.
-  const choosing = editing && search.get('new') === '1' && isEmptyDoc(page.body);
+  const choosing =
+    editing && search.get('new') === '1' && isEmptyDoc(page.body);
   const startWriting = () =>
-    router.replace(`${routes.wikiPage(spaceKey, page.number, page.title)}?edit=1`, {
-      scroll: false,
-    });
+    router.replace(
+      `${routes.wikiPage(spaceKey, page.number, page.title)}?edit=1`,
+      {
+        scroll: false,
+      },
+    );
   const openCount = threads.filter((c) => !c.resolved && !c.deleted).length;
 
   const column = (
@@ -210,7 +232,8 @@ function PageLayout({
             onComment={(d) => {
               setDraft(d);
               setActive(null);
-              if (window.matchMedia('(max-width: 1023px)').matches) setPanel(true);
+              if (window.matchMedia('(max-width: 1023px)').matches)
+                setPanel(true);
             }}
           />
         )}
@@ -239,7 +262,9 @@ function PageLayout({
             <MessageSquare size={16} className="text-accent" />
             {t('comments')}
             {openCount > 0 && (
-              <span className="rounded-full bg-default px-1.5 text-xs">{openCount}</span>
+              <span className="rounded-full bg-default px-1.5 text-xs">
+                {openCount}
+              </span>
             )}
           </button>
           <SidePanel
@@ -278,7 +303,10 @@ function Breadcrumbs({
         href={routes.wikiSpace(spaceKey)}
         className="flex min-w-0 items-center gap-2 rounded-lg py-0.5 pr-1.5 hover:text-foreground"
       >
-        <SpaceAvatar spaceKey={spaceKey} className="size-5 rounded-md text-[7px]" />
+        <SpaceAvatar
+          spaceKey={spaceKey}
+          className="size-5 rounded-md text-[7px]"
+        />
         <span className="truncate">{spaceName}</span>
       </Link>
       {page.ancestors.map((a) => (
@@ -465,9 +493,7 @@ function Header({
                 aria-label={t('more')}
                 onAction={(key) => {
                   if (key === 'history')
-                    router.push(
-                      routes.wikiHistory(spaceKey, page.number),
-                    );
+                    router.push(routes.wikiHistory(spaceKey, page.number));
                   else if (key === 'child') void createPage.create(page.id);
                   else if (key === 'delete') void moveToTrash();
                   else if (key === 'restrictions') setDialog('restrictions');
@@ -537,11 +563,14 @@ function Header({
             {fullName(author)}
           </span>
         )}
-        <span data-testid="wiki-meta" title={t('meta', {
+        <span
+          data-testid="wiki-meta"
+          title={t('meta', {
             version: page.version,
             when: relativeTime(page.updated_at, locale),
             who: author ? fullName(author) : '—',
-          })}>
+          })}
+        >
           {t('updated', { when: relativeTime(page.updated_at, locale) })}
         </span>
         <span className="rounded-full bg-default px-2 py-0.5 text-xs font-medium">
@@ -634,39 +663,46 @@ function Outline({ items }: { items: { level: number; text: string }[] }) {
       setActive(current);
     };
     update();
-    document.addEventListener('scroll', update, { capture: true, passive: true });
-    return () => document.removeEventListener('scroll', update, { capture: true });
+    document.addEventListener('scroll', update, {
+      capture: true,
+      passive: true,
+    });
+    return () =>
+      document.removeEventListener('scroll', update, { capture: true });
   }, [items]);
   const top = Math.min(...items.map((h) => h.level));
   return (
     <nav
-        aria-label={t('onThisPage')}
-        className="flex flex-col gap-0.5 text-sm"
-        data-testid="wiki-outline"
-      >
-        <p className="pb-2 text-xs font-semibold uppercase tracking-wider text-muted">
-          {t('onThisPage')}
-        </p>
-        <div className="flex flex-col border-l border-border">
-          {items.map((h, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() =>
-                headingElements()[i]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-              }
-              aria-current={i === active ? 'location' : undefined}
-              className={`-ml-px truncate border-l-2 py-1 pr-2 text-left transition ${
-                i === active
-                  ? 'border-accent font-medium text-accent'
-                  : 'border-transparent text-muted hover:border-border hover:text-foreground'
-              }`}
-              style={{ paddingLeft: 12 + (Math.min(h.level - top, 3)) * 12 }}
-            >
-              {h.text}
-            </button>
-          ))}
-        </div>
-      </nav>
+      aria-label={t('onThisPage')}
+      className="flex flex-col gap-0.5 text-sm"
+      data-testid="wiki-outline"
+    >
+      <p className="pb-2 text-xs font-semibold uppercase tracking-wider text-muted">
+        {t('onThisPage')}
+      </p>
+      <div className="flex flex-col border-l border-border">
+        {items.map((h, i) => (
+          <button
+            key={i}
+            type="button"
+            onClick={() =>
+              headingElements()[i]?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              })
+            }
+            aria-current={i === active ? 'location' : undefined}
+            className={`-ml-px truncate border-l-2 py-1 pr-2 text-left transition ${
+              i === active
+                ? 'border-accent font-medium text-accent'
+                : 'border-transparent text-muted hover:border-border hover:text-foreground'
+            }`}
+            style={{ paddingLeft: 12 + Math.min(h.level - top, 3) * 12 }}
+          >
+            {h.text}
+          </button>
+        ))}
+      </div>
+    </nav>
   );
 }

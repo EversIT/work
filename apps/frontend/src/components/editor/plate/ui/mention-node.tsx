@@ -33,7 +33,7 @@ import {
 export function MentionElement(
   props: PlateElementProps<TMentionElement> & {
     prefix?: string;
-  }
+  },
 ) {
   const { element } = props;
   const selected = useSelected();
@@ -50,7 +50,7 @@ export function MentionElement(
         selected && focused && 'ring-2 ring-pl-ring',
         element.children[0][KEYS.bold] === true && 'font-bold',
         element.children[0][KEYS.italic] === true && 'italic',
-        element.children[0][KEYS.underline] === true && 'underline'
+        element.children[0][KEYS.underline] === true && 'underline',
       )}
       attributes={{
         ...props.attributes,
@@ -88,7 +88,7 @@ function avatarColor(id: string) {
 
 /** What is typed after `@`: offers the project's people; choosing one inserts the mention. */
 export function MentionInputElement(
-  props: PlateElementProps<TComboboxInputElement>
+  props: PlateElementProps<TComboboxInputElement>,
 ) {
   const { editor, element } = props;
   const t = useTranslations('editor');
@@ -110,7 +110,10 @@ export function MentionInputElement(
           @<InlineComboboxInput />
         </span>
 
-        <InlineComboboxContent className="my-1.5 w-[280px]" data-testid="mention-list">
+        <InlineComboboxContent
+          className="my-1.5 w-[280px]"
+          data-testid="mention-list"
+        >
           <InlineComboboxEmpty>{t('noPeople')}</InlineComboboxEmpty>
 
           <InlineComboboxGroup>

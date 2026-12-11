@@ -474,7 +474,8 @@ export function IssueView({
                       try {
                         await putCardSprint(card.id, {
                           list_id: primary.list_id,
-                          sprint_id: !v[0] || v[0] === '__backlog' ? null : v[0],
+                          sprint_id:
+                            !v[0] || v[0] === '__backlog' ? null : v[0],
                         });
                         await invalidateCards(qc);
                       } catch (e) {

@@ -2,7 +2,15 @@
 
 import { Button, Chip, Label, Radio, RadioGroup, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Globe, Info, LayoutTemplate, Lock, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
+import {
+  Globe,
+  Info,
+  LayoutTemplate,
+  Lock,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { notFound, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -28,12 +36,23 @@ import { useWorkspaceCtx } from '../shell/workspace-context';
 import { UserAvatar } from '../shell/user-avatar';
 import { confirmAction } from '../ui/confirm-bar';
 import { SimpleSelect, TextAreaInput, TextInput } from '../ui/inputs';
-import { EditScope, Panel, SettingsRow, Stagger, UnsavedBar, nth } from '../ui/settings';
+import {
+  EditScope,
+  Panel,
+  SettingsRow,
+  Stagger,
+  UnsavedBar,
+  nth,
+} from '../ui/settings';
 import { refreshWiki, useWikiSpaces } from './wiki-api';
 
 const SECTIONS = ['details', 'permissions', 'templates'] as const;
 type Section = (typeof SECTIONS)[number];
-const ICON = { details: Info, permissions: ShieldCheck, templates: LayoutTemplate } as const;
+const ICON = {
+  details: Info,
+  permissions: ShieldCheck,
+  templates: LayoutTemplate,
+} as const;
 const ROLES = ['viewer', 'member', 'admin'];
 
 /**
@@ -169,7 +188,9 @@ function Details({ space }: { space: WikiSpaceOut }) {
           </code>
         </SettingsRow>
         <SettingsRow label={t('created')}>
-          <p className="text-sm">{formatDate(space.created_at, locale, true)}</p>
+          <p className="text-sm">
+            {formatDate(space.created_at, locale, true)}
+          </p>
         </SettingsRow>
       </Panel>
 
@@ -182,9 +203,12 @@ function Details({ space }: { space: WikiSpaceOut }) {
               isPending={del.isPending}
               onPress={async () => {
                 if (
-                  !(await confirmAction(t('confirmDelete', { name: space.name }), {
-                    action: t('deleteButton'),
-                  }))
+                  !(await confirmAction(
+                    t('confirmDelete', { name: space.name }),
+                    {
+                      action: t('deleteButton'),
+                    },
+                  ))
                 )
                   return;
                 try {
@@ -201,7 +225,12 @@ function Details({ space }: { space: WikiSpaceOut }) {
           </SettingsRow>
         </Panel>
       )}
-      <UnsavedBar show={dirty} pending={update.isPending} onSave={save} onDiscard={discard} />
+      <UnsavedBar
+        show={dirty}
+        pending={update.isPending}
+        onSave={save}
+        onDiscard={discard}
+      />
     </div>
   );
 }
@@ -213,7 +242,9 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
   const fail = useFail();
   const ctx = useWorkspaceCtx();
   const members = useMembers(ctx.workspace?.project_id);
-  const grantsQ = useListWikiSpaceGrants(space.id, { query: { enabled: space.can_admin } });
+  const grantsQ = useListWikiSpaceGrants(space.id, {
+    query: { enabled: space.can_admin },
+  });
   const grants = body(grantsQ.data) ?? [];
   const update = useUpdateWikiSpace();
   const put = usePutWikiSpaceGrant();
@@ -226,14 +257,22 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
     await grantsQ.refetch();
   };
   const byId = new Map(members.map((m) => [m.user_id, m]));
-  const admins = members.filter((m) => m.role === 'admin' || m.role === 'owner');
+  const admins = members.filter(
+    (m) => m.role === 'admin' || m.role === 'owner',
+  );
   const granted = grants
     .map((g) => ({ g, m: byId.get(g.user_id) }))
     .filter((x) => !!x.m && !admins.some((a) => a.user_id === x.g.user_id));
   const candidates = members.filter(
-    (m) => !admins.some((a) => a.user_id === m.user_id) && !grants.some((g) => g.user_id === m.user_id),
+    (m) =>
+      !admins.some((a) => a.user_id === m.user_id) &&
+      !grants.some((g) => g.user_id === m.user_id),
   );
-  const roleSelect = (value: string | null, onChange: (v: string | null) => void, hideLabel = false) => (
+  const roleSelect = (
+    value: string | null,
+    onChange: (v: string | null) => void,
+    hideLabel = false,
+  ) => (
     <SimpleSelect
       hideLabel={hideLabel}
       label={tr('role')}
@@ -258,7 +297,10 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
             value={space.access_type}
             onChange={async (v) => {
               try {
-                await update.mutateAsync({ id: space.id, data: { access_type: v } });
+                await update.mutateAsync({
+                  id: space.id,
+                  data: { access_type: v },
+                });
                 await refresh();
                 toast.success(t('saved'));
               } catch (e) {
@@ -285,7 +327,9 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
                       <Icon size={14} />
                       {t(`access.${v}.title`)}
                     </Label>
-                    <p className="text-xs text-muted">{t(`access.${v}.help`)}</p>
+                    <p className="text-xs text-muted">
+                      {t(`access.${v}.help`)}
+                    </p>
                   </Radio.Content>
                 </Radio>
               );
@@ -301,7 +345,12 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
               <Panel.Title>{t('people')}</Panel.Title>
               <Panel.Description>{t('peopleHelp')}</Panel.Description>
             </div>
-            <Button size="sm" variant="secondary" onPress={() => setInviting(true)} data-testid="wiki-invite-guest">
+            <Button
+              size="sm"
+              variant="secondary"
+              onPress={() => setInviting(true)}
+              data-testid="wiki-invite-guest"
+            >
               <UserPlus size={14} />
               {t('inviteGuest')}
             </Button>
@@ -324,7 +373,10 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
           />
           <Stagger as="ul" className="divide-y divide-separator">
             {space.access_type === 'public' && (
-              <li style={nth(0)} className="flex items-center gap-3 px-5 py-3 text-sm">
+              <li
+                style={nth(0)}
+                className="flex items-center gap-3 px-5 py-3 text-sm"
+              >
                 <span className="flex size-8 items-center justify-center rounded-full bg-default text-muted">
                   <Globe size={14} />
                 </span>
@@ -335,7 +387,11 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
               </li>
             )}
             {admins.map((m, i) => (
-              <li key={m.user_id} style={nth(i + 1)} className="flex items-center gap-3 px-5 py-3">
+              <li
+                key={m.user_id}
+                style={nth(i + 1)}
+                className="flex items-center gap-3 px-5 py-3"
+              >
                 <UserAvatar user={m} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{fullName(m)}</p>
@@ -364,7 +420,11 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
                     async (v) => {
                       if (!v) return;
                       try {
-                        await put.mutateAsync({ id: space.id, userId: g.user_id, data: { role: v } });
+                        await put.mutateAsync({
+                          id: space.id,
+                          userId: g.user_id,
+                          data: { role: v },
+                        });
                         await refresh();
                       } catch (e) {
                         fail(e);
@@ -380,7 +440,10 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
                   aria-label={t('remove')}
                   onPress={async () => {
                     try {
-                      await del.mutateAsync({ id: space.id, userId: g.user_id });
+                      await del.mutateAsync({
+                        id: space.id,
+                        userId: g.user_id,
+                      });
                       await refresh();
                     } catch (e) {
                       fail(e);
@@ -399,7 +462,10 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
                   label={t('addPerson')}
                   value={pick}
                   onChange={setPick}
-                  options={candidates.map((m) => ({ value: m.user_id, label: fullName(m) }))}
+                  options={candidates.map((m) => ({
+                    value: m.user_id,
+                    label: fullName(m),
+                  }))}
                   testId="wiki-grant-person"
                 />
               </div>
@@ -479,9 +545,12 @@ function Templates({ space }: { space: WikiSpaceOut }) {
                   aria-label={t('deleteTemplate')}
                   onPress={async () => {
                     if (
-                      !(await confirmAction(t('confirmDeleteTemplate', { name: tpl.name }), {
-                        action: t('deleteTemplate'),
-                      }))
+                      !(await confirmAction(
+                        t('confirmDeleteTemplate', { name: tpl.name }),
+                        {
+                          action: t('deleteTemplate'),
+                        },
+                      ))
                     )
                       return;
                     try {

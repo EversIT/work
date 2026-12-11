@@ -1,7 +1,13 @@
 'use client';
 
 import { Button, Chip } from '@heroui/react';
-import { FolderTree, Globe, LayoutTemplate, Lock, Settings } from 'lucide-react';
+import {
+  FolderTree,
+  Globe,
+  LayoutTemplate,
+  Lock,
+  Settings,
+} from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -36,10 +42,16 @@ export function WikiSettings({ segment }: { segment?: string }) {
     label: t(`nav.${s}`),
     testId: `wiki-settings-${s}`,
   });
-  const groups: NavGroup[] = [{ label: ta('wiki.name'), items: [item('spaces'), item('templates')] }];
+  const groups: NavGroup[] = [
+    { label: ta('wiki.name'), items: [item('spaces'), item('templates')] },
+  ];
   return (
     <SettingsShell
-      back={{ href: routes.wiki(), label: t('backToWiki'), testId: 'back-to-wiki' }}
+      back={{
+        href: routes.wiki(),
+        label: t('backToWiki'),
+        testId: 'back-to-wiki',
+      }}
       identity={{
         initials: 'W',
         name: ctx.workspace?.name ?? '…',
@@ -69,7 +81,9 @@ function Spaces() {
       <Panel.Header>
         <div>
           <Panel.Title>{t('spaces')}</Panel.Title>
-          <Panel.Description>{t('spacesCount', { count: spaces.length })}</Panel.Description>
+          <Panel.Description>
+            {t('spacesCount', { count: spaces.length })}
+          </Panel.Description>
         </div>
         <Button size="sm" onPress={() => setCreating(true)}>
           {t('newSpace')}
@@ -77,18 +91,33 @@ function Spaces() {
       </Panel.Header>
       <Stagger as="ul" className="divide-y divide-separator">
         {spaces.map((s, i) => (
-          <li key={s.id} style={nth(i)} className="flex items-center gap-3 px-5 py-3">
+          <li
+            key={s.id}
+            style={nth(i)}
+            className="flex items-center gap-3 px-5 py-3"
+          >
             <SpaceAvatar spaceKey={s.key} className="size-9 text-xs" />
             <div className="min-w-0 flex-1">
-              <Link href={routes.wikiSpace(s.key)} className="truncate text-sm font-medium hover:underline">
+              <Link
+                href={routes.wikiSpace(s.key)}
+                className="truncate text-sm font-medium hover:underline"
+              >
                 {s.name}
               </Link>
-              <p className="truncate text-xs text-muted">{s.description || s.key}</p>
+              <p className="truncate text-xs text-muted">
+                {s.description || s.key}
+              </p>
             </div>
             <Chip size="sm">
-              {s.access_type === 'private' ? <Lock size={12} /> : <Globe size={12} />}
+              {s.access_type === 'private' ? (
+                <Lock size={12} />
+              ) : (
+                <Globe size={12} />
+              )}
               <Chip.Label>
-                {t(`access.${s.access_type === 'private' ? 'private' : 'public'}.short`)}
+                {t(
+                  `access.${s.access_type === 'private' ? 'private' : 'public'}.short`,
+                )}
               </Chip.Label>
             </Chip>
             {s.can_admin && (
@@ -103,7 +132,11 @@ function Spaces() {
           </li>
         ))}
       </Stagger>
-      <CreateWikiSpaceDialog workspaceId={ctx.workspaceId} isOpen={creating} onClose={() => setCreating(false)} />
+      <CreateWikiSpaceDialog
+        workspaceId={ctx.workspaceId}
+        isOpen={creating}
+        onClose={() => setCreating(false)}
+      />
     </Panel>
   );
 }

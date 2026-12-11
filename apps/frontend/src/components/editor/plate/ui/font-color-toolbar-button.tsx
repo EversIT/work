@@ -83,12 +83,12 @@ export function FontColorToolbarButton({
 
   const selectionDefined = useEditorSelector(
     (editor) => !!editor.selection,
-    []
+    [],
   );
 
   const color = useEditorSelector(
     (editor) => editor.api.mark(nodeType) as string,
-    [nodeType]
+    [nodeType],
   );
 
   const [selectedColor, setSelectedColor] = React.useState<string>();
@@ -105,7 +105,7 @@ export function FontColorToolbarButton({
       const filtered = prev
         .filter((c) => c !== normalized)
         .filter(
-          (c) => !DEFAULT_COLORS.some((dc) => normalizeColor(dc.value) === c)
+          (c) => !DEFAULT_COLORS.some((dc) => normalizeColor(dc.value) === c),
         );
 
       return [normalized, ...filtered].slice(0, 30);
@@ -119,7 +119,7 @@ export function FontColorToolbarButton({
       const newColors = normalized
         .filter((c) => !existingSet.has(c))
         .filter(
-          (c) => !DEFAULT_COLORS.some((dc) => normalizeColor(dc.value) === c)
+          (c) => !DEFAULT_COLORS.some((dc) => normalizeColor(dc.value) === c),
         );
 
       return [...newColors, ...prev].slice(0, 30);
@@ -148,7 +148,7 @@ export function FontColorToolbarButton({
         }
       }
     },
-    [open, editor, nodeType, appendColors, selectedColor, recordColorUsage]
+    [open, editor, nodeType, appendColors, selectedColor, recordColorUsage],
   );
 
   const updateColor = React.useCallback(
@@ -161,7 +161,7 @@ export function FontColorToolbarButton({
         editor.tf.addMarks({ [nodeType]: value });
       }
     },
-    [editor, nodeType]
+    [editor, nodeType],
   );
 
   const updateColorAndClose = React.useCallback(
@@ -169,7 +169,7 @@ export function FontColorToolbarButton({
       updateColor(value);
       onToggle();
     },
-    [onToggle, updateColor]
+    [onToggle, updateColor],
   );
 
   const clearColor = React.useCallback(() => {
@@ -278,7 +278,7 @@ const ColorPicker = React.memo(
     prev.colors === next.colors &&
     prev.colorsQueue === next.colorsQueue &&
     prev.customColors === next.customColors &&
-    prev.updatedColor === next.updatedColor
+    prev.updatedColor === next.updatedColor,
 );
 
 function ColorCustom({
@@ -312,14 +312,14 @@ function ColorCustom({
         .filter(
           (c) =>
             !DEFAULT_COLORS.some(
-              (dc) => normalizeColor(dc.value) === normalizeColor(c)
-            )
+              (dc) => normalizeColor(dc.value) === normalizeColor(c),
+            ),
         )
         .filter(
           (c) =>
             !DEFAULT_CUSTOM_COLORS.some(
-              (dc) => normalizeColor(dc.value) === normalizeColor(c)
-            )
+              (dc) => normalizeColor(dc.value) === normalizeColor(c),
+            ),
         )
         .map((c) => ({
           isBrightColor: computeIsBrightColor(c),
@@ -328,23 +328,23 @@ function ColorCustom({
         }))
         .slice(
           0,
-          MAX_CUSTOM_COLORS - customColors.length - (updatedColor ? 1 : 0)
+          MAX_CUSTOM_COLORS - customColors.length - (updatedColor ? 1 : 0),
         ),
-    [colorsQueue, customColors, updatedColor]
+    [colorsQueue, customColors, updatedColor],
   );
 
   const isColorInCollections = React.useCallback(
     (targetColor: string) =>
       colors.some(
-        (c) => normalizeColor(c.value) === normalizeColor(targetColor)
+        (c) => normalizeColor(c.value) === normalizeColor(targetColor),
       ) ||
       customColors.some(
-        (c) => normalizeColor(c.value) === normalizeColor(targetColor)
+        (c) => normalizeColor(c.value) === normalizeColor(targetColor),
       ) ||
       fullCustomColors.some(
-        (c) => normalizeColor(c.value) === normalizeColor(targetColor)
+        (c) => normalizeColor(c.value) === normalizeColor(targetColor),
       ),
-    [colors, customColors, fullCustomColors]
+    [colors, customColors, fullCustomColors],
   );
 
   const customColor = React.useMemo(() => {
@@ -368,19 +368,19 @@ function ColorCustom({
             ...fullCustomColors,
           ]
         : [...customColors, ...fullCustomColors],
-    [customColor, fullCustomColors, customColors]
+    [customColor, fullCustomColors, customColors],
   );
 
   const updateCustomColorDebounced = React.useMemo(
     () => debounce((value: string) => updateCustomColor(value), 100),
-    [updateCustomColor]
+    [updateCustomColor],
   );
 
   React.useEffect(
     () => () => {
       updateCustomColorDebounced.cancel();
     },
-    [updateCustomColorDebounced]
+    [updateCustomColorDebounced],
   );
 
   return (
@@ -407,7 +407,7 @@ function ColorCustom({
                 size: 'icon',
                 variant: 'outline',
               }),
-              'flex size-8 items-center justify-center rounded-full'
+              'flex size-8 items-center justify-center rounded-full',
             )}
             onSelect={(e) => {
               e.preventDefault();
@@ -441,7 +441,7 @@ function ColorInput({
           }>,
           {
             onClick: () => inputRef.current?.click(),
-          }
+          },
         );
       })}
       <input
@@ -485,7 +485,7 @@ function ColorDropdownMenuItem({
         }),
         'my-1 flex size-6 items-center justify-center rounded-full border border-pl-muted border-solid p-0 transition-all hover:scale-125',
         !isBrightColor && 'border-transparent text-white',
-        className
+        className,
       )}
       style={{ backgroundColor: value }}
       onSelect={(e) => {
@@ -523,7 +523,7 @@ export function ColorDropdownMenuItems({
     <div
       className={cn(
         'grid grid-cols-[repeat(10,1fr)] place-items-center gap-x-1',
-        className
+        className,
       )}
       {...props}
     >

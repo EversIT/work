@@ -868,7 +868,9 @@ pub async fn set_card_stage(
         .fetch_optional(&s.db)
         .await?;
         if let Some((f, t)) = blocked {
-            return Err(bad(format!("the workflow does not allow moving from \"{f}\" to \"{t}\"")));
+            return Err(bad(format!(
+                "the workflow does not allow moving from \"{f}\" to \"{t}\""
+            )));
         }
     }
     sqlx::query(

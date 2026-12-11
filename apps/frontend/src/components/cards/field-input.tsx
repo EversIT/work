@@ -157,7 +157,13 @@ export function FieldInput({
             multiple={field.multiple || field.type === 'label'}
             options={options}
             onChange={(v) =>
-              onChange(v.length === 0 ? null : field.multiple || field.type === 'label' ? v : v[0])
+              onChange(
+                v.length === 0
+                  ? null
+                  : field.multiple || field.type === 'label'
+                    ? v
+                    : v[0],
+              )
             }
           />
         );
@@ -195,7 +201,9 @@ export function FieldInput({
             multiple={field.multiple}
             options={options}
             empty={field.is_assignee ? t('unassigned') : undefined}
-            onChange={(v) => onChange(v.length === 0 ? null : field.multiple ? v : v[0])}
+            onChange={(v) =>
+              onChange(v.length === 0 ? null : field.multiple ? v : v[0])
+            }
           />
         );
       return field.multiple ? (

@@ -16,7 +16,7 @@ export function LinkElement(props: PlateElementProps<TLinkElement>) {
       {...props}
       as="a"
       className={cn(
-        'font-medium text-pl-primary underline decoration-pl-primary/40 underline-offset-4 hover:decoration-pl-primary'
+        'font-medium text-pl-primary underline decoration-pl-primary/40 underline-offset-4 hover:decoration-pl-primary',
       )}
       attributes={{
         ...props.attributes,

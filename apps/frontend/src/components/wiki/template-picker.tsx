@@ -24,7 +24,10 @@ import {
 } from '../../api/generated/wiki/wiki';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import type { Doc } from '../../lib/rich';
-import { builtInTemplates, type BuiltInTemplate } from '../../lib/wiki-templates';
+import {
+  builtInTemplates,
+  type BuiltInTemplate,
+} from '../../lib/wiki-templates';
 import { confirmAction } from '../ui/confirm-bar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 
@@ -60,7 +63,10 @@ export function TemplatePicker({
     try {
       const saved = body(await updateWikiPage(page.id, { body: doc }));
       if (saved)
-        qc.setQueryData(getGetWikiPageQueryKey(page.id), { status: 200, data: saved });
+        qc.setQueryData(getGetWikiPageQueryKey(page.id), {
+          status: 200,
+          data: saved,
+        });
       onDone();
     } catch (e) {
       toast.danger(serverMessage(e) ?? te(errorKind(e)));
@@ -120,11 +126,17 @@ export function TemplatePicker({
                 onRemove={
                   tpl.created_by === ctx.me?.id || page.can_admin
                     ? async () => {
-                        if (!(await confirmAction(t('confirmDeleteTemplate', { name: tpl.name }))))
+                        if (
+                          !(await confirmAction(
+                            t('confirmDeleteTemplate', { name: tpl.name }),
+                          ))
+                        )
                           return;
                         await deleteWikiPageTemplate(tpl.id);
                         await qc.invalidateQueries({
-                          queryKey: getListWikiPageTemplatesQueryKey(page.space_id),
+                          queryKey: getListWikiPageTemplatesQueryKey(
+                            page.space_id,
+                          ),
                         });
                       }
                     : undefined
@@ -169,11 +181,15 @@ function Card({
         className="flex h-full w-full items-start gap-3 rounded-2xl border border-separator bg-surface p-3.5 text-left shadow-xs transition hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-md disabled:opacity-60"
         data-testid={testId}
       >
-        <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tone}`}>
+        <span
+          className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${tone}`}
+        >
           {icon}
         </span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-sm font-semibold text-foreground">{name}</span>
+          <span className="truncate text-sm font-semibold text-foreground">
+            {name}
+          </span>
           <span className="line-clamp-2 text-xs text-muted">{description}</span>
         </span>
       </button>

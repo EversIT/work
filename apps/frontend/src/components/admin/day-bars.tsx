@@ -57,7 +57,13 @@ export function DayBars({
           const h = v === 0 ? 0 : Math.max(2, (v / max) * (height - 2));
           return (
             <g key={days[i]} onPointerEnter={() => setHover(i)}>
-              <rect x={i * w} y={0} width={w} height={height} fill="transparent" />
+              <rect
+                x={i * w}
+                y={0}
+                width={w}
+                height={height}
+                fill="transparent"
+              />
               {h > 0 && (
                 <rect
                   x={i * w + w * 0.15}

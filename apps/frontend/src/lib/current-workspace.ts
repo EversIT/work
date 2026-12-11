@@ -35,5 +35,9 @@ function subscribe(onChange: () => void) {
 }
 
 export function useRememberedWorkspace(): string | undefined {
-  return useSyncExternalStore(subscribe, readRememberedWorkspace, () => undefined);
+  return useSyncExternalStore(
+    subscribe,
+    readRememberedWorkspace,
+    () => undefined,
+  );
 }

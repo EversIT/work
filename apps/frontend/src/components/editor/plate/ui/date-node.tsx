@@ -27,7 +27,7 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
   const trigger = (
     <span
       className={cn(
-        'w-fit cursor-pointer rounded-md border border-separator bg-surface-secondary px-1.5 py-px text-[0.92em] text-foreground transition-colors hover:border-accent/50 hover:bg-accent-soft'
+        'w-fit cursor-pointer rounded-md border border-separator bg-surface-secondary px-1.5 py-px text-[0.92em] text-foreground transition-colors hover:border-accent/50 hover:bg-accent-soft',
       )}
       contentEditable={false}
       draggable
@@ -62,7 +62,7 @@ export function DateElement(props: PlateElementProps<TDateElement>) {
 
                 editor.tf.setNodes(
                   { date: formatDateValue(date), rawDate: undefined },
-                  { at: element }
+                  { at: element },
                 );
               }}
               mode="single"

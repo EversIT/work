@@ -24,12 +24,16 @@ function setup() {
     },
     events: '/nowhere',
   };
-  const client = new CollabClient(endpoints, () => [{ type: 'p', children: [{ text: '' }] }], {
-    onStatus: () => undefined,
-    onReset: () => undefined,
-    onLocalChange: () => undefined,
-    onPeers: (p) => peers.push(p),
-  });
+  const client = new CollabClient(
+    endpoints,
+    () => [{ type: 'p', children: [{ text: '' }] }],
+    {
+      onStatus: () => undefined,
+      onReset: () => undefined,
+      onLocalChange: () => undefined,
+      onPeers: (p) => peers.push(p),
+    },
+  );
   const event = (ev: object) =>
     client['onEvent'](JSON.stringify({ t: 'presence', ...ev }));
   return { client, sent, peers, event };
@@ -94,10 +98,19 @@ describe('CollabClient presence', () => {
     client.stop();
   });
 
-  it('turns carets of others into the editor\'s form', () => {
+  it("turns carets of others into the editor's form", () => {
     const { client, event } = setup();
-    const pos = { type: { client: 1, clock: 2 }, tname: null, item: null, assoc: 0 };
-    event({ client: 5, user: { id: ADA, name: 'Ada' }, cursor: { anchor: pos, head: pos } });
+    const pos = {
+      type: { client: 1, clock: 2 },
+      tname: null,
+      item: null,
+      assoc: 0,
+    };
+    event({
+      client: 5,
+      user: { id: ADA, name: 'Ada' },
+      cursor: { anchor: pos, head: pos },
+    });
     expect(client.awareness.getStates().get(5)?.cursor).toEqual({
       anchor: pos,
       focus: pos,

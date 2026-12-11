@@ -48,7 +48,8 @@ export const APPS: readonly AppDef[] = [
     tone: 'from-[#2684ff] to-[#0052cc]',
     testId: 'projects-app',
     match: (p) => p.startsWith('/software') || p.startsWith('/browse'),
-    href: (at) => (at.workspaceKey ? routes.workspace(at.workspaceKey) : routes.home()),
+    href: (at) =>
+      at.workspaceKey ? routes.workspace(at.workspaceKey) : routes.home(),
     settings: (at) =>
       at.workspaceKey ? routes.workspaceSettings(at.workspaceKey) : '/settings',
   },
@@ -60,7 +61,9 @@ export const APPS: readonly AppDef[] = [
     match: (p) => p.startsWith('/wiki'),
     href: () => routes.wiki(),
     settings: (at) =>
-      at.spaceKey ? routes.wikiSpaceSettings(at.spaceKey) : routes.wikiSettings(),
+      at.spaceKey
+        ? routes.wikiSpaceSettings(at.spaceKey)
+        : routes.wikiSettings(),
   },
 ];
 

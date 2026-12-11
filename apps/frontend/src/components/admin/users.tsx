@@ -33,7 +33,9 @@ export function Users({ meId }: { meId: string }) {
   const qc = useQueryClient();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
-  const [filter, setFilter] = useState<'all' | 'admins' | 'disabled' | 'locked'>('all');
+  const [filter, setFilter] = useState<
+    'all' | 'admins' | 'disabled' | 'locked'
+  >('all');
   const [open, setOpen] = useState<AdminUser | null>(null);
   const data = body(
     useAdminListUsers({
@@ -75,16 +77,16 @@ export function Users({ meId }: { meId: string }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
-      <SearchBox
-        label={t('users.search')}
-        className="w-64"
-        value={query}
-        onChange={(v) => {
-          setQuery(v);
-          setPage(0);
-        }}
-        testId="admin-user-search"
-      />
+        <SearchBox
+          label={t('users.search')}
+          className="w-64"
+          value={query}
+          onChange={(v) => {
+            setQuery(v);
+            setPage(0);
+          }}
+          testId="admin-user-search"
+        />
         <fieldset className="flex gap-1">
           <legend className="sr-only">{t('users.filter')}</legend>
           {(['all', 'admins', 'disabled', 'locked'] as const).map((f) => (
@@ -101,7 +103,9 @@ export function Users({ meId }: { meId: string }) {
           ))}
         </fieldset>
         {data && (
-          <span className="ml-auto text-sm text-muted">{t('users.total', { count: data.total })}</span>
+          <span className="ml-auto text-sm text-muted">
+            {t('users.total', { count: data.total })}
+          </span>
         )}
       </div>
       <Table>
@@ -139,7 +143,9 @@ export function Users({ meId }: { meId: string }) {
                       <span className="block font-medium">
                         {u.first_name} {u.last_name}
                       </span>
-                      <span className="block text-xs text-muted">{u.email}</span>
+                      <span className="block text-xs text-muted">
+                        {u.email}
+                      </span>
                     </button>
                   </Table.Cell>
                   <Table.Cell>
@@ -177,7 +183,9 @@ export function Users({ meId }: { meId: string }) {
                       )}
                       {u.can_create_workspaces && !u.is_instance_admin && (
                         <Chip size="sm" data-testid={`user-creates-${u.email}`}>
-                          <Chip.Label>{t('users.createsWorkspaces')}</Chip.Label>
+                          <Chip.Label>
+                            {t('users.createsWorkspaces')}
+                          </Chip.Label>
                         </Chip>
                       )}
                       {u.disabled && (
@@ -226,7 +234,10 @@ export function Users({ meId }: { meId: string }) {
                               void act(u.id, { unlock: true });
                           }}
                         >
-                          <Dropdown.Item id="details" textValue={t('users.details')}>
+                          <Dropdown.Item
+                            id="details"
+                            textValue={t('users.details')}
+                          >
                             {t('users.details')}
                           </Dropdown.Item>
                           <Dropdown.Item
@@ -309,7 +320,13 @@ export function Users({ meId }: { meId: string }) {
 }
 
 /** One person: where they are a member, their open sessions, what they did; sign them out. */
-function UserPanel({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+function UserPanel({
+  user,
+  onClose,
+}: {
+  user: AdminUser;
+  onClose: () => void;
+}) {
   const t = useTranslations('admin.users');
   const te = useTranslations('errors');
   const locale = useLocale();
@@ -343,23 +360,37 @@ function UserPanel({ user, onClose }: { user: AdminUser; onClose: () => void }) 
               ))}
             </dl>
             <section className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold">{t('detail.memberships')}</h3>
-              <ul className="flex flex-col divide-y divide-separator rounded-xl border border-separator" data-testid="admin-user-memberships">
+              <h3 className="text-sm font-semibold">
+                {t('detail.memberships')}
+              </h3>
+              <ul
+                className="flex flex-col divide-y divide-separator rounded-xl border border-separator"
+                data-testid="admin-user-memberships"
+              >
                 {d.memberships.map((m) => (
-                  <li key={m.project_id} className="flex flex-col gap-0.5 px-3 py-2 text-sm">
+                  <li
+                    key={m.project_id}
+                    className="flex flex-col gap-0.5 px-3 py-2 text-sm"
+                  >
                     <span className="flex items-center gap-2">
                       <span className="font-medium">{m.project_name}</span>
                       <Chip size="sm">
-                        <Chip.Label>{m.restricted ? t('detail.guest') : m.role}</Chip.Label>
+                        <Chip.Label>
+                          {m.restricted ? t('detail.guest') : m.role}
+                        </Chip.Label>
                       </Chip>
                     </span>
                     {m.workspaces.length > 0 && (
-                      <span className="text-xs text-muted">{m.workspaces.join(', ')}</span>
+                      <span className="text-xs text-muted">
+                        {m.workspaces.join(', ')}
+                      </span>
                     )}
                   </li>
                 ))}
                 {d.memberships.length === 0 && (
-                  <li className="px-3 py-2 text-sm text-muted">{t('detail.noMemberships')}</li>
+                  <li className="px-3 py-2 text-sm text-muted">
+                    {t('detail.noMemberships')}
+                  </li>
                 )}
               </ul>
             </section>
@@ -390,7 +421,8 @@ function UserPanel({ user, onClose }: { user: AdminUser; onClose: () => void }) 
               <ul className="flex flex-col gap-1 text-xs text-muted">
                 {d.sessions.map((x) => (
                   <li key={x.id} className="truncate">
-                    {formatDate(x.created_at, locale, true)} · {x.user_agent ?? '—'}
+                    {formatDate(x.created_at, locale, true)} ·{' '}
+                    {x.user_agent ?? '—'}
                   </li>
                 ))}
               </ul>

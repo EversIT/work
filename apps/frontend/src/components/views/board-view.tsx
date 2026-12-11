@@ -32,7 +32,10 @@ export function BoardView({
   const [from, setFrom] = useState<string | null>(null);
   const source = stages.find((s) => s.id === from);
   const allowed = (to: string) =>
-    !source || to === source.id || !source.next?.length || source.next.includes(to);
+    !source ||
+    to === source.id ||
+    !source.next?.length ||
+    source.next.includes(to);
 
   return (
     <div

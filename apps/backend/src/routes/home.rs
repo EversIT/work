@@ -146,8 +146,12 @@ async fn activity(
             Some(ok) => *ok,
             None => {
                 let ok = match (row.card_id, row.page_id) {
-                    (Some(c), _) => require_card_role(&s.db, user.id, c, Role::Viewer).await.is_ok(),
-                    (None, Some(p)) => require_page_role(&s.db, user.id, p, Role::Viewer).await.is_ok(),
+                    (Some(c), _) => require_card_role(&s.db, user.id, c, Role::Viewer)
+                        .await
+                        .is_ok(),
+                    (None, Some(p)) => require_page_role(&s.db, user.id, p, Role::Viewer)
+                        .await
+                        .is_ok(),
                     _ => false,
                 };
                 readable.insert(target, ok);
@@ -214,11 +218,26 @@ mod tests {
     #[test]
     fn edits_by_one_person_fold_but_comments_do_not() {
         let (page, eve, bob) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
-        assert!(folds(&entry("page_edited", 1, page, eve), &entry("page_edited", 20, page, eve)));
-        assert!(folds(&entry("page_edited", 1, page, eve), &entry("page_created", 30, page, eve)));
-        assert!(!folds(&entry("page_edited", 1, page, eve), &entry("page_edited", 20, page, bob)));
-        assert!(!folds(&entry("page_edited", 1, page, eve), &entry("page_edited", 120, page, eve)));
-        assert!(!folds(&entry("page_comment", 1, page, eve), &entry("page_comment", 2, page, eve)));
+        assert!(folds(
+            &entry("page_edited", 1, page, eve),
+            &entry("page_edited", 20, page, eve)
+        ));
+        assert!(folds(
+            &entry("page_edited", 1, page, eve),
+            &entry("page_created", 30, page, eve)
+        ));
+        assert!(!folds(
+            &entry("page_edited", 1, page, eve),
+            &entry("page_edited", 20, page, bob)
+        ));
+        assert!(!folds(
+            &entry("page_edited", 1, page, eve),
+            &entry("page_edited", 120, page, eve)
+        ));
+        assert!(!folds(
+            &entry("page_comment", 1, page, eve),
+            &entry("page_comment", 2, page, eve)
+        ));
         assert!(!folds(
             &entry("page_edited", 1, page, eve),
             &entry("page_edited", 2, Uuid::new_v4(), eve)

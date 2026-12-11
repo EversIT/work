@@ -11,11 +11,7 @@ import { PlateElement, useReadOnly, useSelected } from 'platejs/react';
 import { useMedia } from '@/components/editor/media';
 
 import { cn } from '@/components/editor/plate/lib/utils';
-import {
-  FileImage,
-  LegacyMacro,
-  StatusPill,
-} from '@/components/editor/shared';
+import { FileImage, LegacyMacro, StatusPill } from '@/components/editor/shared';
 
 /** An uploaded image (`img{fileId}`), loaded through the files API like in the read-only view. */
 export function ImageElement(props: PlateElementProps) {
@@ -26,9 +22,15 @@ export function ImageElement(props: PlateElementProps) {
   const t = useTranslations('editor');
   // A draw.io diagram opens again in draw.io: double click, or the button on it.
   const editable =
-    element.diagram === true && media.diagrams && !readOnly && typeof element.fileId === 'string';
+    element.diagram === true &&
+    media.diagrams &&
+    !readOnly &&
+    typeof element.fileId === 'string';
   const edit = () =>
-    media.openDiagram({ id: element.id as string | undefined, fileId: element.fileId as string });
+    media.openDiagram({
+      id: element.id as string | undefined,
+      fileId: element.fileId as string,
+    });
   return (
     <PlateElement {...props} className="my-2">
       <div
@@ -36,7 +38,7 @@ export function ImageElement(props: PlateElementProps) {
         className={cn(
           'group/img relative rounded-md',
           selected && 'ring-2 ring-pl-ring ring-offset-2',
-          editable && 'cursor-pointer'
+          editable && 'cursor-pointer',
         )}
         onDoubleClick={editable ? edit : undefined}
         data-testid={element.diagram ? 'rich-diagram-block' : undefined}

@@ -36,7 +36,8 @@ export function Home() {
   // `?create=workspace` (from the workspace switcher) asks for one more.
   const allowed = !!me?.can_create_workspaces;
   const adding = allowed && search.get('create') === 'workspace';
-  if (workspaces.length > 0 && !adding) return <HomePage workspaces={workspaces} />;
+  if (workspaces.length > 0 && !adding)
+    return <HomePage workspaces={workspaces} />;
   if (!allowed && me) {
     // Only administrators start workspaces: everyone else is invited into one.
     return (
@@ -56,7 +57,9 @@ export function Home() {
       <Card>
         <Card.Header>
           <Card.Title>{adding ? t('newWorkspace') : t('welcome')}</Card.Title>
-          <Card.Description>{adding ? t('newWorkspaceHelp') : t('createFirst')}</Card.Description>
+          <Card.Description>
+            {adding ? t('newWorkspaceHelp') : t('createFirst')}
+          </Card.Description>
         </Card.Header>
         <Card.Content>
           <form
@@ -68,8 +71,11 @@ export function Home() {
               try {
                 const projectId =
                   // Into an organisation you run; a guest elsewhere gets one of their own.
-                  projects.find((p) => !p.restricted && (p.role === 'owner' || p.role === 'admin'))
-                    ?.id ??
+                  projects.find(
+                    (p) =>
+                      !p.restricted &&
+                      (p.role === 'owner' || p.role === 'admin'),
+                  )?.id ??
                   (await createProject
                     .mutateAsync({ data: { name: 'My team' } })
                     .then((r) => (r.status === 200 ? r.data.id : undefined)));

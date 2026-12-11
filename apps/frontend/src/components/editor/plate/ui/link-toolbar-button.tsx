@@ -13,15 +13,20 @@ import { Link } from 'lucide-react';
 import { ToolbarButton } from './toolbar';
 
 export function LinkToolbarButton(
-  props: React.ComponentProps<typeof ToolbarButton>
+  props: React.ComponentProps<typeof ToolbarButton>,
 ) {
   const t = useTranslations('editor');
   const state = useLinkToolbarButtonState();
   const { props: buttonProps } = useLinkToolbarButton(state);
 
   return (
-    <ToolbarButton {...props} {...buttonProps} data-plate-focus tooltip={t('link')}
-      data-testid="rich-link">
+    <ToolbarButton
+      {...props}
+      {...buttonProps}
+      data-plate-focus
+      tooltip={t('link')}
+      data-testid="rich-link"
+    >
       <Link />
     </ToolbarButton>
   );

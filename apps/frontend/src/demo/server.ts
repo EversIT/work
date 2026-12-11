@@ -1219,7 +1219,14 @@ on('GET', '/admin/insights', () =>
     active_7d: people.length,
     active_30d: people.length,
     workspaces: [
-      { id: uid(1), name: 'Acme', key_prefix: 'ACME', members: people.length, issues: 24, issues_recent: 9 },
+      {
+        id: uid(1),
+        name: 'Acme',
+        key_prefix: 'ACME',
+        members: people.length,
+        issues: 24,
+        issues_recent: 9,
+      },
     ],
   }),
 );
@@ -1231,9 +1238,27 @@ on('GET', '/admin/system', () =>
     database_bytes: 48 * 1024 ** 2,
     database_connections: 6,
     migrations: [
-      { version: 31, description: 'stage transitions', installed_on: iso(-1), success: true, millis: 12 },
-      { version: 30, description: 'page numbers', installed_on: iso(-1), success: true, millis: 18 },
-      { version: 29, description: 'workspace creation', installed_on: iso(-1), success: true, millis: 9 },
+      {
+        version: 31,
+        description: 'stage transitions',
+        installed_on: iso(-1),
+        success: true,
+        millis: 12,
+      },
+      {
+        version: 30,
+        description: 'page numbers',
+        installed_on: iso(-1),
+        success: true,
+        millis: 18,
+      },
+      {
+        version: 29,
+        description: 'workspace creation',
+        installed_on: iso(-1),
+        success: true,
+        millis: 9,
+      },
     ],
     migrations_total: 30,
     data_migrations: [],
@@ -1250,9 +1275,22 @@ on('GET', '/admin/system', () =>
 on('GET', '/admin/users/{id}', () =>
   ok({
     memberships: [
-      { project_id: uid(1), project_name: 'Acme', role: 'member', restricted: false, workspaces: ['Acme'] },
+      {
+        project_id: uid(1),
+        project_name: 'Acme',
+        role: 'member',
+        restricted: false,
+        workspaces: ['Acme'],
+      },
     ],
-    sessions: [{ id: uid(2), created_at: iso(-1), expires_at: iso(29), user_agent: 'Firefox on Linux' }],
+    sessions: [
+      {
+        id: uid(2),
+        created_at: iso(-1),
+        expires_at: iso(29),
+        user_agent: 'Firefox on Linux',
+      },
+    ],
     api_tokens: 0,
     issues_created: 7,
     comments: 12,
@@ -1269,7 +1307,8 @@ const policy = () =>
   });
 on('GET', '/admin/policy', policy);
 on('PUT', '/admin/policy', ({ b }) => {
-  workspaceCreation = (b as { workspace_creation: string | null }).workspace_creation;
+  workspaceCreation = (b as { workspace_creation: string | null })
+    .workspace_creation;
   return policy();
 });
 on('GET', '/admin/projects', () =>
@@ -1326,7 +1365,8 @@ export function demoRequest(url: string, options: RequestInit = {}): Result {
   const upload = /^\/projects\/([^/]+)\/files$/.exec(path);
   if (method === 'POST' && upload && options.body instanceof FormData) {
     const file = options.body.get('file');
-    if (!(file instanceof File)) return { status: 400, data: { error: 'no file' } };
+    if (!(file instanceof File))
+      return { status: 400, data: { error: 'no file' } };
     return ok(demoStoreFile(upload[1], file));
   }
   let b: Json = {};

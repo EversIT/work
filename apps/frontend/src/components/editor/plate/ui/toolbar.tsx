@@ -13,7 +13,10 @@ import {
   DropdownMenuSeparator,
 } from '@/components/editor/plate/base/dropdown-menu';
 import { Separator } from '@/components/editor/plate/base/separator';
-import { Tooltip, TooltipTrigger } from '@/components/editor/plate/base/tooltip';
+import {
+  Tooltip,
+  TooltipTrigger,
+} from '@/components/editor/plate/base/tooltip';
 import { cn } from '@/components/editor/plate/lib/utils';
 
 export function Toolbar({
@@ -85,7 +88,7 @@ const toolbarButtonVariants = cva(
           'border border-separator bg-transparent hover:bg-(--ed-hover) hover:text-foreground',
       },
     },
-  }
+  },
 );
 
 type ToolbarButtonProps = {
@@ -115,7 +118,7 @@ export const ToolbarButton = withTooltip(function ToolbarButtonContent({
             variant,
           }),
           isDropdown && 'justify-between gap-1 pr-1',
-          className
+          className,
         )}
         value={pressed ? 'single' : ''}
         {...props}
@@ -142,7 +145,7 @@ export const ToolbarButton = withTooltip(function ToolbarButtonContent({
           variant,
         }),
         isDropdown && 'pr-1',
-        className
+        className,
       )}
       {...props}
     >
@@ -185,7 +188,7 @@ export function ToolbarSplitButtonPrimary({
         }),
         'rounded-r-none',
         'group-data-[pressed=true]:bg-pl-accent group-data-[pressed=true]:text-pl-accent-foreground',
-        className
+        className,
       )}
       {...props}
     >
@@ -218,7 +221,7 @@ export function ToolbarGroup({
       className={cn(
         'group/toolbar-group',
         'relative hidden has-[button]:flex',
-        className
+        className,
       )}
     >
       <div className="flex items-center">{children}</div>
@@ -288,7 +291,7 @@ function TooltipContent({
         data-react-aria-top-layer=""
         className={cn(
           'ed-tooltip z-(--z-editor-popup) flex w-fit items-center gap-2 text-balance rounded-lg bg-foreground px-2.5 py-1.5 font-medium text-background text-xs shadow-lg',
-          className
+          className,
         )}
         data-slot="tooltip-content"
         sideOffset={sideOffset}
@@ -335,7 +338,7 @@ export function ToolbarMenuGroup({
       <DropdownMenuSeparator
         className={cn(
           'hidden',
-          'mb-0 shrink-0 peer-has-[[role=menuitem]]/menu-group:block peer-has-[[role=menuitemradio]]/menu-group:block peer-has-[[role=option]]/menu-group:block'
+          'mb-0 shrink-0 peer-has-[[role=menuitem]]/menu-group:block peer-has-[[role=menuitemradio]]/menu-group:block peer-has-[[role=option]]/menu-group:block',
         )}
       />
 
@@ -344,7 +347,7 @@ export function ToolbarMenuGroup({
         className={cn(
           'hidden',
           'peer/menu-group group/menu-group my-1.5 has-[[role=menuitem]]:block has-[[role=menuitemradio]]:block has-[[role=option]]:block',
-          className
+          className,
         )}
       >
         {!!label && (

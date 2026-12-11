@@ -30,13 +30,15 @@ export const routes = {
   workspace: (key: string) => `${project(key)}/summary`,
   /** A board or list inside a workspace. */
   project: (key: string, slug: string) => `${project(key)}/boards/${slug}`,
-  backlog: (key: string, slug: string) => `${project(key)}/boards/${slug}/backlog`,
+  backlog: (key: string, slug: string) =>
+    `${project(key)}/boards/${slug}/backlog`,
   projectSettings: (key: string, slug: string, section?: string) =>
     `${project(key)}/boards/${slug}/settings${section ? `/${section}` : ''}`,
   workspaceSettings: (key: string, section?: string) =>
     `${project(key)}/settings${section ? `/${section}` : ''}`,
   /** An issue reached from its workspace. */
-  issue: (key: string, issueKey: string) => `${project(key)}/issues/${issueKey}`,
+  issue: (key: string, issueKey: string) =>
+    `${project(key)}/issues/${issueKey}`,
   /** The short address of an issue; what people share. */
   browse: (issueKey: string) => `/browse/${issueKey}`,
   /** All wiki spaces and the search. */
@@ -50,13 +52,15 @@ export const routes = {
     const t = titleSlug(title);
     return `/wiki/spaces/${space}/pages/${page}${t ? `/${t}` : ''}`;
   },
-  wikiHistory: (space: string, page: number | string) => `/wiki/spaces/${space}/history/${page}`,
+  wikiHistory: (space: string, page: number | string) =>
+    `/wiki/spaces/${space}/history/${page}`,
   wikiTrash: (space: string) => `/wiki/spaces/${space}/trash`,
   /** Settings of one wiki space. */
   wikiSpaceSettings: (space: string, section?: string) =>
     `/wiki/spaces/${space}/settings${section ? `/${section}` : ''}`,
   /** Settings of the wiki as a whole. */
-  wikiSettings: (section?: string) => `/wiki/settings${section ? `/${section}` : ''}`,
+  wikiSettings: (section?: string) =>
+    `/wiki/settings${section ? `/${section}` : ''}`,
   automation: (key: string, id: string, listId?: string, describe?: string) => {
     const q = new URLSearchParams();
     if (listId) q.set('list', listId);

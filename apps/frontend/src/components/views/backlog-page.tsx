@@ -334,7 +334,8 @@ export function BacklogPage({
                       <Dropdown.Menu
                         aria-label={t('sprintMenu')}
                         onAction={async () => {
-                          if (!(await confirmAction(t('confirmDeleteSprint')))) return;
+                          if (!(await confirmAction(t('confirmDeleteSprint'))))
+                            return;
                           try {
                             await delSprint.mutateAsync({
                               id: sec.sprint?.id ?? '',

@@ -56,8 +56,12 @@ test('the administrator sees the instance and changes its name, colour and favic
   await expect(page.getByTestId('trend-issues_created')).toBeVisible();
   await page.getByTestId('admin-tab-system').click();
   await expect(page).toHaveURL(/\/admin\/system$/);
-  await expect(page.getByTestId('check-migrations')).toContainText('migrations applied');
-  await expect(page.getByTestId('admin-migrations')).toContainText('stage transitions');
+  await expect(page.getByTestId('check-migrations')).toContainText(
+    'migrations applied',
+  );
+  await expect(page.getByTestId('admin-migrations')).toContainText(
+    'stage transitions',
+  );
 
   // Users: the account is listed with its sign-in methods and cannot be turned off by itself.
   await page.getByTestId('admin-tab-users').click();
@@ -69,7 +73,9 @@ test('the administrator sees the instance and changes its name, colour and favic
   await page.keyboard.press('Escape');
   // One person in a side panel: memberships and open sessions.
   await page.getByTestId(`user-open-${u.email}`).click();
-  await expect(page.getByTestId('admin-user-memberships')).toContainText('owner');
+  await expect(page.getByTestId('admin-user-memberships')).toContainText(
+    'owner',
+  );
   await page.keyboard.press('Escape');
   await page.getByTestId('admin-user-search').fill('nobody-with-this-name');
   await expect(page.getByTestId('admin-users')).toContainText('No users found');

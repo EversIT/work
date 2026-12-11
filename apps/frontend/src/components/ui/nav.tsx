@@ -48,7 +48,9 @@ export function NavItem({
     >
       <Icon
         size={16}
-        className={active ? 'text-accent' : 'text-muted group-hover:text-foreground'}
+        className={
+          active ? 'text-accent' : 'text-muted group-hover:text-foreground'
+        }
       />
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {trailing}

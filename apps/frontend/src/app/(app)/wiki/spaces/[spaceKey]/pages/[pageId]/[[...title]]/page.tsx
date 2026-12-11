@@ -9,7 +9,11 @@ export default async function Page({
   const { spaceKey, pageId } = await params;
   return (
     <Suspense>
-      <WikiPage key={pageId} spaceKey={spaceKey.toUpperCase()} pageId={pageId} />
+      <WikiPage
+        key={pageId}
+        spaceKey={spaceKey.toUpperCase()}
+        pageId={pageId}
+      />
     </Suspense>
   );
 }

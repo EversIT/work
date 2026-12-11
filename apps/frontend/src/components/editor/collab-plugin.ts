@@ -68,6 +68,7 @@ export function ensureBlockIds(editor: SlateEditor) {
     return false;
   });
   editor.tf.withoutNormalizing(() => {
-    for (const [, path] of fix) editor.tf.setNodes({ id: newId() }, { at: path });
+    for (const [, path] of fix)
+      editor.tf.setNodes({ id: newId() }, { at: path });
   });
 }

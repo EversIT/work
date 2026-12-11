@@ -394,40 +394,111 @@ async fn workspaces_are_made_by_admins(db: PgPool) {
     let c = Client::new_with(db, |cfg| cfg.workspace_creation = "admins".into());
     let (admin, _, _) = c.register("admin@example.test").await;
     let (user, _, _) = c.register("user@example.test").await;
-    assert_eq!(c.ok("GET", "/me", &admin, None).await["can_create_workspaces"], true);
-    assert_eq!(c.ok("GET", "/me", &user, None).await["can_create_workspaces"], false);
+    assert_eq!(
+        c.ok("GET", "/me", &admin, None).await["can_create_workspaces"],
+        true
+    );
+    assert_eq!(
+        c.ok("GET", "/me", &user, None).await["can_create_workspaces"],
+        false
+    );
 
     let mine = c.first_project(&user).await;
     let (status, _) = c
-        .api("POST", &format!("/projects/{mine}/workspaces"), &user, Some(json!({"name": "Side"})))
+        .api(
+            "POST",
+            &format!("/projects/{mine}/workspaces"),
+            &user,
+            Some(json!({"name": "Side"})),
+        )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _) = c.api("POST", "/projects", &user, Some(json!({"name": "Mine"}))).await;
+    let (status, _) = c
+        .api("POST", "/projects", &user, Some(json!({"name": "Mine"})))
+        .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
 
     let theirs = c.first_project(&admin).await;
-    c.ok("POST", &format!("/projects/{theirs}/workspaces"), &admin, Some(json!({"name": "Main"})))
-        .await;
-    c.ok("POST", "/projects", &admin, Some(json!({"name": "Partner"}))).await;
+    c.ok(
+        "POST",
+        &format!("/projects/{theirs}/workspaces"),
+        &admin,
+        Some(json!({"name": "Main"})),
+    )
+    .await;
+    c.ok(
+        "POST",
+        "/projects",
+        &admin,
+        Some(json!({"name": "Partner"})),
+    )
+    .await;
 
     // The admin panel can hand the right to certain people ...
-    let user_id = c.ok("GET", "/me", &user, None).await["id"].as_str().unwrap().to_owned();
-    let p = c.ok("PUT", "/admin/policy", &admin, Some(json!({"workspace_creation": "granted"}))).await;
+    let user_id = c.ok("GET", "/me", &user, None).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let p = c
+        .ok(
+            "PUT",
+            "/admin/policy",
+            &admin,
+            Some(json!({"workspace_creation": "granted"})),
+        )
+        .await;
     assert_eq!(p["workspace_creation"], "granted");
-    assert_eq!(c.ok("GET", "/me", &user, None).await["can_create_workspaces"], false);
-    c.ok("PATCH", &format!("/admin/users/{user_id}"), &admin, Some(json!({"can_create_workspaces": true})))
-        .await;
-    c.ok("POST", &format!("/projects/{mine}/workspaces"), &user, Some(json!({"name": "Side"})))
-        .await;
+    assert_eq!(
+        c.ok("GET", "/me", &user, None).await["can_create_workspaces"],
+        false
+    );
+    c.ok(
+        "PATCH",
+        &format!("/admin/users/{user_id}"),
+        &admin,
+        Some(json!({"can_create_workspaces": true})),
+    )
+    .await;
+    c.ok(
+        "POST",
+        &format!("/projects/{mine}/workspaces"),
+        &user,
+        Some(json!({"name": "Side"})),
+    )
+    .await;
     // ... or open it to everybody, and back to the configured default.
-    c.ok("PATCH", &format!("/admin/users/{user_id}"), &admin, Some(json!({"can_create_workspaces": false})))
+    c.ok(
+        "PATCH",
+        &format!("/admin/users/{user_id}"),
+        &admin,
+        Some(json!({"can_create_workspaces": false})),
+    )
+    .await;
+    c.ok(
+        "PUT",
+        "/admin/policy",
+        &admin,
+        Some(json!({"workspace_creation": "everyone"})),
+    )
+    .await;
+    assert_eq!(
+        c.ok("GET", "/me", &user, None).await["can_create_workspaces"],
+        true
+    );
+    let p = c
+        .ok(
+            "PUT",
+            "/admin/policy",
+            &admin,
+            Some(json!({"workspace_creation": null})),
+        )
         .await;
-    c.ok("PUT", "/admin/policy", &admin, Some(json!({"workspace_creation": "everyone"}))).await;
-    assert_eq!(c.ok("GET", "/me", &user, None).await["can_create_workspaces"], true);
-    let p = c.ok("PUT", "/admin/policy", &admin, Some(json!({"workspace_creation": null}))).await;
     assert_eq!(p["workspace_creation"], "admins");
     assert_eq!(p["workspace_creation_set"], false);
-    assert_eq!(c.ok("GET", "/me", &user, None).await["can_create_workspaces"], false);
+    assert_eq!(
+        c.ok("GET", "/me", &user, None).await["can_create_workspaces"],
+        false
+    );
     // Only admins see or change it.
     let (status, _) = c.api("GET", "/admin/policy", &user, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -446,17 +517,28 @@ async fn insights_system_and_one_persons_details(db: PgPool) {
     assert!(i["active_7d"].as_i64().unwrap() >= 2);
 
     let sys = c.ok("GET", "/admin/system", &admin, None).await;
-    assert_eq!(sys["migrations_total"].as_i64().unwrap() as usize, std::fs::read_dir("migrations").unwrap().count());
+    assert_eq!(
+        sys["migrations_total"].as_i64().unwrap() as usize,
+        std::fs::read_dir("migrations").unwrap().count()
+    );
     assert!(sys["database_bytes"].as_i64().unwrap() > 0);
     assert_eq!(sys["migrations"][0]["success"], true);
 
-    let d = c.ok("GET", &format!("/admin/users/{user_id}"), &admin, None).await;
+    let d = c
+        .ok("GET", &format!("/admin/users/{user_id}"), &admin, None)
+        .await;
     assert_eq!(d["memberships"].as_array().unwrap().len(), 1);
     assert_eq!(d["memberships"][0]["role"], "owner");
     assert!(!d["sessions"].as_array().unwrap().is_empty());
 
     // Signing someone out everywhere ends their sessions at once.
-    c.ok("DELETE", &format!("/admin/users/{user_id}/sessions"), &admin, None).await;
+    c.ok(
+        "DELETE",
+        &format!("/admin/users/{user_id}/sessions"),
+        &admin,
+        None,
+    )
+    .await;
     let (st, _) = c.api("GET", "/me", &user, None).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
     for uri in ["/admin/insights", "/admin/system"] {

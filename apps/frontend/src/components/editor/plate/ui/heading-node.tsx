@@ -21,7 +21,7 @@ const headingVariants = cva(
         h6: '',
       },
     },
-  }
+  },
 );
 
 export function HeadingElement({

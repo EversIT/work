@@ -14,7 +14,10 @@ export type BuiltInTemplate = {
 
 type Node = Record<string, unknown>;
 const p = (text = ''): Node => ({ type: 'p', children: [{ text }] });
-const h = (level: number, text: string): Node => ({ type: `h${level}`, children: [{ text }] });
+const h = (level: number, text: string): Node => ({
+  type: `h${level}`,
+  children: [{ text }],
+});
 const bullets = (...items: string[]): Node[] =>
   items.map((t) => ({ ...p(t), indent: 1, listStyleType: 'disc' }));
 const numbered = (...items: string[]): Node[] =>
@@ -25,14 +28,22 @@ const numbered = (...items: string[]): Node[] =>
     ...(i > 0 && { listStart: i + 1 }),
   }));
 const todos = (...items: string[]): Node[] =>
-  items.map((t) => ({ ...p(t), indent: 1, listStyleType: 'todo', checked: false }));
+  items.map((t) => ({
+    ...p(t),
+    indent: 1,
+    listStyleType: 'todo',
+    checked: false,
+  }));
 const callout = (variant: string, text: string): Node => ({
   type: 'callout',
   variant,
   children: [p(text)],
 });
 const table = (head: string[], ...rows: string[][]): Node => {
-  const cell = (t: string, th = false): Node => ({ type: th ? 'th' : 'td', children: [p(t)] });
+  const cell = (t: string, th = false): Node => ({
+    type: th ? 'th' : 'td',
+    children: [p(t)],
+  });
   return {
     type: 'table',
     children: [
@@ -41,7 +52,8 @@ const table = (head: string[], ...rows: string[][]): Node => {
     ],
   };
 };
-const doc = (...parts: (Node | Node[])[]): Doc => parts.flat() as unknown as Doc;
+const doc = (...parts: (Node | Node[])[]): Doc =>
+  parts.flat() as unknown as Doc;
 
 const TEXT = {
   de: {
@@ -71,7 +83,11 @@ const TEXT = {
         h(2, 'Ausgangslage'),
         p('Worum geht es, und warum muss jetzt entschieden werden?'),
         h(2, 'Optionen'),
-        table(['Option', 'Vorteile', 'Nachteile'], ['A', '', ''], ['B', '', '']),
+        table(
+          ['Option', 'Vorteile', 'Nachteile'],
+          ['A', '', ''],
+          ['B', '', ''],
+        ),
         h(2, 'Entscheidung'),
         callout('success', 'Was wurde entschieden, und warum?'),
         h(2, 'Folgen'),
@@ -109,9 +125,14 @@ const TEXT = {
       name: 'Anforderungen',
       description: 'Ziel, Nutzerstorys und offene Fragen eines Vorhabens',
       body: doc(
-        table(['Verantwortlich', 'Status', 'Ziel-Release'], ['@Name', 'Entwurf', '']),
+        table(
+          ['Verantwortlich', 'Status', 'Ziel-Release'],
+          ['@Name', 'Entwurf', ''],
+        ),
         h(2, 'Ziel'),
-        p('Welches Problem lösen wir, für wen, und woran merken wir den Erfolg?'),
+        p(
+          'Welches Problem lösen wir, für wen, und woran merken wir den Erfolg?',
+        ),
         h(2, 'Anforderungen'),
         table(
           ['#', 'Nutzerstory', 'Wichtigkeit', 'Notizen'],
@@ -144,7 +165,10 @@ const TEXT = {
       name: 'Decision',
       description: 'Record the context, the options and the outcome',
       body: doc(
-        table(['Status', 'Owner', 'Decided on'], ['Open', '@Name', 'YYYY-MM-DD']),
+        table(
+          ['Status', 'Owner', 'Decided on'],
+          ['Open', '@Name', 'YYYY-MM-DD'],
+        ),
         h(2, 'Context'),
         p('What is this about, and why decide now?'),
         h(2, 'Options'),

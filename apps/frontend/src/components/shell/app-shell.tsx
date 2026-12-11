@@ -45,13 +45,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (params.issueKey ? parseIssueKey(params.issueKey)?.key : undefined);
   const byKey = useWorkspaceByKey(keyParam);
   // Wiki addresses name only the space (`/wiki/spaces/ENG/...`), as in Confluence.
-  const bySpace = useSpaceWorkspace(keyParam ? undefined : params.spaceKey, remembered);
+  const bySpace = useSpaceWorkspace(
+    keyParam ? undefined : params.spaceKey,
+    remembered,
+  );
   const resolved = keyParam ? byKey : params.spaceKey ? bySpace : null;
   // The wiki directory names no workspace either: the last one, or else the first there is.
   const all = useAllWorkspaces();
   const inWiki = pathname.startsWith('/wiki');
   const fallback = inWiki ? all.workspaces[0]?.id : undefined;
-  const workspaceId = resolved ? resolved.workspace?.id : (remembered ?? fallback);
+  const workspaceId = resolved
+    ? resolved.workspace?.id
+    : (remembered ?? fallback);
   // Project settings bring their own sidebar.
   const inProject =
     /^\/software\/projects\/[^/]+\/boards\//.test(pathname) &&
@@ -119,7 +124,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Spinner aria-label={t2('loading')} />
           </div>
         ) : (
-          <p className="p-12 text-center text-muted" data-testid="workspace-not-found">
+          <p
+            className="p-12 text-center text-muted"
+            data-testid="workspace-not-found"
+          >
             {t2('notFound')}
           </p>
         )}

@@ -56,7 +56,7 @@ function Cursor({
           className={cn(
             'pointer-events-none absolute z-10',
             id === 'selection' && 'bg-pl-brand/25',
-            id === 'selection' && isCursor && 'bg-pl-primary'
+            id === 'selection' && isCursor && 'bg-pl-primary',
           )}
           style={{
             ...selectionStyle,
@@ -68,7 +68,7 @@ function Cursor({
         <div
           className={cn(
             'pointer-events-none absolute z-10 w-0.5',
-            id === 'drag' && 'w-px bg-pl-brand'
+            id === 'drag' && 'w-px bg-pl-brand',
           )}
           style={{ ...caretPosition, ...style }}
         />

@@ -71,7 +71,9 @@ pub(crate) async fn may_create_workspaces(s: &AppState, user_id: Uuid) -> ApiRes
     let Some((admin, granted, policy)) = row else {
         return Ok(false);
     };
-    let mode = policy.as_deref().unwrap_or(s.config.workspace_creation.as_str());
+    let mode = policy
+        .as_deref()
+        .unwrap_or(s.config.workspace_creation.as_str());
     Ok(admin || mode == "everyone" || (mode == "granted" && granted))
 }
 
@@ -348,7 +350,8 @@ async fn create_wiki_space_invite(
     Path(id): Path<Uuid>,
     Json(b): Json<InviteBody>,
 ) -> ApiResult<Json<InviteOut>> {
-    let scope = crate::security::authz::require_wiki_space_role(&s.db, user.id, id, Role::Admin).await?;
+    let scope =
+        crate::security::authz::require_wiki_space_role(&s.db, user.id, id, Role::Admin).await?;
     check_grant_role(&b.role)?;
     let role = Role::parse(&b.role).ok_or_else(|| ApiError::BadRequest("unknown role".into()))?;
     if role > scope.role {

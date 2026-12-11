@@ -9,8 +9,12 @@ describe('draw.io address', () => {
     expect(parseDrawioUrl('off')).toBeNull();
   });
   it('takes https, or http on this machine, and drops the query', () => {
-    expect(parseDrawioUrl('https://draw.example.test/app/?x=1#y')).toBe('https://draw.example.test/app/');
-    expect(parseDrawioUrl('http://localhost:8080/')).toBe('http://localhost:8080/');
+    expect(parseDrawioUrl('https://draw.example.test/app/?x=1#y')).toBe(
+      'https://draw.example.test/app/',
+    );
+    expect(parseDrawioUrl('http://localhost:8080/')).toBe(
+      'http://localhost:8080/',
+    );
     expect(parseDrawioUrl('http://draw.example.test/')).toBeNull();
     expect(parseDrawioUrl('javascript:alert(1)')).toBeNull();
   });

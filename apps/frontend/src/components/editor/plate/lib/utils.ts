@@ -8,7 +8,10 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /** Calls `fn` once calls have stopped for `wait` ms (what the Plate UI files took from lodash). */
-export function debounce<A extends unknown[]>(fn: (...args: A) => void, wait: number) {
+export function debounce<A extends unknown[]>(
+  fn: (...args: A) => void,
+  wait: number,
+) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const run = (...args: A) => {
     clearTimeout(timer);

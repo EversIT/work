@@ -3981,14 +3981,26 @@ async fn a_workflow_limits_which_status_may_follow_which(db: PgPool) {
     let (todo, doing, done) = (&w.stages[0], &w.stages[1], &w.stages[2]);
     let card = new_card(&c, &w, &w.owner, json!({"title": "Ticket"})).await;
     let cid = id(&card);
-    let to = |stage: &str| (format!("/cards/{cid}/lists/{}", w.list), json!({"stage_id": stage}));
+    let to = |stage: &str| {
+        (
+            format!("/cards/{cid}/lists/{}", w.list),
+            json!({"stage_id": stage}),
+        )
+    };
 
     // "In progress" may only go on to "Done": never back to "To do".
     let st = c
-        .ok("PUT", &format!("/stages/{doing}/transitions"), &w.owner, Some(json!({"to": [done]})))
+        .ok(
+            "PUT",
+            &format!("/stages/{doing}/transitions"),
+            &w.owner,
+            Some(json!({"to": [done]})),
+        )
         .await;
     assert_eq!(st["next"], json!([done]));
-    let list = c.ok("GET", &format!("/lists/{}", w.list), &w.owner, None).await;
+    let list = c
+        .ok("GET", &format!("/lists/{}", w.list), &w.owner, None)
+        .await;
     assert_eq!(list["stages"][1]["next"], json!([done]));
     assert_eq!(list["stages"][0]["next"], json!([]));
 
@@ -4003,11 +4015,21 @@ async fn a_workflow_limits_which_status_may_follow_which(db: PgPool) {
 
     // Rules are checked: no loops to itself, no statuses of other projects; empty lifts the rule.
     let (status, _) = c
-        .api("PUT", &format!("/stages/{doing}/transitions"), &w.owner, Some(json!({"to": [doing]})))
+        .api(
+            "PUT",
+            &format!("/stages/{doing}/transitions"),
+            &w.owner,
+            Some(json!({"to": [doing]})),
+        )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
     let st = c
-        .ok("PUT", &format!("/stages/{doing}/transitions"), &w.owner, Some(json!({"to": []})))
+        .ok(
+            "PUT",
+            &format!("/stages/{doing}/transitions"),
+            &w.owner,
+            Some(json!({"to": []})),
+        )
         .await;
     assert_eq!(st["next"], json!([]));
 }

@@ -75,8 +75,14 @@ export function AdminPage({ segment }: { segment?: string }) {
     testId: `admin-tab-${s}`,
   });
   const groups: NavGroup[] = [
-    { label: t('group.instance'), items: [item('overview'), item('system'), item('audit')] },
-    { label: t('group.people'), items: [item('users'), item('permissions'), item('projects')] },
+    {
+      label: t('group.instance'),
+      items: [item('overview'), item('system'), item('audit')],
+    },
+    {
+      label: t('group.people'),
+      items: [item('users'), item('permissions'), item('projects')],
+    },
     { label: t('group.setup'), items: [item('appearance'), item('ai')] },
   ];
   return (

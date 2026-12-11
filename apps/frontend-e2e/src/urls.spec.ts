@@ -14,7 +14,9 @@ test('addresses are readable: the workspace key, never an id', async ({
 
   // The project is named by the workspace key and its own address.
   const key = workspaceKey(page);
-  await expect(page).toHaveURL(new RegExp(`/software/projects/${key}/boards/backlog$`));
+  await expect(page).toHaveURL(
+    new RegExp(`/software/projects/${key}/boards/backlog$`),
+  );
   expect(page.url()).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
 
   await createIssue(page, 'Readable links');

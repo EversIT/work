@@ -458,26 +458,33 @@ async fn put_stage_transitions(
     to.sort();
     to.dedup();
     if to.contains(&id) {
-        return Err(ApiError::BadRequest("a status cannot lead to itself".into()));
+        return Err(ApiError::BadRequest(
+            "a status cannot lead to itself".into(),
+        ));
     }
-    let (same,): (i64,) = sqlx::query_as("SELECT count(*) FROM list_stages WHERE list_id = $1 AND id = ANY($2)")
-        .bind(list_id)
-        .bind(&to)
-        .fetch_one(&s.db)
-        .await?;
+    let (same,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM list_stages WHERE list_id = $1 AND id = ANY($2)")
+            .bind(list_id)
+            .bind(&to)
+            .fetch_one(&s.db)
+            .await?;
     if same != to.len() as i64 {
-        return Err(ApiError::BadRequest("every status must belong to the same project".into()));
+        return Err(ApiError::BadRequest(
+            "every status must belong to the same project".into(),
+        ));
     }
     let mut tx = s.db.begin().await?;
     sqlx::query("DELETE FROM list_stage_transitions WHERE from_stage = $1")
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("INSERT INTO list_stage_transitions (from_stage, to_stage) SELECT $1, unnest($2::uuid[])")
-        .bind(id)
-        .bind(&to)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO list_stage_transitions (from_stage, to_stage) SELECT $1, unnest($2::uuid[])",
+    )
+    .bind(id)
+    .bind(&to)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
     let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT id, list_id, name, color, sort_order, is_completed, {NEXT_COL} FROM list_stages WHERE id = $1"

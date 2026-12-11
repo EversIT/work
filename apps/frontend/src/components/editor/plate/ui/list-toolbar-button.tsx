@@ -13,7 +13,11 @@ import { useEditorRef, useEditorSelector } from 'platejs/react';
 
 import { ToolbarButton } from './toolbar';
 
-const BULLETS = [ListStyleType.Disc, ListStyleType.Circle, ListStyleType.Square];
+const BULLETS = [
+  ListStyleType.Disc,
+  ListStyleType.Circle,
+  ListStyleType.Square,
+];
 const NUMBERS = [
   ListStyleType.Decimal,
   ListStyleType.LowerAlpha,
@@ -58,7 +62,7 @@ export function NumberedListToolbarButton() {
 }
 
 export function TodoListToolbarButton(
-  props: React.ComponentProps<typeof ToolbarButton>
+  props: React.ComponentProps<typeof ToolbarButton>,
 ) {
   const t = useTranslations('editor');
   const state = useIndentTodoToolBarButtonState({ nodeType: 'todo' });

@@ -1,5 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createWorkspaceSpaceList, fillSignUp, finishSignUp, login, newUser, register } from './helpers';
+import {
+  createWorkspaceSpaceList,
+  fillSignUp,
+  finishSignUp,
+  login,
+  newUser,
+  register,
+} from './helpers';
 
 /** A page just created opens for editing with its title selected: typing names it. */
 async function newPage(page: Page, title: string) {
@@ -124,7 +131,9 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await page.getByTestId('wiki-more').click();
   await page.getByRole('menuitem', { name: 'Move to trash' }).click();
   // No question first; the notice could take it back.
-  await expect(page.getByText('“Setup guide” was moved to the trash.')).toBeVisible();
+  await expect(
+    page.getByText('“Setup guide” was moved to the trash.'),
+  ).toBeVisible();
   await expect(page.getByTestId('wiki-node-Setup guide')).toHaveCount(0);
   await page.getByTestId('wiki-trash-link').click();
   await page.getByTestId('wiki-restore-Setup guide').click();
@@ -193,7 +202,10 @@ test('pages get labels, images, attachments and comments with mentions', async (
   );
 
   // A comment on a passage: select it, press "Comment" and write; a mention picked after @.
-  await page.getByTestId('rich-view').getByText('Read this first.').selectText();
+  await page
+    .getByTestId('rich-view')
+    .getByText('Read this first.')
+    .selectText();
   await page.getByTestId('wiki-comment-selection').click();
   const draft = page.getByTestId('wiki-comment-draft');
   await expect(draft).toContainText('Read this first.');
@@ -268,13 +280,17 @@ test('a new page starts from a template, and a page becomes a template of its sp
   // Saved as a template, it is offered for the next new page of the space.
   await page.getByTestId('wiki-more').click();
   await page.getByRole('menuitem', { name: 'Save as template' }).click();
-  await expect(page.getByText('“Weekly sync” is now a template of this space.')).toBeVisible();
+  await expect(
+    page.getByText('“Weekly sync” is now a template of this space.'),
+  ).toBeVisible();
   await page.getByTestId('wiki-new-page').click();
   await page.getByTestId('wiki-template-Weekly sync').click();
   await expect(page.getByTestId('wiki-editor')).toContainText('Attendees');
 });
 
-test('a guest invited to one wiki space works there and sees no projects', async ({ browser }) => {
+test('a guest invited to one wiki space works there and sees no projects', async ({
+  browser,
+}) => {
   const owner = await (await browser.newContext()).newPage();
   const guest = await (await browser.newContext()).newPage();
   await register(owner);
@@ -292,7 +308,10 @@ test('a guest invited to one wiki space works there and sees no projects', async
   await owner.getByTestId('wiki-settings-permissions').click();
   await owner.getByTestId('wiki-visibility-private').click();
   await owner.getByTestId('wiki-invite-guest').click();
-  await owner.getByRole('dialog').getByRole('button', { name: 'Create invite' }).click();
+  await owner
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Create invite' })
+    .click();
   const link = await owner.getByTestId('invite-link').inputValue();
 
   const gu = newUser();

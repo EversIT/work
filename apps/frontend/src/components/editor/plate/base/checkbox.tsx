@@ -1,9 +1,9 @@
-"use client"
+'use client';
 
-import * as React from "react"
-import { cn } from '@/components/editor/plate/lib/utils'
-import { CheckIcon } from "lucide-react"
-import { Checkbox as CheckboxPrimitive } from "radix-ui"
+import * as React from 'react';
+import { cn } from '@/components/editor/plate/lib/utils';
+import { CheckIcon } from 'lucide-react';
+import { Checkbox as CheckboxPrimitive } from 'radix-ui';
 
 function Checkbox({
   className,
@@ -13,8 +13,8 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer size-4 shrink-0 rounded-[4px] border border-pl-input shadow-xs transition-shadow outline-none focus-visible:border-pl-ring focus-visible:ring-[3px] focus-visible:ring-pl-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-pl-destructive aria-invalid:ring-pl-destructive/20 data-[state=checked]:border-pl-primary data-[state=checked]:bg-pl-primary data-[state=checked]:text-pl-primary-foreground dark:bg-pl-input/30 dark:aria-invalid:ring-pl-destructive/40 dark:data-[state=checked]:bg-pl-primary",
-        className
+        'peer size-4 shrink-0 rounded-[4px] border border-pl-input shadow-xs transition-shadow outline-none focus-visible:border-pl-ring focus-visible:ring-[3px] focus-visible:ring-pl-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-pl-destructive aria-invalid:ring-pl-destructive/20 data-[state=checked]:border-pl-primary data-[state=checked]:bg-pl-primary data-[state=checked]:text-pl-primary-foreground dark:bg-pl-input/30 dark:aria-invalid:ring-pl-destructive/40 dark:data-[state=checked]:bg-pl-primary',
+        className,
       )}
       {...props}
     >
@@ -25,7 +25,7 @@ function Checkbox({
         <CheckIcon className="size-3.5" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
-  )
+  );
 }
 
-export { Checkbox }
+export { Checkbox };

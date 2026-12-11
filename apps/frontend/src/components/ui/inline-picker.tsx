@@ -53,12 +53,17 @@ export function InlinePicker({
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
-  const byValue = useMemo(() => new Map(options.map((o) => [o.value, o])), [options]);
+  const byValue = useMemo(
+    () => new Map(options.map((o) => [o.value, o])),
+    [options],
+  );
   const chosen = value.map((v) => byValue.get(v) ?? { value: v, label: v });
 
   const q = query.trim().toLowerCase();
   const shown = options.filter(
-    (o) => !(multiple && value.includes(o.value)) && (!q || o.label.toLowerCase().includes(q)),
+    (o) =>
+      !(multiple && value.includes(o.value)) &&
+      (!q || o.label.toLowerCase().includes(q)),
   );
 
   useEffect(() => {
@@ -127,7 +132,10 @@ export function InlinePicker({
           {chosen.length === 0 ? (
             <span className="text-muted">{empty ?? t('none')}</span>
           ) : multiple ? (
-            <span className="flex flex-wrap gap-1" data-testid="selected-values">
+            <span
+              className="flex flex-wrap gap-1"
+              data-testid="selected-values"
+            >
               {chips(false)}
             </span>
           ) : (
@@ -147,17 +155,24 @@ export function InlinePicker({
   return (
     <div ref={box} className="relative" data-testid={testId}>
       <div className="flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-[var(--field-border-focus)] bg-[var(--field-background)] px-1.5 py-1">
-        {multiple && <span className="contents" data-testid="selected-values">{chips(true)}</span>}
+        {multiple && (
+          <span className="contents" data-testid="selected-values">
+            {chips(true)}
+          </span>
+        )}
         <input
           ref={input}
           role="combobox"
           aria-label={label}
           aria-expanded
           aria-controls={listId}
-          aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
+          aria-activedescendant={
+            shown[active] ? `${listId}-${active}` : undefined
+          }
           value={query}
           placeholder={
-            placeholder ?? (multiple || chosen.length === 0 ? t('search') : chosen[0].label)
+            placeholder ??
+            (multiple || chosen.length === 0 ? t('search') : chosen[0].label)
           }
           data-testid="select-search"
           onChange={(e) => {
@@ -178,7 +193,12 @@ export function InlinePicker({
               e.preventDefault();
               e.stopPropagation();
               close();
-            } else if (e.key === 'Backspace' && !query && multiple && value.length) {
+            } else if (
+              e.key === 'Backspace' &&
+              !query &&
+              multiple &&
+              value.length
+            ) {
               remove(value[value.length - 1]);
             } else if (e.key === 'Tab') {
               close();

@@ -23,7 +23,9 @@ export function sharedRoot(doc: Y.Doc): Y.XmlText {
 /** A Yjs document holding these blocks, as the first editor of a document seeds it. */
 export function seedDoc(blocks: Doc): Y.Doc {
   const seed = new Y.Doc();
-  sharedRoot(seed).applyDelta(slateNodesToInsertDelta(cleanDoc(blocks) as never));
+  sharedRoot(seed).applyDelta(
+    slateNodesToInsertDelta(cleanDoc(blocks) as never),
+  );
   return seed;
 }
 

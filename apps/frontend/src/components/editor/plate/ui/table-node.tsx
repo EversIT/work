@@ -132,11 +132,11 @@ type TableResizeContextValue = {
   clearResizePreview: (handleKey: string) => void;
   setResizePreview: (
     event: React.PointerEvent<HTMLDivElement>,
-    options: TableResizeStartOptions
+    options: TableResizeStartOptions,
   ) => void;
   startResize: (
     event: React.PointerEvent<HTMLDivElement>,
-    options: TableResizeStartOptions
+    options: TableResizeStartOptions,
   ) => void;
 };
 
@@ -146,7 +146,7 @@ const TABLE_DEFERRED_COLUMN_RESIZE_CELL_COUNT = 1200;
 const TABLE_MULTI_SELECTION_TOOLBAR_DELAY_MS = 150;
 
 const TableResizeContext = React.createContext<TableResizeContextValue | null>(
-  null
+  null,
 );
 
 function useTableResizeContext() {
@@ -185,7 +185,7 @@ function useTableResizeController({
   });
   const effectiveColSizes = React.useMemo(
     () => colSizes.map((colSize) => colSize || TABLE_DEFAULT_COLUMN_WIDTH),
-    [colSizes]
+    [colSizes],
   );
   const effectiveColSizesRef = React.useRef(effectiveColSizes);
   const activeHandleKeyRef = React.useRef<string | null>(null);
@@ -225,7 +225,7 @@ function useTableResizeController({
       indicator.style.display = 'block';
       indicator.style.left = `${offset}px`;
     },
-    [dragIndicatorRef]
+    [dragIndicatorRef],
   );
 
   const hideResizeIndicator = React.useCallback(() => {
@@ -279,7 +279,7 @@ function useTableResizeController({
       indicator.style.display = 'block';
       indicator.style.left = `${offset}px`;
     },
-    [hoverIndicatorRef]
+    [hoverIndicatorRef],
   );
 
   const showResizeIndicator = React.useCallback(
@@ -302,20 +302,20 @@ function useTableResizeController({
 
       showResizeIndicatorAtOffset(boundaryOffset);
     },
-    [showResizeIndicatorAtOffset, wrapperRef]
+    [showResizeIndicatorAtOffset, wrapperRef],
   );
 
   const setResizePreview = React.useCallback(
     (
       event: React.PointerEvent<HTMLDivElement>,
-      options: TableResizeStartOptions
+      options: TableResizeStartOptions,
     ) => {
       if (activeHandleKeyRef.current) return;
 
       previewHandleKeyRef.current = options.handleKey;
       showResizeIndicator({ ...options, event });
     },
-    [showResizeIndicator]
+    [showResizeIndicator],
   );
 
   const clearResizePreview = React.useCallback(
@@ -326,7 +326,7 @@ function useTableResizeController({
       previewHandleKeyRef.current = null;
       hideResizeIndicator();
     },
-    [hideResizeIndicator]
+    [hideResizeIndicator],
   );
 
   const commitColSize = React.useCallback(
@@ -334,7 +334,7 @@ function useTableResizeController({
       setTableColSize(editor, { colIndex, width }, { at: tablePath });
       setTimeout(() => overrideColSize(colIndex, null), 0);
     },
-    [editor, overrideColSize, tablePath]
+    [editor, overrideColSize, tablePath],
   );
 
   const commitRowSize = React.useCallback(
@@ -342,7 +342,7 @@ function useTableResizeController({
       setTableRowSize(editor, { height, rowIndex }, { at: tablePath });
       setTimeout(() => overrideRowSize(rowIndex, null), 0);
     },
-    [editor, overrideRowSize, tablePath]
+    [editor, overrideRowSize, tablePath],
   );
 
   const commitMarginLeft = React.useCallback(
@@ -350,11 +350,11 @@ function useTableResizeController({
       setTableMarginLeft(
         editor,
         { marginLeft: nextMarginLeft },
-        { at: tablePath }
+        { at: tablePath },
       );
       setTimeout(() => overrideMarginLeft(null), 0);
     },
-    [editor, overrideMarginLeft, tablePath]
+    [editor, overrideMarginLeft, tablePath],
   );
 
   const getColumnBoundaryOffset = React.useCallback(
@@ -364,7 +364,7 @@ function useTableResizeController({
         .slice(0, colIndex)
         .reduce((total, colSize) => total + colSize, 0) +
       currentWidth,
-    [controlColumnWidth]
+    [controlColumnWidth],
   );
 
   const applyResize = React.useCallback(
@@ -380,7 +380,7 @@ function useTableResizeController({
       if (dragState.direction === 'bottom') {
         const newHeight = roundCellSizeToStep(
           dragState.initialSize + delta,
-          undefined
+          undefined,
         );
 
         if (finished) {
@@ -403,7 +403,7 @@ function useTableResizeController({
             max: complement(minColumnWidth),
             min: 0,
           }),
-          undefined
+          undefined,
         );
         const nextWidth = complement(nextMarginLeft);
 
@@ -412,11 +412,11 @@ function useTableResizeController({
           commitColSize(dragState.colIndex, nextWidth);
         } else if (deferColumnResize) {
           showDeferredResizeIndicator(
-            controlColumnWidth + (nextMarginLeft - dragState.marginLeft)
+            controlColumnWidth + (nextMarginLeft - dragState.marginLeft),
           );
         } else {
           showResizeIndicatorAtOffset(
-            controlColumnWidth + (nextMarginLeft - dragState.marginLeft)
+            controlColumnWidth + (nextMarginLeft - dragState.marginLeft),
           );
           overrideMarginLeft(nextMarginLeft);
           overrideColSize(dragState.colIndex, nextWidth);
@@ -436,7 +436,7 @@ function useTableResizeController({
           max: nextInitial ? complement(minColumnWidth) : undefined,
           min: minColumnWidth,
         }),
-        undefined
+        undefined,
       );
       const nextWidth = nextInitial ? complement(currentWidth) : undefined;
 
@@ -448,11 +448,11 @@ function useTableResizeController({
         }
       } else if (deferColumnResize) {
         showDeferredResizeIndicator(
-          getColumnBoundaryOffset(dragState.colIndex, currentWidth)
+          getColumnBoundaryOffset(dragState.colIndex, currentWidth),
         );
       } else {
         showResizeIndicatorAtOffset(
-          getColumnBoundaryOffset(dragState.colIndex, currentWidth)
+          getColumnBoundaryOffset(dragState.colIndex, currentWidth),
         );
         overrideColSize(dragState.colIndex, currentWidth);
 
@@ -474,7 +474,7 @@ function useTableResizeController({
       overrideColSize,
       overrideMarginLeft,
       overrideRowSize,
-    ]
+    ],
   );
 
   const stopResize = React.useCallback(() => {
@@ -499,7 +499,7 @@ function useTableResizeController({
   const startResize = React.useCallback(
     (
       event: React.PointerEvent<HTMLDivElement>,
-      { colIndex, direction, handleKey, rowIndex }: TableResizeStartOptions
+      { colIndex, direction, handleKey, rowIndex }: TableResizeStartOptions,
     ) => {
       const rowHeight =
         tableRef.current?.rows.item(rowIndex)?.getBoundingClientRect().height ??
@@ -568,8 +568,8 @@ function useTableResizeController({
             : getColumnBoundaryOffset(
                 colIndex,
                 effectiveColSizesRef.current[colIndex] ??
-                  TABLE_DEFAULT_COLUMN_WIDTH
-              )
+                  TABLE_DEFAULT_COLUMN_WIDTH,
+              ),
         );
       } else {
         showResizeIndicator({ direction, event });
@@ -589,7 +589,7 @@ function useTableResizeController({
       tableRef,
       applyResize,
       freezeRowHeights,
-    ]
+    ],
   );
 
   return React.useMemo(
@@ -599,7 +599,7 @@ function useTableResizeController({
       setResizePreview,
       startResize,
     }),
-    [clearResizePreview, disableMarginLeft, setResizePreview, startResize]
+    [clearResizePreview, disableMarginLeft, setResizePreview, startResize],
   );
 }
 
@@ -612,7 +612,7 @@ export const TableElement = withHOC(
     const readOnly = useReadOnly();
     const isSelectionAreaVisible = usePluginOption(
       BlockSelectionPlugin,
-      'isSelectionAreaVisible'
+      'isSelectionAreaVisible',
     );
     const hasControls = !readOnly && !isSelectionAreaVisible;
     const { marginLeft, props: tableProps } = useTableElement();
@@ -646,7 +646,7 @@ export const TableElement = withHOC(
 
       return Array.from(
         { length: getTableColumnCount(props.element) },
-        () => TABLE_DEFAULT_COLUMN_WIDTH
+        () => TABLE_DEFAULT_COLUMN_WIDTH,
       );
     }, [colSizes, props.element]);
     const tableVariableStyle = React.useMemo(() => {
@@ -658,7 +658,7 @@ export const TableElement = withHOC(
         resolvedColSizes.map((colSize, index) => [
           `--table-col-${index}`,
           `${colSize}px`,
-        ])
+        ]),
       ) as React.CSSProperties;
     }, [resolvedColSizes]);
     // A table nobody has sized fills the width with equal columns (so does the read view);
@@ -671,13 +671,15 @@ export const TableElement = withHOC(
         (sized
           ? {
               width: `${
-                resolvedColSizes.reduce((total, colSize) => total + colSize, 0) +
-                controlColumnWidth
+                resolvedColSizes.reduce(
+                  (total, colSize) => total + colSize,
+                  0,
+                ) + controlColumnWidth
               }px`,
             }
           : // The table sits 1px in (`ml-px`); its right border must stay inside too.
             { width: 'calc(100% - 2px)' }) as React.CSSProperties,
-      [controlColumnWidth, resolvedColSizes, sized]
+      [controlColumnWidth, resolvedColSizes, sized],
     );
 
     const isSelectingTable = useBlockSelected(props.element.id as string);
@@ -687,7 +689,7 @@ export const TableElement = withHOC(
         {...props}
         className={cn(
           'rich-table overflow-x-auto',
-          hasControls && '-ml-2 *:data-[slot=block-selection]:left-2'
+          hasControls && '-ml-2 *:data-[slot=block-selection]:left-2',
         )}
         style={{ paddingLeft: marginLeft }}
       >
@@ -715,7 +717,7 @@ export const TableElement = withHOC(
                 'data-[table-selecting=true]:[&_*::selection]:!text-inherit',
                 'data-[table-selecting=true]:[&_*::-moz-selection]:!bg-transparent',
                 'data-[table-selecting=true]:[&_*::-moz-selection]:!text-inherit',
-                'data-[table-selecting=true]:[&_*]:!caret-transparent'
+                'data-[table-selecting=true]:[&_*]:!caret-transparent',
               )}
               style={tableStyle}
               data-auto-cols={sized ? undefined : ''}
@@ -763,7 +765,7 @@ export const TableElement = withHOC(
     }
 
     return <TableFloatingToolbar>{content}</TableFloatingToolbar>;
-  }
+  },
 );
 
 function TableFloatingToolbar({
@@ -773,7 +775,7 @@ function TableFloatingToolbar({
   const selectedCellCount = useEditorSelector(
     (editor) =>
       editor.getApi(TablePlugin).table.getSelectedCellIds()?.length ?? 0,
-    []
+    [],
   );
   const selected = useSelected();
   const isFocusedLast = useFocusedLast();
@@ -825,7 +827,7 @@ function TableFloatingToolbar({
 }
 
 function ExpandedSelectionTableFloatingToolbarContent(
-  props: React.ComponentProps<typeof PopoverContent>
+  props: React.ComponentProps<typeof PopoverContent>,
 ) {
   const { tf } = useEditorPlugin(TablePlugin);
   const { canMerge, canSplit } = useTableMergeState();
@@ -844,7 +846,7 @@ function ExpandedSelectionTableFloatingToolbarContent(
 }
 
 function SingleCellTableFloatingToolbarContent(
-  props: React.ComponentProps<typeof PopoverContent>
+  props: React.ComponentProps<typeof PopoverContent>,
 ) {
   const { tf } = useEditorPlugin(TablePlugin);
   const element = useElement<TTableElement>();
@@ -1021,7 +1023,7 @@ function TableFloatingToolbarContent({
 }
 
 function TableBordersDropdownMenuContent(
-  props: React.ComponentProps<typeof DropdownMenuContent>
+  props: React.ComponentProps<typeof DropdownMenuContent>,
 ) {
   const t = useTranslations('editor');
   const editor = useEditorRef();
@@ -1119,7 +1121,7 @@ function ColorDropdownMenu({
           editor.getApi(TablePlugin).table.getSelectedCells() ?? [],
       });
     },
-    [editor]
+    [editor],
   );
 
   const onClearColor = React.useCallback(() => {
@@ -1170,13 +1172,13 @@ export function TableRowElement({
     [],
     {
       key: KEYS.tr,
-    }
+    },
   );
   const rowSizeOverrides = useTableValue('rowSizeOverrides');
   const rowMinHeight = rowSizeOverrides.get?.(rowIndex) ?? rowSize;
   const isSelectionAreaVisible = usePluginOption(
     BlockSelectionPlugin,
-    'isSelectionAreaVisible'
+    'isSelectionAreaVisible',
   );
   const hasControls = !readOnly && !isSelectionAreaVisible;
 
@@ -1187,7 +1189,7 @@ export function TableRowElement({
       !!dragEntry &&
       PathApi.equals(
         PathApi.parent(dragEntry[1]),
-        PathApi.parent(dropEntry[1])
+        PathApi.parent(dropEntry[1]),
       ),
     onDropHandler: (_, { dragItem }) => {
       const dragElement = (dragItem as { element: TElement }).element;
@@ -1236,7 +1238,7 @@ function useTableCellPresentation(element: TTableCellElement) {
   const width = React.useMemo(() => {
     const terms = Array.from(
       { length: colSpan },
-      (_, offset) => `var(--table-col-${col + offset}, 120px)`
+      (_, offset) => `var(--table-col-${col + offset}, 120px)`,
     );
 
     return terms.length === 1 ? terms[0]! : `calc(${terms.join(' + ')})`;
@@ -1263,7 +1265,7 @@ function RowDragHandle({ dragRef }: { dragRef: React.Ref<any> }) {
       className={cn(
         '-translate-y-1/2 absolute top-1/2 left-0 z-51 h-6 w-4 p-0 focus-visible:ring-0 focus-visible:ring-offset-0',
         'cursor-grab active:cursor-grabbing',
-        'opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-data-[table-resizing=true]/row:opacity-0'
+        'opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-data-[table-resizing=true]/row:opacity-0',
       )}
       onClick={() => {
         editor.tf.select(element);
@@ -1283,7 +1285,7 @@ function RowDropLine() {
     <div
       className={cn(
         'absolute inset-x-0 left-2 z-50 h-0.5 bg-pl-brand/50',
-        dropLine === 'top' ? '-top-px' : '-bottom-px'
+        dropLine === 'top' ? '-top-px' : '-bottom-px',
       )}
     />
   );
@@ -1308,7 +1310,7 @@ export function TableCellElement({
   const isSelectingRow = useBlockSelected(rowId) || isSelectingTable;
   const isSelectionAreaVisible = usePluginOption(
     BlockSelectionPlugin,
-    'isSelectionAreaVisible'
+    'isSelectionAreaVisible',
   );
 
   const { borders, colIndex, colSpan, rowIndex, rowSpan, width } =
@@ -1333,7 +1335,7 @@ export function TableCellElement({
         borders.bottom?.size && 'before:border-b before:border-b-border',
         borders.right?.size && 'before:border-r before:border-r-border',
         borders.left?.size && 'before:border-l before:border-l-border',
-        borders.top?.size && 'before:border-t before:border-t-border'
+        borders.top?.size && 'before:border-t before:border-t-border',
       )}
       style={
         {
@@ -1372,7 +1374,7 @@ export function TableCellElement({
 }
 
 export function TableCellHeaderElement(
-  props: React.ComponentProps<typeof TableCellElement>
+  props: React.ComponentProps<typeof TableCellElement>,
 ) {
   return <TableCellElement {...props} isHeader />;
 }

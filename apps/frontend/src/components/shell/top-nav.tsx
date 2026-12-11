@@ -161,7 +161,9 @@ export function TopNav({
         />
         <AppTitle
           place={place}
-          workspace={access.workspaces.length > 1 ? ctx?.workspace?.name : undefined}
+          workspace={
+            access.workspaces.length > 1 ? ctx?.workspace?.name : undefined
+          }
         />
         <nav
           className={`${app.id === 'projects' ? 'hidden md:flex' : 'hidden'} items-center gap-0.5`}
@@ -279,7 +281,11 @@ export function TopNav({
               href={app.settings(place)}
               aria-label={settingsLabel}
               className={`${iconLink} hidden md:inline-flex`}
-              data-testid={app.id === 'projects' ? 'workspace-settings-link' : 'app-settings-link'}
+              data-testid={
+                app.id === 'projects'
+                  ? 'workspace-settings-link'
+                  : 'app-settings-link'
+              }
             >
               <Settings size={18} />
             </Link>

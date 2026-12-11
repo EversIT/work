@@ -69,7 +69,12 @@ export function AccountSettingsShell({ segment }: { segment?: string }) {
   const groups: NavGroup[] = [
     {
       label: t('group.account'),
-      items: [item('overview'), item('profile'), item('appearance'), item('notifications')],
+      items: [
+        item('overview'),
+        item('profile'),
+        item('appearance'),
+        item('notifications'),
+      ],
     },
     {
       label: t('group.security'),

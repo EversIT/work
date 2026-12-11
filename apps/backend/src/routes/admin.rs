@@ -654,7 +654,12 @@ async fn insights(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<I
     )
     .fetch_all(&s.db)
     .await?;
-    Ok(Json(Insights { days, active_7d, active_30d, workspaces }))
+    Ok(Json(Insights {
+        days,
+        active_7d,
+        active_30d,
+        workspaces,
+    }))
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -699,12 +704,13 @@ pub struct DeploymentInfo {
     responses((status = 200, body = DeploymentInfo), (status = 404)), security(("bearer" = [])))]
 async fn system(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<DeploymentInfo>> {
     require_admin(&s, &user).await?;
-    let (database_version, database_bytes, database_connections): (String, i64, i64) = sqlx::query_as(
-        "SELECT current_setting('server_version'), pg_database_size(current_database()),
+    let (database_version, database_bytes, database_connections): (String, i64, i64) =
+        sqlx::query_as(
+            "SELECT current_setting('server_version'), pg_database_size(current_database()),
                 (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database())",
-    )
-    .fetch_one(&s.db)
-    .await?;
+        )
+        .fetch_one(&s.db)
+        .await?;
     let migrations = sqlx::query_as(
         "SELECT version, description, installed_on, success, (execution_time / 1000000)::bigint AS millis
            FROM _sqlx_migrations ORDER BY version DESC LIMIT 8",
@@ -714,9 +720,10 @@ async fn system(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<Dep
     let (migrations_total,): (i64,) = sqlx::query_as("SELECT count(*) FROM _sqlx_migrations")
         .fetch_one(&s.db)
         .await?;
-    let data_migrations = sqlx::query_as("SELECT name, done_at FROM data_migrations ORDER BY done_at DESC LIMIT 8")
-        .fetch_all(&s.db)
-        .await?;
+    let data_migrations =
+        sqlx::query_as("SELECT name, done_at FROM data_migrations ORDER BY done_at DESC LIMIT 8")
+            .fetch_all(&s.db)
+            .await?;
     let c = &s.config;
     Ok(Json(DeploymentInfo {
         version: c.version.clone(),
@@ -806,7 +813,14 @@ async fn user_detail(
     .bind(id)
     .fetch_one(&s.db)
     .await?;
-    Ok(Json(AdminUserDetail { memberships, sessions, api_tokens, issues_created, comments, page_edits }))
+    Ok(Json(AdminUserDetail {
+        memberships,
+        sessions,
+        api_tokens,
+        issues_created,
+        comments,
+        page_edits,
+    }))
 }
 
 /// Signs a person out everywhere: every open session ends at once.
@@ -822,7 +836,14 @@ async fn end_sessions(
         .bind(id)
         .execute(&s.db)
         .await?;
-    audit(&s, user.id, "user.sessions_end", Some(id.to_string()), json!({})).await?;
+    audit(
+        &s,
+        user.id,
+        "user.sessions_end",
+        Some(id.to_string()),
+        json!({}),
+    )
+    .await?;
     Ok(Json(OkOut { ok: true }))
 }
 
@@ -845,7 +866,9 @@ async fn read_policy(s: &AppState) -> ApiResult<Policy> {
             .fetch_one(&s.db)
             .await?;
     Ok(Policy {
-        workspace_creation: set.clone().unwrap_or_else(|| s.config.workspace_creation.clone()),
+        workspace_creation: set
+            .clone()
+            .unwrap_or_else(|| s.config.workspace_creation.clone()),
         workspace_creation_default: s.config.workspace_creation.clone(),
         workspace_creation_set: set.is_some(),
     })
@@ -880,12 +903,21 @@ async fn update_policy(
             ));
         }
     }
-    sqlx::query("UPDATE instance_policy SET workspace_creation = $1, updated_at = now(), updated_by = $2")
-        .bind(&b.workspace_creation)
-        .bind(user.id)
-        .execute(&s.db)
-        .await?;
-    audit(&s, user.id, "policy.update", None, json!({"workspace_creation": b.workspace_creation})).await?;
+    sqlx::query(
+        "UPDATE instance_policy SET workspace_creation = $1, updated_at = now(), updated_by = $2",
+    )
+    .bind(&b.workspace_creation)
+    .bind(user.id)
+    .execute(&s.db)
+    .await?;
+    audit(
+        &s,
+        user.id,
+        "policy.update",
+        None,
+        json!({"workspace_creation": b.workspace_creation}),
+    )
+    .await?;
     read_policy(&s).await.map(Json)
 }
 

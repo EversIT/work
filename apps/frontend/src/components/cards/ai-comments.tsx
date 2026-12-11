@@ -164,9 +164,7 @@ export function ToneCheck({
     if (isEmptyDoc(doc)) return;
     setBusy(true);
     try {
-      const r = body(
-        await checkTone({ document: toDoc(doc) }),
-      );
+      const r = body(await checkTone({ document: toDoc(doc) }));
       if (!r) return;
       if (r.ok) toast.success(t('toneOk'));
       else setResult(r);

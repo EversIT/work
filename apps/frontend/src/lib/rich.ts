@@ -110,7 +110,14 @@ const BOOL_MARKS = [
   'kbd',
 ];
 const COLOR_MARKS = ['color', 'backgroundColor'];
-const VOID = new Set(['hr', 'img', 'legacy_macro', 'mention', 'date', 'status']);
+const VOID = new Set([
+  'hr',
+  'img',
+  'legacy_macro',
+  'mention',
+  'date',
+  'status',
+]);
 
 function cleanText(n: RichText): RichText {
   const out: RichText = { text: n.text };
@@ -313,7 +320,11 @@ export function sameDoc(a: unknown, b: unknown): boolean {
     const doc = cleanDoc(toDoc(v));
     while (doc.length > 0) {
       const last = doc[doc.length - 1];
-      if (last.type !== 'p' || plainText([last]).trim() !== '' || last.children.some(isElement))
+      if (
+        last.type !== 'p' ||
+        plainText([last]).trim() !== '' ||
+        last.children.some(isElement)
+      )
         break;
       doc.pop();
     }

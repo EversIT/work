@@ -300,7 +300,11 @@ function Editing({
   }, [client]);
 
   const connection =
-    status === 'live' ? text.live : status === 'offline' ? text.offline : text.connecting;
+    status === 'live'
+      ? text.live
+      : status === 'offline'
+        ? text.offline
+        : text.connecting;
   const saving =
     saved === 'saving' ? text.saving : saved === 'saved' ? text.saved : '';
   const fullStatus = saving ? `${connection} · ${saving}` : connection;
@@ -425,7 +429,9 @@ function RemoteCarets() {
                 <span
                   className="collaboration-carets__label"
                   style={{ backgroundColor: color }}
-                  data-name={typeof c.data?.name === 'string' ? c.data.name : ''}
+                  data-name={
+                    typeof c.data?.name === 'string' ? c.data.name : ''
+                  }
                   data-testid="collab-caret"
                 />
               </div>

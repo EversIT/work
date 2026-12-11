@@ -30,7 +30,9 @@ export function SectionTitle({
   action?: React.ReactNode;
 }) {
   return (
-    <div className={`flex items-center justify-between gap-2 ${inline ? '' : 'mb-3'}`}>
+    <div
+      className={`flex items-center justify-between gap-2 ${inline ? '' : 'mb-3'}`}
+    >
       <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
         {children}
         {count !== undefined && count > 0 && (

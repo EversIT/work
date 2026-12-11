@@ -18,7 +18,10 @@ test('the bar shows the app you are in, its gear leads to its settings, and the 
   await page.getByTestId('app-switcher').click();
   await page.getByTestId('wiki-link').click();
   await expect(page.getByTestId('wiki-home')).toContainText('Wiki');
-  await expect(page.getByTestId('app-settings-link')).toHaveAttribute('href', '/wiki/settings');
+  await expect(page.getByTestId('app-settings-link')).toHaveAttribute(
+    'href',
+    '/wiki/settings',
+  );
   await page.getByTestId('app-settings-link').click();
   await expect(page.getByRole('heading', { name: 'Spaces' })).toBeVisible();
 

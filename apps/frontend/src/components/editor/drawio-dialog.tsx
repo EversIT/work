@@ -76,7 +76,8 @@ export function DrawioDialog({
     let exitAfterSave = true;
     const onMessage = async (e: MessageEvent) => {
       // Only the editor in our own frame, from its own origin.
-      if (e.source !== frame.current?.contentWindow || e.origin !== origin) return;
+      if (e.source !== frame.current?.contentWindow || e.origin !== origin)
+        return;
       if (typeof e.data !== 'string') return;
       let msg: Message;
       try {
@@ -87,7 +88,11 @@ export function DrawioDialog({
       if (msg.event === 'init') {
         setReady(true);
         const current = latest.current.png;
-        post({ action: 'load', autosave: 0, ...(current ? { xmlpng: current } : { xml: '' }) });
+        post({
+          action: 'load',
+          autosave: 0,
+          ...(current ? { xmlpng: current } : { xml: '' }),
+        });
       } else if (msg.event === 'save') {
         // "Save & exit" closes; Ctrl+S only saves.
         exitAfterSave = (msg as { exit?: boolean }).exit === true;

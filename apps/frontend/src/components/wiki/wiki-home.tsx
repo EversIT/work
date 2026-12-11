@@ -74,7 +74,10 @@ export function WikiHome() {
               data-testid="wiki-label-filter"
             >
               {t('withLabel', { label })}
-              <Link href={routes.wiki()} className="text-accent hover:underline">
+              <Link
+                href={routes.wiki()}
+                className="text-accent hover:underline"
+              >
                 {t('clearFilter')}
               </Link>
             </p>
@@ -101,11 +104,18 @@ export function WikiHome() {
                         className="flex gap-3 rounded-2xl border border-separator bg-surface p-4 transition hover:border-accent/40 hover:shadow-md"
                         data-testid={`wiki-hit-${h.title}`}
                       >
-                        {s && <SpaceAvatar spaceKey={s.key} className="size-8 text-[10px]" />}
+                        {s && (
+                          <SpaceAvatar
+                            spaceKey={s.key}
+                            className="size-8 text-[10px]"
+                          />
+                        )}
                         <span className="flex min-w-0 flex-col gap-0.5">
                           <span className="font-semibold">{h.title}</span>
                           <span className="text-xs text-muted">{s?.name}</span>
-                          <span className="line-clamp-2 text-sm text-muted">{h.excerpt}</span>
+                          <span className="line-clamp-2 text-sm text-muted">
+                            {h.excerpt}
+                          </span>
                         </span>
                       </Link>
                     </li>
@@ -115,7 +125,10 @@ export function WikiHome() {
             )}
           </section>
         ) : (
-          <section className="flex flex-col gap-4" aria-labelledby="wiki-spaces-heading">
+          <section
+            className="flex flex-col gap-4"
+            aria-labelledby="wiki-spaces-heading"
+          >
             <div className="flex items-center gap-3">
               <h2
                 id="wiki-spaces-heading"
@@ -128,7 +141,11 @@ export function WikiHome() {
                   </span>
                 )}
               </h2>
-              <Button size="sm" onPress={() => setCreating(true)} data-testid="wiki-new-space">
+              <Button
+                size="sm"
+                onPress={() => setCreating(true)}
+                data-testid="wiki-new-space"
+              >
                 <Plus size={14} />
                 {t('newSpace')}
               </Button>
@@ -139,7 +156,9 @@ export function WikiHome() {
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-surface/60 p-12 text-center">
                 <BookOpen size={32} className="text-muted" />
                 <p className="font-semibold">{t('noSpaces')}</p>
-                <p className="max-w-md text-sm text-muted">{t('noSpacesHint')}</p>
+                <p className="max-w-md text-sm text-muted">
+                  {t('noSpacesHint')}
+                </p>
               </div>
             ) : (
               <ul
@@ -164,17 +183,28 @@ export function WikiHome() {
                           className="relative z-10 -mt-6 size-12 text-sm ring-4 ring-surface"
                         />
                         <span className="flex items-center gap-2">
-                          <span className="min-w-0 flex-1 truncate font-semibold">{s.name}</span>
+                          <span className="min-w-0 flex-1 truncate font-semibold">
+                            {s.name}
+                          </span>
                           {s.access_type === 'private' && (
-                            <Lock size={14} className="shrink-0 text-muted" aria-label={t('private')} />
+                            <Lock
+                              size={14}
+                              className="shrink-0 text-muted"
+                              aria-label={t('private')}
+                            />
                           )}
                         </span>
                         {s.description && (
-                          <span className="line-clamp-2 text-sm text-muted">{s.description}</span>
+                          <span className="line-clamp-2 text-sm text-muted">
+                            {s.description}
+                          </span>
                         )}
                         <span className="mt-auto flex items-center gap-1 pt-2 text-xs font-medium text-muted transition group-hover:text-accent">
                           {s.key}
-                          <ArrowRight size={12} className="transition group-hover:translate-x-0.5" />
+                          <ArrowRight
+                            size={12}
+                            className="transition group-hover:translate-x-0.5"
+                          />
                         </span>
                       </span>
                     </Link>

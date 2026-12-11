@@ -25,7 +25,7 @@ const insertList = (editor: PlateEditor, type: string) => {
       indent: 1,
       listStyleType: type,
     }),
-    { select: true }
+    { select: true },
   );
 };
 
@@ -74,7 +74,7 @@ export const insertCallout = (editor: PlateEditor, variant: string) => {
     const at = PathApi.next(path);
     editor.tf.insertNodes(
       { type: KEYS.callout, variant, children: [{ text: '' }] },
-      { at }
+      { at },
     );
     if (empty) editor.tf.removeNodes({ at: path });
     const start = editor.api.start(empty ? path : at);
@@ -89,7 +89,7 @@ type InsertBlockOptions = {
 export const insertBlock = (
   editor: PlateEditor,
   type: string,
-  options: InsertBlockOptions = {}
+  options: InsertBlockOptions = {},
 ) => {
   const { upsert = false } = options;
 
@@ -119,7 +119,7 @@ export const insertBlock = (
 
       selectBlockquoteStart(
         editor,
-        isCurrentBlockEmpty && !isSameBlockType ? path : insertPath
+        isCurrentBlockEmpty && !isSameBlockType ? path : insertPath,
       );
 
       return;
@@ -148,7 +148,7 @@ export const insertInlineElement = (editor: PlateEditor, type: string) => {
 const setList = (
   editor: PlateEditor,
   type: string,
-  entry: NodeEntry<TElement>
+  entry: NodeEntry<TElement>,
 ) => {
   editor.tf.setNodes(
     editor.api.create.block({
@@ -157,7 +157,7 @@ const setList = (
     }),
     {
       at: entry[1],
-    }
+    },
   );
 };
 
@@ -174,7 +174,7 @@ const setBlockMap: Record<
 export const setBlockType = (
   editor: PlateEditor,
   type: string,
-  { at }: { at?: Path } = {}
+  { at }: { at?: Path } = {},
 ) => {
   editor.tf.withoutNormalizing(() => {
     if (type === KEYS.blockquote) {

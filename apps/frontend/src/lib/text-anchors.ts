@@ -6,7 +6,11 @@
  */
 
 /** Where the `occurrence`-th match of `quote` starts; the last match if there are fewer; -1 if none. */
-export function findAnchor(text: string, quote: string, occurrence: number): number {
+export function findAnchor(
+  text: string,
+  quote: string,
+  occurrence: number,
+): number {
   if (!quote) return -1;
   let at = -1;
   let found = -1;
@@ -20,7 +24,11 @@ export function findAnchor(text: string, quote: string, occurrence: number): num
 }
 
 /** How many matches of `quote` start before `start` (the occurrence of the match at `start`). */
-export function occurrenceAt(text: string, quote: string, start: number): number {
+export function occurrenceAt(
+  text: string,
+  quote: string,
+  start: number,
+): number {
   if (!quote) return 0;
   let n = 0;
   let at = text.indexOf(quote);

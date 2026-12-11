@@ -19,10 +19,17 @@ export const bytes = (n: number) =>
       ? `${(n / 1024 ** 2).toFixed(1)} MB`
       : `${(n / 1024 ** 3).toFixed(2)} GB`;
 
-export type Check = { id: string; state: 'ok' | 'off' | 'warn'; detail?: string };
+export type Check = {
+  id: string;
+  state: 'ok' | 'off' | 'warn';
+  detail?: string;
+};
 
 /** The services of the instance as checks: set up, off on purpose, or needing a look. */
-export function useChecks(sys: DeploymentInfo | undefined, frontend: string): Check[] {
+export function useChecks(
+  sys: DeploymentInfo | undefined,
+  frontend: string,
+): Check[] {
   if (!sys) return [];
   return [
     {
@@ -30,20 +37,34 @@ export function useChecks(sys: DeploymentInfo | undefined, frontend: string): Ch
       state: sys.migrations.every((m) => m.success) ? 'ok' : 'warn',
       detail: String(sys.migrations_total),
     },
-    { id: 'versions', state: versionsDiffer(frontend, sys.version) ? 'warn' : 'ok', detail: sys.version },
+    {
+      id: 'versions',
+      state: versionsDiffer(frontend, sys.version) ? 'warn' : 'ok',
+      detail: sys.version,
+    },
     { id: 'email', state: sys.email_enabled ? 'ok' : 'off' },
     { id: 'storage', state: 'ok', detail: sys.storage },
     { id: 'scheduler', state: sys.scheduler ? 'ok' : 'off' },
     { id: 'mfa', state: sys.mfa_available ? 'ok' : 'warn' },
-    { id: 'sso', state: sys.sso_providers.length ? 'ok' : 'off', detail: sys.sso_providers.join(', ') },
+    {
+      id: 'sso',
+      state: sys.sso_providers.length ? 'ok' : 'off',
+      detail: sys.sso_providers.join(', '),
+    },
     { id: 'ai', state: sys.ai_enabled ? 'ok' : 'off' },
     { id: 'rateLimit', state: sys.shared_rate_limit ? 'ok' : 'off' },
   ];
 }
 
 export function CheckIcon({ state }: { state: Check['state'] }) {
-  if (state === 'ok') return <CheckCircle2 size={16} className="shrink-0 text-success" aria-hidden />;
-  if (state === 'warn') return <TriangleAlert size={16} className="shrink-0 text-warning" aria-hidden />;
+  if (state === 'ok')
+    return (
+      <CheckCircle2 size={16} className="shrink-0 text-success" aria-hidden />
+    );
+  if (state === 'warn')
+    return (
+      <TriangleAlert size={16} className="shrink-0 text-warning" aria-hidden />
+    );
   return <CircleDashed size={16} className="shrink-0 text-muted" aria-hidden />;
 }
 
@@ -65,11 +86,22 @@ export function System() {
         <Tile label={t('version')} value={sys.version} testId="admin-version" />
         <Tile
           label={t('uptime')}
-          value={hours >= 48 ? t('days', { count: Math.floor(hours / 24) }) : t('hours', { count: hours })}
+          value={
+            hours >= 48
+              ? t('days', { count: Math.floor(hours / 24) })
+              : t('hours', { count: hours })
+          }
           hint={formatDate(sys.started_at, locale, true)}
         />
-        <Tile label={t('database')} value={bytes(sys.database_bytes)} hint={`PostgreSQL ${sys.database_version}`} />
-        <Tile label={t('connections')} value={String(sys.database_connections)} />
+        <Tile
+          label={t('database')}
+          value={bytes(sys.database_bytes)}
+          hint={`PostgreSQL ${sys.database_version}`}
+        />
+        <Tile
+          label={t('connections')}
+          value={String(sys.database_connections)}
+        />
       </div>
 
       <Panel testId="admin-checks">
@@ -81,10 +113,16 @@ export function System() {
         </Panel.Header>
         <ul className="grid divide-y divide-separator sm:grid-cols-2 sm:divide-y-0">
           {checks.map((c) => (
-            <li key={c.id} className="flex items-start gap-3 px-5 py-3" data-testid={`check-${c.id}`}>
+            <li
+              key={c.id}
+              className="flex items-start gap-3 px-5 py-3"
+              data-testid={`check-${c.id}`}
+            >
               <CheckIcon state={c.state} />
               <span className="flex min-w-0 flex-col">
-                <span className="text-sm font-medium">{t(`check.${c.id}.title`)}</span>
+                <span className="text-sm font-medium">
+                  {t(`check.${c.id}.title`)}
+                </span>
                 <span className="text-xs text-muted">
                   {t(`check.${c.id}.${c.state}`, { detail: c.detail ?? '' })}
                 </span>
@@ -110,13 +148,20 @@ export function System() {
         <Panel.Header>
           <div>
             <Panel.Title>{t('migrations')}</Panel.Title>
-            <Panel.Description>{t('migrationsHelp', { count: sys.migrations_total })}</Panel.Description>
+            <Panel.Description>
+              {t('migrationsHelp', { count: sys.migrations_total })}
+            </Panel.Description>
           </div>
         </Panel.Header>
         <ul className="divide-y divide-separator">
           {sys.migrations.map((m) => (
-            <li key={m.version} className="flex items-center gap-3 px-5 py-2.5 text-sm">
-              <code className="w-12 shrink-0 text-xs text-muted">{String(m.version).padStart(4, '0')}</code>
+            <li
+              key={m.version}
+              className="flex items-center gap-3 px-5 py-2.5 text-sm"
+            >
+              <code className="w-12 shrink-0 text-xs text-muted">
+                {String(m.version).padStart(4, '0')}
+              </code>
               <span className="min-w-0 flex-1 truncate">{m.description}</span>
               {!m.success && (
                 <Chip size="sm" color="danger">
@@ -129,10 +174,15 @@ export function System() {
             </li>
           ))}
           {sys.data_migrations.map((m) => (
-            <li key={m.name} className="flex items-center gap-3 px-5 py-2.5 text-sm">
+            <li
+              key={m.name}
+              className="flex items-center gap-3 px-5 py-2.5 text-sm"
+            >
               <code className="w-12 shrink-0 text-xs text-muted">data</code>
               <span className="min-w-0 flex-1 truncate">{m.name}</span>
-              <span className="shrink-0 text-xs text-muted">{formatDate(m.done_at, locale, true)}</span>
+              <span className="shrink-0 text-xs text-muted">
+                {formatDate(m.done_at, locale, true)}
+              </span>
             </li>
           ))}
         </ul>
@@ -141,7 +191,17 @@ export function System() {
   );
 }
 
-function Tile({ label, value, hint, testId }: { label: string; value: string; hint?: string; testId?: string }) {
+function Tile({
+  label,
+  value,
+  hint,
+  testId,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  testId?: string;
+}) {
   return (
     <div className="rounded-2xl border border-separator bg-surface p-4 shadow-xs">
       <p className="text-xs font-medium text-muted">{label}</p>
@@ -153,7 +213,13 @@ function Tile({ label, value, hint, testId }: { label: string; value: string; hi
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex items-center justify-between gap-4 border-b border-separator py-1.5 last:border-0">
       <dt className="text-muted">{label}</dt>
@@ -183,14 +249,29 @@ function VersionRows({ backend }: { backend: string }) {
       </Row>
       <Row label={tv('updates')}>
         {info?.update ? (
-          <span className="flex flex-wrap items-center gap-2" data-testid="update-status">
+          <span
+            className="flex flex-wrap items-center gap-2"
+            data-testid="update-status"
+          >
             <Chip size="sm" color="accent">
-              <Chip.Label>{tv('newer', { latest: info.update.version })}</Chip.Label>
+              <Chip.Label>
+                {tv('newer', { latest: info.update.version })}
+              </Chip.Label>
             </Chip>
-            <a href={info.update.url} target="_blank" rel="noopener noreferrer" className="text-accent underline">
+            <a
+              href={info.update.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline"
+            >
               {tv('releaseNotes')}
             </a>
-            <a href={UPGRADE_DOCS} target="_blank" rel="noopener noreferrer" className="text-accent underline">
+            <a
+              href={UPGRADE_DOCS}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline"
+            >
               {tv('howToUpgrade')}
             </a>
           </span>

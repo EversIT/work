@@ -80,7 +80,9 @@ export function Overview() {
           {TRENDS.map(([key, label]) => (
             <div key={key} className="flex flex-col gap-2">
               <div className="flex items-baseline justify-between">
-                <span className="text-sm font-medium">{t(`insights.${label}`)}</span>
+                <span className="text-sm font-medium">
+                  {t(`insights.${label}`)}
+                </span>
                 <span className="text-sm tabular-nums text-muted">
                   {t('insights.total', { count: sum(key) })}
                 </span>
@@ -123,15 +125,27 @@ export function Overview() {
           <Panel.Header>
             <div>
               <Panel.Title>{t('insights.workspaces')}</Panel.Title>
-              <Panel.Description>{t('insights.workspacesHelp')}</Panel.Description>
+              <Panel.Description>
+                {t('insights.workspacesHelp')}
+              </Panel.Description>
             </div>
-            <MoreLink href={routes.admin('projects')} label={t('tab.projects')} />
+            <MoreLink
+              href={routes.admin('projects')}
+              label={t('tab.projects')}
+            />
           </Panel.Header>
           <ul className="divide-y divide-separator">
             {(ins?.workspaces ?? []).map((w) => (
-              <li key={w.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
-                <code className="w-14 shrink-0 text-xs text-muted">{w.key_prefix}</code>
-                <span className="min-w-0 flex-1 truncate font-medium">{w.name}</span>
+              <li
+                key={w.id}
+                className="flex items-center gap-3 px-5 py-2.5 text-sm"
+              >
+                <code className="w-14 shrink-0 text-xs text-muted">
+                  {w.key_prefix}
+                </code>
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {w.name}
+                </span>
                 <span className="shrink-0 text-xs tabular-nums text-muted">
                   {t('insights.workspaceLine', {
                     members: w.members,
@@ -155,10 +169,17 @@ export function Overview() {
         </Panel.Header>
         <ul className="divide-y divide-separator">
           {audit.slice(0, 5).map((e) => (
-            <li key={e.id} className="flex items-center gap-3 px-5 py-2.5 text-sm">
+            <li
+              key={e.id}
+              className="flex items-center gap-3 px-5 py-2.5 text-sm"
+            >
               <code className="shrink-0 text-xs">{e.action}</code>
-              <span className="min-w-0 flex-1 truncate text-muted">{e.actor_email ?? '—'}</span>
-              <span className="shrink-0 text-xs text-muted">{formatDate(e.at, locale, true)}</span>
+              <span className="min-w-0 flex-1 truncate text-muted">
+                {e.actor_email ?? '—'}
+              </span>
+              <span className="shrink-0 text-xs text-muted">
+                {formatDate(e.at, locale, true)}
+              </span>
             </li>
           ))}
           {audit.length === 0 && (
@@ -176,9 +197,17 @@ export function Overview() {
         </Panel.Header>
         <dl className="grid grid-cols-2 gap-x-8 px-5 pb-4 sm:grid-cols-3 lg:grid-cols-4">
           {counts.map(([key, value]) => (
-            <div key={key} className="flex items-baseline justify-between gap-3 border-b border-separator py-2">
-              <dt className="truncate text-sm text-muted">{t(`stat.${key}`)}</dt>
-              <dd className="text-sm font-semibold tabular-nums" data-testid={key === 'users' ? undefined : `stat-${key}`}>
+            <div
+              key={key}
+              className="flex items-baseline justify-between gap-3 border-b border-separator py-2"
+            >
+              <dt className="truncate text-sm text-muted">
+                {t(`stat.${key}`)}
+              </dt>
+              <dd
+                className="text-sm font-semibold tabular-nums"
+                data-testid={key === 'users' ? undefined : `stat-${key}`}
+              >
                 {value}
               </dd>
             </div>
@@ -189,11 +218,22 @@ export function Overview() {
   );
 }
 
-function Hero({ label, value, testId }: { label: string; value: number | string; testId?: string }) {
+function Hero({
+  label,
+  value,
+  testId,
+}: {
+  label: string;
+  value: number | string;
+  testId?: string;
+}) {
   return (
     <div className="rounded-2xl border border-separator bg-surface p-5 shadow-xs">
       <p className="text-sm text-muted">{label}</p>
-      <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight" data-testid={testId}>
+      <p
+        className="mt-1 text-3xl font-semibold tabular-nums tracking-tight"
+        data-testid={testId}
+      >
         {value}
       </p>
     </div>
@@ -202,7 +242,10 @@ function Hero({ label, value, testId }: { label: string; value: number | string;
 
 function MoreLink({ href, label }: { href: string; label: string }) {
   return (
-    <Link href={href} className="flex shrink-0 items-center gap-1 text-sm text-accent hover:underline">
+    <Link
+      href={href}
+      className="flex shrink-0 items-center gap-1 text-sm text-accent hover:underline"
+    >
       {label}
       <ArrowRight size={14} />
     </Link>

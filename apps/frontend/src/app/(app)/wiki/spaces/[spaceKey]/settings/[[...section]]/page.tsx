@@ -6,5 +6,10 @@ export default async function Page({
   params: Promise<{ spaceKey: string; section?: string[] }>;
 }) {
   const { spaceKey, section } = await params;
-  return <WikiSpaceSettings spaceKey={spaceKey.toUpperCase()} segment={section?.[0]} />;
+  return (
+    <WikiSpaceSettings
+      spaceKey={spaceKey.toUpperCase()}
+      segment={section?.[0]}
+    />
+  );
 }

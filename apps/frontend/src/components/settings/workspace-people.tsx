@@ -193,9 +193,9 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
                     aria-label={t('removeMember')}
                     onPress={async () => {
                       if (
-                        !await confirmAction(
+                        !(await confirmAction(
                           mine ? t('confirmLeave') : t('confirmRemove'),
-                        )
+                        ))
                       )
                         return;
                       try {

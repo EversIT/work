@@ -137,7 +137,9 @@ test('the home page catches you up, and the backlog helpers answer on an empty h
   );
   await createIssue(page, 'Plan the first sprint');
 
-  await page.goto(`/software/projects/${workspaceKey(page)}/boards/sprints/backlog`);
+  await page.goto(
+    `/software/projects/${workspaceKey(page)}/boards/sprints/backlog`,
+  );
   await expect(page.getByTestId('backlog-title')).toBeVisible();
 
   // Backlog: nothing finished yet, so there is no velocity and no estimate; the answers say so.

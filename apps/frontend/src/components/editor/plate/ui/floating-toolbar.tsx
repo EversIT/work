@@ -76,7 +76,7 @@ export function FloatingToolbar({
         className={cn(
           'ed-pop scrollbar-hide absolute z-50 gap-0.5 overflow-x-auto whitespace-nowrap p-1 opacity-100 print:hidden',
           'max-w-[80vw]',
-          className
+          className,
         )}
       >
         {children}

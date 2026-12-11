@@ -92,5 +92,8 @@ const noSubscription = () => () => {};
 export function useVisits(limit: number): Visit[] {
   const raw = useSyncExternalStore(noSubscription, rawVisits, () => '[]');
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  return useMemo(() => (raw === '[]' ? [] : readVisits().slice(0, limit)), [raw, limit]);
+  return useMemo(
+    () => (raw === '[]' ? [] : readVisits().slice(0, limit)),
+    [raw, limit],
+  );
 }

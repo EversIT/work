@@ -80,7 +80,9 @@ export function Permissions() {
         </RadioGroup>
         <p className="text-xs text-muted">
           {policy.workspace_creation_set
-            ? t('setHere', { mode: t(`mode.${policy.workspace_creation_default}.title`) })
+            ? t('setHere', {
+                mode: t(`mode.${policy.workspace_creation_default}.title`),
+              })
             : t('fromConfig')}
           {policy.workspace_creation_set ? (
             <Button

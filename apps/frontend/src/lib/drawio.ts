@@ -13,7 +13,8 @@ export function parseDrawioUrl(raw: string | undefined): string | null {
   try {
     const url = new URL(value);
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) return null;
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local))
+      return null;
     url.search = '';
     url.hash = '';
     return url.toString();
@@ -24,7 +25,8 @@ export function parseDrawioUrl(raw: string | undefined): string | null {
 
 /** The editor's address in this process: on the server from the environment, in the browser as handed over. */
 export function drawioUrl(): string | null {
-  if (typeof window === 'undefined') return parseDrawioUrl(process.env.DRAWIO_URL);
+  if (typeof window === 'undefined')
+    return parseDrawioUrl(process.env.DRAWIO_URL);
   return (window as { __DRAWIO__?: string | null }).__DRAWIO__ ?? null;
 }
 

@@ -53,7 +53,10 @@ describe('live editing', () => {
   it('starts both editors from the stored document', () => {
     const { a, b } = pair([
       { type: 'h1', children: [{ text: 'Plan' }] },
-      { type: 'p', children: [{ text: 'first ', bold: true }, { text: 'step' }] },
+      {
+        type: 'p',
+        children: [{ text: 'first ', bold: true }, { text: 'step' }],
+      },
     ]);
     expect(text(a.plate)).toBe('Plan\nfirst step\n');
     expect(cleanDoc(b.plate.children as Doc)).toEqual(
@@ -74,7 +77,10 @@ describe('live editing', () => {
     b.plate.tf.setNodes(
       { bold: true },
       {
-        at: { anchor: { path: [0, 0], offset: 0 }, focus: { path: [0, 0], offset: 5 } },
+        at: {
+          anchor: { path: [0, 0], offset: 0 },
+          focus: { path: [0, 0], offset: 5 },
+        },
         match: (n) => 'text' in n,
         split: true,
       },

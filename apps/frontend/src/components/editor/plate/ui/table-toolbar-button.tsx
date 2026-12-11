@@ -40,7 +40,7 @@ export function TableToolbarButton(props: DropdownMenuProps) {
   const t = useTranslations('editor');
   const tableSelected = useEditorSelector(
     (editor) => editor.api.some({ match: { type: KEYS.table } }),
-    []
+    [],
   );
 
   const { editor, tf } = useEditorPlugin(TablePlugin);
@@ -251,13 +251,13 @@ function TablePicker() {
               key={`(${rowIndex},${columIndex})`}
               className={cn(
                 'col-span-1 size-3 border border-solid bg-pl-secondary',
-                !!value && 'border-current'
+                !!value && 'border-current',
               )}
               onMouseMove={() => {
                 onCellMove(rowIndex, columIndex);
               }}
             />
-          ))
+          )),
         )}
       </div>
 

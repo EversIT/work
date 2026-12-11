@@ -66,7 +66,9 @@ test('profile, password change and account deletion', async ({ page }) => {
   await page.getByRole('menuitem', { name: 'Settings' }).click();
   // The settings open on an overview of the account; the profile is one step away.
   await expect(page.getByTestId('account-overview')).toContainText(u.email);
-  await expect(page.getByTestId('account-check-mfa')).toContainText('Two-factor');
+  await expect(page.getByTestId('account-check-mfa')).toContainText(
+    'Two-factor',
+  );
   await page.getByTestId('atab-profile').click();
   await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
 

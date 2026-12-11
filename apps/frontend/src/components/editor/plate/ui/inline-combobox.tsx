@@ -30,7 +30,7 @@ import { cn } from '@/components/editor/plate/lib/utils';
 
 type FilterFn = (
   item: { value: string; group?: string; keywords?: string[]; label?: string },
-  search: string
+  search: string,
 ) => boolean;
 
 type InlineComboboxContextValue = {
@@ -44,19 +44,19 @@ type InlineComboboxContextValue = {
 };
 
 const InlineComboboxContext = React.createContext<InlineComboboxContextValue>(
-  null as unknown as InlineComboboxContextValue
+  null as unknown as InlineComboboxContextValue,
 );
 
 const defaultFilter: FilterFn = (
   { group, keywords = [], label, value },
-  search
+  search,
 ) => {
   const uniqueTerms = new Set(
-    [value, ...keywords, group, label].filter(Boolean)
+    [value, ...keywords, group, label].filter(Boolean),
   );
 
   return Array.from(uniqueTerms).some((keyword) =>
-    filterWords(keyword!, search)
+    filterWords(keyword!, search),
   );
 };
 
@@ -108,7 +108,7 @@ const InlineCombobox = ({
         setValueState(newValue);
       }
     },
-    [setValueProp, hasValueProp]
+    [setValueProp, hasValueProp],
   );
 
   /**
@@ -180,7 +180,7 @@ const InlineCombobox = ({
       inputProps,
       removeInput,
       setHasEmpty,
-    ]
+    ],
   );
 
   const store = useComboboxStore({
@@ -244,7 +244,8 @@ const InlineComboboxInput = ({
   React.useEffect(() => {
     const own = (e: Event) => {
       const input = contextRef.current;
-      if (input && document.activeElement === input) e.stopImmediatePropagation();
+      if (input && document.activeElement === input)
+        e.stopImmediatePropagation();
     };
     window.addEventListener('selectionchange', own, true);
     return () => window.removeEventListener('selectionchange', own, true);
@@ -273,7 +274,7 @@ const InlineComboboxInput = ({
           ref={ref}
           className={cn(
             'absolute top-0 left-0 size-full bg-transparent outline-none',
-            className
+            className,
           )}
           value={value}
           autoSelect
@@ -319,7 +320,7 @@ const InlineComboboxContent: typeof ComboboxPopover = ({
         data-react-aria-top-layer=""
         className={cn(
           'ed-pop ed-scroll ed-menu z-(--z-editor-popup) max-h-[min(380px,50vh)] w-[320px] overflow-y-auto',
-          className
+          className,
         )}
         onKeyDownCapture={handleKeyDown}
         {...props}
@@ -340,7 +341,7 @@ const comboboxItemVariants = cva(
         true: '',
       },
     },
-  }
+  },
 );
 
 const InlineComboboxItem = ({
@@ -370,7 +371,7 @@ const InlineComboboxItem = ({
   const visible = React.useMemo(
     () =>
       !filter || filter({ group, keywords, label, value }, search as string),
-    [filter, group, keywords, label, value, search]
+    [filter, group, keywords, label, value, search],
   );
 
   if (!visible) return null;
@@ -425,7 +426,7 @@ function InlineComboboxGroup({
       {...props}
       className={cn(
         'hidden not-last:mb-1 not-last:border-separator not-last:border-b not-last:pb-1 [&:has([role=option])]:block',
-        className
+        className,
       )}
     />
   );
@@ -438,10 +439,7 @@ function InlineComboboxGroupLabel({
   return (
     <ComboboxGroupLabel
       {...props}
-      className={cn(
-        'ed-group-label',
-        className
-      )}
+      className={cn('ed-group-label', className)}
     />
   );
 }

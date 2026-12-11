@@ -181,7 +181,12 @@ describe('wiki node helpers', () => {
             type: 'p',
             children: [
               { text: '' },
-              { type: 'mention', userId: UID, value: 'Ada', children: [{ text: '' }] },
+              {
+                type: 'mention',
+                userId: UID,
+                value: 'Ada',
+                children: [{ text: '' }],
+              },
               { text: ' ' },
               { type: 'status', label: 'DONE', children: [{ text: '' }] },
               { text: ' ' },
@@ -200,10 +205,19 @@ describe('wiki node helpers', () => {
 describe('sameDoc', () => {
   const table = {
     type: 'table',
-    children: [{ type: 'tr', children: [{ type: 'td', children: [{ type: 'p', children: [{ text: 'x' }] }] }] }],
+    children: [
+      {
+        type: 'tr',
+        children: [
+          { type: 'td', children: [{ type: 'p', children: [{ text: 'x' }] }] },
+        ],
+      },
+    ],
   };
   it('ignores the empty line the editor adds after a closing block', () => {
-    expect(sameDoc([table], [table, { type: 'p', children: [{ text: '' }] }])).toBe(true);
+    expect(
+      sameDoc([table], [table, { type: 'p', children: [{ text: '' }] }]),
+    ).toBe(true);
   });
   it('ignores block ids, which the editor adds for dragging', () => {
     expect(
@@ -214,7 +228,9 @@ describe('sameDoc', () => {
     ).toBe(true);
   });
   it('sees real edits', () => {
-    expect(sameDoc([table], [table, { type: 'p', children: [{ text: 'new' }] }])).toBe(false);
+    expect(
+      sameDoc([table], [table, { type: 'p', children: [{ text: 'new' }] }]),
+    ).toBe(false);
     expect(
       sameDoc(
         [{ type: 'p', children: [{ text: 'a' }] }],

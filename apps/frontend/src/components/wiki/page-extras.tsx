@@ -432,7 +432,10 @@ export function Composer({
                 parent_id: parentId ?? null,
                 body: doc,
                 mentions: mentionedIds(doc),
-                ...(quote !== undefined && { quote, occurrence: occurrence ?? 0 }),
+                ...(quote !== undefined && {
+                  quote,
+                  occurrence: occurrence ?? 0,
+                }),
               });
               setDoc(null);
               setRound((r) => r + 1);
@@ -447,7 +450,12 @@ export function Composer({
           {parentId ? t('reply') : t('postComment')}
         </Button>
         {onCancel && (
-          <Button size="sm" variant="tertiary" className="ml-2" onPress={onCancel}>
+          <Button
+            size="sm"
+            variant="tertiary"
+            className="ml-2"
+            onPress={onCancel}
+          >
             {t('cancel')}
           </Button>
         )}
