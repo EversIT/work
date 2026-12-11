@@ -31,8 +31,16 @@ use crate::{
 
 const MAX_FAVICON: usize = 256 * 1024;
 
+/// When this server process started, for the uptime on the system page.
+static STARTED: std::sync::LazyLock<DateTime<Utc>> = std::sync::LazyLock::new(Utc::now);
+
 pub fn router() -> OpenApiRouter<AppState> {
+    std::sync::LazyLock::force(&STARTED);
     OpenApiRouter::new()
+        .routes(routes!(insights))
+        .routes(routes!(system))
+        .routes(routes!(user_detail))
+        .routes(routes!(end_sessions))
         .routes(routes!(get_branding))
         .routes(routes!(get_favicon))
         .routes(routes!(update_branding))
@@ -573,6 +581,248 @@ async fn update_user(
     }
     tx.commit().await?;
     audit(&s, user.id, "user.update", Some(id.to_string()), json!({"is_instance_admin": b.is_instance_admin, "disabled": b.disabled, "unlock": b.unlock, "can_create_workspaces": b.can_create_workspaces})).await?;
+    Ok(Json(OkOut { ok: true }))
+}
+
+// ---- insights and system ----------------------------------------------------------------------
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct DayCounts {
+    /// The day (UTC), `YYYY-MM-DD`.
+    pub day: String,
+    pub signups: i64,
+    /// People who signed in or refreshed a session that day.
+    pub active_users: i64,
+    pub issues_created: i64,
+    pub comments: i64,
+    pub page_edits: i64,
+}
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct BusyWorkspace {
+    pub id: Uuid,
+    pub name: String,
+    pub key_prefix: String,
+    pub members: i64,
+    pub issues: i64,
+    /// Issues created in the last 30 days.
+    pub issues_recent: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct Insights {
+    /// The last 30 days, oldest first, every day present.
+    pub days: Vec<DayCounts>,
+    pub active_7d: i64,
+    pub active_30d: i64,
+    pub workspaces: Vec<BusyWorkspace>,
+}
+
+/// What happens on the instance: activity per day over 30 days and the busiest workspaces.
+#[utoipa::path(get, operation_id = "adminInsights", path = "/admin/insights", tag = "admin",
+    responses((status = 200, body = Insights), (status = 404)), security(("bearer" = [])))]
+async fn insights(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<Insights>> {
+    require_admin(&s, &user).await?;
+    let days: Vec<DayCounts> = sqlx::query_as(
+        "WITH d AS (SELECT generate_series((now() AT TIME ZONE 'utc')::date - 29, (now() AT TIME ZONE 'utc')::date, '1 day')::date AS day)
+         SELECT to_char(d.day, 'YYYY-MM-DD') AS day,
+                (SELECT count(*) FROM users u WHERE (u.created_at AT TIME ZONE 'utc')::date = d.day) AS signups,
+                (SELECT count(DISTINCT x.user_id) FROM sessions x WHERE (x.created_at AT TIME ZONE 'utc')::date = d.day) AS active_users,
+                (SELECT count(*) FROM cards c WHERE (c.created_at AT TIME ZONE 'utc')::date = d.day) AS issues_created,
+                (SELECT count(*) FROM card_activities a WHERE a.type = 'comment' AND (a.created_at AT TIME ZONE 'utc')::date = d.day)
+                  + (SELECT count(*) FROM page_comments pc WHERE (pc.created_at AT TIME ZONE 'utc')::date = d.day) AS comments,
+                (SELECT count(*) FROM page_versions v WHERE (v.created_at AT TIME ZONE 'utc')::date = d.day) AS page_edits
+           FROM d ORDER BY d.day",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    let (active_7d, active_30d): (i64, i64) = sqlx::query_as(
+        "SELECT count(DISTINCT user_id) FILTER (WHERE created_at > now() - interval '7 days'),
+                count(DISTINCT user_id) FILTER (WHERE created_at > now() - interval '30 days')
+           FROM sessions",
+    )
+    .fetch_one(&s.db)
+    .await?;
+    let workspaces = sqlx::query_as(
+        "SELECT w.id, w.name, w.key_prefix,
+                (SELECT count(*) FROM project_members m WHERE m.project_id = w.project_id) AS members,
+                (SELECT count(*) FROM cards c WHERE c.workspace_id = w.id AND c.deleted_at IS NULL) AS issues,
+                (SELECT count(*) FROM cards c WHERE c.workspace_id = w.id AND c.created_at > now() - interval '30 days') AS issues_recent
+           FROM workspaces w
+          ORDER BY issues_recent DESC, issues DESC, w.name
+          LIMIT 6",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(Insights { days, active_7d, active_30d, workspaces }))
+}
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct MigrationRun {
+    pub version: i64,
+    pub description: String,
+    pub installed_on: DateTime<Utc>,
+    pub success: bool,
+    /// How long it took, in milliseconds.
+    pub millis: i64,
+}
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct DataMigrationRun {
+    pub name: String,
+    pub done_at: DateTime<Utc>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct DeploymentInfo {
+    pub version: String,
+    pub started_at: DateTime<Utc>,
+    pub database_version: String,
+    pub database_bytes: i64,
+    pub database_connections: i64,
+    /// The newest schema migrations, newest first.
+    pub migrations: Vec<MigrationRun>,
+    pub migrations_total: i64,
+    pub data_migrations: Vec<DataMigrationRun>,
+    pub email_enabled: bool,
+    pub storage: String,
+    pub scheduler: bool,
+    pub shared_rate_limit: bool,
+    pub mfa_available: bool,
+    pub sso_providers: Vec<String>,
+    pub ai_enabled: bool,
+    pub registration_enabled: bool,
+}
+
+/// The running deployment: version, uptime, database, migrations and which services are set up.
+#[utoipa::path(get, operation_id = "adminSystem", path = "/admin/system", tag = "admin",
+    responses((status = 200, body = DeploymentInfo), (status = 404)), security(("bearer" = [])))]
+async fn system(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<DeploymentInfo>> {
+    require_admin(&s, &user).await?;
+    let (database_version, database_bytes, database_connections): (String, i64, i64) = sqlx::query_as(
+        "SELECT current_setting('server_version'), pg_database_size(current_database()),
+                (SELECT count(*) FROM pg_stat_activity WHERE datname = current_database())",
+    )
+    .fetch_one(&s.db)
+    .await?;
+    let migrations = sqlx::query_as(
+        "SELECT version, description, installed_on, success, (execution_time / 1000000)::bigint AS millis
+           FROM _sqlx_migrations ORDER BY version DESC LIMIT 8",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    let (migrations_total,): (i64,) = sqlx::query_as("SELECT count(*) FROM _sqlx_migrations")
+        .fetch_one(&s.db)
+        .await?;
+    let data_migrations = sqlx::query_as("SELECT name, done_at FROM data_migrations ORDER BY done_at DESC LIMIT 8")
+        .fetch_all(&s.db)
+        .await?;
+    let c = &s.config;
+    Ok(Json(DeploymentInfo {
+        version: c.version.clone(),
+        started_at: *STARTED,
+        database_version,
+        database_bytes,
+        database_connections,
+        migrations,
+        migrations_total,
+        data_migrations,
+        email_enabled: c.smtp.is_some(),
+        storage: match c.storage {
+            crate::config::StorageConfig::Local => "local",
+            crate::config::StorageConfig::S3(_) => "s3",
+            crate::config::StorageConfig::Azure(_) => "azure",
+        }
+        .into(),
+        scheduler: c.scheduler,
+        shared_rate_limit: c.shared_rate_limit,
+        mfa_available: c.encryption_key.is_some(),
+        sso_providers: c.sso.names(),
+        ai_enabled: s.ai().await.is_some(),
+        registration_enabled: c.registration_enabled,
+    }))
+}
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct UserMembership {
+    pub project_id: Uuid,
+    pub project_name: String,
+    pub role: String,
+    /// Sees only what was shared with them.
+    pub restricted: bool,
+    pub workspaces: Vec<String>,
+}
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct UserSession {
+    pub id: Uuid,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+    pub user_agent: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AdminUserDetail {
+    pub memberships: Vec<UserMembership>,
+    pub sessions: Vec<UserSession>,
+    pub api_tokens: i64,
+    pub issues_created: i64,
+    pub comments: i64,
+    pub page_edits: i64,
+}
+
+/// One person: where they are a member, their open sessions and what they have done.
+#[utoipa::path(get, operation_id = "adminUserDetail", path = "/admin/users/{id}", tag = "admin",
+    params(("id" = Uuid, Path)), responses((status = 200, body = AdminUserDetail), (status = 404)), security(("bearer" = [])))]
+async fn user_detail(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<AdminUserDetail>> {
+    require_admin(&s, &user).await?;
+    let memberships = sqlx::query_as(
+        "SELECT p.id AS project_id, p.name AS project_name, m.role, m.restricted,
+                COALESCE((SELECT array_agg(w.name ORDER BY w.name) FROM workspaces w WHERE w.project_id = p.id), '{}') AS workspaces
+           FROM project_members m JOIN projects p ON p.id = m.project_id
+          WHERE m.user_id = $1 ORDER BY p.name",
+    )
+    .bind(id)
+    .fetch_all(&s.db)
+    .await?;
+    let sessions = sqlx::query_as(
+        "SELECT id, created_at, expires_at, user_agent FROM sessions
+          WHERE user_id = $1 AND revoked_at IS NULL AND rotated_at IS NULL AND expires_at > now()
+          ORDER BY created_at DESC LIMIT 20",
+    )
+    .bind(id)
+    .fetch_all(&s.db)
+    .await?;
+    let (api_tokens, issues_created, comments, page_edits): (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM api_tokens t WHERE t.user_id = $1 AND t.revoked_at IS NULL),
+                (SELECT count(*) FROM cards c WHERE c.created_by = $1),
+                (SELECT count(*) FROM card_activities a WHERE a.created_by = $1 AND a.type = 'comment'),
+                (SELECT count(*) FROM page_versions v WHERE v.author_id = $1)",
+    )
+    .bind(id)
+    .fetch_one(&s.db)
+    .await?;
+    Ok(Json(AdminUserDetail { memberships, sessions, api_tokens, issues_created, comments, page_edits }))
+}
+
+/// Signs a person out everywhere: every open session ends at once.
+#[utoipa::path(delete, operation_id = "adminEndSessions", path = "/admin/users/{id}/sessions", tag = "admin",
+    params(("id" = Uuid, Path)), responses((status = 200, body = OkOut), (status = 404)), security(("bearer" = [])))]
+async fn end_sessions(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<OkOut>> {
+    require_admin(&s, &user).await?;
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    audit(&s, user.id, "user.sessions_end", Some(id.to_string()), json!({})).await?;
     Ok(Json(OkOut { ok: true }))
 }
 

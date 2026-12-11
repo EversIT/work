@@ -14,9 +14,13 @@ import { MoreHorizontal } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
+  adminEndSessions,
   adminUpdateUser,
   useAdminListUsers,
+  useAdminUserDetail,
 } from '../../api/generated/admin/admin';
+import type { AdminUser } from '../../api/generated/model';
+import { SidePanel } from '../ui/side-panel';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 
@@ -29,6 +33,8 @@ export function Users({ meId }: { meId: string }) {
   const qc = useQueryClient();
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
+  const [filter, setFilter] = useState<'all' | 'admins' | 'disabled' | 'locked'>('all');
+  const [open, setOpen] = useState<AdminUser | null>(null);
   const data = body(
     useAdminListUsers({
       query: query || undefined,
@@ -58,8 +64,17 @@ export function Users({ meId }: { meId: string }) {
     }
   };
 
+  const shown = (data?.users ?? []).filter(
+    (u) =>
+      filter === 'all' ||
+      (filter === 'admins' && u.is_instance_admin) ||
+      (filter === 'disabled' && u.disabled) ||
+      (filter === 'locked' && u.locked),
+  );
+
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
       <SearchBox
         label={t('users.search')}
         className="w-64"
@@ -70,6 +85,25 @@ export function Users({ meId }: { meId: string }) {
         }}
         testId="admin-user-search"
       />
+        <fieldset className="flex gap-1">
+          <legend className="sr-only">{t('users.filter')}</legend>
+          {(['all', 'admins', 'disabled', 'locked'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+              data-testid={`user-filter-${f}`}
+              className={`rounded-full px-3 py-1 text-sm transition-colors ${filter === f ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-default'}`}
+            >
+              {t(`users.filters.${f}`)}
+            </button>
+          ))}
+        </fieldset>
+        {data && (
+          <span className="ml-auto text-sm text-muted">{t('users.total', { count: data.total })}</span>
+        )}
+      </div>
       <Table>
         <Table.ScrollContainer>
           <Table.Content aria-label={t('tab.users')} data-testid="admin-users">
@@ -86,7 +120,7 @@ export function Users({ meId }: { meId: string }) {
               </Table.Column>
             </Table.Header>
             <Table.Body
-              items={data?.users ?? []}
+              items={shown}
               renderEmptyState={() => (
                 <div className="p-6 text-center text-muted">
                   {t('users.none')}
@@ -96,10 +130,17 @@ export function Users({ meId }: { meId: string }) {
               {(u) => (
                 <Table.Row id={u.id}>
                   <Table.Cell>
-                    <span className="block font-medium">
-                      {u.first_name} {u.last_name}
-                    </span>
-                    <span className="block text-xs text-muted">{u.email}</span>
+                    <button
+                      type="button"
+                      onClick={() => setOpen(u)}
+                      className="text-left hover:underline"
+                      data-testid={`user-open-${u.email}`}
+                    >
+                      <span className="block font-medium">
+                        {u.first_name} {u.last_name}
+                      </span>
+                      <span className="block text-xs text-muted">{u.email}</span>
+                    </button>
                   </Table.Cell>
                   <Table.Cell>
                     <span className="flex flex-wrap gap-1">
@@ -180,10 +221,14 @@ export function Users({ meId }: { meId: string }) {
                               void act(u.id, {
                                 can_create_workspaces: !u.can_create_workspaces,
                               });
+                            if (key === 'details') setOpen(u);
                             if (key === 'unlock')
                               void act(u.id, { unlock: true });
                           }}
                         >
+                          <Dropdown.Item id="details" textValue={t('users.details')}>
+                            {t('users.details')}
+                          </Dropdown.Item>
                           <Dropdown.Item
                             id="admin"
                             textValue={t('users.toggleAdmin')}
@@ -258,6 +303,101 @@ export function Users({ meId }: { meId: string }) {
           </Button>
         </div>
       )}
+      {open && <UserPanel user={open} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+/** One person: where they are a member, their open sessions, what they did; sign them out. */
+function UserPanel({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const t = useTranslations('admin.users');
+  const te = useTranslations('errors');
+  const locale = useLocale();
+  const q = useAdminUserDetail(user.id);
+  const d = body(q.data);
+  return (
+    <SidePanel
+      isOpen
+      onClose={onClose}
+      title={`${user.first_name} ${user.last_name}`}
+      testId="admin-user-panel"
+      focusField={false}
+    >
+      <div className="flex flex-col gap-6">
+        <p className="text-sm text-muted">{user.email}</p>
+        {d && (
+          <>
+            <dl className="grid grid-cols-2 gap-3 text-sm">
+              {(
+                [
+                  ['issuesCreated', d.issues_created],
+                  ['comments', d.comments],
+                  ['pageEdits', d.page_edits],
+                  ['apiTokens', d.api_tokens],
+                ] as const
+              ).map(([k, v]) => (
+                <div key={k} className="rounded-xl border border-separator p-3">
+                  <dt className="text-xs text-muted">{t(`detail.${k}`)}</dt>
+                  <dd className="text-lg font-semibold tabular-nums">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-semibold">{t('detail.memberships')}</h3>
+              <ul className="flex flex-col divide-y divide-separator rounded-xl border border-separator" data-testid="admin-user-memberships">
+                {d.memberships.map((m) => (
+                  <li key={m.project_id} className="flex flex-col gap-0.5 px-3 py-2 text-sm">
+                    <span className="flex items-center gap-2">
+                      <span className="font-medium">{m.project_name}</span>
+                      <Chip size="sm">
+                        <Chip.Label>{m.restricted ? t('detail.guest') : m.role}</Chip.Label>
+                      </Chip>
+                    </span>
+                    {m.workspaces.length > 0 && (
+                      <span className="text-xs text-muted">{m.workspaces.join(', ')}</span>
+                    )}
+                  </li>
+                ))}
+                {d.memberships.length === 0 && (
+                  <li className="px-3 py-2 text-sm text-muted">{t('detail.noMemberships')}</li>
+                )}
+              </ul>
+            </section>
+            <section className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold">
+                  {t('detail.sessions', { count: d.sessions.length })}
+                </h3>
+                {d.sessions.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="danger-soft"
+                    data-testid="admin-end-sessions"
+                    onPress={async () => {
+                      try {
+                        await adminEndSessions(user.id);
+                        await q.refetch();
+                        toast.success(t('detail.signedOut'));
+                      } catch (e) {
+                        toast.danger(serverMessage(e) ?? te(errorKind(e)));
+                      }
+                    }}
+                  >
+                    {t('detail.endSessions')}
+                  </Button>
+                )}
+              </div>
+              <ul className="flex flex-col gap-1 text-xs text-muted">
+                {d.sessions.map((x) => (
+                  <li key={x.id} className="truncate">
+                    {formatDate(x.created_at, locale, true)} · {x.user_agent ?? '—'}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
+        )}
+      </div>
+    </SidePanel>
   );
 }

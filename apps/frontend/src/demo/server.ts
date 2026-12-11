@@ -1198,6 +1198,68 @@ on('GET', '/admin/users', () =>
     })),
   }),
 );
+// Made-up but steady numbers for the admin overview: a working week shape over 30 days.
+const demoDays = () =>
+  Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(Date.now() - (29 - i) * 86_400_000);
+    const weekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+    const k = weekend ? 0.2 : 1;
+    return {
+      day: d.toISOString().slice(0, 10),
+      signups: i % 9 === 0 ? 1 : 0,
+      active_users: Math.round((3 + (i % 4)) * k),
+      issues_created: Math.round((2 + ((i * 7) % 5)) * k),
+      comments: Math.round((4 + ((i * 5) % 7)) * k),
+      page_edits: Math.round((1 + ((i * 3) % 6)) * k),
+    };
+  });
+on('GET', '/admin/insights', () =>
+  ok({
+    days: demoDays(),
+    active_7d: people.length,
+    active_30d: people.length,
+    workspaces: [
+      { id: uid(1), name: 'Acme', key_prefix: 'ACME', members: people.length, issues: 24, issues_recent: 9 },
+    ],
+  }),
+);
+on('GET', '/admin/system', () =>
+  ok({
+    version: 'demo',
+    started_at: iso(-1),
+    database_version: '17.2',
+    database_bytes: 48 * 1024 ** 2,
+    database_connections: 6,
+    migrations: [
+      { version: 31, description: 'stage transitions', installed_on: iso(-1), success: true, millis: 12 },
+      { version: 30, description: 'page numbers', installed_on: iso(-1), success: true, millis: 18 },
+      { version: 29, description: 'workspace creation', installed_on: iso(-1), success: true, millis: 9 },
+    ],
+    migrations_total: 30,
+    data_migrations: [],
+    email_enabled: false,
+    storage: 'local',
+    scheduler: true,
+    shared_rate_limit: false,
+    mfa_available: true,
+    sso_providers: [],
+    ai_enabled: false,
+    registration_enabled: true,
+  }),
+);
+on('GET', '/admin/users/{id}', () =>
+  ok({
+    memberships: [
+      { project_id: uid(1), project_name: 'Acme', role: 'member', restricted: false, workspaces: ['Acme'] },
+    ],
+    sessions: [{ id: uid(2), created_at: iso(-1), expires_at: iso(29), user_agent: 'Firefox on Linux' }],
+    api_tokens: 0,
+    issues_created: 7,
+    comments: 12,
+    page_edits: 3,
+  }),
+);
+on('DELETE', '/admin/users/{id}/sessions', () => done());
 let workspaceCreation: string | null = null;
 const policy = () =>
   ok({

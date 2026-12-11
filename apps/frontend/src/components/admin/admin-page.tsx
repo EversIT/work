@@ -1,19 +1,63 @@
 'use client';
 
-import { Tabs } from '@heroui/react';
+import {
+  Activity,
+  Bot,
+  Building2,
+  LayoutDashboard,
+  Palette,
+  ScrollText,
+  Server,
+  ShieldCheck,
+  Users as UsersIcon,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { notFound } from 'next/navigation';
 import { useCurrentUser } from '../../lib/hooks';
+import { routes } from '../../lib/routes';
+import { SettingsShell, type NavGroup } from '../settings/settings-shell';
+import { useBranding } from '../brand';
 import { AiSettings } from './ai-settings';
 import { Appearance } from './appearance';
 import { AuditLog } from './audit-log';
 import { Overview } from './overview';
 import { Permissions } from './permissions';
 import { Projects } from './projects';
+import { System } from './system';
 import { Users } from './users';
 
-/** The instance administration. The backend answers 404 for everybody who is not an administrator. */
-export function AdminPage() {
+const SECTIONS = [
+  'overview',
+  'users',
+  'permissions',
+  'projects',
+  'ai',
+  'appearance',
+  'system',
+  'audit',
+] as const;
+type Section = (typeof SECTIONS)[number];
+const ICON = {
+  overview: LayoutDashboard,
+  users: UsersIcon,
+  permissions: ShieldCheck,
+  projects: Building2,
+  ai: Bot,
+  appearance: Palette,
+  system: Server,
+  audit: ScrollText,
+} as const;
+
+/**
+ * The instance administration, in the same frame as every other settings area: sections on the
+ * left, each with its own address (`/admin/users`, …). The backend answers 404 for everybody who
+ * is not an administrator, and so does this page.
+ */
+export function AdminPage({ segment }: { segment?: string }) {
+  const section = (segment ?? 'overview') as Section;
+  if (!SECTIONS.includes(section)) notFound();
   const t = useTranslations('admin');
+  const brand = useBranding();
   const me = useCurrentUser();
   if (!me) return null;
   if (!me.is_instance_admin) {
@@ -23,55 +67,45 @@ export function AdminPage() {
       </p>
     );
   }
+  const item = (s: Section) => ({
+    id: s,
+    href: routes.admin(s === 'overview' ? undefined : s),
+    icon: ICON[s],
+    label: t(`tab.${s}`),
+    testId: `admin-tab-${s}`,
+  });
+  const groups: NavGroup[] = [
+    { label: t('group.instance'), items: [item('overview'), item('system'), item('audit')] },
+    { label: t('group.people'), items: [item('users'), item('permissions'), item('projects')] },
+    { label: t('group.setup'), items: [item('appearance'), item('ai')] },
+  ];
   return (
-    <div
-      className="mx-auto flex max-w-6xl flex-col gap-4 p-6"
-      data-testid="admin-page"
-    >
-      <h1 className="text-2xl font-bold tracking-tight text-foreground">{t('title')}</h1>
-      <Tabs>
-        <Tabs.ListContainer>
-          <Tabs.List aria-label={t('title')}>
-            {(
-              [
-                'overview',
-                'users',
-                'permissions',
-                'projects',
-                'ai',
-                'appearance',
-                'audit',
-              ] as const
-            ).map((id) => (
-              <Tabs.Tab key={id} id={id} data-testid={`admin-tab-${id}`}>
-                {t(`tab.${id}`)}
-                <Tabs.Indicator />
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </Tabs.ListContainer>
-        <Tabs.Panel id="overview" className="pt-4">
-          <Overview />
-        </Tabs.Panel>
-        <Tabs.Panel id="users" className="pt-4">
-          <Users meId={me.id} />
-        </Tabs.Panel>
-        <Tabs.Panel id="permissions" className="pt-4">
-          <Permissions />
-        </Tabs.Panel>
-        <Tabs.Panel id="projects" className="pt-4">
-          <Projects />
-        </Tabs.Panel>
-        <Tabs.Panel id="ai" className="pt-4">
-          <AiSettings />
-        </Tabs.Panel>
-        <Tabs.Panel id="appearance" className="pt-4">
-          <Appearance />
-        </Tabs.Panel>
-        <Tabs.Panel id="audit" className="pt-4">
-          <AuditLog />
-        </Tabs.Panel>
-      </Tabs>
+    <div data-testid="admin-page">
+      <SettingsShell
+        back={{ href: routes.home(), label: t('back'), testId: 'admin-back' }}
+        identity={{
+          initials: brand.title.slice(0, 1).toUpperCase(),
+          name: brand.title,
+          caption: t('title'),
+        }}
+        groups={groups}
+        activeId={section}
+        trail={`${t('title')} / ${t(`tab.${section}`)}`}
+        page={{
+          icon: section === 'overview' ? Activity : ICON[section],
+          title: t(`tab.${section}`),
+          description: t(`intro.${section}`),
+        }}
+      >
+        {section === 'overview' && <Overview />}
+        {section === 'users' && <Users meId={me.id} />}
+        {section === 'permissions' && <Permissions />}
+        {section === 'projects' && <Projects />}
+        {section === 'ai' && <AiSettings />}
+        {section === 'appearance' && <Appearance />}
+        {section === 'system' && <System />}
+        {section === 'audit' && <AuditLog />}
+      </SettingsShell>
     </div>
   );
 }

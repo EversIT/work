@@ -978,11 +978,12 @@
     "tab": {
       "overview": "Übersicht",
       "users": "Benutzer",
-      "projects": "Projekte",
+      "projects": "Organisationen",
       "appearance": "Erscheinungsbild",
       "audit": "Audit-Log",
       "ai": "KI",
-      "permissions": "Berechtigungen"
+      "permissions": "Berechtigungen",
+      "system": "System & Deployment"
     },
     "on": "An",
     "off": "Aus",
@@ -1045,7 +1046,28 @@
       "createsWorkspaces": "Darf Workspaces anlegen",
       "toggleCreator": "Workspace-Recht",
       "grantCreator": "Darf Workspaces anlegen",
-      "revokeCreator": "Recht auf Workspaces entziehen"
+      "revokeCreator": "Recht auf Workspaces entziehen",
+      "filter": "Filter",
+      "filters": {
+        "all": "Alle",
+        "admins": "Admins",
+        "disabled": "Deaktiviert",
+        "locked": "Gesperrt"
+      },
+      "total": "{count, plural, one {# Konto} other {# Konten}}",
+      "details": "Details",
+      "detail": {
+        "issuesCreated": "Issues angelegt",
+        "comments": "Kommentare",
+        "pageEdits": "Seitenänderungen",
+        "apiTokens": "API-Tokens",
+        "memberships": "Mitgliedschaften",
+        "noMemberships": "Noch nirgends Mitglied.",
+        "guest": "Gast",
+        "sessions": "{count, plural, =0 {Keine offenen Sitzungen} one {Eine offene Sitzung} other {# offene Sitzungen}}",
+        "endSessions": "Überall abmelden",
+        "signedOut": "Überall abgemeldet"
+      }
     },
     "projects": {
       "name": "Projekt",
@@ -1130,6 +1152,117 @@
       "setHere": "Hier festgelegt; die Konfiguration sagt „{mode}“.",
       "reset": "Auf Konfiguration zurücksetzen",
       "saved": "Gespeichert"
+    },
+    "back": "Zurück zu Home",
+    "group": {
+      "instance": "Instanz",
+      "people": "Personen & Zugriff",
+      "setup": "Einrichtung"
+    },
+    "intro": {
+      "overview": "Wie es der Instanz geht: Aktivität der letzten 30 Tage, Dienste, aktive Workspaces und letzte Änderungen.",
+      "users": "Alle Konten: Anmeldemethoden, Rollen, Sperren und Sitzungen.",
+      "permissions": "Was Personen auf dieser Instanz tun dürfen.",
+      "projects": "Organisationen mit ihren Workspaces, Mitgliedern und Speicher.",
+      "ai": "Das eigene Sprachmodell für Zusammenfassungen, Vorschläge und den Assistenten.",
+      "appearance": "Name, Beschreibung, Akzentfarbe und Logo der Instanz.",
+      "system": "Was gerade läuft: Versionen, Laufzeit, Datenbank, Migrationen und eingerichtete Dienste.",
+      "audit": "Was Administratoren geändert haben, neueste zuerst."
+    },
+    "insights": {
+      "title": "Aktivität",
+      "help": "Pro Tag, die letzten 30 Tage. Fahre über einen Balken für die Zahl.",
+      "activeUsers": "Aktive Personen",
+      "issuesCreated": "Neue Issues",
+      "comments": "Kommentare",
+      "pageEdits": "Seitenänderungen",
+      "total": "{count} gesamt",
+      "active7": "Aktiv in 7 Tagen",
+      "active30": "Aktiv in 30 Tagen",
+      "workspaces": "Aktivste Workspaces",
+      "workspacesHelp": "Nach neuen Issues der letzten 30 Tage.",
+      "workspaceLine": "{members} Mitgl. · {issues} Issues · {recent} neu",
+      "changes": "Letzte Änderungen",
+      "changesHelp": "Aus dem Audit-Log.",
+      "inventory": "Bestand",
+      "inventoryHelp": "Alles auf der Instanz, gezählt."
+    },
+    "health": {
+      "title": "Zustand",
+      "allGood": "Alle Dienste laufen wie eingerichtet.",
+      "warnings": "{count, plural, one {Ein Punkt braucht einen Blick.} other {# Punkte brauchen einen Blick.}}"
+    },
+    "system": {
+      "version": "Version",
+      "uptime": "Läuft seit",
+      "hours": "{count, plural, one {# Stunde} other {# Stunden}}",
+      "days": "{count} Tagen",
+      "database": "Datenbank",
+      "connections": "DB-Verbindungen",
+      "services": "Dienste",
+      "servicesHelp": "Was eingerichtet ist und was bewusst aus ist. Geheimnisse werden nie gezeigt.",
+      "versions": "Versionen",
+      "versionsHelp": "Backend und Frontend sollten dieselbe Version haben.",
+      "backend": "Backend",
+      "migrations": "Migrationen",
+      "migrationsHelp": "{count} Schema-Migrationen eingespielt; die neuesten und Daten-Migrationen hier.",
+      "failed": "Fehlgeschlagen",
+      "check": {
+        "migrations": {
+          "title": "Datenbank-Schema",
+          "ok": "Alle {detail} Migrationen eingespielt.",
+          "warn": "Eine Migration ist fehlgeschlagen.",
+          "off": ""
+        },
+        "versions": {
+          "title": "Versionen",
+          "ok": "Frontend und Backend passen ({detail}).",
+          "warn": "Frontend und Backend laufen in verschiedenen Versionen.",
+          "off": ""
+        },
+        "email": {
+          "title": "E-Mail",
+          "ok": "SMTP eingerichtet: Einladungen und Benachrichtigungen gehen raus.",
+          "off": "Kein SMTP: Einladungen nur als Link.",
+          "warn": ""
+        },
+        "storage": {
+          "title": "Dateispeicher",
+          "ok": "Speicher: {detail}.",
+          "off": "",
+          "warn": ""
+        },
+        "scheduler": {
+          "title": "Zeitplaner",
+          "ok": "Datums-Trigger und Aufräumen laufen.",
+          "off": "Aus: Datums-Automationen laufen nicht.",
+          "warn": ""
+        },
+        "mfa": {
+          "title": "Zwei-Faktor",
+          "ok": "Verschlüsselungsschlüssel gesetzt.",
+          "warn": "Kein WORK_ENCRYPTION_KEY: Zwei-Faktor nicht möglich.",
+          "off": ""
+        },
+        "sso": {
+          "title": "Single Sign-on",
+          "ok": "{detail}",
+          "off": "Nicht eingerichtet.",
+          "warn": ""
+        },
+        "ai": {
+          "title": "KI",
+          "ok": "Sprachmodell verbunden.",
+          "off": "Aus.",
+          "warn": ""
+        },
+        "rateLimit": {
+          "title": "Geteilte Limits",
+          "ok": "Anmeldelimits gelten über alle Instanzen.",
+          "off": "Limits pro Instanz.",
+          "warn": ""
+        }
+      }
     }
   },
   "settingsui": {
@@ -1320,7 +1453,7 @@
   },
   "asettings": {
     "title": "Kontoeinstellungen",
-    "back": "Zurück zur Arbeit",
+    "back": "Zurück zu Home",
     "group": {
       "account": "Konto",
       "security": "Sicherheit"
@@ -1331,7 +1464,8 @@
       "notifications": "Benachrichtigungen",
       "security": "Anmeldung und Sicherheit",
       "sessions": "Sitzungen",
-      "api-tokens": "API tokens"
+      "api-tokens": "API tokens",
+      "overview": "Übersicht"
     },
     "page": {
       "profile": {
@@ -1357,7 +1491,48 @@
       "api-tokens": {
         "title": "API tokens",
         "description": "Persönliche Tokens für Skripte und Integrationen. Sie handeln mit deinen Rechten."
+      },
+      "overview": {
+        "title": "Übersicht",
+        "description": "Dein Konto auf einen Blick: Schutz, Mitgliedschaften und Schlüssel."
       }
+    },
+    "overview": {
+      "admin": "Administrator",
+      "editProfile": "Profil bearbeiten",
+      "protection": "Schutz des Kontos",
+      "protectedWell": "Dein Konto ist mit einem zweiten Faktor geschützt.",
+      "protectMore": "Schalte Zwei-Faktor ein: ein Passwort allein reicht selten.",
+      "check": {
+        "mfa": {
+          "title": "Zwei-Faktor",
+          "ok": "Eingeschaltet.",
+          "warn": "Aus. Jetzt einschalten.",
+          "off": ""
+        },
+        "passkeys": {
+          "title": "Passkeys",
+          "ok": "{count, plural, one {Ein Passkey} other {# Passkeys}} eingerichtet.",
+          "off": "Keine. Anmelden ohne Passwort einrichten.",
+          "warn": ""
+        },
+        "sessions": {
+          "title": "Sitzungen",
+          "ok": "{count, plural, one {Ein Gerät} other {# Geräte}} angemeldet.",
+          "off": "",
+          "warn": ""
+        },
+        "tokens": {
+          "title": "API-Tokens",
+          "ok": "{count, plural, one {Ein Token} other {# Tokens}} aktiv.",
+          "off": "Keine Tokens.",
+          "warn": ""
+        }
+      },
+      "memberships": "Wo du dabei bist",
+      "membershipsHelp": "{count, plural, =0 {Noch in keinem Workspace.} one {Ein Workspace.} other {# Workspaces.}}",
+      "guest": "Gast",
+      "noMemberships": "Lass dich in einen Workspace einladen."
     }
   },
   "ai": {

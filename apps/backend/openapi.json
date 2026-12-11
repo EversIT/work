@@ -391,6 +391,35 @@
         ]
       }
     },
+    "/admin/insights": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "What happens on the instance: activity per day over 30 days and the busiest workspaces.",
+        "operationId": "adminInsights",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Insights"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/overview": {
       "get": {
         "tags": [
@@ -517,6 +546,35 @@
         ]
       }
     },
+    "/admin/system": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The running deployment: version, uptime, database, migrations and which services are set up.",
+        "operationId": "adminSystem",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/users": {
       "get": {
         "tags": [
@@ -574,6 +632,44 @@
       }
     },
     "/admin/users/{id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "One person: where they are a member, their open sessions and what they have done.",
+        "operationId": "adminUserDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "patch": {
         "tags": [
           "admin"
@@ -616,6 +712,46 @@
           },
           "409": {
             "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{id}/sessions": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Signs a person out everywhere: every open session ends at once.",
+        "operationId": "adminEndSessions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -10346,6 +10482,47 @@
           }
         }
       },
+      "AdminUserDetail": {
+        "type": "object",
+        "required": [
+          "memberships",
+          "sessions",
+          "api_tokens",
+          "issues_created",
+          "comments",
+          "page_edits"
+        ],
+        "properties": {
+          "api_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issues_created": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserMembership"
+            }
+          },
+          "page_edits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserSession"
+            }
+          }
+        }
+      },
       "AiSettingsBody": {
         "type": "object",
         "required": [
@@ -10995,6 +11172,42 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "BusyWorkspace": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "key_prefix",
+          "members",
+          "issues",
+          "issues_recent"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issues": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issues_recent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Issues created in the last 30 days."
+          },
+          "key_prefix": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -11731,6 +11944,60 @@
           }
         }
       },
+      "DataMigrationRun": {
+        "type": "object",
+        "required": [
+          "name",
+          "done_at"
+        ],
+        "properties": {
+          "done_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DayCounts": {
+        "type": "object",
+        "required": [
+          "day",
+          "signups",
+          "active_users",
+          "issues_created",
+          "comments",
+          "page_edits"
+        ],
+        "properties": {
+          "active_users": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People who signed in or refreshed a session that day."
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "day": {
+            "type": "string",
+            "description": "The day (UTC), `YYYY-MM-DD`."
+          },
+          "issues_created": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page_edits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "signups": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DeleteMeBody": {
         "type": "object",
         "required": [
@@ -11738,6 +12005,91 @@
         ],
         "properties": {
           "password": {
+            "type": "string"
+          }
+        }
+      },
+      "DeploymentInfo": {
+        "type": "object",
+        "required": [
+          "version",
+          "started_at",
+          "database_version",
+          "database_bytes",
+          "database_connections",
+          "migrations",
+          "migrations_total",
+          "data_migrations",
+          "email_enabled",
+          "storage",
+          "scheduler",
+          "shared_rate_limit",
+          "mfa_available",
+          "sso_providers",
+          "ai_enabled",
+          "registration_enabled"
+        ],
+        "properties": {
+          "ai_enabled": {
+            "type": "boolean"
+          },
+          "data_migrations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataMigrationRun"
+            }
+          },
+          "database_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "database_connections": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "database_version": {
+            "type": "string"
+          },
+          "email_enabled": {
+            "type": "boolean"
+          },
+          "mfa_available": {
+            "type": "boolean"
+          },
+          "migrations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationRun"
+            },
+            "description": "The newest schema migrations, newest first."
+          },
+          "migrations_total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registration_enabled": {
+            "type": "boolean"
+          },
+          "scheduler": {
+            "type": "boolean"
+          },
+          "shared_rate_limit": {
+            "type": "boolean"
+          },
+          "sso_providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "storage": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           }
         }
@@ -12484,6 +12836,38 @@
           }
         }
       },
+      "Insights": {
+        "type": "object",
+        "required": [
+          "days",
+          "active_7d",
+          "active_30d",
+          "workspaces"
+        ],
+        "properties": {
+          "active_30d": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "active_7d": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCounts"
+            },
+            "description": "The last 30 days, oldest first, every day present."
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusyWorkspace"
+            }
+          }
+        }
+      },
       "IntegrationList": {
         "type": "object",
         "required": [
@@ -13044,6 +13428,37 @@
           },
           "mfa_token": {
             "type": "string"
+          }
+        }
+      },
+      "MigrationRun": {
+        "type": "object",
+        "required": [
+          "version",
+          "description",
+          "installed_on",
+          "success",
+          "millis"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "installed_on": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "millis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it took, in milliseconds."
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -15261,6 +15676,38 @@
           }
         }
       },
+      "UserMembership": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "project_name",
+          "role",
+          "restricted",
+          "workspaces"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "restricted": {
+            "type": "boolean",
+            "description": "Sees only what was shared with them."
+          },
+          "role": {
+            "type": "string"
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "UserPage": {
         "type": "object",
         "required": [
@@ -15309,6 +15756,34 @@
               "null"
             ],
             "description": "Clears a lock-out after failed sign-ins."
+          }
+        }
+      },
+      "UserSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

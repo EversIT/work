@@ -40,6 +40,8 @@ export const routes = {
   /** The short address of an issue; what people share. */
   browse: (issueKey: string) => `/browse/${issueKey}`,
   /** All wiki spaces and the search. */
+  /** The instance administration, or one of its sections. */
+  admin: (section?: string) => (section ? `/admin/${section}` : '/admin'),
   wiki: () => '/wiki/spaces',
   /** A wiki space; it opens on its home page. */
   wikiSpace: (space: string) => `/wiki/spaces/${space}/overview`,

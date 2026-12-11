@@ -432,3 +432,35 @@ async fn workspaces_are_made_by_admins(db: PgPool) {
     let (status, _) = c.api("GET", "/admin/policy", &user, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn insights_system_and_one_persons_details(db: PgPool) {
+    let c = Client::new(db);
+    let (admin, _, _) = c.register("admin@example.test").await;
+    let (user, _, user_id) = c.register("user@example.test").await;
+
+    let i = c.ok("GET", "/admin/insights", &admin, None).await;
+    assert_eq!(i["days"].as_array().unwrap().len(), 30);
+    assert_eq!(i["days"][29]["signups"], 2);
+    assert!(i["active_7d"].as_i64().unwrap() >= 2);
+
+    let sys = c.ok("GET", "/admin/system", &admin, None).await;
+    assert_eq!(sys["migrations_total"].as_i64().unwrap() as usize, std::fs::read_dir("migrations").unwrap().count());
+    assert!(sys["database_bytes"].as_i64().unwrap() > 0);
+    assert_eq!(sys["migrations"][0]["success"], true);
+
+    let d = c.ok("GET", &format!("/admin/users/{user_id}"), &admin, None).await;
+    assert_eq!(d["memberships"].as_array().unwrap().len(), 1);
+    assert_eq!(d["memberships"][0]["role"], "owner");
+    assert!(!d["sessions"].as_array().unwrap().is_empty());
+
+    // Signing someone out everywhere ends their sessions at once.
+    c.ok("DELETE", &format!("/admin/users/{user_id}/sessions"), &admin, None).await;
+    let (st, _) = c.api("GET", "/me", &user, None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    for uri in ["/admin/insights", "/admin/system"] {
+        let (st, _) = c.api("GET", uri, &admin.replace('a', "b"), None).await;
+        assert_ne!(st, StatusCode::OK);
+    }
+}

@@ -304,7 +304,7 @@ export function TopNav({
                 aria-label={t('account')}
                 onAction={async (key) => {
                   if (key === 'settings') router.push('/settings');
-                  if (key === 'admin') router.push('/admin');
+                  if (key === 'admin') router.push(routes.admin());
                   if (key === 'signout') {
                     await logout.mutateAsync().catch(() => undefined);
                     qc.clear();

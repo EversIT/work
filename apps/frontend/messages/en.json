@@ -978,11 +978,12 @@
     "tab": {
       "overview": "Overview",
       "users": "Users",
-      "projects": "Projects",
+      "projects": "Organisations",
       "appearance": "Appearance",
       "audit": "Audit log",
       "ai": "AI",
-      "permissions": "Permissions"
+      "permissions": "Permissions",
+      "system": "System & deployment"
     },
     "on": "On",
     "off": "Off",
@@ -1045,7 +1046,28 @@
       "createsWorkspaces": "May create workspaces",
       "toggleCreator": "Workspace right",
       "grantCreator": "Allow creating workspaces",
-      "revokeCreator": "Take away the workspace right"
+      "revokeCreator": "Take away the workspace right",
+      "filter": "Filter",
+      "filters": {
+        "all": "All",
+        "admins": "Admins",
+        "disabled": "Disabled",
+        "locked": "Locked"
+      },
+      "total": "{count, plural, one {# account} other {# accounts}}",
+      "details": "Details",
+      "detail": {
+        "issuesCreated": "Issues created",
+        "comments": "Comments",
+        "pageEdits": "Page edits",
+        "apiTokens": "API tokens",
+        "memberships": "Memberships",
+        "noMemberships": "Not a member anywhere yet.",
+        "guest": "Guest",
+        "sessions": "{count, plural, =0 {No open sessions} one {One open session} other {# open sessions}}",
+        "endSessions": "Sign out everywhere",
+        "signedOut": "Signed out everywhere"
+      }
     },
     "projects": {
       "name": "Project",
@@ -1130,6 +1152,117 @@
       "setHere": "Set here; the configuration says “{mode}”.",
       "reset": "Back to the configuration",
       "saved": "Saved"
+    },
+    "back": "Back to Home",
+    "group": {
+      "instance": "Instance",
+      "people": "People & access",
+      "setup": "Setup"
+    },
+    "intro": {
+      "overview": "How the instance is doing: activity over 30 days, services, the busiest workspaces and the latest changes.",
+      "users": "Every account: sign-in methods, roles, blocks and sessions.",
+      "permissions": "What people may do on this instance.",
+      "projects": "Organisations with their workspaces, members and storage.",
+      "ai": "The self-hosted language model for summaries, suggestions and the assistant.",
+      "appearance": "Name, description, accent colour and logo of the instance.",
+      "system": "What is running: versions, uptime, database, migrations and the services set up.",
+      "audit": "What administrators changed, newest first."
+    },
+    "insights": {
+      "title": "Activity",
+      "help": "Per day, the last 30 days. Hover a bar for its number.",
+      "activeUsers": "Active people",
+      "issuesCreated": "New issues",
+      "comments": "Comments",
+      "pageEdits": "Page edits",
+      "total": "{count} in total",
+      "active7": "Active in 7 days",
+      "active30": "Active in 30 days",
+      "workspaces": "Busiest workspaces",
+      "workspacesHelp": "By new issues in the last 30 days.",
+      "workspaceLine": "{members} members · {issues} issues · {recent} new",
+      "changes": "Latest changes",
+      "changesHelp": "From the audit log.",
+      "inventory": "Inventory",
+      "inventoryHelp": "Everything on the instance, counted."
+    },
+    "health": {
+      "title": "Health",
+      "allGood": "Every service runs as set up.",
+      "warnings": "{count, plural, one {One thing needs a look.} other {# things need a look.}}"
+    },
+    "system": {
+      "version": "Version",
+      "uptime": "Up for",
+      "hours": "{count, plural, one {# hour} other {# hours}}",
+      "days": "{count} days",
+      "database": "Database",
+      "connections": "DB connections",
+      "services": "Services",
+      "servicesHelp": "What is set up and what is off on purpose. Secrets are never shown.",
+      "versions": "Versions",
+      "versionsHelp": "Backend and frontend should run the same version.",
+      "backend": "Backend",
+      "migrations": "Migrations",
+      "migrationsHelp": "{count} schema migrations applied; the newest and the data migrations here.",
+      "failed": "Failed",
+      "check": {
+        "migrations": {
+          "title": "Database schema",
+          "ok": "All {detail} migrations applied.",
+          "warn": "A migration failed.",
+          "off": ""
+        },
+        "versions": {
+          "title": "Versions",
+          "ok": "Frontend and backend match ({detail}).",
+          "warn": "Frontend and backend run different versions.",
+          "off": ""
+        },
+        "email": {
+          "title": "E-mail",
+          "ok": "SMTP set up: invitations and notifications go out.",
+          "off": "No SMTP: invitations as links only.",
+          "warn": ""
+        },
+        "storage": {
+          "title": "File storage",
+          "ok": "Storage: {detail}.",
+          "off": "",
+          "warn": ""
+        },
+        "scheduler": {
+          "title": "Scheduler",
+          "ok": "Date triggers and clean-up run.",
+          "off": "Off: date automations do not run.",
+          "warn": ""
+        },
+        "mfa": {
+          "title": "Two-factor",
+          "ok": "Encryption key set.",
+          "warn": "No WORK_ENCRYPTION_KEY: two-factor is not possible.",
+          "off": ""
+        },
+        "sso": {
+          "title": "Single sign-on",
+          "ok": "{detail}",
+          "off": "Not set up.",
+          "warn": ""
+        },
+        "ai": {
+          "title": "AI",
+          "ok": "Language model connected.",
+          "off": "Off.",
+          "warn": ""
+        },
+        "rateLimit": {
+          "title": "Shared limits",
+          "ok": "Sign-in limits apply across instances.",
+          "off": "Limits per instance.",
+          "warn": ""
+        }
+      }
     }
   },
   "settingsui": {
@@ -1320,7 +1453,7 @@
   },
   "asettings": {
     "title": "Account settings",
-    "back": "Back to work",
+    "back": "Back to Home",
     "group": {
       "account": "Account",
       "security": "Security"
@@ -1331,7 +1464,8 @@
       "notifications": "Notifications",
       "security": "Sign-in and security",
       "sessions": "Sessions",
-      "api-tokens": "API tokens"
+      "api-tokens": "API tokens",
+      "overview": "Overview"
     },
     "page": {
       "profile": {
@@ -1357,7 +1491,48 @@
       "api-tokens": {
         "title": "API tokens",
         "description": "Personal tokens for scripts and integrations. They act with your permissions."
+      },
+      "overview": {
+        "title": "Overview",
+        "description": "Your account at a glance: protection, memberships and keys."
       }
+    },
+    "overview": {
+      "admin": "Administrator",
+      "editProfile": "Edit profile",
+      "protection": "Account protection",
+      "protectedWell": "Your account is protected with a second factor.",
+      "protectMore": "Turn on two-factor: a password alone is rarely enough.",
+      "check": {
+        "mfa": {
+          "title": "Two-factor",
+          "ok": "On.",
+          "warn": "Off. Turn it on now.",
+          "off": ""
+        },
+        "passkeys": {
+          "title": "Passkeys",
+          "ok": "{count, plural, one {One passkey} other {# passkeys}} set up.",
+          "off": "None. Set up sign-in without a password.",
+          "warn": ""
+        },
+        "sessions": {
+          "title": "Sessions",
+          "ok": "{count, plural, one {One device} other {# devices}} signed in.",
+          "off": "",
+          "warn": ""
+        },
+        "tokens": {
+          "title": "API tokens",
+          "ok": "{count, plural, one {One token} other {# tokens}} active.",
+          "off": "No tokens.",
+          "warn": ""
+        }
+      },
+      "memberships": "Where you are a member",
+      "membershipsHelp": "{count, plural, =0 {Not in a workspace yet.} one {One workspace.} other {# workspaces.}}",
+      "guest": "Guest",
+      "noMemberships": "Ask to be invited into a workspace."
     }
   },
   "ai": {
