@@ -39,6 +39,7 @@ export function TableView({
   const columns = opts.columns?.length
     ? shown.filter((f) => opts.columns?.includes(f.slug))
     : shown.slice(0, 4);
+  const columnIds = columns.map((f) => f.id).join(',');
 
   const groups = groupCards(cards, opts.groupBy, {
     listId: list.id,
@@ -71,6 +72,8 @@ export function TableView({
           </Table.Header>
           <Table.Body
             items={items}
+            // The rows are cached per card; they must render again when what they show changes.
+            dependencies={[columnIds, stages, members, ctx.cardTypes]}
             renderEmptyState={() => (
               <div className="p-6 text-center text-muted">{t('empty')}</div>
             )}
