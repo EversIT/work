@@ -548,6 +548,9 @@ export function wikiRoutes(on: On) {
     const s = spaces.find((x) => x.id === id);
     return s ? ok(spaceOut(s)) : missing();
   });
+  on('POST', '/wiki/spaces/{id}/invites', () =>
+    ok({ token: 'demo-guest-invite', expires_at: iso(3) }),
+  );
   on('GET', '/wiki/spaces/{id}/pages/by-number/{n}', ({ p: [space, n] }) => {
     const x = pages.filter((o) => o.space_id === space)[Number(n) - 1];
     return x ? ok(out(x)) : missing();

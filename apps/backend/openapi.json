@@ -8842,6 +8842,62 @@
         ]
       }
     },
+    "/wiki/spaces/{id}/invites": {
+      "post": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Invites a guest to one wiki space: whoever accepts becomes a limited-access member of the\norganisation (or keeps their membership) and gets `role` on this space only, as in Confluence.",
+        "operationId": "createWikiSpaceInvite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/wiki/spaces/{id}/pages": {
       "get": {
         "tags": [
@@ -10259,6 +10315,13 @@
           "project_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "space_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set for wiki space invites: the key of the space to open."
           },
           "workspace_id": {
             "type": [

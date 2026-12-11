@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { acceptInvite } from '../../api/generated/projects/projects';
 import { getWorkspace, listWorkspaces } from '../../api/generated/workspaces/workspaces';
 import { body, errorKind } from '../../lib/api';
+import { rememberWorkspace } from '../../lib/current-workspace';
 
 export function InvitePage() {
   const t = useTranslations('project');
@@ -48,6 +49,12 @@ export function InvitePage() {
                 await qc.invalidateQueries();
                 // An invitation to one project opens that project, not the workspace.
                 let to = routes.home();
+                // A guest of one wiki space lands in that space.
+                if (res.status === 200 && res.data.space_key) {
+                  if (res.data.workspace_id) rememberWorkspace(res.data.workspace_id);
+                  router.replace(routes.wikiSpace(res.data.space_key));
+                  return;
+                }
                 if (
                   res.status === 200 &&
                   res.data.workspace_id &&

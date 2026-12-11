@@ -804,3 +804,51 @@ async fn pages_are_numbered_per_space_and_found_by_number(db: PgPool) {
     let c = f.page(&f.owner, &eng, "C", None, "c").await;
     assert_eq!(num(&f.c.ok("GET", &format!("/pages/{c}"), &f.owner, None).await), 4);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_guest_of_one_space_sees_that_space_and_nothing_else(db: PgPool) {
+    let f = fixture(db).await;
+    let docs = id(&f.space(&f.owner, "DOCS", "private").await);
+    let other = id(&f.space(&f.owner, "ENG", "public").await);
+    let inv = f
+        .c
+        .ok(
+            "POST",
+            &format!("/wiki/spaces/{docs}/invites"),
+            &f.owner,
+            Some(json!({"role": "member", "expires_in_hours": 24, "max_uses": 1})),
+        )
+        .await;
+    // A member of the organisation without admin rights on the space cannot invite to it.
+    let (st, _) = f
+        .c
+        .api(
+            "POST",
+            &format!("/wiki/spaces/{docs}/invites"),
+            &f.viewer,
+            Some(json!({"role": "viewer", "expires_in_hours": 24, "max_uses": 1})),
+        )
+        .await;
+    assert!(st == StatusCode::FORBIDDEN || st == StatusCode::NOT_FOUND, "{st}");
+
+    let (guest, _, _) = f.c.register("guest@example.test").await;
+    let accepted = f
+        .c
+        .ok("POST", "/invites/accept", &guest, Some(json!({"token": inv["token"]})))
+        .await;
+    assert_eq!(accepted["space_key"], "DOCS");
+    assert_eq!(accepted["workspace_id"], f.ws.as_str());
+
+    // The guest sees the space they were invited to and may write in it, but no other space and
+    // no projects of the organisation.
+    let spaces = f.c.ok("GET", &format!("/workspaces/{}/wiki/spaces", f.ws), &guest, None).await;
+    let keys: Vec<_> = spaces.as_array().unwrap().iter().map(|s| s["key"].as_str().unwrap()).collect();
+    assert_eq!(keys, ["DOCS"]);
+    f.page(&guest, &docs, "Guest notes", None, "hello").await;
+    let (st, _) = f.c.api("GET", &format!("/wiki/spaces/{other}"), &guest, None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let projects = f.c.ok("GET", "/projects", &guest, None).await;
+    let org = projects.as_array().unwrap().iter().find(|p| p["id"] == f.project.as_str()).unwrap();
+    assert_eq!(org["restricted"], true);
+}

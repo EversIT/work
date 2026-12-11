@@ -2005,7 +2005,8 @@
     "spaces": "Spaces",
     "spacesCount": "{count, plural, one {# space} other {# spaces}}",
     "newSpace": "New space",
-    "openSettings": "Settings of {name}"
+    "openSettings": "Settings of {name}",
+    "inviteGuest": "Invite a guest"
   },
   "homePage": {
     "title": "Home",

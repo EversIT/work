@@ -2,12 +2,13 @@
 
 import { Button, Chip, Label, Radio, RadioGroup, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Globe, Info, LayoutTemplate, Lock, ShieldCheck, Trash2 } from 'lucide-react';
+import { Globe, Info, LayoutTemplate, Lock, ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { notFound, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import type { WikiSpaceOut } from '../../api/generated/model';
 import {
+  createWikiSpaceInvite,
   useDeleteWikiPageTemplate,
   useDeleteWikiSpace,
   useDeleteWikiSpaceGrant,
@@ -21,6 +22,7 @@ import { formatDate, fullName } from '../../lib/format';
 import { useMembers } from '../../lib/hooks';
 import { routes } from '../../lib/routes';
 import { builtInTemplates } from '../../lib/wiki-templates';
+import { InviteDialog } from '../settings/invite-dialog';
 import { SettingsShell, type NavGroup } from '../settings/settings-shell';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { UserAvatar } from '../shell/user-avatar';
@@ -218,6 +220,7 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
   const del = useDeleteWikiSpaceGrant();
   const [pick, setPick] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>('member');
+  const [inviting, setInviting] = useState(false);
   const refresh = async () => {
     await refreshWiki(qc);
     await grantsQ.refetch();
@@ -298,7 +301,27 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
               <Panel.Title>{t('people')}</Panel.Title>
               <Panel.Description>{t('peopleHelp')}</Panel.Description>
             </div>
+            <Button size="sm" variant="secondary" onPress={() => setInviting(true)} data-testid="wiki-invite-guest">
+              <UserPlus size={14} />
+              {t('inviteGuest')}
+            </Button>
           </Panel.Header>
+          <InviteDialog
+            isOpen={inviting}
+            onClose={() => setInviting(false)}
+            roles={['viewer', 'member']}
+            mailEnabled={false}
+            onLink={async ({ role: r, hours, uses }) => {
+              const res = await createWikiSpaceInvite(space.id, {
+                role: r,
+                expires_in_hours: hours,
+                max_uses: uses,
+              });
+              if (res.status !== 200) throw new Error('invite');
+              return res.data;
+            }}
+            onEmail={async () => {}}
+          />
           <Stagger as="ul" className="divide-y divide-separator">
             {space.access_type === 'public' && (
               <li style={nth(0)} className="flex items-center gap-3 px-5 py-3 text-sm">

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createWorkspaceSpaceList, login, register } from './helpers';
+import { createWorkspaceSpaceList, fillSignUp, finishSignUp, login, newUser, register } from './helpers';
 
 /** A page just created opens for editing with its title selected: typing names it. */
 async function newPage(page: Page, title: string) {
@@ -272,4 +272,43 @@ test('a new page starts from a template, and a page becomes a template of its sp
   await page.getByTestId('wiki-new-page').click();
   await page.getByTestId('wiki-template-Weekly sync').click();
   await expect(page.getByTestId('wiki-editor')).toContainText('Attendees');
+});
+
+test('a guest invited to one wiki space works there and sees no projects', async ({ browser }) => {
+  const owner = await (await browser.newContext()).newPage();
+  const guest = await (await browser.newContext()).newPage();
+  await register(owner);
+  await createWorkspaceSpaceList(owner);
+
+  // A private space, and a guest invited into it only.
+  await owner.getByTestId('app-switcher').click();
+  await owner.getByTestId('wiki-link').click();
+  await owner.getByTestId('wiki-new-space').click();
+  const dialog = owner.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Partner Docs');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(owner.getByTestId('wiki-title')).toHaveText('Partner Docs');
+  await owner.getByTestId('wiki-space-settings-link').click();
+  await owner.getByTestId('wiki-settings-permissions').click();
+  await owner.getByTestId('wiki-visibility-private').click();
+  await owner.getByTestId('wiki-invite-guest').click();
+  await owner.getByRole('dialog').getByRole('button', { name: 'Create invite' }).click();
+  const link = await owner.getByTestId('invite-link').inputValue();
+
+  const gu = newUser();
+  await guest.goto(link);
+  await guest.getByRole('link', { name: /Register/ }).click();
+  await fillSignUp(guest, gu);
+  await finishSignUp(guest, gu, guest.getByTestId('accept-invite'));
+  await guest.getByTestId('accept-invite').click();
+
+  // The guest lands in the space, may write there, and the app list offers only Home and the wiki.
+  await expect(guest.getByTestId('wiki-title')).toHaveText('Partner Docs');
+  await guest.getByTestId('app-switcher').click();
+  await expect(guest.getByTestId('wiki-link')).toBeVisible();
+  await expect(guest.getByTestId('projects-app')).toHaveCount(0);
+  await guest.keyboard.press('Escape');
+  await guest.getByTestId('wiki-new-page').click();
+  await newPage(guest, 'Guest notes');
+  await expect(guest.getByTestId('wiki-node-Guest notes')).toBeVisible();
 });

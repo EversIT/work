@@ -25,6 +25,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(set_member_role, remove_member))
         .routes(routes!(create_invite))
         .routes(routes!(create_list_invite))
+        .routes(routes!(create_wiki_space_invite))
         .routes(routes!(accept_invite))
 }
 
@@ -318,7 +319,7 @@ async fn create_invite(
     if role >= actor {
         return Err(ApiError::Forbidden);
     }
-    store_invite(&s, user.id, id, None, role, &b)
+    store_invite(&s, user.id, id, None, None, role, &b)
         .await
         .map(Json)
 }
@@ -333,7 +334,33 @@ async fn create_list_invite(
     Json(b): Json<InviteBody>,
 ) -> ApiResult<Json<InviteOut>> {
     let (scope, role) = list_invite_role(&s, user.id, id, &b.role).await?;
-    store_invite(&s, user.id, scope.project_id, Some(id), role, &b)
+    store_invite(&s, user.id, scope.project_id, Some(id), None, role, &b)
+        .await
+        .map(Json)
+}
+
+/// Invites a guest to one wiki space: whoever accepts becomes a limited-access member of the
+/// organisation (or keeps their membership) and gets `role` on this space only, as in Confluence.
+#[utoipa::path(operation_id="createWikiSpaceInvite", post, path="/wiki/spaces/{id}/invites", tag="wiki", params(("id"=Uuid,Path)), request_body = InviteBody, responses((status=200, body=InviteOut), (status=400), (status=403), (status=404)), security(("bearer" = [])))]
+async fn create_wiki_space_invite(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<InviteBody>,
+) -> ApiResult<Json<InviteOut>> {
+    let scope = crate::security::authz::require_wiki_space_role(&s.db, user.id, id, Role::Admin).await?;
+    check_grant_role(&b.role)?;
+    let role = Role::parse(&b.role).ok_or_else(|| ApiError::BadRequest("unknown role".into()))?;
+    if role > scope.role {
+        return Err(ApiError::Forbidden);
+    }
+    let (project_id,): (Uuid,) = sqlx::query_as(
+        "SELECT w.project_id FROM wiki_spaces ws JOIN workspaces w ON w.id = ws.workspace_id WHERE ws.id = $1",
+    )
+    .bind(id)
+    .fetch_one(&s.db)
+    .await?;
+    store_invite(&s, user.id, project_id, None, Some(id), role, &b)
         .await
         .map(Json)
 }
@@ -360,6 +387,7 @@ async fn store_invite(
     user: Uuid,
     project_id: Uuid,
     list_id: Option<Uuid>,
+    space_id: Option<Uuid>,
     role: Role,
     b: &InviteBody,
 ) -> ApiResult<InviteOut> {
@@ -371,8 +399,8 @@ async fn store_invite(
     let token = random_token();
     let expires_at = Utc::now() + Duration::hours(b.expires_in_hours);
     sqlx::query(
-        "INSERT INTO invites (id, project_id, list_id, token_hash, role, expires_at, max_uses, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+        "INSERT INTO invites (id, project_id, list_id, wiki_space_id, token_hash, role, expires_at, max_uses, created_by)
+         VALUES ($1,$2,$3,$9,$4,$5,$6,$7,$8)",
     )
     .bind(Uuid::new_v4())
     .bind(project_id)
@@ -382,6 +410,7 @@ async fn store_invite(
     .bind(expires_at)
     .bind(b.max_uses)
     .bind(user)
+    .bind(space_id)
     .execute(&s.db)
     .await?;
     Ok(InviteOut { token, expires_at })
@@ -393,6 +422,8 @@ struct AcceptOut {
     /// Set for list invites, so the client can open the list afterwards.
     workspace_id: Option<Uuid>,
     list_slug: Option<String>,
+    /// Set for wiki space invites: the key of the space to open.
+    space_key: Option<String>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -412,18 +443,54 @@ async fn accept_invite(
     }
     let mut tx = s.db.begin().await?;
     // Atomic claim: expiry and use-count are checked and consumed in one statement.
-    let claimed: Option<(Uuid, String, Option<Uuid>)> = sqlx::query_as(
+    let claimed: Option<(Uuid, String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
         "UPDATE invites SET uses = uses + 1
          WHERE token_hash = $1 AND expires_at > now() AND uses < max_uses
            AND (email IS NULL OR email = (SELECT u.email FROM users u WHERE u.id = $2))
-         RETURNING project_id, role, list_id",
+         RETURNING project_id, role, list_id, wiki_space_id",
     )
     .bind(hash_token(&b.token))
     .bind(user.id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (project_id, role, list_id) = claimed.ok_or(ApiError::NotFound)?; // generic: unknown/expired/used up
+    let (project_id, role, list_id, space_id) = claimed.ok_or(ApiError::NotFound)?; // generic: unknown/expired/used up
     let mut target = (None, None);
+    if let Some(space_id) = space_id {
+        let space: Option<(Uuid, String)> = sqlx::query_as(
+            "SELECT workspace_id, key FROM wiki_spaces WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(space_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        let (workspace_id, key) = space.ok_or(ApiError::NotFound)?;
+        // A guest of the wiki: limited access to the organisation, a grant on this space.
+        sqlx::query(
+            "INSERT INTO project_members (project_id, user_id, role, restricted) VALUES ($1,$2,'viewer',true)
+             ON CONFLICT (project_id, user_id) DO NOTHING",
+        )
+        .bind(project_id)
+        .bind(user.id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO resource_grants (resource_type, resource_id, user_id, role) VALUES ('wiki_space',$1,$2,$3)
+             ON CONFLICT (resource_type, resource_id, user_id) DO UPDATE SET role = EXCLUDED.role
+             WHERE array_position(ARRAY['viewer','member','admin'], EXCLUDED.role)
+                 > array_position(ARRAY['viewer','member','admin'], resource_grants.role)",
+        )
+        .bind(space_id)
+        .bind(user.id)
+        .bind(&role)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        return Ok(Json(AcceptOut {
+            project_id,
+            workspace_id: Some(workspace_id),
+            list_slug: None,
+            space_key: Some(key),
+        }));
+    }
     match list_id {
         None => {
             // A project invite also lifts limited access, keeping the higher of both roles.
@@ -476,5 +543,6 @@ async fn accept_invite(
         project_id,
         workspace_id: target.0,
         list_slug: target.1,
+        space_key: None,
     }))
 }
