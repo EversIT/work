@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { WikiPage } from '../../../../../../../../components/wiki/wiki-page';
 import { staticParams } from '../../../../../../../../demo/static-params';
 
-/** The addresses the static demo is built with (none otherwise). */
+/** The addresses the static demo is built with (only there; the app renders on request). */
 export const generateStaticParams = staticParams.wikiPage;
 
 export default async function Page({

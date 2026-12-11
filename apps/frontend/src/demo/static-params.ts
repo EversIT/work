@@ -25,11 +25,15 @@ export const STATIC_EXPORT = process.env.STATIC_EXPORT === '1';
 
 type Params = Record<string, string | string[]>;
 
-/** `make()` in the static build, nothing otherwise. */
-const only =
-  <T extends Params>(make: () => T[]) =>
-  async (): Promise<T[]> =>
-    STATIC_EXPORT ? make() : [];
+/**
+ * `make()` in the static build, no `generateStaticParams` at all otherwise: even an empty list
+ * makes Next treat the route as static (SSG), and the request-time APIs of the root layout then
+ * fail at runtime with `DYNAMIC_SERVER_USAGE`.
+ */
+const only = <T extends Params>(
+  make: () => T[],
+): (() => Promise<T[]>) | undefined =>
+  STATIC_EXPORT ? async () => make() : undefined;
 
 /** An optional catch-all: the bare address and one per section. */
 const sections = (list: readonly string[]) => [
