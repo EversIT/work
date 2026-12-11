@@ -104,6 +104,7 @@ import { CursorOverlay } from './plate/ui/cursor-overlay';
 import {
   ImageElement,
   LegacyMacroElement,
+  PropertiesReportElement,
   StatusElement,
 } from './plate/ui/custom-nodes';
 import { DateElement } from './plate/ui/date-node';
@@ -178,6 +179,10 @@ const CustomNodes = [
   createPlatePlugin({
     key: 'legacy_macro',
     node: { isElement: true, isVoid: true, component: LegacyMacroElement },
+  }),
+  createPlatePlugin({
+    key: 'properties_report',
+    node: { isElement: true, isVoid: true, component: PropertiesReportElement },
   }),
 ];
 

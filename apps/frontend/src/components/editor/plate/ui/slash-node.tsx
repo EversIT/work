@@ -15,6 +15,7 @@ import {
   ListOrdered,
   MinusIcon,
   PilcrowIcon,
+  Table2,
   Quote,
   Shapes,
   Square,
@@ -30,6 +31,7 @@ import {
   insertInlineElement,
 } from '@/components/editor/transforms';
 import { useMedia } from '@/components/editor/media';
+import { useWikiSpace } from '@/components/wiki/properties-report';
 
 import { CALLOUT_VARIANTS, calloutStyle } from './callout-node';
 import {
@@ -54,6 +56,7 @@ type Item = {
 function useGroups(): { group: string; items: Item[] }[] {
   const t = useTranslations('editor');
   const media = useMedia();
+  const wiki = useWikiSpace();
   const block = (value: string) => (editor: PlateEditor) =>
     insertBlock(editor, value, { upsert: true });
   return [
@@ -172,6 +175,29 @@ function useGroups(): { group: string; items: Item[] }[] {
                   'skizze',
                 ],
                 onSelect: () => media.openDiagram(),
+              },
+            ]
+          : []),
+        ...(wiki
+          ? [
+              {
+                icon: <Table2 />,
+                value: 'properties_report',
+                description: t('slashDesc.propertiesReport'),
+                label: t('propertiesReport'),
+                keywords: [
+                  'report',
+                  'bericht',
+                  'properties',
+                  'eigenschaften',
+                  'label',
+                ],
+                onSelect: (editor: PlateEditor) =>
+                  editor.tf.insertNodes({
+                    type: 'properties_report',
+                    label: '',
+                    children: [{ text: '' }],
+                  }),
               },
             ]
           : []),

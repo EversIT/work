@@ -1770,7 +1770,16 @@
     "savedAsTemplate": "„{name}“ ist jetzt eine Vorlage dieses Bereichs.",
     "deleteTemplate": "Vorlage entfernen",
     "confirmDeleteTemplate": "Vorlage „{name}“ entfernen?",
-    "spaceSettings": "Bereichseinstellungen"
+    "spaceSettings": "Bereichseinstellungen",
+    "report": {
+      "caption": "Seiteneigenschaften der Seiten mit dem Label „{label}“",
+      "loading": "Wird geladen …",
+      "empty": "Noch keine Seite mit dem Label „{label}“ hat eine Eigenschaften-Tabelle.",
+      "page": "Seite",
+      "label": "Label",
+      "labelPlaceholder": "z. B. dienst",
+      "needsLabel": "Gib ein Label an: Der Bericht sammelt dann die erste zweispaltige Tabelle jeder Seite mit diesem Label."
+    }
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",
@@ -1900,8 +1909,10 @@
       "hr": "Eine Linie zwischen Abschnitten",
       "drawio": "Ein Diagramm mit draw.io zeichnen",
       "callout": "Ein hervorgehobener Kasten",
-      "date": "Ein Datum im Text"
-    }
+      "date": "Ein Datum im Text",
+      "propertiesReport": "Tabelle mit den Eigenschaften aller Seiten mit einem Label"
+    },
+    "propertiesReport": "Seiteneigenschaften-Bericht"
   },
   "apps": {
     "switch": "App wechseln",

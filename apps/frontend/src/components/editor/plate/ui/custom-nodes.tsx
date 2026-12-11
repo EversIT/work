@@ -6,12 +6,18 @@ import type { PlateElementProps } from 'platejs/react';
 
 import { PencilIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { PlateElement, useReadOnly, useSelected } from 'platejs/react';
+import {
+  PlateElement,
+  useEditorRef,
+  useReadOnly,
+  useSelected,
+} from 'platejs/react';
 
 import { useMedia } from '@/components/editor/media';
 
 import { cn } from '@/components/editor/plate/lib/utils';
 import { FileImage, LegacyMacro, StatusPill } from '@/components/editor/shared';
+import { PropertiesReport } from '@/components/wiki/properties-report';
 
 /** An uploaded image (`img{fileId}`), loaded through the files API like in the read-only view. */
 export function ImageElement(props: PlateElementProps) {
@@ -91,6 +97,67 @@ export function LegacyMacroElement(props: PlateElementProps) {
       attributes={{ ...props.attributes, contentEditable: false }}
     >
       <LegacyMacro name={props.element.name} />
+      {props.children}
+    </PlateElement>
+  );
+}
+
+/**
+ * A page properties report in the text. Until it has a label it asks for one; afterwards it shows
+ * the live table, and the label can be changed in place.
+ */
+export function PropertiesReportElement(props: PlateElementProps) {
+  const { element } = props;
+  const editor = useEditorRef();
+  const readOnly = useReadOnly();
+  const t = useTranslations('wiki.report');
+  const label = typeof element.label === 'string' ? element.label : '';
+  const [draft, setDraft] = React.useState(label);
+  const save = () => {
+    const next = draft.trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9_-]{0,49}$/.test(next)) return;
+    editor.tf.setNodes({ label: next }, { at: editor.api.findPath(element) });
+  };
+  return (
+    <PlateElement
+      {...props}
+      className="my-2"
+      attributes={{ ...props.attributes, contentEditable: false }}
+    >
+      {!readOnly && (
+        <form
+          className="flex items-center gap-2 text-xs text-muted"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <label htmlFor={`report-${element.id ?? 'label'}`}>
+            {t('label')}
+          </label>
+          <input
+            id={`report-${element.id ?? 'label'}`}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={save}
+            placeholder={t('labelPlaceholder')}
+            className="h-7 w-40 rounded border border-separator bg-transparent px-2 text-sm text-foreground"
+            data-testid="properties-report-label"
+          />
+        </form>
+      )}
+      {label ? (
+        <PropertiesReport
+          label={label}
+          columns={
+            Array.isArray(element.columns)
+              ? (element.columns as string[])
+              : null
+          }
+        />
+      ) : (
+        <p className="py-2 text-sm text-muted">{t('needsLabel')}</p>
+      )}
       {props.children}
     </PlateElement>
   );

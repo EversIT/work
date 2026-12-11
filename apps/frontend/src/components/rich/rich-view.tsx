@@ -27,6 +27,7 @@ import {
   LegacyMacro,
   StatusPill,
 } from '../editor/shared';
+import { PropertiesReport } from '../wiki/properties-report';
 
 /**
  * Draws a stored document with React elements. No HTML string is ever built or injected, so a
@@ -322,6 +323,13 @@ function Block({
       );
     case 'legacy_macro':
       return <LegacyMacro name={b.name} />;
+    case 'properties_report':
+      return typeof b.label === 'string' && b.label ? (
+        <PropertiesReport
+          label={b.label}
+          columns={Array.isArray(b.columns) ? (b.columns as string[]) : null}
+        />
+      ) : null;
     default:
       return null; // unknown nodes are skipped, never rendered
   }

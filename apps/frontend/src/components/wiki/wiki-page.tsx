@@ -37,6 +37,7 @@ import { routes } from '../../lib/routes';
 import { headings } from '../../lib/wiki';
 import { CollabField } from '../rich/lazy';
 import { pageTextClass, RichView } from '../rich/rich-view';
+import { WikiSpaceProvider } from './properties-report';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { useCreatePage } from './create-page';
@@ -204,45 +205,50 @@ function PageLayout({
   );
   return (
     <div className="mx-auto flex w-full max-w-7xl justify-center gap-10 px-6 pt-8 pb-16 md:px-10">
-      <article className="min-w-0 max-w-[50rem] flex-1" data-testid="wiki-page">
-        <Breadcrumbs page={page} spaceName={spaceName} spaceKey={spaceKey} />
-        <Header
-          page={page}
-          editing={editing}
-          setEditing={setEditing}
-          spaceKey={spaceKey}
-          isHome={isHome}
-        />
-        {choosing ? (
-          <TemplatePicker page={page} onDone={startWriting} />
-        ) : editing ? (
-          <PageEditor page={page} />
-        ) : isEmptyDoc(page.body) ? (
-          <p className="py-8 text-muted" data-testid="wiki-page-empty">
-            {page.can_edit ? t('emptyEditable') : t('empty')}
-          </p>
-        ) : (
-          <div ref={viewRef}>
-            <RichView value={page.body} className={pageText} />
-          </div>
-        )}
-        {!editing && page.can_edit && (
-          <SelectionCommentButton
-            rootRef={viewRef}
-            onComment={(d) => {
-              setDraft(d);
-              setActive(null);
-              if (window.matchMedia('(max-width: 1023px)').matches)
-                setPanel(true);
-            }}
+      <WikiSpaceProvider value={{ spaceId: page.space_id, spaceKey }}>
+        <article
+          className="min-w-0 max-w-[50rem] flex-1"
+          data-testid="wiki-page"
+        >
+          <Breadcrumbs page={page} spaceName={spaceName} spaceKey={spaceKey} />
+          <Header
+            page={page}
+            editing={editing}
+            setEditing={setEditing}
+            spaceKey={spaceKey}
+            isHome={isHome}
           />
-        )}
-        {!editing && (
-          <section className="mt-14 rounded-2xl border border-separator bg-surface-secondary/50 p-5">
-            <PageAttachments page={page} />
-          </section>
-        )}
-      </article>
+          {choosing ? (
+            <TemplatePicker page={page} onDone={startWriting} />
+          ) : editing ? (
+            <PageEditor page={page} />
+          ) : isEmptyDoc(page.body) ? (
+            <p className="py-8 text-muted" data-testid="wiki-page-empty">
+              {page.can_edit ? t('emptyEditable') : t('empty')}
+            </p>
+          ) : (
+            <div ref={viewRef}>
+              <RichView value={page.body} className={pageText} />
+            </div>
+          )}
+          {!editing && page.can_edit && (
+            <SelectionCommentButton
+              rootRef={viewRef}
+              onComment={(d) => {
+                setDraft(d);
+                setActive(null);
+                if (window.matchMedia('(max-width: 1023px)').matches)
+                  setPanel(true);
+              }}
+            />
+          )}
+          {!editing && (
+            <section className="mt-14 rounded-2xl border border-separator bg-surface-secondary/50 p-5">
+              <PageAttachments page={page} />
+            </section>
+          )}
+        </article>
+      </WikiSpaceProvider>
       {!editing && (
         <aside className="hidden w-80 shrink-0 lg:block">
           <div className="sticky top-6 flex max-h-[calc(100dvh-6rem)] flex-col gap-8 overflow-y-auto pr-1 pb-6">

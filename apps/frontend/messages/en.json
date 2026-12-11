@@ -1770,7 +1770,16 @@
     "savedAsTemplate": "“{name}” is now a template of this space.",
     "deleteTemplate": "Remove template",
     "confirmDeleteTemplate": "Remove the template “{name}”?",
-    "spaceSettings": "Space settings"
+    "spaceSettings": "Space settings",
+    "report": {
+      "caption": "Page properties of pages labelled “{label}”",
+      "loading": "Loading …",
+      "empty": "No page labelled “{label}” has a properties table yet.",
+      "page": "Page",
+      "label": "Label",
+      "labelPlaceholder": "e.g. service",
+      "needsLabel": "Enter a label: the report then collects the first two-column table of every page with it."
+    }
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",
@@ -1900,8 +1909,10 @@
       "hr": "A line between sections",
       "drawio": "Draw a diagram with draw.io",
       "callout": "A highlighted box",
-      "date": "A date in the text"
-    }
+      "date": "A date in the text",
+      "propertiesReport": "A table of the properties of every page with a label"
+    },
+    "propertiesReport": "Page properties report"
   },
   "apps": {
     "switch": "Switch app",

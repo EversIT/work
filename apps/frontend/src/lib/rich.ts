@@ -95,6 +95,7 @@ const OWN_PROPS: Record<string, string[]> = {
   mention: ['userId', 'value'],
   date: ['date'],
   status: ['label', 'color'],
+  properties_report: ['label', 'columns'],
 };
 
 const NO_BLOCK_PROPS = new Set(['tr', 'td', 'th', 'code_line']);
@@ -114,6 +115,7 @@ const VOID = new Set([
   'hr',
   'img',
   'legacy_macro',
+  'properties_report',
   'mention',
   'date',
   'status',
@@ -308,7 +310,15 @@ export function plainText(node: unknown): string {
 }
 
 export function isEmptyDoc(value: unknown): boolean {
-  return plainText(toDoc(value)).trim() === '';
+  const doc = toDoc(value);
+  // An image, a rule or a report is content too, even without a word of text.
+  const hasVoid = (nodes: RichNode[]): boolean =>
+    nodes.some(
+      (n) =>
+        (typeof n.type === 'string' && VOID.has(n.type)) ||
+        (Array.isArray(n.children) && hasVoid(n.children as RichNode[])),
+    );
+  return plainText(doc).trim() === '' && !hasVoid(doc);
 }
 
 /**

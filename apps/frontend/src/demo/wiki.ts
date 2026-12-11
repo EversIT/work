@@ -550,6 +550,10 @@ export function wikiRoutes(on: On) {
     const s = spaces.find((x) => x.id === id);
     return s ? ok(spaceOut(s)) : missing();
   });
+  // Reports are computed by the server; the demo has no labelled property pages.
+  on('GET', '/wiki/spaces/{id}/properties', () =>
+    ok({ columns: [], rows: [] }),
+  );
   on('POST', '/wiki/spaces/{id}/invites', () =>
     ok({ token: 'demo-guest-invite', expires_at: iso(3) }),
   );

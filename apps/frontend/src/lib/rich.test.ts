@@ -70,6 +70,16 @@ describe('plainText / isEmptyDoc', () => {
     expect(isEmptyDoc(toDoc('  '))).toBe(true);
     expect(isEmptyDoc(null)).toBe(true);
     expect(isEmptyDoc(toDoc('x'))).toBe(false);
+    // A report or an image is content without any text.
+    expect(
+      isEmptyDoc([
+        {
+          type: 'properties_report',
+          label: 'service',
+          children: [{ text: '' }],
+        },
+      ]),
+    ).toBe(false);
   });
 });
 

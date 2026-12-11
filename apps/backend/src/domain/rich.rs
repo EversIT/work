@@ -73,7 +73,7 @@ fn kind(ty: &str) -> Option<Kind> {
     Some(match ty {
         "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "code_line" | "toggle" => Kind::TextBlock,
         "blockquote" | "callout" | "table" | "tr" | "td" | "th" | "code_block" => Kind::Container,
-        "hr" | "img" | "legacy_macro" => Kind::VoidBlock,
+        "hr" | "img" | "legacy_macro" | "properties_report" => Kind::VoidBlock,
         "a" => Kind::Inline,
         "mention" | "date" | "status" => Kind::VoidInline,
         _ => return None,
@@ -109,6 +109,8 @@ fn own_props(ty: &str) -> &'static [&'static str] {
         "mention" => &["userId", "value"],
         "date" => &["date"],
         "status" => &["label", "color"],
+        // A table of the page properties of every page with this label, kept up to date.
+        "properties_report" => &["label", "columns"],
         _ => &[],
     }
 }
@@ -122,6 +124,7 @@ fn required_props(ty: &str) -> &'static [&'static str] {
         "mention" => &["userId", "value"],
         "date" => &["date"],
         "status" => &["label"],
+        "properties_report" => &["label"],
         _ => &[],
     }
 }
@@ -245,6 +248,20 @@ fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
         ("mention", "value") => short_str(v, 200),
         ("date", "date") => v.as_str().is_some_and(iso_date),
         ("status", "label") => short_str(v, 100),
+        // A page label as `page_labels` stores it, or nothing yet (the report asks for one).
+        ("properties_report", "label") => v.as_str().is_some_and(|l| {
+            l.is_empty()
+                || (l.len() <= 50
+                    && l.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
+                    && l.chars().all(|c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-'
+                    }))
+        }),
+        ("properties_report", "columns") => {
+            v.is_null()
+                || v.as_array()
+                    .is_some_and(|a| a.len() <= 30 && a.iter().all(|c| short_str(c, 100)))
+        }
         ("status", "color") => {
             v.is_null() || v.as_str().is_some_and(|s| STATUS_COLORS.contains(&s))
         }
@@ -844,6 +861,46 @@ fn kind_is_block(t: &Value) -> bool {
     t.as_str()
         .and_then(kind)
         .is_some_and(|k| !matches!(k, Kind::Inline | Kind::VoidInline))
+}
+
+/// The page properties of a document, as Confluence reads them: the first table at the top level
+/// with at least two columns, each row a key (first cell) and a value (second cell), as plain text.
+/// Rows with an empty key are skipped; a key seen twice keeps its first value.
+pub fn page_properties(doc: &Value) -> Vec<(String, String)> {
+    fn cell_text(cell: &Value) -> String {
+        children(cell)
+            .iter()
+            .map(|b| inline_to_md_plain(children(b)))
+            .filter(|t| !t.trim().is_empty())
+            .collect::<Vec<_>>()
+            .join(" ")
+            .trim()
+            .to_owned()
+    }
+    let blocks = doc.as_array().map(Vec::as_slice).unwrap_or_default();
+    let Some(table) = blocks
+        .iter()
+        .find(|b| b["type"] == "table" && children(b).iter().any(|r| children(r).len() >= 2))
+    else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for row in children(table) {
+        let cells = children(row);
+        if cells.len() < 2 {
+            continue;
+        }
+        let key: String = cell_text(&cells[0]).chars().take(100).collect();
+        if key.is_empty() || out.iter().any(|(k, _)| *k == key) {
+            continue;
+        }
+        let value: String = cell_text(&cells[1]).chars().take(500).collect();
+        out.push((key, value));
+        if out.len() == 30 {
+            break;
+        }
+    }
+    out
 }
 
 /// The bare text of inline content (code keeps its characters, no Markdown marks).
@@ -1953,6 +2010,29 @@ mod tests {
         assert_eq!(to_markdown(&old), to_markdown(&v));
         let md = "# Title\n\n- one\n  1. two\n\n> [!NOTE]\n> hi";
         assert_eq!(to_markdown(&from_markdown(md).unwrap()), md);
+    }
+
+    #[test]
+    fn page_properties_come_from_the_first_two_column_table() {
+        let cell = |ty: &str, t: &str| json!({"type": ty, "children": [{"type": "p", "children": [{"text": t}]}]});
+        let doc = json!([
+            {"type": "p", "children": [{"text": "intro"}]},
+            {"type": "table", "children": [
+                {"type": "tr", "children": [cell("th", "Owner"), cell("td", "Ada")]},
+                {"type": "tr", "children": [cell("th", "Status"), cell("td", "Done")]},
+                {"type": "tr", "children": [cell("th", ""), cell("td", "ignored")]},
+                {"type": "tr", "children": [cell("th", "Owner"), cell("td", "twice")]},
+            ]},
+            {"type": "table", "children": [{"type": "tr", "children": [cell("td", "Other"), cell("td", "x")]}]},
+        ]);
+        assert_eq!(
+            page_properties(&doc),
+            [
+                ("Owner".to_owned(), "Ada".to_owned()),
+                ("Status".to_owned(), "Done".to_owned())
+            ]
+        );
+        assert!(page_properties(&json!([{"type": "p", "children": [{"text": "x"}]}])).is_empty());
     }
 
     #[test]

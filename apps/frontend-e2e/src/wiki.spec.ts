@@ -331,3 +331,67 @@ test('a guest invited to one wiki space works there and sees no projects', async
   await newPage(guest, 'Guest notes');
   await expect(guest.getByTestId('wiki-node-Guest notes')).toBeVisible();
 });
+
+test('a page properties report collects the facts of labelled pages and stays current', async ({
+  page,
+}) => {
+  await register(page);
+  await createWorkspaceSpaceList(page);
+  await page.getByTestId('app-switcher').click();
+  await page.getByTestId('wiki-link').click();
+  await page.getByTestId('wiki-new-space').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Services');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByTestId('wiki-title')).toHaveText('Services');
+
+  // A page with its facts in a two-column table, labelled "service".
+  await page.getByTestId('wiki-new-page').click();
+  await newPage(page, 'Billing');
+  const text = page
+    .getByTestId('wiki-editor')
+    .locator('[contenteditable="true"]')
+    .first();
+  await text.click();
+  await page.keyboard.type('/table');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('wiki-editor').locator('table')).toBeVisible();
+  await page.keyboard.type('Owner');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Ada');
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-add-label').click();
+  await page.getByTestId('wiki-label-input').fill('service');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('wiki-label-service')).toBeVisible();
+
+  // Another page reports on every page with the label.
+  await page.getByTestId('wiki-new-page').click();
+  await newPage(page, 'Overview');
+  await page
+    .getByTestId('wiki-editor')
+    .locator('[contenteditable="true"]')
+    .first()
+    .click();
+  await page.keyboard.type('/report');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('properties-report-label').fill('service');
+  await page.getByTestId('properties-report-label').press('Enter');
+  const report = page.getByTestId('properties-report-service');
+  await expect(
+    report.getByRole('columnheader', { name: 'Owner' }),
+  ).toBeVisible();
+  await expect(
+    report.getByRole('row', { name: /Billing\s+Ada/ }),
+  ).toBeVisible();
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-done').click();
+  await expect(report.getByRole('link', { name: 'Billing' })).toBeVisible();
+  await report.getByRole('link', { name: 'Billing' }).click();
+  await expect(page.getByTestId('wiki-page')).toContainText('Ada');
+});

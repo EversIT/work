@@ -909,3 +909,90 @@ async fn a_guest_of_one_space_sees_that_space_and_nothing_else(db: PgPool) {
         .unwrap();
     assert_eq!(org["restricted"], true);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_properties_report_lists_the_facts_of_labelled_pages(db: PgPool) {
+    let f = fixture(db).await;
+    let space = id(&f.space(&f.owner, "OPS", "public").await);
+    let row = |k: &str, v: &str| {
+        json!({"type": "tr", "children": [
+            {"type": "th", "children": [{"type": "p", "children": [{"text": k}]}]},
+            {"type": "td", "children": [{"type": "p", "children": [{"text": v}]}]}]})
+    };
+    let mut pages = Vec::new();
+    for (title, owner, status) in [("Billing", "Ada", "Live"), ("Search", "Linus", "Planned")] {
+        let body =
+            json!([{"type": "table", "children": [row("Owner", owner), row("Status", status)]}]);
+        let p = id(&f
+            .c
+            .ok(
+                "POST",
+                &format!("/wiki/spaces/{space}/pages"),
+                &f.owner,
+                Some(json!({"title": title, "body": body})),
+            )
+            .await);
+        f.c.ok(
+            "PUT",
+            &format!("/pages/{p}/labels"),
+            &f.owner,
+            Some(json!({"labels": ["service"]})),
+        )
+        .await;
+        pages.push(p);
+    }
+    // Not labelled: not in the report.
+    f.page(&f.owner, &space, "Notes", None, "no facts").await;
+
+    let r =
+        f.c.ok(
+            "GET",
+            &format!("/wiki/spaces/{space}/properties?label=service"),
+            &f.viewer,
+            None,
+        )
+        .await;
+    assert_eq!(r["columns"], json!(["Owner", "Status"]));
+    let titles: Vec<_> = r["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Billing", "Search"]);
+    assert_eq!(
+        r["rows"][1]["properties"][1],
+        json!({"key": "Status", "value": "Planned"})
+    );
+
+    // A page restricted to its author drops out of everyone else's report.
+    let me = f.c.ok("GET", "/me", &f.owner, None).await;
+    f.c.ok(
+        "PUT",
+        &format!("/pages/{}/restrictions", pages[1]),
+        &f.owner,
+        Some(json!({"view": [me["id"]], "edit": []})),
+    )
+    .await;
+    let r =
+        f.c.ok(
+            "GET",
+            &format!("/wiki/spaces/{space}/properties?label=service"),
+            &f.viewer,
+            None,
+        )
+        .await;
+    assert_eq!(r["rows"].as_array().unwrap().len(), 1);
+
+    // A report element is a valid part of a page.
+    let report =
+        json!([{"type": "properties_report", "label": "service", "children": [{"text": ""}]}]);
+    f.c.ok(
+        "POST",
+        &format!("/wiki/spaces/{space}/pages"),
+        &f.owner,
+        Some(json!({"title": "Service overview", "body": report})),
+    )
+    .await;
+}
