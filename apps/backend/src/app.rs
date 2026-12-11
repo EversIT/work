@@ -33,6 +33,7 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(crate::routes::auth::router())
         .merge(crate::routes::admin::router())
         .merge(crate::routes::version::router())
+        .merge(crate::routes::imports::router())
         .merge(crate::routes::ai::router())
         .merge(crate::routes::ai_reports::router())
         .merge(crate::routes::mcp::router())
@@ -168,6 +169,8 @@ pub async fn serve(state: AppState, events: EventReceiver) {
     // Live updates reach readers connected to any instance.
     tokio::spawn(services::hub::relay(state.hub.clone(), state.db.clone()));
     tokio::spawn(services::version::run(state.clone()));
+    // Imports run in the background; several instances share the work through the job table.
+    tokio::spawn(services::import::run(state.clone()));
     if state.config.scheduler {
         tokio::spawn(services::scheduler::run(state.clone()));
     }

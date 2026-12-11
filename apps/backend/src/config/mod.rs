@@ -39,6 +39,10 @@ pub struct Config {
     pub webhook_allow_private: bool,
     /// Allow plain `http://` webhook targets. Off by default.
     pub webhook_allow_http: bool,
+    /// Imports may read from internal addresses (Jira/Confluence Data Center on the intranet).
+    pub import_allow_private: bool,
+    /// Imports may read from plain `http://` addresses.
+    pub import_allow_http: bool,
     /// Allow automations to e-mail addresses that are not project members. Off by default (spam relay protection).
     pub allow_external_email: bool,
     /// The released version (`0.2.0`), set in the image from the release tag; `dev` otherwise.
@@ -292,6 +296,8 @@ impl Config {
             slack,
             webhook_allow_private: flag("WORK_WEBHOOK_ALLOW_PRIVATE"),
             webhook_allow_http: flag("WORK_WEBHOOK_ALLOW_HTTP"),
+            import_allow_private: flag("WORK_IMPORT_ALLOW_PRIVATE"),
+            import_allow_http: flag("WORK_IMPORT_ALLOW_HTTP"),
             allow_external_email: flag("WORK_ALLOW_EXTERNAL_EMAIL"),
             version: version_from(env::var("WORK_VERSION").ok().as_deref()),
             update_check: !matches!(
@@ -343,6 +349,8 @@ impl Config {
             slack: None,
             webhook_allow_private: true,
             webhook_allow_http: true,
+            import_allow_private: true,
+            import_allow_http: true,
             allow_external_email: false,
             version: "dev".into(),
             update_check: false,
