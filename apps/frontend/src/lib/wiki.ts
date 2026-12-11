@@ -1,16 +1,15 @@
 // Pure helpers of the wiki, kept apart from its components so they can be tested.
-import type { JSONContent } from '@tiptap/core';
-import { plainText, toDoc } from './rich';
+import { plainText, toDoc, type RichElement } from './rich';
 
 export type BlockChange = {
   op: 'same' | 'added' | 'removed';
-  node: JSONContent;
+  node: RichElement;
 };
 
 /** Beyond this many block pairs the middle of a diff is shown as replaced, not aligned. */
 const MAX_CELLS = 4_000_000;
 
-const sig = (n: JSONContent) => JSON.stringify(n);
+const sig = (n: RichElement) => JSON.stringify(n);
 
 /**
  * What changed between two versions of a page, block by block (paragraphs, headings, tables...):
@@ -18,8 +17,8 @@ const sig = (n: JSONContent) => JSON.stringify(n);
  * and the end are matched first, so a small edit in a long page stays cheap.
  */
 export function diffBlocks(before: unknown, after: unknown): BlockChange[] {
-  const a = toDoc(before).content ?? [];
-  const b = toDoc(after).content ?? [];
+  const a = toDoc(before);
+  const b = toDoc(after);
   const sa = a.map(sig);
   const sb = b.map(sig);
   let start = 0;
@@ -110,10 +109,10 @@ export function suggestKey(name: string): string {
 
 /** A page heading for the outline: its level and text. */
 export function headings(doc: unknown): { level: number; text: string }[] {
-  return (toDoc(doc).content ?? [])
-    .filter((n) => n.type === 'heading')
+  return toDoc(doc)
+    .filter((n) => /^h[1-6]$/.test(n.type))
     .map((n) => ({
-      level: Number(n.attrs?.level) || 1,
+      level: Number(n.type.slice(1)),
       text: plainText(n).trim(),
     }))
     .filter((h) => h.text);

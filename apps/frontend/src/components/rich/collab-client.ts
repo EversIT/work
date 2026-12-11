@@ -1,5 +1,4 @@
-import { getSchema, type JSONContent } from '@tiptap/core';
-import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap';
+import { slateNodesToInsertDelta } from '@slate-yjs/core';
 import { Awareness, removeAwarenessStates } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { apiFetchStream } from '../../api/stream';
@@ -11,10 +10,42 @@ import type {
 } from '../../api/generated/model';
 import { ApiError } from '../../api/fetcher';
 import { colorFor, peersOf, type Peer } from '../../lib/presence';
-import { richExtensions } from './extensions';
+import { cleanDoc, type Doc } from '../../lib/rich';
 
-/** The document is stored in this Yjs fragment; the editor's Collaboration extension reads it. */
-export const FRAGMENT = 'default';
+/** The document lives in this shared text of the Yjs document (`@slate-yjs`'s format). */
+export const FRAGMENT = 'content';
+
+/** The shared text the editor is bound to. */
+export function sharedRoot(doc: Y.Doc): Y.XmlText {
+  return doc.get(FRAGMENT, Y.XmlText) as Y.XmlText;
+}
+
+/** A Yjs document holding these blocks, as the first editor of a document seeds it. */
+export function seedDoc(blocks: Doc): Y.Doc {
+  const seed = new Y.Doc();
+  sharedRoot(seed).applyDelta(
+    slateNodesToInsertDelta(cleanDoc(blocks) as never),
+  );
+  return seed;
+}
+
+/**
+ * Carets travel as `{anchor, head}` (what the server relays); the editor keeps them as
+ * `{anchor, focus}`.
+ */
+export function cursorOut(c: unknown): PresenceBody['cursor'] {
+  if (!c || typeof c !== 'object') return null;
+  const { anchor, focus } = c as { anchor?: unknown; focus?: unknown };
+  return anchor && focus
+    ? ({ anchor, head: focus } as PresenceBody['cursor'])
+    : null;
+}
+
+export function cursorIn(c: unknown): unknown {
+  if (!c || typeof c !== 'object') return null;
+  const { anchor, head } = c as { anchor?: unknown; head?: unknown };
+  return anchor && head ? { anchor, focus: head } : null;
+}
 
 export type CollabStatus = 'connecting' | 'live' | 'offline';
 
@@ -84,7 +115,7 @@ export class CollabClient {
 
   constructor(
     private readonly endpoints: CollabEndpoints,
-    private readonly seedJson: () => JSONContent,
+    private readonly seedBlocks: () => Doc,
     private readonly hooks: {
       onStatus: (s: CollabStatus) => void;
       onReset: () => void;
@@ -146,11 +177,7 @@ export class CollabClient {
     if (res.empty) {
       // First editor: seed from the card's content. A concurrent seed from someone else wins and
       // ours is ignored by the server, so the text never doubles.
-      const seed = prosemirrorJSONToYDoc(
-        getSchema(richExtensions(true)),
-        this.seedJson(),
-        FRAGMENT,
-      );
+      const seed = seedDoc(this.seedBlocks());
       res = await this.sync({
         seed: b64(Y.encodeStateAsUpdate(seed)),
         state_vector: b64(Y.encodeStateVector(this.doc)),
@@ -223,7 +250,7 @@ export class CollabClient {
     void this.endpoints
       .presence({
         client: this.doc.clientID,
-        cursor: (state?.cursor as PresenceBody['cursor']) ?? null,
+        cursor: cursorOut(state?.cursor),
         hello,
       })
       .catch(() => undefined); // presence is best effort; the next caret move tries again
@@ -245,7 +272,7 @@ export class CollabClient {
     const meta = this.awareness.meta.get(client);
     this.awareness.states.set(client, {
       user: { id, name, color: colorFor(id) },
-      cursor: ev.cursor ?? null,
+      cursor: cursorIn(ev.cursor),
     });
     this.awareness.meta.set(client, {
       clock: (meta?.clock ?? 0) + 1,

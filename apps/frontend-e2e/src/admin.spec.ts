@@ -52,6 +52,17 @@ test('the administrator sees the instance and changes its name, colour and favic
     /jwt|password_hash|token_hash/i,
   );
 
+  // Activity over 30 days, and the deployment: version, migrations, services.
+  await expect(page.getByTestId('trend-issues_created')).toBeVisible();
+  await page.getByTestId('admin-tab-system').click();
+  await expect(page).toHaveURL(/\/admin\/system$/);
+  await expect(page.getByTestId('check-migrations')).toContainText(
+    'migrations applied',
+  );
+  await expect(page.getByTestId('admin-migrations')).toContainText(
+    'stage transitions',
+  );
+
   // Users: the account is listed with its sign-in methods and cannot be turned off by itself.
   await page.getByTestId('admin-tab-users').click();
   await expect(page.getByTestId('admin-users')).toContainText(u.email);
@@ -59,6 +70,12 @@ test('the administrator sees the instance and changes its name, colour and favic
   await expect(
     page.getByRole('menuitem', { name: 'Disable account' }),
   ).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  // One person in a side panel: memberships and open sessions.
+  await page.getByTestId(`user-open-${u.email}`).click();
+  await expect(page.getByTestId('admin-user-memberships')).toContainText(
+    'owner',
+  );
   await page.keyboard.press('Escape');
   await page.getByTestId('admin-user-search').fill('nobody-with-this-name');
   await expect(page.getByTestId('admin-users')).toContainText('No users found');
@@ -83,13 +100,14 @@ test('the administrator sees the instance and changes its name, colour and favic
     'src',
     /\/api\/v1\/branding\/favicon\?v=/,
   );
-  // The navigation bar follows at once: the new name and the uploaded logo.
-  await expect(
-    page.getByTestId('top-nav').getByTestId('brand-name'),
-  ).toHaveText('Acme Tracker');
-  await expect(
-    page.getByTestId('top-nav').getByTestId('brand-logo').locator('img'),
-  ).toHaveAttribute('src', /\/api\/v1\/branding\/favicon\?v=/);
+  // The app switcher follows at once: the new name and the uploaded logo.
+  await page.getByTestId('app-switcher').click();
+  await expect(page.getByTestId('brand-name')).toHaveText('Acme Tracker');
+  await expect(page.getByTestId('brand-logo').locator('img')).toHaveAttribute(
+    'src',
+    /\/api\/v1\/branding\/favicon\?v=/,
+  );
+  await page.keyboard.press('Escape');
 
   await page.reload();
   await expect(page).toHaveTitle('Acme Tracker');

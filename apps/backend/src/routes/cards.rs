@@ -855,6 +855,24 @@ pub async fn set_card_stage(
             .bind(list_id)
             .fetch_optional(&s.db)
             .await?;
+    // The project's workflow: a status with rules lets issues move only to the statuses it names.
+    if let Some((from,)) = prev.filter(|p| p.0 != stage_id) {
+        let blocked: Option<(String, String)> = sqlx::query_as(
+            "SELECT f.name, t.name FROM list_stages f, list_stages t
+              WHERE f.id = $1 AND t.id = $2
+                AND EXISTS (SELECT 1 FROM list_stage_transitions x WHERE x.from_stage = f.id)
+                AND NOT EXISTS (SELECT 1 FROM list_stage_transitions x WHERE x.from_stage = f.id AND x.to_stage = t.id)",
+        )
+        .bind(from)
+        .bind(stage_id)
+        .fetch_optional(&s.db)
+        .await?;
+        if let Some((f, t)) = blocked {
+            return Err(bad(format!(
+                "the workflow does not allow moving from \"{f}\" to \"{t}\""
+            )));
+        }
+    }
     sqlx::query(
         "INSERT INTO card_lists (id, card_id, list_id, list_stage_id, sort_order)
          VALUES ($1,$2,$3,$4,COALESCE($5,(SELECT COALESCE(max(sort_order),0)+100 FROM card_lists WHERE list_id = $3 AND list_stage_id = $4)))

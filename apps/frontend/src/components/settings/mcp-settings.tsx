@@ -100,7 +100,7 @@ export function McpSettings() {
         <div>
           <p className="mb-1 text-sm font-medium">{t('tools')}</p>
           <ul
-            className="divide-y divide-border text-sm"
+            className="divide-y divide-separator text-sm"
             data-testid="mcp-tools"
           >
             {TOOLS.map(([name, writes]) => (

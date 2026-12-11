@@ -54,6 +54,9 @@ async fn start() -> (AppState, services::events::EventReceiver) {
         .run(&db)
         .await
         .unwrap_or_else(|e| exit_with(format!("migrations failed: {e}")));
+    domain::data_migrations::run(&db)
+        .await
+        .unwrap_or_else(|e| exit_with(format!("data migrations failed: {e}")));
 
     AppState::new(config, db).unwrap_or_else(|e| exit_with(format!("configuration error: {e}")))
 }

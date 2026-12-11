@@ -3,30 +3,28 @@
 import { Button, Spinner } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft,
   ChevronDown,
   ChevronRight,
   FileText,
   Lock,
   Newspaper,
   Plus,
+  Settings,
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState, type DragEvent } from 'react';
 import type { PageBrief } from '../../api/generated/model';
-import {
-  moveWikiPage,
-  useGetWikiPage,
-  useListWikiPages,
-} from '../../api/generated/wiki/wiki';
+import { moveWikiPage, useListWikiPages } from '../../api/generated/wiki/wiki';
 import { body } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { CreatePageDialog } from './create-page-dialog';
-import { refreshWiki, useWikiSpaces } from './wiki-api';
+import { useCreatePage } from './create-page';
+import { SpaceAvatar } from './space-avatar';
+import { BackLink, NavItem, SidebarHeader } from '../ui/nav';
+import { refreshWiki, usePageAt, useWikiSpaces } from './wiki-api';
 
 type Where = { workspaceKey: string; spaceKey: string; spaceId: string };
 
@@ -41,16 +39,10 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const params = useParams<{ spaceKey?: string; pageId?: string }>();
   const workspaceKey = ctx.workspace?.key_prefix ?? '';
   const { space } = useWikiSpaces(ctx.workspaceId, params.spaceKey);
-  const page = body(
-    useGetWikiPage(params.pageId ?? '', {
-      query: { enabled: !!params.pageId },
-    }).data,
-  );
-  const [creating, setCreating] = useState(false);
-  if (!space)
-    return (
-      <div className="h-full bg-surface-secondary" data-testid="wiki-sidebar" />
-    );
+  const { page } = usePageAt(space?.id, params.pageId);
+  const createPage = useCreatePage(space?.id ?? '', space?.key ?? '');
+  const pathname = usePathname();
+  if (!space) return <div className="h-full" data-testid="wiki-sidebar" />;
   const where = { workspaceKey, spaceKey: space.key, spaceId: space.id };
   // The way down to the current page stays open.
   const path = new Set([
@@ -59,51 +51,60 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   ]);
   return (
     <div
-      className="flex h-full flex-col gap-3 bg-surface-secondary p-3"
+      className="flex h-full flex-col gap-1 px-2 py-2"
       data-testid="wiki-sidebar"
     >
-      <Link
-        href={routes.wiki(workspaceKey)}
-        onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-sm px-2 text-xs font-medium text-muted hover:bg-default"
-        data-testid="back-to-wiki"
-      >
-        <ArrowLeft size={14} />
+      <BackLink href={routes.wiki()} onClick={onNavigate} testId="back-to-wiki">
         {t('allSpaces')}
-      </Link>
-      <div className="flex items-center gap-2.5 px-1">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-sm bg-gradient-to-br from-accent-hover to-accent text-xs font-bold text-white">
-          {space.key.slice(0, 3)}
-        </span>
-        <div className="min-w-0 flex-1">
-          <p
-            className="truncate text-sm font-semibold"
-            data-testid="wiki-space-name"
-          >
-            {space.name}
-          </p>
-          <p className="text-xs text-muted">
-            {space.access_type === 'private' ? t('private') : t('space')}
-          </p>
-        </div>
+      </BackLink>
+      <div className="my-2">
+        <SidebarHeader
+          avatar={
+            <SpaceAvatar spaceKey={space.key} className="size-10 text-xs" />
+          }
+          title={space.name}
+          titleTestId="wiki-space-name"
+          caption={space.access_type === 'private' ? t('private') : t('space')}
+        />
       </div>
-      <Link
-        href={routes.wikiTrash(workspaceKey, space.key)}
+      <NavItem
+        href={routes.wikiSpace(space.key)}
+        active={!!page && page.id === space.homepage_id}
+        icon={Newspaper}
         onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-sm px-2 text-sm text-foreground hover:bg-default"
-        data-testid="wiki-trash-link"
+        testId="wiki-overview-link"
       >
-        <Trash2 size={14} />
+        {t('overview')}
+      </NavItem>
+      <NavItem
+        href={routes.wikiTrash(space.key)}
+        active={pathname.endsWith('/trash')}
+        icon={Trash2}
+        onClick={onNavigate}
+        testId="wiki-trash-link"
+      >
         {t('trash')}
-      </Link>
-      <div className="flex items-center justify-between px-2 pt-2">
-        <p className="jira-eyebrow">{t('pages')}</p>
+      </NavItem>
+      <NavItem
+        href={routes.wikiSpaceSettings(space.key)}
+        active={pathname.includes('/settings')}
+        icon={Settings}
+        onClick={onNavigate}
+        testId="wiki-space-settings-link"
+      >
+        {t('spaceSettings')}
+      </NavItem>
+      <div className="flex items-center justify-between px-2 pt-3 pb-1">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted/80">
+          {t('pages')}
+        </p>
         <Button
           isIconOnly
           size="sm"
           variant="ghost"
           aria-label={t('newPage')}
-          onPress={() => setCreating(true)}
+          isPending={createPage.pending}
+          onPress={() => void createPage.create()}
           data-testid="wiki-new-page"
         >
           <Plus size={16} />
@@ -119,19 +120,10 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
           parentId={null}
           depth={0}
           path={path}
-          current={params.pageId}
+          current={page?.id}
           onNavigate={onNavigate}
         />
       </nav>
-      {creating && (
-        <CreatePageDialog
-          workspaceKey={workspaceKey}
-          spaceId={space.id}
-          spaceKey={space.key}
-          isOpen
-          onClose={() => setCreating(false)}
-        />
-      )}
     </div>
   );
 }
@@ -249,10 +241,10 @@ function Node({
         }}
         onDragLeave={() => setDrop(null)}
         onDrop={(e) => void onDrop(e)}
-        className={`group relative flex h-8 items-center gap-1 rounded-sm pr-2 text-sm ${
+        className={`group relative flex h-8 items-center gap-1 rounded-lg pr-2 text-[13px] transition-colors ${
           active
-            ? 'bg-accent-soft font-medium text-accent'
-            : 'text-foreground hover:bg-default'
+            ? 'bg-accent-soft font-medium text-foreground'
+            : 'text-foreground/80 hover:bg-default/70 hover:text-foreground'
         } ${drop === 'into' ? 'ring-2 ring-accent' : ''}`}
         style={{ paddingLeft: depth * 16 + 4 }}
         data-testid={`wiki-node-${page.title}`}
@@ -265,7 +257,7 @@ function Node({
             type="button"
             aria-label={open ? t('collapse') : t('expand')}
             onClick={() => setOpen(!open)}
-            className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted hover:bg-default-hover"
+            className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted hover:bg-default-hover"
           >
             {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
@@ -273,12 +265,15 @@ function Node({
           <span className="size-5 shrink-0" />
         )}
         <Link
-          href={routes.wikiPage(where.workspaceKey, where.spaceKey, page.id)}
+          href={routes.wikiPage(where.spaceKey, page.number, page.title)}
           onClick={onNavigate}
           className="flex min-w-0 flex-1 items-center gap-1.5"
           aria-current={active ? 'page' : undefined}
         >
-          <Icon size={14} className="shrink-0 text-muted" />
+          <Icon
+            size={14}
+            className={`shrink-0 ${active ? 'text-accent' : 'text-muted'}`}
+          />
           <span className="truncate">{page.title}</span>
           {page.restricted && (
             <Lock

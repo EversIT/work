@@ -1,6 +1,7 @@
 'use client';
 
-import type { Editor, JSONContent } from '@tiptap/core';
+import type { PlateEditor } from 'platejs/react';
+import type { Range } from 'platejs';
 import { Button, toast } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import { rewriteText } from '../../api/generated/ai/ai';
 import { useAiStatus } from '../../lib/ai';
 import type { RewriteOut } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
-import { isEmptyDoc } from '../../lib/rich';
+import { cleanDoc, isEmptyDoc, toDoc, type Doc } from '../../lib/rich';
 import { JiraDialog } from '../ui/jira-dialog';
 import { RichView } from './rich-view';
 
@@ -24,9 +25,9 @@ const ACTIONS = [
 type Proposal = {
   result: RewriteOut;
   /** The selection the proposal is for, or `null` for the whole text. */
-  range: { from: number; to: number } | null;
+  range: Range | null;
   /** What was sent: a selection's text, or the whole document. */
-  before: string | JSONContent;
+  before: string | Doc;
 };
 
 /**
@@ -34,7 +35,7 @@ type Proposal = {
  * (or the whole text when nothing is selected). The result is shown next to the original with Accept and
  * Discard; nothing is replaced until the person accepts.
  */
-export function AiWriting({ editor }: { editor: Editor }) {
+export function AiWriting({ editor }: { editor: PlateEditor }) {
   const t = useTranslations('ai');
   const te = useTranslations('errors');
   const status = useAiStatus();
@@ -53,10 +54,10 @@ export function AiWriting({ editor }: { editor: Editor }) {
 
   const run = async (choice: string) => {
     const [action, language] = choice.split(':');
-    const { from, to } = editor.state.selection;
-    const partial = from !== to;
-    const text = partial ? editor.state.doc.textBetween(from, to, '\n\n') : '';
-    const doc = editor.getJSON();
+    const selection = editor.selection;
+    const partial = !!selection && !editor.api.isCollapsed();
+    const text = partial ? editor.api.string(selection) : '';
+    const doc = cleanDoc(editor.children as Doc);
     if (partial ? !text.trim() : isEmptyDoc(doc)) {
       toast.warning(t('nothingToWrite'));
       return;
@@ -73,7 +74,7 @@ export function AiWriting({ editor }: { editor: Editor }) {
       if (res)
         setProposal({
           result: res,
-          range: partial ? { from, to } : null,
+          range: partial ? selection : null,
           before: partial ? text : doc,
         });
     } catch (e) {
@@ -86,27 +87,29 @@ export function AiWriting({ editor }: { editor: Editor }) {
   const accept = () => {
     if (!proposal) return;
     const { range, before, result } = proposal;
-    const nodes = ((result.document as JSONContent).content ??
-      []) as JSONContent[];
+    const nodes = toDoc(result.document);
     // The text may have been edited while the proposal was open: then it no longer fits.
-    const unchanged = range
-      ? editor.state.doc.textBetween(range.from, range.to, '\n\n') === before
-      : JSON.stringify(editor.getJSON()) === JSON.stringify(before);
+    let unchanged = false;
+    try {
+      unchanged = range
+        ? editor.api.string(range) === before
+        : JSON.stringify(cleanDoc(editor.children as Doc)) ===
+          JSON.stringify(before);
+    } catch {
+      unchanged = false; // the selected text is gone
+    }
     if (!unchanged) {
       toast.warning(t('changed'));
     } else if (range) {
+      editor.tf.select(range);
+      editor.tf.focus();
       // One paragraph replacing a selection inside a paragraph stays inline.
-      const inline =
-        nodes.length === 1 && nodes[0].type === 'paragraph'
-          ? (nodes[0].content ?? [])
-          : nodes;
-      editor.chain().focus().insertContentAt(range, inline).run();
+      if (nodes.length === 1 && nodes[0].type === 'p')
+        editor.tf.insertFragment(nodes[0].children as never);
+      else editor.tf.insertFragment(nodes as never);
     } else {
-      editor
-        .chain()
-        .focus()
-        .setContent(result.document as JSONContent)
-        .run();
+      editor.tf.setValue(nodes as never);
+      editor.tf.focus();
     }
     setProposal(null);
   };

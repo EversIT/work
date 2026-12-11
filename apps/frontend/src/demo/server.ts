@@ -34,7 +34,8 @@ import {
   uid,
   workspace,
 } from './seed';
-import { wikiRoutes } from './wiki';
+import { demoStoreFile } from './files';
+import { wikiFeed, wikiRoutes } from './wiki';
 
 type Json = Record<string, unknown>;
 type Result = { status: number; data: unknown };
@@ -75,6 +76,7 @@ const db = {
     mfa_enabled: false,
     is_instance_admin: true,
     auth_method: 'session',
+    can_create_workspaces: true,
   } as Me,
   projects: [project],
   members: members.map((m): MemberOut => ({ ...m })),
@@ -248,6 +250,7 @@ function createList(spaceId: string, b: Json): ListRow {
     db.stages.push({
       id: crypto.randomUUID(),
       list_id: id,
+      next: [],
       name,
       color,
       is_completed: completed,
@@ -552,6 +555,7 @@ on('POST', '/projects', ({ b }) => {
     id: crypto.randomUUID(),
     name: String(b.name ?? 'New project'),
     role: 'owner',
+    restricted: false,
     created_at: new Date().toISOString(),
   };
   db.projects.push(p);
@@ -705,6 +709,53 @@ on('GET', '/workspaces/{id}/cards/by-key/{key}', ({ p }) => {
   const c = db.cards.find((x) => x.key.toLowerCase() === p[1].toLowerCase());
   return c ? ok(c) : notFound();
 });
+// Home's feed: issues created and commented on, and the wiki's pages, newest first.
+on('GET', '/home/activity', ({ q }) => {
+  const name = (id: string | null | undefined) => {
+    const p = people.find((x) => x.id === id);
+    return p ? `${p.first} ${p.last}` : null;
+  };
+  const issue = (cardId: string) => db.cards.find((c) => c.id === cardId);
+  const base = (cardId: string) => {
+    const c = issue(cardId);
+    return {
+      workspace_id: workspace.id,
+      workspace_key: workspace.key_prefix,
+      workspace_name: workspace.name,
+      title: String(c?.data.title ?? ''),
+      card_id: cardId,
+      issue_key: c?.key ?? null,
+      page_id: null,
+      space_key: null,
+      space_name: null,
+      count: 1,
+    };
+  };
+  const before = q.get('before');
+  const limit = Number(q.get('limit') ?? 30);
+  const feed = [
+    ...db.cards.map((c) => ({
+      ...base(c.id),
+      kind: 'issue_created',
+      at: c.created_at,
+      actor_id: c.created_by ?? null,
+      actor_name: name(c.created_by),
+    })),
+    ...db.activities
+      .filter((a) => a.type === 'comment' && issue(a.card_id))
+      .map((a) => ({
+        ...base(a.card_id),
+        kind: 'issue_comment',
+        at: a.created_at,
+        actor_id: a.created_by ?? null,
+        actor_name: name(a.created_by),
+      })),
+    ...wikiFeed(),
+  ]
+    .filter((e) => !before || e.at < before)
+    .sort((a, b) => b.at.localeCompare(a.at));
+  return ok(feed.slice(0, limit));
+});
 on('GET', '/workspaces/{id}/issues/mine', ({ q }) =>
   ok(
     db.cards.filter((c) => {
@@ -829,6 +880,7 @@ on('POST', '/lists/{id}/stages', ({ p, b }) => {
   const s: StageOut = {
     id: crypto.randomUUID(),
     list_id: p[0],
+    next: [],
     name: String(b.name ?? 'Stage'),
     color: String(b.color ?? 'grey'),
     is_completed: Boolean(b.is_completed),
@@ -843,6 +895,12 @@ on('PUT', '/lists/{id}/stages/order', ({ b }) => {
     if (s) s.sort_order = (i + 1) * 100;
   });
   return done();
+});
+on('PUT', '/stages/{id}/transitions', ({ p, b }) => {
+  const s = db.stages.find((x) => x.id === p[0]);
+  if (!s) return notFound();
+  s.next = ((b as { to?: string[] }).to ?? []).filter((x) => x !== s.id);
+  return ok(s);
 });
 on('PATCH', '/stages/{id}', ({ p, b }) => {
   const s = db.stages.find((x) => x.id === p[0]);
@@ -1132,6 +1190,7 @@ on('GET', '/admin/users', () =>
       locked: false,
       has_password: true,
       is_instance_admin: i === 0,
+      can_create_workspaces: false,
       mfa_enabled: false,
       passkeys: 0,
       projects: 1,
@@ -1139,6 +1198,119 @@ on('GET', '/admin/users', () =>
     })),
   }),
 );
+// Made-up but steady numbers for the admin overview: a working week shape over 30 days.
+const demoDays = () =>
+  Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(Date.now() - (29 - i) * 86_400_000);
+    const weekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+    const k = weekend ? 0.2 : 1;
+    return {
+      day: d.toISOString().slice(0, 10),
+      signups: i % 9 === 0 ? 1 : 0,
+      active_users: Math.round((3 + (i % 4)) * k),
+      issues_created: Math.round((2 + ((i * 7) % 5)) * k),
+      comments: Math.round((4 + ((i * 5) % 7)) * k),
+      page_edits: Math.round((1 + ((i * 3) % 6)) * k),
+    };
+  });
+on('GET', '/admin/insights', () =>
+  ok({
+    days: demoDays(),
+    active_7d: people.length,
+    active_30d: people.length,
+    workspaces: [
+      {
+        id: uid(1),
+        name: 'Acme',
+        key_prefix: 'ACME',
+        members: people.length,
+        issues: 24,
+        issues_recent: 9,
+      },
+    ],
+  }),
+);
+on('GET', '/admin/system', () =>
+  ok({
+    version: 'demo',
+    started_at: iso(-1),
+    database_version: '17.2',
+    database_bytes: 48 * 1024 ** 2,
+    database_connections: 6,
+    migrations: [
+      {
+        version: 31,
+        description: 'stage transitions',
+        installed_on: iso(-1),
+        success: true,
+        millis: 12,
+      },
+      {
+        version: 30,
+        description: 'page numbers',
+        installed_on: iso(-1),
+        success: true,
+        millis: 18,
+      },
+      {
+        version: 29,
+        description: 'workspace creation',
+        installed_on: iso(-1),
+        success: true,
+        millis: 9,
+      },
+    ],
+    migrations_total: 30,
+    data_migrations: [],
+    email_enabled: false,
+    storage: 'local',
+    scheduler: true,
+    shared_rate_limit: false,
+    mfa_available: true,
+    sso_providers: [],
+    ai_enabled: false,
+    registration_enabled: true,
+  }),
+);
+on('GET', '/admin/users/{id}', () =>
+  ok({
+    memberships: [
+      {
+        project_id: uid(1),
+        project_name: 'Acme',
+        role: 'member',
+        restricted: false,
+        workspaces: ['Acme'],
+      },
+    ],
+    sessions: [
+      {
+        id: uid(2),
+        created_at: iso(-1),
+        expires_at: iso(29),
+        user_agent: 'Firefox on Linux',
+      },
+    ],
+    api_tokens: 0,
+    issues_created: 7,
+    comments: 12,
+    page_edits: 3,
+  }),
+);
+on('DELETE', '/admin/users/{id}/sessions', () => done());
+let workspaceCreation: string | null = null;
+const policy = () =>
+  ok({
+    workspace_creation: workspaceCreation ?? 'admins',
+    workspace_creation_default: 'admins',
+    workspace_creation_set: workspaceCreation !== null,
+  });
+on('GET', '/admin/policy', policy);
+on('PUT', '/admin/policy', ({ b }) => {
+  workspaceCreation = (b as { workspace_creation: string | null })
+    .workspace_creation;
+  return policy();
+});
 on('GET', '/admin/projects', () =>
   ok([
     {
@@ -1189,6 +1361,14 @@ export function demoRequest(url: string, options: RequestInit = {}): Result {
   const [rawPath, query = ''] = url.split('?');
   const path = rawPath.replace(/^\/api\/v1/, '');
   const method = (options.method ?? 'GET').toUpperCase();
+  // An upload: the file stays in memory, so it shows up like a stored one.
+  const upload = /^\/projects\/([^/]+)\/files$/.exec(path);
+  if (method === 'POST' && upload && options.body instanceof FormData) {
+    const file = options.body.get('file');
+    if (!(file instanceof File))
+      return { status: 400, data: { error: 'no file' } };
+    return ok(demoStoreFile(upload[1], file));
+  }
   let b: Json = {};
   if (typeof options.body === 'string') {
     try {

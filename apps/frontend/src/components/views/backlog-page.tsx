@@ -1,6 +1,6 @@
 'use client';
 
-import { routes } from '../../lib/routes';
+import { routes, SELECTED_ISSUE } from '../../lib/routes';
 import {
   Button,
   Dropdown,
@@ -27,7 +27,7 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { useCards } from '../../lib/cards';
 import { formatDate } from '../../lib/format';
 import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
-import { IssueView } from '../cards/issue-view';
+import { SelectedIssue } from '../cards/selected-issue';
 import {
   IssueTypeIcon,
   Lozenge,
@@ -40,6 +40,7 @@ import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { CompleteSprintDialog, StartSprintDialog } from './sprint-dialogs';
 import { invalidateCards, prefetchCard } from '../../lib/query';
+import { confirmAction } from '../ui/confirm-bar';
 
 type Section = { id: string | null; sprint?: SprintOut; cards: CardOut[] };
 
@@ -75,7 +76,7 @@ export function BacklogPage({
   );
   const [starting, setStarting] = useState<SprintOut | null>(null);
   const [completing, setCompleting] = useState<SprintOut | null>(null);
-  const openCard = params.get('card');
+  const openKey = params.get(SELECTED_ISSUE);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
 
@@ -111,8 +112,9 @@ export function BacklogPage({
   const hasActive = live.some((s) => s.state === 'active');
   const open = (id: string | null) => {
     const p = new URLSearchParams(params.toString());
-    if (id) p.set('card', id);
-    else p.delete('card');
+    const key = id ? all.find((c) => c.id === id)?.key : undefined;
+    if (key) p.set(SELECTED_ISSUE, key);
+    else p.delete(SELECTED_ISSUE);
     router.replace(`${pathname}?${p.toString()}`);
   };
 
@@ -179,7 +181,7 @@ export function BacklogPage({
   };
 
   return (
-    <div className="flex flex-col gap-4 px-6 py-4">
+    <div className="flex flex-col gap-4 px-6 py-5">
       <nav aria-label="breadcrumb" className="text-xs text-muted">
         <Link
           href={routes.workspace(ctx.workspace?.key_prefix ?? '')}
@@ -191,7 +193,7 @@ export function BacklogPage({
       </nav>
       <div className="flex items-center justify-between">
         <h1
-          className="text-2xl font-medium text-foreground"
+          className="text-2xl font-bold tracking-tight text-foreground"
           data-testid="backlog-title"
         >
           {t('title')}
@@ -251,7 +253,7 @@ export function BacklogPage({
             data-testid={
               sec.sprint ? `sprint-${sec.sprint.name}` : 'backlog-section'
             }
-            className={`rounded-2xl bg-surface-secondary p-2 ${over === key ? 'ring-2 ring-accent' : ''}`}
+            className={`rounded-2xl bg-surface-secondary/70 p-2 transition-shadow ${over === key ? 'ring-2 ring-accent' : ''}`}
             onDragOver={(e) => {
               e.preventDefault();
               setOver(key);
@@ -332,7 +334,8 @@ export function BacklogPage({
                       <Dropdown.Menu
                         aria-label={t('sprintMenu')}
                         onAction={async () => {
-                          if (!window.confirm(t('confirmDeleteSprint'))) return;
+                          if (!(await confirmAction(t('confirmDeleteSprint'))))
+                            return;
                           try {
                             await delSprint.mutateAsync({
                               id: sec.sprint?.id ?? '',
@@ -364,7 +367,7 @@ export function BacklogPage({
             {isOpen && (
               <>
                 <ul
-                  className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface"
+                  className="divide-y divide-separator overflow-hidden rounded-xl border border-separator bg-surface shadow-xs"
                   data-testid={`rows-${sec.sprint?.name ?? 'backlog'}`}
                 >
                   {sec.cards.length === 0 && (
@@ -426,7 +429,7 @@ export function BacklogPage({
                           }
                           onDragEnd={() => setTarget(null)}
                           data-testid={`row-${issueTitle(card, ctx.cardTypes)}`}
-                          className="flex cursor-grab items-center gap-3 px-3 py-1.5 text-sm hover:bg-surface-secondary"
+                          className="flex min-h-10 cursor-grab items-center gap-3 px-3 py-1.5 text-sm transition-colors hover:bg-default/50"
                         >
                           <IssueTypeIcon
                             icon={type?.icon}
@@ -439,7 +442,7 @@ export function BacklogPage({
                           {/* A native button: HeroUI's press handling would swallow the row's drag. */}
                           <button
                             type="button"
-                            className="min-w-0 flex-1 truncate text-left hover:text-accent hover:underline"
+                            className="min-w-0 flex-1 truncate text-left text-foreground hover:text-accent"
                             onClick={() => open(card.id)}
                             onMouseEnter={() => prefetchCard(qc, card.id)}
                             onFocus={() => prefetchCard(qc, card.id)}
@@ -513,11 +516,11 @@ export function BacklogPage({
           onClose={() => setCompleting(null)}
         />
       )}
-      {openCard && (
-        <IssueView
-          cardId={openCard}
+      {openKey && (
+        <SelectedIssue
+          issueKey={openKey}
+          knownId={all.find((c) => c.key === openKey.toUpperCase())?.id}
           workspaceId={workspaceId}
-          variant="modal"
           onClose={() => open(null)}
         />
       )}

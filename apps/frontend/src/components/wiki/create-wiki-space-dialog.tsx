@@ -15,12 +15,10 @@ import { refreshWiki } from './wiki-api';
 
 export function CreateWikiSpaceDialog({
   workspaceId,
-  workspaceKey,
   isOpen,
   onClose,
 }: {
   workspaceId: string;
-  workspaceKey: string;
   isOpen: boolean;
   onClose: () => void;
 }) {
@@ -61,7 +59,7 @@ export function CreateWikiSpaceDialog({
           );
           await refreshWiki(qc);
           onClose();
-          if (created) router.push(routes.wikiSpace(workspaceKey, created.key));
+          if (created) router.push(routes.wikiSpace(created.key));
         } catch (e) {
           setError(
             errorKind(e) === 'conflict'

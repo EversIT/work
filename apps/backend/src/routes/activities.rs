@@ -102,12 +102,12 @@ async fn check_content(s: &AppState, project_id: Uuid, ty: &str, content: &Value
         "comment" => {
             let ok = matches!(
                 obj.get("content"),
-                Some(Value::Object(_)) | Some(Value::String(_))
+                Some(Value::Array(_) | Value::Object(_) | Value::String(_))
             );
             if !ok {
                 return Err(bad("comment needs `content`"));
             }
-            if let Some(doc @ Value::Object(_)) = obj.get("content") {
+            if let Some(doc @ (Value::Array(_) | Value::Object(_))) = obj.get("content") {
                 crate::domain::rich::validate_doc(doc).map_err(|e| bad(format!("comment: {e}")))?;
             }
         }

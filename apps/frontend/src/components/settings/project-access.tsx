@@ -113,7 +113,7 @@ export function ProjectAccess({
                       <Radio.Indicator />
                     </Radio.Control>
                     <Radio.Content className="flex flex-col">
-                      <Label className="flex items-center gap-2">
+                      <Label className="flex items-center gap-2 self-start">
                         <Icon size={14} />
                         {t(`visibilityOptions.${v}.title`)}
                       </Label>

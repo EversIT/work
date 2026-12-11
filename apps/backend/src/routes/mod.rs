@@ -8,6 +8,7 @@ pub mod auth;
 pub mod card_types;
 pub mod cards;
 pub mod files;
+pub mod home;
 pub mod imports;
 pub mod links;
 pub mod lists;
@@ -24,6 +25,8 @@ pub mod users;
 pub mod version;
 pub mod wiki;
 pub mod wiki_extras;
+pub mod wiki_properties;
+pub mod wiki_templates;
 pub mod workspaces;
 
 use serde::Serialize;

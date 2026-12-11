@@ -587,7 +587,7 @@ async fn the_local_model_rewrites_translates_and_proposes_child_issues(db: PgPoo
             Some(json!({"action": "translate", "language": "de"})),
         )
         .await;
-    assert_eq!(out["document"]["type"], "doc");
+    assert!(out["document"].is_array(), "{out}");
     assert!(
         !out["document"]
             .to_string()
@@ -698,7 +698,7 @@ async fn the_language_model_drafts_checks_tone_and_proposes_replies(db: PgPool) 
             Some(json!({"title": "Login fails", "kind": "Bug", "language": "en"})),
         )
         .await;
-    assert_eq!(d["document"]["type"], "doc");
+    assert!(d["document"].is_array(), "{d}");
     let sent = seen.lock().unwrap()[0].clone();
     let system = sent["messages"][0]["content"].as_str().unwrap();
     assert!(

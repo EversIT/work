@@ -1,8 +1,13 @@
 import { isDemo } from '../demo';
+import { demoFileBlob } from '../demo/files';
 import { currentAccessToken, refreshAccessToken } from './fetcher';
 
 export async function apiFetchBlob(url: string): Promise<Blob> {
-  if (isDemo()) return new Blob([]);
+  if (isDemo()) {
+    const blob = demoFileBlob(url);
+    if (!blob) throw new Error('download failed: 404');
+    return blob;
+  }
   const go = () =>
     fetch(url, {
       headers: currentAccessToken()

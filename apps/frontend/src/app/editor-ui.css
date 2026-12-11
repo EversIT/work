@@ -1,0 +1,291 @@
+/*
+ * The editor's own pieces: menus, toolbars, the margin beside a block, and the blocks that are
+ * drawn by the editor (tables, code, callouts). One vocabulary for all of them, on top of the
+ * HeroUI theme, so light and dark mode come for free:
+ *   ed-pop      a surface that floats above the page (menus, the bar over a selection, tooltips)
+ *   ed-item     a row in a menu, with an icon tile, a title and an optional description
+ *   ed-kbd      a key, as in a shortcut
+ */
+
+:root {
+  --ed-shadow:
+    0 0 0 1px rgb(9 30 66 / 0.06), 0 2px 4px -1px rgb(9 30 66 / 0.08),
+    0 12px 28px -6px rgb(9 30 66 / 0.18);
+  --ed-hover: #091e420f;
+  --ed-tile: #ffffff;
+  --ed-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.dark,
+[data-theme='dark'] {
+  --ed-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.05) inset, 0 2px 4px -1px rgb(0 0 0 / 0.35),
+    0 16px 36px -8px rgb(0 0 0 / 0.65);
+  --ed-hover: #a1bdd91f;
+  --ed-tile: #22272b;
+}
+
+@layer components {
+  /* ---- floating surfaces ------------------------------------------------------------------- */
+
+  .ed-pop {
+    background: var(--overlay);
+    color: var(--foreground);
+    border: 1px solid var(--separator);
+    border-radius: 12px;
+    box-shadow: var(--ed-shadow);
+    animation: ed-pop-in 140ms var(--ed-ease);
+    transform-origin: var(
+      --radix-popper-transform-origin,
+      var(--radix-dropdown-menu-content-transform-origin, top left)
+    );
+  }
+
+  @keyframes ed-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px) scale(0.98);
+    }
+  }
+
+  /* Thin scroll bars in menus: the list scrolls, the bar does not shout. */
+  .ed-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--separator) transparent;
+    overscroll-behavior: contain;
+  }
+
+  /* ---- menus --------------------------------------------------------------------------------- */
+
+  .ed-menu {
+    padding: 6px;
+  }
+
+  .ed-group-label {
+    padding: 8px 8px 4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .ed-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.3;
+    color: var(--foreground);
+    cursor: pointer;
+    user-select: none;
+    outline: none;
+    transition: background-color 80ms;
+  }
+
+  .ed-item:hover,
+  .ed-item[data-active-item='true'],
+  .ed-item[data-highlighted] {
+    background: var(--ed-hover);
+  }
+
+  .ed-item[data-active-item='true'] .ed-tile,
+  .ed-item[data-highlighted] .ed-tile {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--separator));
+    color: var(--accent);
+  }
+
+  .ed-item[data-disabled] {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  /* The picture of what an entry inserts: a small card with the icon. */
+  .ed-tile {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--separator);
+    border-radius: 8px;
+    background: var(--ed-tile);
+    color: var(--muted);
+    transition:
+      color 80ms,
+      border-color 80ms;
+  }
+
+  .ed-tile svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .ed-tile-sm {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+
+  .ed-tile-sm svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .ed-item-text {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .ed-item-title {
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ed-item-desc {
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ed-menu-footer {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--separator);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .ed-menu-footer span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .ed-kbd {
+    display: inline-flex;
+    min-width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    border: 1px solid var(--separator);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--muted);
+  }
+
+  /* In a tooltip (dark on light, light on dark), keys are drawn in its own colours. */
+  .ed-tooltip .ed-kbd {
+    border-color: color-mix(in srgb, currentColor 30%, transparent);
+    color: inherit;
+    opacity: 0.8;
+  }
+
+  /* ---- the margin beside a block ------------------------------------------------------------- */
+
+  .ed-gutter-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 24px;
+    border-radius: 6px;
+    color: var(--muted);
+    opacity: 0.7;
+    transition:
+      background-color 80ms,
+      opacity 80ms,
+      color 80ms;
+  }
+
+  .ed-gutter-btn:hover {
+    background: var(--ed-hover);
+    color: var(--foreground);
+    opacity: 1;
+  }
+
+  .ed-gutter-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ed-pop {
+      animation: none;
+    }
+  }
+}
+
+/* Unlayered on purpose: it replaces the toolbar's own frame. */
+/* ---- toolbars ------------------------------------------------------------------------------ */
+
+/* The bar of a page: a rounded dock that stays at the top while the page scrolls. */
+.ed-dock {
+  border: 1px solid var(--separator);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  box-shadow: 0 1px 2px rgb(9 30 66 / 0.06);
+  backdrop-filter: saturate(1.4) blur(10px);
+}
+
+/* Side panels (`SidePanel`) slide in from the right edge. */
+.side-panel {
+  animation: side-panel-in 220ms var(--ed-ease);
+}
+
+@keyframes side-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-panel {
+    animation: none;
+  }
+}
+
+/* The question before an irreversible action (`confirmAction`) rises from the bottom. */
+.confirm-bar {
+  animation: confirm-bar-in 200ms var(--ed-ease);
+}
+
+@keyframes confirm-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm-bar {
+    animation: none;
+  }
+}
+
+/* Passages of a wiki page that have comments (CSS Custom Highlight API; see inline-comments.tsx). */
+::highlight(wiki-comment) {
+  background-color: color-mix(in oklab, var(--warning) 26%, transparent);
+}
+::highlight(wiki-comment-active) {
+  background-color: color-mix(in oklab, var(--warning) 55%, transparent);
+}

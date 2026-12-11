@@ -22,6 +22,7 @@ import { useMembers, useWorkspace } from '../../lib/hooks';
 import { CreateSpaceDialog } from '../shell/create-space-dialog';
 import { SimpleSelect } from '../ui/inputs';
 import { Panel, Stagger, nth } from '../ui/settings';
+import { confirmAction } from '../ui/confirm-bar';
 
 /**
  * The spaces of the workspace and the projects in them. A space groups projects and can be
@@ -220,7 +221,7 @@ function SpaceCard({
             variant="ghost"
             aria-label={t('deleteSpace')}
             onPress={async () => {
-              if (!window.confirm(t('confirmDeleteSpace'))) return;
+              if (!(await confirmAction(t('confirmDeleteSpace')))) return;
               try {
                 await del.mutateAsync({ id: space.id });
                 await qc.invalidateQueries();

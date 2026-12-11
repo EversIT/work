@@ -944,6 +944,35 @@
         ]
       }
     },
+    "/admin/insights": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "What happens on the instance: activity per day over 30 days and the busiest workspaces.",
+        "operationId": "adminInsights",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Insights"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/overview": {
       "get": {
         "tags": [
@@ -972,6 +1001,73 @@
         ]
       }
     },
+    "/admin/policy": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminGetPolicy",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminUpdatePolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/projects": {
       "get": {
         "tags": [
@@ -988,6 +1084,35 @@
                   "items": {
                     "$ref": "#/components/schemas/AdminProject"
                   }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/system": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "The running deployment: version, uptime, database, migrations and which services are set up.",
+        "operationId": "adminSystem",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentInfo"
                 }
               }
             }
@@ -1060,6 +1185,44 @@
       }
     },
     "/admin/users/{id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "One person: where they are a member, their open sessions and what they have done.",
+        "operationId": "adminUserDetail",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "patch": {
         "tags": [
           "admin"
@@ -1102,6 +1265,46 @@
           },
           "409": {
             "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{id}/sessions": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Signs a person out everywhere: every open session ends at once.",
+        "operationId": "adminEndSessions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -3594,6 +3797,60 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/home/activity": {
+      "get": {
+        "tags": [
+          "home"
+        ],
+        "summary": "The feed of Home: newest first, across projects and the wiki.",
+        "operationId": "homeActivity",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only entries before this moment (the `at` of the last entry seen).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1-50, default 30.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HomeActivity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
           }
         },
         "security": [
@@ -6141,6 +6398,105 @@
         ]
       }
     },
+    "/page-comments/{id}/resolve": {
+      "post": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Resolves a thread or opens it again: anyone who may comment on the page.",
+        "operationId": "resolveWikiPageComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCommentOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/page-templates/{id}": {
+      "delete": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Removes a template: its author, or an admin of the space.",
+        "operationId": "deleteWikiPageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/pages/{id}": {
       "get": {
         "tags": [
@@ -7187,6 +7543,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
           }
         },
         "security": [
@@ -8374,6 +8733,62 @@
         ]
       }
     },
+    "/stages/{id}/transitions": {
+      "put": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "Sets which statuses may follow this one, the workflow of the project.",
+        "operationId": "putStageTransitions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransitionsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/system/info": {
       "get": {
         "tags": [
@@ -8980,6 +9395,62 @@
         ]
       }
     },
+    "/wiki/spaces/{id}/invites": {
+      "post": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Invites a guest to one wiki space: whoever accepts becomes a limited-access member of the\norganisation (or keeps their membership) and gets `role` on this space only, as in Confluence.",
+        "operationId": "createWikiSpaceInvite",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/wiki/spaces/{id}/pages": {
       "get": {
         "tags": [
@@ -9077,6 +9548,205 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/wiki/spaces/{id}/pages/by-number/{number}": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "A page by its number in the space, as its address names it.",
+        "operationId": "getWikiPageByNumber",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/wiki/spaces/{id}/properties": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "operationId": "wikiPropertiesReport",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "label",
+            "in": "query",
+            "description": "The label whose pages are listed.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertiesReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/wiki/spaces/{id}/templates": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "The space's templates, by name.",
+        "operationId": "listWikiPageTemplates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PageTemplateOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "wiki"
+        ],
+        "operationId": "createWikiPageTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageTemplateOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
           }
         },
         "security": [
@@ -10250,6 +10920,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "space_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Set for wiki space invites: the key of the space to open."
+          },
           "workspace_id": {
             "type": [
               "string",
@@ -10420,6 +11097,7 @@
           "last_name",
           "created_at",
           "is_instance_admin",
+          "can_create_workspaces",
           "disabled",
           "locked",
           "mfa_enabled",
@@ -10429,6 +11107,10 @@
           "projects"
         ],
         "properties": {
+          "can_create_workspaces": {
+            "type": "boolean",
+            "description": "Was given the right to start workspaces (counts when the policy is `granted`)."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -10480,6 +11162,47 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          }
+        }
+      },
+      "AdminUserDetail": {
+        "type": "object",
+        "required": [
+          "memberships",
+          "sessions",
+          "api_tokens",
+          "issues_created",
+          "comments",
+          "page_edits"
+        ],
+        "properties": {
+          "api_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issues_created": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "memberships": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserMembership"
+            }
+          },
+          "page_edits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserSession"
             }
           }
         }
@@ -11136,6 +11859,42 @@
           }
         }
       },
+      "BusyWorkspace": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "key_prefix",
+          "members",
+          "issues",
+          "issues_recent"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issues": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issues_recent": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Issues created in the last 30 days."
+          },
+          "key_prefix": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "CallbackBody": {
         "type": "object",
         "required": [
@@ -11556,7 +12315,10 @@
         ],
         "properties": {
           "body": {
-            "type": "object"
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "id": {
             "type": [
@@ -11577,6 +12339,14 @@
             },
             "description": "People mentioned in the text; only those who can read the page are told."
           },
+          "occurrence": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Which match of `quote` in the page's text, 0 for the first."
+          },
           "parent_id": {
             "type": [
               "string",
@@ -11584,6 +12354,13 @@
             ],
             "format": "uuid",
             "description": "Answer to this comment (a top-level comment of the same page)."
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The passage of the page a new thread is about (not for replies); without it, the page."
           }
         }
       },
@@ -11594,7 +12371,10 @@
         ],
         "properties": {
           "body": {
-            "type": "object"
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           }
         }
       },
@@ -11877,6 +12657,60 @@
           }
         }
       },
+      "DataMigrationRun": {
+        "type": "object",
+        "required": [
+          "name",
+          "done_at"
+        ],
+        "properties": {
+          "done_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DayCounts": {
+        "type": "object",
+        "required": [
+          "day",
+          "signups",
+          "active_users",
+          "issues_created",
+          "comments",
+          "page_edits"
+        ],
+        "properties": {
+          "active_users": {
+            "type": "integer",
+            "format": "int64",
+            "description": "People who signed in or refreshed a session that day."
+          },
+          "comments": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "day": {
+            "type": "string",
+            "description": "The day (UTC), `YYYY-MM-DD`."
+          },
+          "issues_created": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page_edits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "signups": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "DeleteMeBody": {
         "type": "object",
         "required": [
@@ -11884,6 +12718,91 @@
         ],
         "properties": {
           "password": {
+            "type": "string"
+          }
+        }
+      },
+      "DeploymentInfo": {
+        "type": "object",
+        "required": [
+          "version",
+          "started_at",
+          "database_version",
+          "database_bytes",
+          "database_connections",
+          "migrations",
+          "migrations_total",
+          "data_migrations",
+          "email_enabled",
+          "storage",
+          "scheduler",
+          "shared_rate_limit",
+          "mfa_available",
+          "sso_providers",
+          "ai_enabled",
+          "registration_enabled"
+        ],
+        "properties": {
+          "ai_enabled": {
+            "type": "boolean"
+          },
+          "data_migrations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DataMigrationRun"
+            }
+          },
+          "database_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "database_connections": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "database_version": {
+            "type": "string"
+          },
+          "email_enabled": {
+            "type": "boolean"
+          },
+          "mfa_available": {
+            "type": "boolean"
+          },
+          "migrations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MigrationRun"
+            },
+            "description": "The newest schema migrations, newest first."
+          },
+          "migrations_total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "registration_enabled": {
+            "type": "boolean"
+          },
+          "scheduler": {
+            "type": "boolean"
+          },
+          "shared_rate_limit": {
+            "type": "boolean"
+          },
+          "sso_providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "storage": {
+            "type": "string"
+          },
+          "version": {
             "type": "string"
           }
         }
@@ -12523,6 +13442,101 @@
           }
         }
       },
+      "HomeActivity": {
+        "type": "object",
+        "required": [
+          "kind",
+          "at",
+          "workspace_id",
+          "workspace_key",
+          "workspace_name",
+          "title",
+          "count"
+        ],
+        "properties": {
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actor_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "card_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many changes were folded into this entry."
+          },
+          "issue_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ACME-12`"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`issue_created`, `issue_updated`, `issue_comment`, `page_created`, `page_edited`,\n`page_comment`."
+          },
+          "page_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "page_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The page's number in its space, for its address."
+          },
+          "space_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "What it is about: the issue's summary or the page's title."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workspace_key": {
+            "type": "string"
+          },
+          "workspace_name": {
+            "type": "string"
+          }
+        }
+      },
       "HookAccepted": {
         "type": "object",
         "required": [
@@ -12700,6 +13714,38 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Insights": {
+        "type": "object",
+        "required": [
+          "days",
+          "active_7d",
+          "active_30d",
+          "workspaces"
+        ],
+        "properties": {
+          "active_30d": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "active_7d": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DayCounts"
+            },
+            "description": "The last 30 days, oldest first, every day present."
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BusyWorkspace"
+            }
           }
         }
       },
@@ -13165,12 +14211,17 @@
           "last_name",
           "mfa_enabled",
           "is_instance_admin",
-          "auth_method"
+          "auth_method",
+          "can_create_workspaces"
         ],
         "properties": {
           "auth_method": {
             "type": "string",
             "description": "How this request was authenticated: `session` or `api_token`."
+          },
+          "can_create_workspaces": {
+            "type": "boolean",
+            "description": "May start organisations and workspaces (see `WORK_WORKSPACE_CREATION`)."
           },
           "email": {
             "type": "string"
@@ -13258,6 +14309,37 @@
           },
           "mfa_token": {
             "type": "string"
+          }
+        }
+      },
+      "MigrationRun": {
+        "type": "object",
+        "required": [
+          "version",
+          "description",
+          "installed_on",
+          "success",
+          "millis"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "installed_on": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "millis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long it took, in milliseconds."
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -13458,9 +14540,12 @@
         "properties": {
           "body": {
             "type": [
-              "object",
+              "array",
               "null"
             ],
+            "items": {
+              "type": "object"
+            },
             "description": "A rich-text document; an empty page without it."
           },
           "kind": {
@@ -13487,6 +14572,7 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "title",
           "kind",
           "position",
@@ -13504,6 +14590,11 @@
           },
           "kind": {
             "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The page's number in its space: its address is `/wiki/spaces/{key}/pages/{number}`."
           },
           "parent_id": {
             "type": [
@@ -13535,6 +14626,8 @@
           "id",
           "page_id",
           "deleted",
+          "occurrence",
+          "resolved",
           "created_at",
           "updated_at"
         ],
@@ -13554,9 +14647,12 @@
           },
           "body": {
             "type": [
-              "object",
+              "array",
               "null"
             ],
+            "items": {
+              "type": "object"
+            },
             "description": "Rich text; `null` for a deleted comment that is kept for its replies."
           },
           "created_at": {
@@ -13570,6 +14666,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "occurrence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Which match of `quote` in the page's text it is, 0 for the first."
+          },
           "page_id": {
             "type": "string",
             "format": "uuid"
@@ -13582,6 +14683,24 @@
             "format": "uuid",
             "description": "The comment this one answers."
           },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The text of the page the thread is about; `null`: the whole page."
+          },
+          "resolved": {
+            "type": "boolean",
+            "description": "The thread is done (only top-level comments are resolved)."
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
           "updated_at": {
             "type": "string",
             "format": "date-time"
@@ -13592,6 +14711,7 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "space_id",
           "title",
           "body",
@@ -13613,7 +14733,10 @@
             "description": "From the top of the space down to the parent, for breadcrumbs."
           },
           "body": {
-            "type": "object",
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
             "description": "The page as a rich-text document."
           },
           "can_admin": {
@@ -13640,6 +14763,11 @@
           },
           "kind": {
             "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The page's number in its space, for its address."
           },
           "parent_id": {
             "type": [
@@ -13681,9 +14809,12 @@
         "properties": {
           "body": {
             "type": [
-              "object",
+              "array",
               "null"
-            ]
+            ],
+            "items": {
+              "type": "object"
+            }
           },
           "keep_collab": {
             "type": "boolean",
@@ -13708,6 +14839,7 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "title"
         ],
         "properties": {
@@ -13715,8 +14847,62 @@
             "type": "string",
             "format": "uuid"
           },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "PageTemplateOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "space_id",
+          "name",
+          "description",
+          "body",
+          "created_at"
+        ],
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "created_by_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -13847,6 +15033,40 @@
           }
         }
       },
+      "Policy": {
+        "type": "object",
+        "required": [
+          "workspace_creation",
+          "workspace_creation_default",
+          "workspace_creation_set"
+        ],
+        "properties": {
+          "workspace_creation": {
+            "type": "string",
+            "description": "Who may start workspaces: `admins`, `granted` (admins and the people given the right) or\n`everyone`."
+          },
+          "workspace_creation_default": {
+            "type": "string",
+            "description": "What applies when the panel has not set it: the instance's `WORK_WORKSPACE_CREATION`."
+          },
+          "workspace_creation_set": {
+            "type": "boolean",
+            "description": "The panel has set it."
+          }
+        }
+      },
+      "PolicyPatch": {
+        "type": "object",
+        "properties": {
+          "workspace_creation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`admins`, `granted` or `everyone`; `null` goes back to the instance's default."
+          }
+        }
+      },
       "PreferenceBody": {
         "type": "object",
         "required": [
@@ -13970,6 +15190,7 @@
           "id",
           "name",
           "role",
+          "restricted",
           "created_at"
         ],
         "properties": {
@@ -13984,8 +15205,34 @@
           "name": {
             "type": "string"
           },
+          "restricted": {
+            "type": "boolean",
+            "description": "A guest: sees only the projects and wiki spaces shared with them."
+          },
           "role": {
             "type": "string"
+          }
+        }
+      },
+      "PropertiesReport": {
+        "type": "object",
+        "required": [
+          "columns",
+          "rows"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every key found, in the order first seen: the report's columns."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRow"
+            }
           }
         }
       },
@@ -14132,6 +15379,55 @@
           }
         }
       },
+      "ReportCell": {
+        "type": "object",
+        "required": [
+          "key",
+          "value"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ReportRow": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "title",
+          "updated_at",
+          "properties"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "properties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCell"
+            },
+            "description": "Key/value pairs in the order of the page's table."
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ResetConfirm": {
         "type": "object",
         "required": [
@@ -14155,6 +15451,18 @@
         "properties": {
           "email": {
             "type": "string"
+          }
+        }
+      },
+      "ResolveBody": {
+        "type": "object",
+        "required": [
+          "resolved"
+        ],
+        "properties": {
+          "resolved": {
+            "type": "boolean",
+            "description": "`true` marks the thread done, `false` opens it again."
           }
         }
       },
@@ -14210,7 +15518,10 @@
         ],
         "properties": {
           "document": {
-            "type": "object",
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
             "description": "The same text as an editor document, ready to be saved as the description."
           },
           "text": {
@@ -14349,6 +15660,7 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "space_id",
           "title",
           "excerpt",
@@ -14362,6 +15674,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
           },
           "space_id": {
             "type": "string",
@@ -14875,7 +16191,8 @@
           "name",
           "color",
           "sort_order",
-          "is_completed"
+          "is_completed",
+          "next"
         ],
         "properties": {
           "color": {
@@ -14894,6 +16211,14 @@
           },
           "name": {
             "type": "string"
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The statuses an issue in this one may move to. Empty: any status (no rule)."
           },
           "sort_order": {
             "type": "integer",
@@ -15040,7 +16365,10 @@
         ],
         "properties": {
           "document": {
-            "type": "object",
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
             "description": "The same text as an editor document, to show it formatted."
           },
           "keywords": {
@@ -15157,6 +16485,35 @@
           }
         }
       },
+      "TemplateBody": {
+        "type": "object",
+        "required": [
+          "name",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Chosen by the client, so a retried request does not add it twice."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "TextBody": {
         "type": "object",
         "required": [
@@ -15169,9 +16526,12 @@
           },
           "document": {
             "type": [
-              "object",
+              "array",
               "null"
             ],
+            "items": {
+              "type": "object"
+            },
             "description": "A document from the editor."
           },
           "language": {
@@ -15211,9 +16571,12 @@
         "properties": {
           "document": {
             "type": [
-              "object",
+              "array",
               "null"
-            ]
+            ],
+            "items": {
+              "type": "object"
+            }
           },
           "text": {
             "type": [
@@ -15231,9 +16594,12 @@
         "properties": {
           "document": {
             "type": [
-              "object",
+              "array",
               "null"
-            ]
+            ],
+            "items": {
+              "type": "object"
+            }
           },
           "ok": {
             "type": "boolean",
@@ -15245,6 +16611,22 @@
               "null"
             ],
             "description": "A friendlier version with the same content, when it is not `ok`."
+          }
+        }
+      },
+      "TransitionsBody": {
+        "type": "object",
+        "required": [
+          "to"
+        ],
+        "properties": {
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The statuses issues in this one may move to. Empty: any (the rule is removed)."
           }
         }
       },
@@ -15349,6 +16731,38 @@
           }
         }
       },
+      "UserMembership": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "project_name",
+          "role",
+          "restricted",
+          "workspaces"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "restricted": {
+            "type": "boolean",
+            "description": "Sees only what was shared with them."
+          },
+          "role": {
+            "type": "string"
+          },
+          "workspaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "UserPage": {
         "type": "object",
         "required": [
@@ -15371,6 +16785,13 @@
       "UserPatch": {
         "type": "object",
         "properties": {
+          "can_create_workspaces": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Gives or takes the right to start workspaces."
+          },
           "disabled": {
             "type": [
               "boolean",
@@ -15390,6 +16811,34 @@
               "null"
             ],
             "description": "Clears a lock-out after failed sign-ins."
+          }
+        }
+      },
+      "UserSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "created_at",
+          "expires_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_agent": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -15467,7 +16916,10 @@
             "format": "uuid"
           },
           "body": {
-            "type": "object"
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "created_at": {
             "type": "string",
@@ -15660,11 +17112,16 @@
           "description",
           "access_type",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "can_admin"
         ],
         "properties": {
           "access_type": {
             "type": "string"
+          },
+          "can_admin": {
+            "type": "boolean",
+            "description": "May the caller change the space's settings and permissions?"
           },
           "created_at": {
             "type": "string",
@@ -15679,6 +17136,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "homepage_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The home page's number in the space, for its address."
           },
           "id": {
             "type": "string",

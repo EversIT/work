@@ -1,6 +1,8 @@
 // The wiki of the demo: two spaces with pages that show what a page can hold, and an in-memory
 // stand-in for the wiki API (tree, versions, restrictions, trash, search). Nothing is stored.
 import type {
+  HomeActivity,
+  AttachmentOut,
   PageBrief,
   PageOut,
   SearchHit,
@@ -9,53 +11,51 @@ import type {
   WikiSpaceOut,
 } from '../api/generated/model';
 import { plainText } from '../lib/rich';
+import { demoAttachment } from './files';
 import { ME, WORKSPACE, iso, people, uid } from './seed';
 
+// Small builders for page content, in the stored (Plate) format.
 type Node = Record<string, unknown>;
-const text = (t: string, marks?: Node[]): Node => ({
-  type: 'text',
+const text = (t: string, marks?: { type: string }[]): Node => ({
   text: t,
-  ...(marks && { marks }),
+  ...Object.fromEntries((marks ?? []).map((m) => [m.type, true])),
 });
 const p = (...content: (string | Node)[]): Node => ({
-  type: 'paragraph',
-  content: content.map((c) => (typeof c === 'string' ? text(c) : c)),
+  type: 'p',
+  children: content.length
+    ? content.map((c) => (typeof c === 'string' ? text(c) : c))
+    : [text('')],
 });
 const h = (level: number, t: string): Node => ({
-  type: 'heading',
-  attrs: { level },
-  content: [text(t)],
+  type: `h${level}`,
+  children: [text(t)],
 });
 const panel = (kind: string, ...content: Node[]): Node => ({
-  type: 'panel',
-  attrs: { kind },
-  content,
+  type: 'callout',
+  variant: kind,
+  children: content,
 });
-const tasks = (...items: [boolean, string][]): Node => ({
-  type: 'taskList',
-  content: items.map(([checked, t]) => ({
-    type: 'taskItem',
-    attrs: { checked },
-    content: [p(t)],
-  })),
-});
+const tasks = (...items: [boolean, string][]): Node[] =>
+  items.map(([checked, t]) => ({
+    ...p(t),
+    indent: 1,
+    listStyleType: 'todo',
+    checked,
+  }));
 const cell = (t: string, header = false): Node => ({
-  type: header ? 'tableHeader' : 'tableCell',
-  attrs: { colspan: 1, rowspan: 1, colwidth: null },
-  content: [p(t)],
+  type: header ? 'th' : 'td',
+  children: [p(t)],
 });
 const table = (head: string[], ...rows: string[][]): Node => ({
   type: 'table',
-  content: [
-    { type: 'tableRow', content: head.map((c) => cell(c, true)) },
-    ...rows.map((r) => ({ type: 'tableRow', content: r.map((c) => cell(c)) })),
+  children: [
+    { type: 'tr', children: head.map((c) => cell(c, true)) },
+    ...rows.map((r) => ({ type: 'tr', children: r.map((c) => cell(c)) })),
   ],
 });
-const bullets = (...items: string[]): Node => ({
-  type: 'bulletList',
-  content: items.map((t) => ({ type: 'listItem', content: [p(t)] })),
-});
-const doc = (...content: Node[]) => ({ type: 'doc', content });
+const bullets = (...items: string[]): Node[] =>
+  items.map((t) => ({ ...p(t), indent: 1, listStyleType: 'disc' }));
+const doc = (...content: (Node | Node[])[]) => content.flat();
 
 type Page = {
   id: string;
@@ -84,6 +84,8 @@ type Page = {
 const ENG = uid(9001);
 const HB = uid(9002);
 
+const spaceGrants: Record<string, Record<string, string>> = {};
+
 const spaces: WikiSpaceOut[] = [
   {
     id: ENG,
@@ -95,6 +97,7 @@ const spaces: WikiSpaceOut[] = [
     homepage_id: uid(9100),
     created_at: iso(-60),
     updated_at: iso(-2),
+    can_admin: true,
   },
   {
     id: HB,
@@ -106,6 +109,7 @@ const spaces: WikiSpaceOut[] = [
     homepage_id: uid(9200),
     created_at: iso(-50),
     updated_at: iso(-5),
+    can_admin: true,
   },
 ];
 
@@ -306,7 +310,7 @@ const pages: Page[] = [
   ),
 ];
 
-const comments: {
+type DemoComment = {
   id: string;
   page_id: string;
   parent_id: string | null;
@@ -314,8 +318,57 @@ const comments: {
   author_name: string | null;
   body: unknown;
   deleted: boolean;
+  quote: string | null;
+  occurrence: number;
+  resolved: boolean;
+  resolved_at: string | null;
   created_at: string;
   updated_at: string;
+};
+// One conversation on a passage of the engineering home page, to show how comments look.
+const comments: DemoComment[] = [
+  {
+    id: uid(9301),
+    page_id: uid(9100),
+    parent_id: null,
+    author_id: uid(4),
+    author_name: 'Jonas Weber',
+    body: doc(
+      p('Should we link the architecture decision records here as well?'),
+    ),
+    deleted: false,
+    quote: 'architecture',
+    occurrence: 0,
+    resolved: false,
+    resolved_at: null,
+    created_at: iso(-2),
+    updated_at: iso(-2),
+  },
+  {
+    id: uid(9302),
+    page_id: uid(9100),
+    parent_id: uid(9301),
+    author_id: uid(3),
+    author_name: 'Priya Nair',
+    body: doc(p('Good idea, I will add them this week.')),
+    deleted: false,
+    quote: null,
+    occurrence: 0,
+    resolved: false,
+    resolved_at: null,
+    created_at: iso(-1),
+    updated_at: iso(-1),
+  },
+];
+const templates: {
+  id: string;
+  space_id: string;
+  name: string;
+  description: string;
+  body: unknown;
+  created_by: string;
+  created_by_name: string | null;
+  created_at: string;
 }[] = [];
 const labels = new Map<string, string[]>([
   [uid(9102), ['process', 'release']],
@@ -331,17 +384,27 @@ const children = (space: string, parent: string | null) =>
     .sort((a, b) => a.position - b.position);
 
 const ancestors = (x: Page) => {
-  const out: { id: string; title: string }[] = [];
+  const out: { id: string; number: number; title: string }[] = [];
   let cur = x.parent_id ? byId(x.parent_id) : undefined;
   while (cur) {
-    out.unshift({ id: cur.id, title: cur.title });
+    out.unshift({ id: cur.id, number: numberOf(cur), title: cur.title });
     cur = cur.parent_id ? byId(cur.parent_id) : undefined;
   }
   return out;
 };
 
+/** As on the server: pages count up per space, in the order they were made. */
+const numberOf = (x: Page) =>
+  pages.filter((o) => o.space_id === x.space_id).indexOf(x) + 1;
+/** A space as the API answers it, with its home page's number. */
+const spaceOut = (sp: (typeof spaces)[number]) => {
+  const home = sp.homepage_id ? byId(sp.homepage_id) : undefined;
+  return { ...sp, homepage_number: home ? numberOf(home) : null };
+};
+
 const brief = (x: Page): PageBrief => ({
   id: x.id,
+  number: numberOf(x),
   parent_id: x.parent_id,
   title: x.title,
   kind: x.kind,
@@ -353,6 +416,7 @@ const brief = (x: Page): PageBrief => ({
 
 const out = (x: Page): PageOut => ({
   id: x.id,
+  number: numberOf(x),
   space_id: x.space_id,
   parent_id: x.parent_id,
   title: x.title,
@@ -410,8 +474,44 @@ const ok = (data: unknown): Result => ({ status: 200, data });
 const missing = (): Result => ({ status: 404, data: { error: 'not found' } });
 const bad = (error: string): Result => ({ status: 400, data: { error } });
 
+/** Files attached to each page, by page id. */
+const attachments = new Map<string, AttachmentOut[]>();
+
+/** What happened in the demo wiki, for Home's feed: each page's creation and its last edit. */
+export function wikiFeed(): HomeActivity[] {
+  const name = (id: string | null | undefined) => {
+    const p = people.find((x) => x.id === id);
+    return p ? `${p.first} ${p.last}` : null;
+  };
+  return pages
+    .filter((p) => !p.deleted_at)
+    .flatMap((p) => {
+      const space = spaces.find((x) => x.id === p.space_id);
+      if (!space) return [];
+      const base = {
+        workspace_id: WORKSPACE,
+        workspace_key: 'ACME',
+        workspace_name: 'Acme',
+        title: p.title,
+        card_id: null,
+        issue_key: null,
+        page_id: p.id,
+        space_key: space.key,
+        space_name: space.name,
+        count: 1,
+      };
+      return p.versions.map((v, i) => ({
+        ...base,
+        kind: i === 0 ? 'page_created' : 'page_edited',
+        at: v.at,
+        actor_id: v.author,
+        actor_name: name(v.author),
+      }));
+    });
+}
+
 export function wikiRoutes(on: On) {
-  on('GET', '/workspaces/{id}/wiki/spaces', () => ok(spaces));
+  on('GET', '/workspaces/{id}/wiki/spaces', () => ok(spaces.map(spaceOut)));
   on('POST', '/workspaces/{id}/wiki/spaces', ({ b }) => {
     const key = String(b.key ?? '').toUpperCase();
     if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key)) return bad('invalid key');
@@ -420,7 +520,7 @@ export function wikiRoutes(on: On) {
     const id = crypto.randomUUID();
     const home = page(0, id, null, 0, String(b.name), doc(p('')), 0, 0);
     home.id = crypto.randomUUID();
-    home.body = doc({ type: 'paragraph' });
+    home.body = doc(p());
     home.versions = [
       {
         title: home.title,
@@ -441,13 +541,58 @@ export function wikiRoutes(on: On) {
       homepage_id: home.id,
       created_at: iso(),
       updated_at: iso(),
+      can_admin: true,
     };
     spaces.push(space);
-    return ok(space);
+    return ok(spaceOut(space));
   });
   on('GET', '/wiki/spaces/{id}', ({ p: [id] }) => {
     const s = spaces.find((x) => x.id === id);
-    return s ? ok(s) : missing();
+    return s ? ok(spaceOut(s)) : missing();
+  });
+  // Reports are computed by the server; the demo has no labelled property pages.
+  on('GET', '/wiki/spaces/{id}/properties', () =>
+    ok({ columns: [], rows: [] }),
+  );
+  on('POST', '/wiki/spaces/{id}/invites', () =>
+    ok({ token: 'demo-guest-invite', expires_at: iso(3) }),
+  );
+  on('GET', '/wiki/spaces/{id}/pages/by-number/{n}', ({ p: [space, n] }) => {
+    const x = pages.filter((o) => o.space_id === space)[Number(n) - 1];
+    return x ? ok(out(x)) : missing();
+  });
+  on('PATCH', '/wiki/spaces/{id}', ({ p: [id], b }) => {
+    const s = spaces.find((x) => x.id === id);
+    if (!s) return missing();
+    if (typeof b.name === 'string' && b.name.trim()) s.name = b.name.trim();
+    if (typeof b.description === 'string') s.description = b.description.trim();
+    if (b.access_type === 'public' || b.access_type === 'private')
+      s.access_type = b.access_type;
+    s.updated_at = iso();
+    return ok(s);
+  });
+  on('DELETE', '/wiki/spaces/{id}', ({ p: [id] }) => {
+    const i = spaces.findIndex((x) => x.id === id);
+    if (i < 0) return missing();
+    spaces.splice(i, 1);
+    return ok({ ok: true });
+  });
+  // Who has rights beyond the workspace, per space; the demo's people are its members.
+  on('GET', '/wiki/spaces/{id}/grants', ({ p: [id] }) =>
+    ok(
+      Object.entries(spaceGrants[id] ?? {}).map(([user_id, role]) => ({
+        user_id,
+        role,
+      })),
+    ),
+  );
+  on('PUT', '/wiki/spaces/{id}/grants/{userId}', ({ p: [id, userId], b }) => {
+    (spaceGrants[id] ??= {})[userId] = String(b.role ?? 'member');
+    return ok({ ok: true });
+  });
+  on('DELETE', '/wiki/spaces/{id}/grants/{userId}', ({ p: [id, userId] }) => {
+    delete spaceGrants[id]?.[userId];
+    return ok({ ok: true });
   });
   on('GET', '/wiki/spaces/{id}/pages', ({ p: [id], q }) =>
     ok(children(id, q.get('parent_id')).map(brief)),
@@ -461,7 +606,7 @@ export function wikiRoutes(on: On) {
       null,
       (siblings.at(-1)?.position ?? -1) + 1,
       String(b.title),
-      b.body ?? doc({ type: 'paragraph' }),
+      b.body ?? doc(p()),
       0,
       0,
     );
@@ -615,6 +760,10 @@ export function wikiRoutes(on: On) {
       author_name: nameOf(ME),
       body: b.body,
       deleted: false,
+      quote: !b.parent_id && typeof b.quote === 'string' ? b.quote : null,
+      occurrence: typeof b.occurrence === 'number' ? b.occurrence : 0,
+      resolved: false,
+      resolved_at: null,
       created_at: now,
       updated_at: now,
     };
@@ -633,7 +782,56 @@ export function wikiRoutes(on: On) {
     if (c) c.deleted = true;
     return ok({ ok: true });
   });
-  on('GET', '/pages/{id}/attachments', () => ok([]));
+  on('POST', '/page-comments/{id}/resolve', ({ p: [id], b }) => {
+    const c = comments.find((x) => x.id === id && !x.parent_id);
+    if (!c) return missing();
+    c.resolved = b.resolved === true;
+    c.resolved_at = c.resolved ? new Date().toISOString() : null;
+    return ok(c);
+  });
+  on('GET', '/wiki/spaces/{id}/templates', ({ p: [id] }) =>
+    ok(templates.filter((x) => x.space_id === id)),
+  );
+  on('POST', '/wiki/spaces/{id}/templates', ({ p: [id], b }) => {
+    const name = String(b.name ?? '').trim();
+    if (!name) return bad('name must have 1 to 120 characters');
+    const x = {
+      id: typeof b.id === 'string' ? b.id : crypto.randomUUID(),
+      space_id: id,
+      name,
+      description: String(b.description ?? ''),
+      body: b.body,
+      created_by: ME,
+      created_by_name: nameOf(ME),
+      created_at: new Date().toISOString(),
+    };
+    templates.push(x);
+    return ok(x);
+  });
+  on('DELETE', '/page-templates/{id}', ({ p: [id] }) => {
+    const i = templates.findIndex((x) => x.id === id);
+    if (i >= 0) templates.splice(i, 1);
+    return ok({ ok: true });
+  });
+  on('GET', '/pages/{id}/attachments', ({ p: [id] }) =>
+    ok(attachments.get(id) ?? []),
+  );
+  on('POST', '/pages/{id}/attachments', ({ p: [id], b }) => {
+    const a = demoAttachment(String(b.file_id ?? ''));
+    if (!a) return { status: 404, data: { error: 'not found' } };
+    attachments.set(id, [
+      ...(attachments.get(id) ?? []).filter((x) => x.id !== a.id),
+      a,
+    ]);
+    return ok(a);
+  });
+  on('DELETE', '/pages/{id}/attachments/{fileId}', ({ p: [id, fileId] }) => {
+    attachments.set(
+      id,
+      (attachments.get(id) ?? []).filter((x) => x.id !== fileId),
+    );
+    return ok({ ok: true });
+  });
   on('GET', '/pages/{id}/labels', ({ p: [id] }) =>
     ok({ labels: labels.get(id) ?? [] }),
   );
@@ -666,6 +864,7 @@ export function wikiRoutes(on: On) {
           : 0;
         return {
           id: x.id,
+          number: numberOf(x),
           space_id: x.space_id,
           title: x.title,
           excerpt: body.slice(at, at + 200),

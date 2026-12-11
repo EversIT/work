@@ -24,11 +24,11 @@ test('the demo opens signed in, with made-up data, and talks to no server', asyn
   await page.goto(`${BASE}/`);
   await expect(page.getByTestId('demo-banner')).toBeVisible();
   // Straight in, no sign-in: the projects and their issues are there.
-  await page.goto(`${BASE}/projects/ACME/lists/platform/backlog`);
+  await page.goto(`${BASE}/software/projects/ACME/boards/platform/backlog`);
   await expect(
     page.getByText('Burndown chart for the active sprint'),
   ).toBeVisible();
-  await page.goto(`${BASE}/projects/ACME/lists/mobile-app`);
+  await page.goto(`${BASE}/software/projects/ACME/boards/mobile-app`);
   await expect(page.getByText('Offline mode for issue lists')).toBeVisible();
   expect(api, 'API calls are answered in the browser').toEqual([]);
   expect(errors).toEqual([]);
@@ -43,7 +43,7 @@ test('changes work in the page, and a reload starts over', async ({ page }) => {
   await page.getByTestId('add-comment').click();
   await page
     .getByTestId('comment-editor')
-    .locator('[contenteditable]')
+    .locator('[contenteditable="true"]')
     .fill('Looks good to me');
   await page.getByTestId('post-comment').click();
   await expect(page.getByTestId('activities')).toContainText(
@@ -138,7 +138,7 @@ test('a comment can be edited, and the edit keeps its place', async ({
   // Only one comment is in edit mode, so the editor needs no text to be found by.
   await comments
     .getByTestId('comment-edit-editor')
-    .locator('[contenteditable]')
+    .locator('[contenteditable="true"]')
     .fill('Edited: start with the ideal line');
   await comments.getByTestId('comment-edit-save').click();
   await expect(comments.getByTestId('comment-edit')).toBeHidden();
@@ -155,23 +155,25 @@ test('a comment can be edited, and the edit keeps its place', async ({
   await expect(comments).toContainText('Edited: start with the ideal line');
 });
 
-test('long lists get a search field: labels are added by typing', async ({
+test('fields in the details column are searched as you type: labels are added by typing', async ({
   page,
 }) => {
   await page.goto(BURNDOWN);
   const details = page.getByTestId('issue-details');
-  await details.getByText('Add…', { exact: true }).click();
+  await details.getByRole('button', { name: /^Labels:/ }).click();
   await page.getByTestId('select-search').fill('bac');
   await expect(page.getByRole('option', { name: 'backend' })).toBeVisible();
   await expect(page.getByRole('option', { name: 'design' })).toHaveCount(0);
   await page.getByRole('option', { name: 'backend' }).click();
   await expect(details.getByTestId('selected-values')).toContainText('backend');
-  // The first Escape clears the search text, the second closes the list.
-  await page.keyboard.press('Escape');
+  // Chosen labels leave the list instead of getting a tick; Escape closes it.
+  await expect(page.getByRole('option', { name: 'backend' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('select-search')).toBeHidden();
   // A chip can be removed again.
+  await details.getByRole('button', { name: /^Labels:/ }).click();
   await details.getByRole('button', { name: 'Remove backend' }).click();
+  await page.keyboard.press('Escape');
   await expect(details.getByTestId('selected-values')).not.toContainText(
     'backend',
   );

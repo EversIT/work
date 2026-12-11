@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PresenceBody } from '../../api/generated/model';
 import { colorFor, type Peer } from '../../lib/presence';
-import { CollabClient, type CollabEndpoints } from './collab-client';
+import {
+  CollabClient,
+  seedDoc,
+  sharedRoot,
+  type CollabEndpoints,
+} from './collab-client';
 
 const ADA = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
@@ -19,12 +24,16 @@ function setup() {
     },
     events: '/nowhere',
   };
-  const client = new CollabClient(endpoints, () => ({ type: 'doc' }), {
-    onStatus: () => undefined,
-    onReset: () => undefined,
-    onLocalChange: () => undefined,
-    onPeers: (p) => peers.push(p),
-  });
+  const client = new CollabClient(
+    endpoints,
+    () => [{ type: 'p', children: [{ text: '' }] }],
+    {
+      onStatus: () => undefined,
+      onReset: () => undefined,
+      onLocalChange: () => undefined,
+      onPeers: (p) => peers.push(p),
+    },
+  );
   const event = (ev: object) =>
     client['onEvent'](JSON.stringify({ t: 'presence', ...ev }));
   return { client, sent, peers, event };
@@ -78,7 +87,7 @@ describe('CollabClient presence', () => {
     for (let i = 0; i < 10; i++)
       client.awareness.setLocalStateField('cursor', {
         anchor: { assoc: 0 },
-        head: { assoc: i === 9 ? -1 : 0 },
+        focus: { assoc: i === 9 ? -1 : 0 },
       });
     vi.advanceTimersByTime(200);
     expect(sent).toHaveLength(1);
@@ -87,6 +96,36 @@ describe('CollabClient presence', () => {
       head: { assoc: -1 },
     });
     client.stop();
+  });
+
+  it("turns carets of others into the editor's form", () => {
+    const { client, event } = setup();
+    const pos = {
+      type: { client: 1, clock: 2 },
+      tname: null,
+      item: null,
+      assoc: 0,
+    };
+    event({
+      client: 5,
+      user: { id: ADA, name: 'Ada' },
+      cursor: { anchor: pos, head: pos },
+    });
+    expect(client.awareness.getStates().get(5)?.cursor).toEqual({
+      anchor: pos,
+      focus: pos,
+    });
+    client.stop();
+  });
+
+  it('seeds the shared text from stored blocks', () => {
+    const doc = seedDoc([
+      { type: 'h1', children: [{ text: 'Title' }] },
+      { type: 'p', children: [{ text: 'hi ', bold: true }, { text: 'there' }] },
+    ]);
+    const delta = sharedRoot(doc).toDelta() as { insert: unknown }[];
+    expect(delta).toHaveLength(2);
+    expect(sharedRoot(doc).toString()).toContain('Title');
   });
 
   it('says goodbye when the page is closed or left without any cleanup', () => {

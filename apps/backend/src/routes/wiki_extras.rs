@@ -1,6 +1,7 @@
 //! Comments, attachments and labels of wiki pages.
 //!
-//! * Comments are rich text below a page, with one level of replies. Writing needs edit access to
+//! * Comments are rich text on a passage of a page (or on the whole page), with one level of
+//!   replies; a thread can be resolved and opened again. Writing needs edit access to
 //!   the space (`member`), reading what the page needs. Mentions notify project members who can
 //!   read the page, never anyone else, so a mention cannot reveal a restricted page.
 //! * Attachments link files of the project to a page; the file itself is uploaded through
@@ -39,6 +40,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_comments, create_comment))
         .routes(routes!(update_comment, delete_comment))
+        .routes(routes!(resolve_comment))
         .routes(routes!(comment_events))
         .routes(routes!(list_attachments, add_attachment))
         .routes(routes!(remove_attachment))
@@ -67,12 +69,21 @@ pub struct PageCommentOut {
     pub author_id: Option<Uuid>,
     pub author_name: Option<String>,
     /// Rich text; `null` for a deleted comment that is kept for its replies.
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub body: Option<sqlx::types::Json<Value>>,
     pub deleted: bool,
+    /// The text of the page the thread is about; `null`: the whole page.
+    pub quote: Option<String>,
+    /// Which match of `quote` in the page's text it is, 0 for the first.
+    pub occurrence: i32,
+    /// The thread is done (only top-level comments are resolved).
+    pub resolved: bool,
+    pub resolved_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
+
+const MAX_QUOTE: usize = 2_000;
 
 /// The comments of a page, oldest first. Deleted comments only appear while they have replies.
 #[utoipa::path(get, operation_id = "listWikiPageComments", path = "/pages/{id}/comments", tag = "wiki",
@@ -87,7 +98,8 @@ async fn list_comments(
         "SELECT c.id, c.page_id, c.parent_id, c.author_id,
                 u.first_name || ' ' || u.last_name AS author_name,
                 CASE WHEN c.deleted_at IS NULL THEN c.body END AS body,
-                c.deleted_at IS NOT NULL AS deleted, c.created_at, c.updated_at
+                c.deleted_at IS NOT NULL AS deleted, c.quote, c.occurrence,
+                c.resolved_at IS NOT NULL AS resolved, c.resolved_at, c.created_at, c.updated_at
            FROM page_comments c LEFT JOIN users u ON u.id = c.author_id
           WHERE c.page_id = $1
             AND (c.deleted_at IS NULL OR EXISTS (
@@ -108,10 +120,16 @@ pub struct CommentBody {
     pub id: Option<Uuid>,
     /// Answer to this comment (a top-level comment of the same page).
     pub parent_id: Option<Uuid>,
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub body: Value,
     /// People mentioned in the text; only those who can read the page are told.
     pub mentions: Option<Vec<Uuid>>,
+    /// The passage of the page a new thread is about (not for replies); without it, the page.
+    #[serde(default)]
+    pub quote: Option<String>,
+    /// Which match of `quote` in the page's text, 0 for the first.
+    #[serde(default)]
+    pub occurrence: Option<i32>,
 }
 
 #[utoipa::path(post, operation_id = "createWikiPageComment", path = "/pages/{id}/comments", tag = "wiki",
@@ -134,6 +152,22 @@ pub(crate) async fn create_comment_for(
 ) -> ApiResult<PageCommentOut> {
     require_page_role(&s.db, user_id, page, Role::Member).await?;
     rich::validate_doc(&b.body).map_err(|e| ApiError::BadRequest(format!("body: {e}")))?;
+    let quote = match b.quote.as_deref() {
+        None => None,
+        Some(_) if b.parent_id.is_some() => {
+            return Err(ApiError::BadRequest("a reply has no quote".into()))
+        }
+        Some(q) if q.trim().is_empty() || q.chars().count() > MAX_QUOTE => {
+            return Err(ApiError::BadRequest(format!(
+                "quote must have 1 to {MAX_QUOTE} characters"
+            )))
+        }
+        Some(q) => Some(q.to_owned()),
+    };
+    let occurrence = b.occurrence.unwrap_or(0);
+    if !(0..=100_000).contains(&occurrence) {
+        return Err(ApiError::BadRequest("occurrence is out of range".into()));
+    }
     if let Some(parent) = b.parent_id {
         let ok: Option<(Uuid,)> = sqlx::query_as(
             "SELECT id FROM page_comments WHERE id = $1 AND page_id = $2 AND parent_id IS NULL AND deleted_at IS NULL",
@@ -146,14 +180,16 @@ pub(crate) async fn create_comment_for(
     }
     let id = b.id.unwrap_or_else(Uuid::new_v4);
     let inserted = sqlx::query(
-        "INSERT INTO page_comments (id, page_id, parent_id, author_id, body) VALUES ($1,$2,$3,$4,$5)
-         ON CONFLICT (id) DO NOTHING",
+        "INSERT INTO page_comments (id, page_id, parent_id, author_id, body, quote, occurrence)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING",
     )
     .bind(id)
     .bind(page)
     .bind(b.parent_id)
     .bind(user_id)
     .bind(&b.body)
+    .bind(&quote)
+    .bind(occurrence)
     .execute(&s.db)
     .await?
     .rows_affected();
@@ -210,7 +246,8 @@ async fn comment(s: &AppState, id: Uuid) -> ApiResult<PageCommentOut> {
         "SELECT c.id, c.page_id, c.parent_id, c.author_id,
                 u.first_name || ' ' || u.last_name AS author_name,
                 CASE WHEN c.deleted_at IS NULL THEN c.body END AS body,
-                c.deleted_at IS NOT NULL AS deleted, c.created_at, c.updated_at
+                c.deleted_at IS NOT NULL AS deleted, c.quote, c.occurrence,
+                c.resolved_at IS NOT NULL AS resolved, c.resolved_at, c.created_at, c.updated_at
            FROM page_comments c LEFT JOIN users u ON u.id = c.author_id WHERE c.id = $1",
     )
     .bind(id)
@@ -231,7 +268,7 @@ async fn comment_page(s: &AppState, id: Uuid) -> ApiResult<(Uuid, Option<Uuid>)>
 
 #[derive(Deserialize, ToSchema)]
 pub struct CommentPatch {
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub body: Value,
 }
 
@@ -279,6 +316,45 @@ async fn delete_comment(
         .await?;
     changed(&s, page);
     Ok(Json(OkOut { ok: true }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ResolveBody {
+    /// `true` marks the thread done, `false` opens it again.
+    pub resolved: bool,
+}
+
+/// Resolves a thread or opens it again: anyone who may comment on the page.
+#[utoipa::path(post, operation_id = "resolveWikiPageComment", path = "/page-comments/{id}/resolve", tag = "wiki",
+    params(("id" = Uuid, Path)), request_body = ResolveBody,
+    responses((status = 200, body = PageCommentOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn resolve_comment(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<ResolveBody>,
+) -> ApiResult<Json<PageCommentOut>> {
+    let (page, _) = comment_page(&s, id).await?;
+    require_page_role(&s.db, user.id, page, Role::Member).await?;
+    let done = sqlx::query(
+        "UPDATE page_comments
+            SET resolved_at = CASE WHEN $2 THEN coalesce(resolved_at, now()) END,
+                resolved_by = CASE WHEN $2 THEN coalesce(resolved_by, $3) END
+          WHERE id = $1 AND parent_id IS NULL",
+    )
+    .bind(id)
+    .bind(b.resolved)
+    .bind(user.id)
+    .execute(&s.db)
+    .await?
+    .rows_affected();
+    if done == 0 {
+        return Err(ApiError::BadRequest(
+            "only a thread's first comment is resolved".into(),
+        ));
+    }
+    changed(&s, page);
+    Ok(Json(comment(&s, id).await?))
 }
 
 /// `{"t":"changed"}` whenever a comment of the page was posted, changed or deleted.

@@ -24,16 +24,20 @@ test('comments are rich text; links are limited to safe addresses and markup sta
   await page.keyboard.type(' note <img src=x onerror=alert(1)> unsafe');
   // A link with a dangerous address is refused by the editor...
   for (let i = 0; i < 6; i++) await page.keyboard.press('Shift+ArrowLeft');
-  page.once('dialog', (d) => d.accept('javascript:alert(1)'));
-  await editor.getByTestId('rich-link').click();
-  await expect(box).toBeFocused();
+  // With text selected the floating toolbar shows a second link button.
+  await editor.getByTestId('rich-link').first().click();
+  await page.getByTestId('link-url').fill('javascript:alert(1)');
+  await page.keyboard.press('Enter');
   await expect(box.locator('a')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   // ...a normal one is kept.
-  await page.keyboard.press('ArrowRight');
+  await box.click();
+  await page.keyboard.press('ControlOrMeta+End');
   await page.keyboard.type(' and docs');
   for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowLeft');
-  page.once('dialog', (d) => d.accept('https://example.test/docs'));
-  await editor.getByTestId('rich-link').click();
+  await editor.getByTestId('rich-link').first().click();
+  await page.getByTestId('link-url').fill('https://example.test/docs');
+  await page.keyboard.press('Enter');
   await expect(box.locator('a')).toHaveCount(1);
   const answer = page.waitForResponse(
     (r) => r.url().includes('/activities') && r.request().method() === 'POST',
@@ -172,9 +176,10 @@ test('markdown shortcuts work in the description and in comments', async ({
   await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await page.keyboard.type('**bold** and `code` and ~~gone~~ ');
+  // Plate keeps a bullet list as blocks with a list style; numbered items are `ol li`.
   await expect(description.locator('h1')).toHaveText('Title first line');
   await expect(description.locator('h2')).toHaveText('Sub second');
-  await expect(description.locator('ul li')).toHaveCount(2);
+  await expect(description.locator('.slate-listStyleType-disc')).toHaveCount(2);
   await expect(description.locator('ol li')).toHaveCount(2);
   await expect(description.locator('blockquote')).toHaveText('quoted');
   await expect(description.locator('strong')).toHaveText('bold');
@@ -208,10 +213,11 @@ test('pasted Markdown becomes formatted content', async ({ page }) => {
     );
   });
   await expect(description.locator('h1')).toHaveText('Pasted title');
-  await expect(description.locator('ul li')).toHaveCount(2);
+  await expect(description.locator('.slate-listStyleType-disc')).toHaveCount(2);
   await expect(description.locator('a')).toHaveCount(1);
+  // The editor writes the address in its normal form (with the trailing slash).
   await expect(description.locator('a')).toHaveAttribute(
     'href',
-    'https://example.test',
+    /^https:\/\/example\.test\/?$/,
   );
 });

@@ -71,7 +71,7 @@ async fn fixture(db: PgPool) -> Fixture {
 }
 
 fn doc(text: &str) -> Value {
-    json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
+    json!([{"type": "p", "children": [{"text": text}]}])
 }
 
 impl Fixture {
@@ -193,7 +193,7 @@ async fn comments_are_answered_edited_by_their_author_and_kept_for_their_replies
             "POST",
             &path,
             &f.member,
-            Some(json!({"body": {"type": "doc", "content": [{"type": "iframe"}]}})),
+            Some(json!({"body": [{"type": "iframe", "children": [{"text": ""}]}]})),
         )
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
@@ -423,4 +423,146 @@ async fn labels_are_normalised_and_find_pages(db: PgPool) {
         .0,
         StatusCode::BAD_REQUEST
     );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn inline_comments_keep_their_passage_and_threads_are_resolved(db: PgPool) {
+    let f = fixture(db).await;
+    let page = f
+        .page("Plan", "Ship it on Monday, not on Monday night")
+        .await;
+    let path = format!("/pages/{page}/comments");
+
+    // A thread on the second "Monday"; the page itself is not touched.
+    let thread =
+        f.c.ok(
+            "POST",
+            &path,
+            &f.member,
+            Some(json!({"body": doc("Which one?"), "quote": "Monday", "occurrence": 1})),
+        )
+        .await;
+    assert_eq!(thread["quote"], "Monday");
+    assert_eq!(thread["occurrence"], 1);
+    assert_eq!(thread["resolved"], false);
+    let id = thread["id"].as_str().unwrap().to_owned();
+    let versions =
+        f.c.ok("GET", &format!("/pages/{page}/versions"), &f.member, None)
+            .await;
+    assert_eq!(versions.as_array().unwrap().len(), 1);
+
+    // Replies have no passage of their own; blank or huge quotes are refused.
+    for bad in [
+        json!({"body": doc("x"), "parent_id": id, "quote": "Ship"}),
+        json!({"body": doc("x"), "quote": "  "}),
+        json!({"body": doc("x"), "quote": "a".repeat(2001)}),
+        json!({"body": doc("x"), "quote": "Ship", "occurrence": -1}),
+    ] {
+        let (st, _) = f.c.api("POST", &path, &f.member, Some(bad)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+    let reply =
+        f.c.ok(
+            "POST",
+            &path,
+            &f.other,
+            Some(json!({"body": doc("The day"), "parent_id": id})),
+        )
+        .await;
+
+    // Anyone who can comment resolves and reopens; a viewer cannot, a reply is not a thread.
+    let resolve = format!("/page-comments/{id}/resolve");
+    let (st, _) =
+        f.c.api("POST", &resolve, &f.viewer, Some(json!({"resolved": true})))
+            .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &format!("/page-comments/{}/resolve", reply["id"].as_str().unwrap()),
+            &f.member,
+            Some(json!({"resolved": true})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let done =
+        f.c.ok("POST", &resolve, &f.other, Some(json!({"resolved": true})))
+            .await;
+    assert_eq!(done["resolved"], true);
+    assert!(done["resolved_at"].is_string());
+    let list = f.comments(&f.viewer, &page).await;
+    assert_eq!(list[0]["resolved"], true);
+    let open =
+        f.c.ok(
+            "POST",
+            &resolve,
+            &f.member,
+            Some(json!({"resolved": false})),
+        )
+        .await;
+    assert_eq!(open["resolved"], false);
+    assert!(open["resolved_at"].is_null());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn templates_belong_to_a_space(db: PgPool) {
+    let f = fixture(db).await;
+    let path = format!("/wiki/spaces/{}/templates", f.space);
+    assert!(f
+        .c
+        .ok("GET", &path, &f.viewer, None)
+        .await
+        .as_array()
+        .unwrap()
+        .is_empty());
+
+    // Writers add templates; viewers only use them.
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &path,
+            &f.viewer,
+            Some(json!({"name": "Notes", "body": doc("x")})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    for bad in [
+        json!({"name": " ", "body": doc("x")}),
+        json!({"name": "Bad", "body": [{"type": "script", "children": [{"text": ""}]}]}),
+    ] {
+        let (st, _) = f.c.api("POST", &path, &f.member, Some(bad)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+    let t = f
+        .c
+        .ok(
+            "POST",
+            &path,
+            &f.member,
+            Some(json!({"name": " Weekly notes ", "description": "Every Monday", "body": doc("Agenda")})),
+        )
+        .await;
+    assert_eq!(t["name"], "Weekly notes");
+    let list = f.c.ok("GET", &path, &f.viewer, None).await;
+    assert_eq!(list[0]["body"], doc("Agenda"));
+    assert_eq!(
+        list[0]["created_by_name"].as_str().map(|s| !s.is_empty()),
+        Some(true)
+    );
+
+    // Only the author or an admin removes it.
+    let one = format!("/page-templates/{}", t["id"].as_str().unwrap());
+    let (st, _) = f.c.api("DELETE", &one, &f.other, None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    f.c.ok("DELETE", &one, &f.owner, None).await;
+    assert!(f
+        .c
+        .ok("GET", &path, &f.member, None)
+        .await
+        .as_array()
+        .unwrap()
+        .is_empty());
+    let _ = (&f.ws, &f.member_id, &f.other_id);
 }

@@ -78,7 +78,10 @@
     "createFirst": "Erstelle deinen ersten Workspace, um loszulegen.",
     "workspaceName": "Name des Workspace",
     "createWorkspace": "Workspace erstellen",
-    "notFound": "Diesen Workspace gibt es nicht, oder du kannst ihn nicht öffnen."
+    "notFound": "Diesen Workspace gibt es nicht, oder du kannst ihn nicht öffnen.",
+    "newWorkspace": "Neuer Workspace",
+    "newWorkspaceHelp": "Ein eigener Ort für ein weiteres Team oder Vorhaben, mit eigenen Projekten und eigenem Wiki.",
+    "waitForInvite": "Du bist noch in keinem Workspace. Workspaces legen die Administratoren an; bitte lass dich von jemandem einladen."
   },
   "notFound": {
     "title": "Seite nicht gefunden",
@@ -86,6 +89,8 @@
     "backHome": "Zur Startseite"
   },
   "common": {
+    "undo": "Rückgängig",
+    "confirm": "Bestätigen",
     "cancel": "Abbrechen",
     "save": "Speichern",
     "delete": "Löschen",
@@ -283,7 +288,8 @@
     "title": "Titel",
     "unwatch": "Nicht mehr beobachten",
     "updated": "aktualisiert",
-    "watch": "Beobachten"
+    "watch": "Beobachten",
+    "unassigned": "Nicht zugewiesen"
   },
   "views": {
     "add": "Hinzufügen",
@@ -404,7 +410,10 @@
     "catchMentioned": "Du wurdest erwähnt bei",
     "catchCommented": "{count, plural, one {# neuer Kommentar bei} other {# neue Kommentare bei}}",
     "catchFinished": "{count, plural, one {# deiner Vorgänge wurde erledigt:} other {# deiner Vorgänge wurden erledigt:}}",
-    "catchAssigned": "{count, plural, one {# offener Vorgang ist} other {# offene Vorgänge sind}} dir zugewiesen."
+    "catchAssigned": "{count, plural, one {# offener Vorgang ist} other {# offene Vorgänge sind}} dir zugewiesen.",
+    "greetMorning": "Guten Morgen, {name}",
+    "greetDay": "Hallo, {name}",
+    "greetEvening": "Guten Abend, {name}"
   },
   "notifications": {
     "empty": "Noch keine Benachrichtigungen.",
@@ -682,7 +691,6 @@
     "linkCopied": "Link kopiert",
     "loading": "Lädt…",
     "more": "Weitere Aktionen",
-    "notify": "Benachrichtigen",
     "project": "Projekt",
     "requiredHint": "Pflichtfelder sind mit einem Stern * markiert",
     "save": "Speichern",
@@ -724,7 +732,8 @@
     "editComment": "Kommentar bearbeiten",
     "similarIssues": "Ähnliche Vorgänge",
     "possibleDuplicate": "Mögliches Duplikat",
-    "childSummary": "{progress} in Arbeit · {todo} offen"
+    "childSummary": "{progress} in Arbeit · {todo} offen",
+    "noTransitions": "Von hier geht es laut Workflow nicht weiter."
   },
   "nav": {
     "account": "Konto",
@@ -782,7 +791,8 @@
       "thisMonth": "diesen Monat"
     },
     "wiki": "Wiki",
-    "version": "Version {version}"
+    "version": "Version {version}",
+    "switchApp": "App wechseln"
   },
   "apiTokens": {
     "confirmRevoke": "Dieses Token widerrufen? Integrationen, die es nutzen, hören sofort auf zu funktionieren.",
@@ -923,7 +933,9 @@
     "highlight": "Hervorheben",
     "legacyMacro": "Importierter Inhalt „{name}“, der hier nicht angezeigt werden kann. Er bleibt unverändert erhalten.",
     "alsoEditing": "Bearbeitet gerade auch: {names}",
-    "image": "Bild einfügen"
+    "image": "Bild einfügen",
+    "placeholder": "Schreib etwas …",
+    "placeholderMention": "Schreib etwas … @ erwähnt jemanden"
   },
   "passkeys": {
     "title": "Passkeys",
@@ -966,10 +978,12 @@
     "tab": {
       "overview": "Übersicht",
       "users": "Benutzer",
-      "projects": "Projekte",
+      "projects": "Organisationen",
       "appearance": "Erscheinungsbild",
       "audit": "Audit-Log",
-      "ai": "KI"
+      "ai": "KI",
+      "permissions": "Berechtigungen",
+      "system": "System & Deployment"
     },
     "on": "An",
     "off": "Aus",
@@ -1028,7 +1042,32 @@
       "disable": "Konto deaktivieren",
       "enable": "Konto aktivieren",
       "unlock": "Sperre aufheben",
-      "guard": "Nicht möglich: Eine Instanz behält immer einen Administrator, und Sie können sich nicht selbst ändern."
+      "guard": "Nicht möglich: Eine Instanz behält immer einen Administrator, und Sie können sich nicht selbst ändern.",
+      "createsWorkspaces": "Darf Workspaces anlegen",
+      "toggleCreator": "Workspace-Recht",
+      "grantCreator": "Darf Workspaces anlegen",
+      "revokeCreator": "Recht auf Workspaces entziehen",
+      "filter": "Filter",
+      "filters": {
+        "all": "Alle",
+        "admins": "Admins",
+        "disabled": "Deaktiviert",
+        "locked": "Gesperrt"
+      },
+      "total": "{count, plural, one {# Konto} other {# Konten}}",
+      "details": "Details",
+      "detail": {
+        "issuesCreated": "Issues angelegt",
+        "comments": "Kommentare",
+        "pageEdits": "Seitenänderungen",
+        "apiTokens": "API-Tokens",
+        "memberships": "Mitgliedschaften",
+        "noMemberships": "Noch nirgends Mitglied.",
+        "guest": "Gast",
+        "sessions": "{count, plural, =0 {Keine offenen Sitzungen} one {Eine offene Sitzung} other {# offene Sitzungen}}",
+        "endSessions": "Überall abmelden",
+        "signedOut": "Überall abgemeldet"
+      }
     },
     "projects": {
       "name": "Projekt",
@@ -1091,6 +1130,139 @@
       "servers": "Betreibe das Modell auf eigener Hardware, zum Beispiel mit dem mitgelieferten llama.cpp-Dienst (docker compose --profile ai) oder mit Ollama.",
       "privacy": "Der Text der Vorgänge geht nur an die hier eingetragene Adresse, nie an einen Cloud-Dienst.",
       "mcp": "Der MCP-Server für KI-Agenten hängt nicht von dieser Einstellung ab; siehe Kontoeinstellungen → API-Tokens."
+    },
+    "permissions": {
+      "workspaceCreation": "Workspaces anlegen",
+      "workspaceCreationHelp": "Wer neue Workspaces (und Organisationen) starten darf. Administratoren dürfen es immer.",
+      "mode": {
+        "admins": {
+          "title": "Nur Administratoren",
+          "help": "Alle anderen werden in bestehende Workspaces eingeladen."
+        },
+        "granted": {
+          "title": "Bestimmte Personen",
+          "help": "Administratoren und alle, denen du unter „Benutzer“ das Recht gibst."
+        },
+        "everyone": {
+          "title": "Alle",
+          "help": "Jedes Konto darf eigene Workspaces anlegen."
+        }
+      },
+      "fromConfig": "Gilt aus der Konfiguration der Instanz (WORK_WORKSPACE_CREATION).",
+      "setHere": "Hier festgelegt; die Konfiguration sagt „{mode}“.",
+      "reset": "Auf Konfiguration zurücksetzen",
+      "saved": "Gespeichert"
+    },
+    "back": "Zurück zu Home",
+    "group": {
+      "instance": "Instanz",
+      "people": "Personen & Zugriff",
+      "setup": "Einrichtung"
+    },
+    "intro": {
+      "overview": "Wie es der Instanz geht: Aktivität der letzten 30 Tage, Dienste, aktive Workspaces und letzte Änderungen.",
+      "users": "Alle Konten: Anmeldemethoden, Rollen, Sperren und Sitzungen.",
+      "permissions": "Was Personen auf dieser Instanz tun dürfen.",
+      "projects": "Organisationen mit ihren Workspaces, Mitgliedern und Speicher.",
+      "ai": "Das eigene Sprachmodell für Zusammenfassungen, Vorschläge und den Assistenten.",
+      "appearance": "Name, Beschreibung, Akzentfarbe und Logo der Instanz.",
+      "system": "Was gerade läuft: Versionen, Laufzeit, Datenbank, Migrationen und eingerichtete Dienste.",
+      "audit": "Was Administratoren geändert haben, neueste zuerst."
+    },
+    "insights": {
+      "title": "Aktivität",
+      "help": "Pro Tag, die letzten 30 Tage. Fahre über einen Balken für die Zahl.",
+      "activeUsers": "Aktive Personen",
+      "issuesCreated": "Neue Issues",
+      "comments": "Kommentare",
+      "pageEdits": "Seitenänderungen",
+      "total": "{count} gesamt",
+      "active7": "Aktiv in 7 Tagen",
+      "active30": "Aktiv in 30 Tagen",
+      "workspaces": "Aktivste Workspaces",
+      "workspacesHelp": "Nach neuen Issues der letzten 30 Tage.",
+      "workspaceLine": "{members} Mitgl. · {issues} Issues · {recent} neu",
+      "changes": "Letzte Änderungen",
+      "changesHelp": "Aus dem Audit-Log.",
+      "inventory": "Bestand",
+      "inventoryHelp": "Alles auf der Instanz, gezählt."
+    },
+    "health": {
+      "title": "Zustand",
+      "allGood": "Alle Dienste laufen wie eingerichtet.",
+      "warnings": "{count, plural, one {Ein Punkt braucht einen Blick.} other {# Punkte brauchen einen Blick.}}"
+    },
+    "system": {
+      "version": "Version",
+      "uptime": "Läuft seit",
+      "hours": "{count, plural, one {# Stunde} other {# Stunden}}",
+      "days": "{count} Tagen",
+      "database": "Datenbank",
+      "connections": "DB-Verbindungen",
+      "services": "Dienste",
+      "servicesHelp": "Was eingerichtet ist und was bewusst aus ist. Geheimnisse werden nie gezeigt.",
+      "versions": "Versionen",
+      "versionsHelp": "Backend und Frontend sollten dieselbe Version haben.",
+      "backend": "Backend",
+      "migrations": "Migrationen",
+      "migrationsHelp": "{count} Schema-Migrationen eingespielt; die neuesten und Daten-Migrationen hier.",
+      "failed": "Fehlgeschlagen",
+      "check": {
+        "migrations": {
+          "title": "Datenbank-Schema",
+          "ok": "Alle {detail} Migrationen eingespielt.",
+          "warn": "Eine Migration ist fehlgeschlagen.",
+          "off": ""
+        },
+        "versions": {
+          "title": "Versionen",
+          "ok": "Frontend und Backend passen ({detail}).",
+          "warn": "Frontend und Backend laufen in verschiedenen Versionen.",
+          "off": ""
+        },
+        "email": {
+          "title": "E-Mail",
+          "ok": "SMTP eingerichtet: Einladungen und Benachrichtigungen gehen raus.",
+          "off": "Kein SMTP: Einladungen nur als Link.",
+          "warn": ""
+        },
+        "storage": {
+          "title": "Dateispeicher",
+          "ok": "Speicher: {detail}.",
+          "off": "",
+          "warn": ""
+        },
+        "scheduler": {
+          "title": "Zeitplaner",
+          "ok": "Datums-Trigger und Aufräumen laufen.",
+          "off": "Aus: Datums-Automationen laufen nicht.",
+          "warn": ""
+        },
+        "mfa": {
+          "title": "Zwei-Faktor",
+          "ok": "Verschlüsselungsschlüssel gesetzt.",
+          "warn": "Kein WORK_ENCRYPTION_KEY: Zwei-Faktor nicht möglich.",
+          "off": ""
+        },
+        "sso": {
+          "title": "Single Sign-on",
+          "ok": "{detail}",
+          "off": "Nicht eingerichtet.",
+          "warn": ""
+        },
+        "ai": {
+          "title": "KI",
+          "ok": "Sprachmodell verbunden.",
+          "off": "Aus.",
+          "warn": ""
+        },
+        "rateLimit": {
+          "title": "Geteilte Limits",
+          "ok": "Anmeldelimits gelten über alle Instanzen.",
+          "off": "Limits pro Instanz.",
+          "warn": ""
+        }
+      }
     }
   },
   "settingsui": {
@@ -1273,11 +1445,15 @@
     "aiFieldsExample": "Fehlerverfolgung für eine mobile App",
     "aiFieldsCreate": "Anlegen und aktivieren",
     "aiFieldsAdded": "{count, plural, one {# Feld} other {# Felder}} aktiviert.",
-    "aiNothingFits": "Dazu passt nichts. Versuche Wörter wie Fehler, Support, Vertrieb, Recruiting, Marketing, mobil oder Website."
+    "aiNothingFits": "Dazu passt nichts. Versuche Wörter wie Fehler, Support, Vertrieb, Recruiting, Marketing, mobil oder Website.",
+    "transitions": "Übergänge",
+    "transitionsHelp": "Wohin ein Issue aus jedem Status weiter darf. Ohne Regel geht es in jeden Status; mit Regel nur in die genannten, z.B. von „Warte auf Kunde“ nicht zurück auf „To Do“.",
+    "transitionsFrom": "Von {status} weiter nach",
+    "anyStatus": "Jeder Status"
   },
   "asettings": {
     "title": "Kontoeinstellungen",
-    "back": "Zurück zur Arbeit",
+    "back": "Zurück zu Home",
     "group": {
       "account": "Konto",
       "security": "Sicherheit"
@@ -1288,7 +1464,8 @@
       "notifications": "Benachrichtigungen",
       "security": "Anmeldung und Sicherheit",
       "sessions": "Sitzungen",
-      "api-tokens": "API tokens"
+      "api-tokens": "API tokens",
+      "overview": "Übersicht"
     },
     "page": {
       "profile": {
@@ -1314,7 +1491,48 @@
       "api-tokens": {
         "title": "API tokens",
         "description": "Persönliche Tokens für Skripte und Integrationen. Sie handeln mit deinen Rechten."
+      },
+      "overview": {
+        "title": "Übersicht",
+        "description": "Dein Konto auf einen Blick: Schutz, Mitgliedschaften und Schlüssel."
       }
+    },
+    "overview": {
+      "admin": "Administrator",
+      "editProfile": "Profil bearbeiten",
+      "protection": "Schutz des Kontos",
+      "protectedWell": "Dein Konto ist mit einem zweiten Faktor geschützt.",
+      "protectMore": "Schalte Zwei-Faktor ein: ein Passwort allein reicht selten.",
+      "check": {
+        "mfa": {
+          "title": "Zwei-Faktor",
+          "ok": "Eingeschaltet.",
+          "warn": "Aus. Jetzt einschalten.",
+          "off": ""
+        },
+        "passkeys": {
+          "title": "Passkeys",
+          "ok": "{count, plural, one {Ein Passkey} other {# Passkeys}} eingerichtet.",
+          "off": "Keine. Anmelden ohne Passwort einrichten.",
+          "warn": ""
+        },
+        "sessions": {
+          "title": "Sitzungen",
+          "ok": "{count, plural, one {Ein Gerät} other {# Geräte}} angemeldet.",
+          "off": "",
+          "warn": ""
+        },
+        "tokens": {
+          "title": "API-Tokens",
+          "ok": "{count, plural, one {Ein Token} other {# Tokens}} aktiv.",
+          "off": "Keine Tokens.",
+          "warn": ""
+        }
+      },
+      "memberships": "Wo du dabei bist",
+      "membershipsHelp": "{count, plural, =0 {Noch in keinem Workspace.} one {Ein Workspace.} other {# Workspaces.}}",
+      "guest": "Gast",
+      "noMemberships": "Lass dich in einen Workspace einladen."
     }
   },
   "ai": {
@@ -1450,6 +1668,8 @@
     }
   },
   "wiki": {
+    "movedToTrash": "„{title}“ liegt jetzt im Papierkorb.",
+    "untitledPage": "Unbenannte Seite",
     "title": "Wiki",
     "space": "Wiki-Bereich",
     "private": "Privater Bereich",
@@ -1527,7 +1747,39 @@
     "addComment": "Kommentar schreiben",
     "postComment": "Kommentieren",
     "withLabel": "Seiten mit dem Label „{label}“",
-    "clearFilter": "Alle Bereiche anzeigen"
+    "clearFilter": "Alle Bereiche anzeigen",
+    "subtitle": "Dokumentation, Entscheidungen und Anleitungen deiner Teams, alles an einem Ort.",
+    "spacesHeading": "Bereiche",
+    "readTime": "{minutes} Min. Lesezeit",
+    "updated": "Aktualisiert {when}",
+    "version": "Version {version}",
+    "commentSelection": "Kommentieren",
+    "resolve": "Erledigen",
+    "reopen": "Wieder öffnen",
+    "showResolved": "Erledigte zeigen ({count})",
+    "hideResolved": "Erledigte ausblenden",
+    "wholePage": "Zur ganzen Seite",
+    "detached": "Die Textstelle wurde geändert oder entfernt.",
+    "noComments": "Noch keine Kommentare.",
+    "noCommentsHint": "Noch keine Kommentare. Markiere Text auf der Seite, um etwas dazu zu sagen.",
+    "startWith": "Wie möchtest du beginnen?",
+    "blankPage": "Leere Seite",
+    "blankPageDesc": "Einfach losschreiben",
+    "spaceTemplates": "Vorlagen dieses Bereichs",
+    "saveAsTemplate": "Als Vorlage speichern",
+    "savedAsTemplate": "„{name}“ ist jetzt eine Vorlage dieses Bereichs.",
+    "deleteTemplate": "Vorlage entfernen",
+    "confirmDeleteTemplate": "Vorlage „{name}“ entfernen?",
+    "spaceSettings": "Bereichseinstellungen",
+    "report": {
+      "caption": "Seiteneigenschaften der Seiten mit dem Label „{label}“",
+      "loading": "Wird geladen …",
+      "empty": "Noch keine Seite mit dem Label „{label}“ hat eine Eigenschaften-Tabelle.",
+      "page": "Seite",
+      "label": "Label",
+      "labelPlaceholder": "z. B. dienst",
+      "needsLabel": "Gib ein Label an: Der Bericht sammelt dann die erste zweispaltige Tabelle jeder Seite mit diesem Label."
+    }
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",
@@ -1540,5 +1792,264 @@
     "newer": "{latest} verfügbar",
     "upToDate": "Aktuell",
     "checkOff": "Nicht geprüft (WORK_UPDATE_CHECK=false)"
+  },
+  "editor": {
+    "paragraph": "Text",
+    "heading1": "Überschrift 1",
+    "heading2": "Überschrift 2",
+    "heading3": "Überschrift 3",
+    "bulletList": "Aufzählung",
+    "orderedList": "Nummerierte Liste",
+    "taskList": "Aufgabenliste",
+    "toggle": "Aufklappbereich",
+    "quote": "Zitat",
+    "codeBlock": "Codeblock",
+    "table": "Tabelle",
+    "divider": "Trennlinie",
+    "date": "Datum",
+    "noResults": "Nichts gefunden",
+    "noPeople": "Niemand gefunden",
+    "people": "Personen",
+    "slash": {
+      "basic": "Blöcke",
+      "callouts": "Hinweisboxen",
+      "inline": "Im Text",
+      "navigate": "auswählen",
+      "select": "einfügen",
+      "close": "schließen"
+    },
+    "callout": {
+      "info": "Info",
+      "note": "Notiz",
+      "tip": "Tipp",
+      "success": "Erfolg",
+      "warning": "Warnung",
+      "error": "Fehler"
+    },
+    "turnInto": "Umwandeln in",
+    "bold": "Fett",
+    "italic": "Kursiv",
+    "underline": "Unterstrichen",
+    "strike": "Durchgestrichen",
+    "code": "Code",
+    "highlight": "Hervorheben",
+    "link": "Link",
+    "unlink": "Link entfernen",
+    "editLink": "Link bearbeiten",
+    "openLink": "Link öffnen",
+    "linkUrl": "Link-Adresse (https:// oder mailto:)",
+    "linkText": "Text des Links",
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "align": "Ausrichtung",
+    "alignLeft": "Links",
+    "alignCenter": "Zentriert",
+    "alignRight": "Rechts",
+    "alignJustify": "Blocksatz",
+    "textColor": "Textfarbe",
+    "backgroundColor": "Hintergrundfarbe",
+    "clear": "Entfernen",
+    "customColor": "Eigene Farbe",
+    "image": "Bild einfügen",
+    "insert": "Einfügen",
+    "more": "Mehr",
+    "tableMenu": {
+      "table": "Tabelle",
+      "cell": "Zelle",
+      "merge": "Zellen verbinden",
+      "split": "Zelle teilen",
+      "row": "Zeile",
+      "rowBefore": "Zeile darüber einfügen",
+      "rowAfter": "Zeile darunter einfügen",
+      "deleteRow": "Zeile löschen",
+      "column": "Spalte",
+      "columnBefore": "Spalte links einfügen",
+      "columnAfter": "Spalte rechts einfügen",
+      "deleteColumn": "Spalte löschen",
+      "delete": "Tabelle löschen",
+      "borders": "Zellrahmen",
+      "borderTop": "Rahmen oben",
+      "borderRight": "Rahmen rechts",
+      "borderBottom": "Rahmen unten",
+      "borderLeft": "Rahmen links",
+      "borderNone": "Kein Rahmen",
+      "borderOutside": "Außenrahmen"
+    },
+    "dragHandle": "Ziehen zum Verschieben, klicken für Optionen",
+    "searchLanguage": "Sprache suchen …",
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "diagram": "Diagramm (draw.io)",
+    "diagramShort": "Diagramm",
+    "editDiagram": "Diagramm bearbeiten",
+    "diagramTitle": "draw.io-Diagramm",
+    "diagramHint": "„Speichern & beenden“ im Editor setzt das Diagramm in die Seite.",
+    "diagramSaving": "Diagramm wird gespeichert…",
+    "diagramFailed": "Das Diagramm konnte nicht gespeichert werden. Versuch es noch einmal.",
+    "diagramLoadFailed": "Das Diagramm konnte nicht geöffnet werden.",
+    "closeDiagram": "Schließen ohne Speichern",
+    "uploading": "{name} wird hochgeladen…",
+    "attached": "{name} wurde an die Seite angehängt.",
+    "uploadFailed": "{name} konnte nicht hochgeladen werden.",
+    "dropHere": "Zum Hochladen loslassen",
+    "addBlock": "Block hinzufügen",
+    "addBlockHint": "Klick: darunter · Alt+Klick: darüber",
+    "slashDesc": {
+      "p": "Normaler Text",
+      "h1": "Große Abschnittsüberschrift",
+      "h2": "Mittlere Abschnittsüberschrift",
+      "h3": "Kleine Abschnittsüberschrift",
+      "ul": "Eine einfache Aufzählung",
+      "ol": "Eine Liste mit Nummern",
+      "todo": "Aufgaben mit Häkchen verfolgen",
+      "toggle": "Inhalt zum Auf- und Zuklappen",
+      "quote": "Ein Zitat hervorheben",
+      "code": "Code mit Hervorhebung",
+      "table": "Zeilen und Spalten",
+      "hr": "Eine Linie zwischen Abschnitten",
+      "drawio": "Ein Diagramm mit draw.io zeichnen",
+      "callout": "Ein hervorgehobener Kasten",
+      "date": "Ein Datum im Text",
+      "propertiesReport": "Tabelle mit den Eigenschaften aller Seiten mit einem Label"
+    },
+    "propertiesReport": "Seiteneigenschaften-Bericht"
+  },
+  "apps": {
+    "switch": "App wechseln",
+    "title": "Apps",
+    "recent": "Zuletzt geöffnet",
+    "home": {
+      "name": "Home",
+      "description": "Überblick über alles, wo du dabei bist"
+    },
+    "projects": {
+      "name": "Boards",
+      "description": "Boards, Backlogs, Issues und Service Desks"
+    },
+    "wiki": {
+      "name": "Wiki",
+      "description": "Seiten und Wissen deines Teams",
+      "settings": "Wiki-Einstellungen",
+      "spaceSettings": "Bereichseinstellungen"
+    },
+    "guest": "Gast",
+    "search": "App oder Workspace suchen …",
+    "createWorkspace": "Workspace erstellen",
+    "shortcut": "Schnell öffnen:"
+  },
+  "wikiSettings": {
+    "title": "Bereichseinstellungen",
+    "back": "Zurück zum Bereich",
+    "backToWiki": "Zurück zum Wiki",
+    "group": {
+      "space": "Bereich",
+      "content": "Inhalte"
+    },
+    "nav": {
+      "details": "Details",
+      "permissions": "Berechtigungen",
+      "templates": "Vorlagen",
+      "spaces": "Bereiche"
+    },
+    "page": {
+      "details": {
+        "title": "Details",
+        "description": "Name und Beschreibung dieses Bereichs. Das Kürzel steht in jeder Adresse und bleibt fest."
+      },
+      "permissions": {
+        "title": "Berechtigungen",
+        "description": "Wer diesen Bereich lesen und bearbeiten darf."
+      },
+      "templates": {
+        "title": "Vorlagen",
+        "description": "Womit neue Seiten in diesem Bereich beginnen können."
+      },
+      "spaces": {
+        "title": "Bereiche",
+        "description": "Alle Wiki-Bereiche dieses Workspaces, mit dem Weg zu ihren Einstellungen."
+      }
+    },
+    "adminOnly": "Du kannst diese Einstellungen ansehen, ändern können sie nur Admins des Bereichs.",
+    "saved": "Gespeichert",
+    "name": "Name",
+    "nameHelp": "Steht in der Seitenleiste, im Verzeichnis und in Links.",
+    "description": "Beschreibung",
+    "descriptionHelp": "Worum es in diesem Bereich geht; erscheint im Verzeichnis.",
+    "key": "Kürzel",
+    "keyHelp": "Teil jeder Adresse in diesem Bereich.",
+    "created": "Erstellt",
+    "deleteTitle": "Bereich löschen",
+    "deleteHelp": "Der Bereich verschwindet mit allen Seiten aus dem Wiki.",
+    "deleteButton": "Bereich löschen",
+    "confirmDelete": "„{name}“ mit allen Seiten löschen?",
+    "visibility": "Sichtbarkeit",
+    "visibilityHelp": "Ob der ganze Workspace den Bereich sieht oder nur die Personen, die du hier hinzufügst.",
+    "access": {
+      "public": {
+        "title": "Offen für den Workspace",
+        "help": "Alle im Workspace können lesen; Mitglieder können schreiben.",
+        "short": "Offen"
+      },
+      "private": {
+        "title": "Privat",
+        "help": "Nur die Personen unten und Workspace-Admins sehen den Bereich.",
+        "short": "Privat"
+      }
+    },
+    "people": "Personen",
+    "peopleHelp": "Wer hier zusätzlich zum Workspace Rechte hat, und welche.",
+    "everyone": "Alle im Workspace",
+    "everyoneHelp": "Lesen alles; Mitglieder dürfen schreiben.",
+    "workspaceAdmin": "Workspace-Admin",
+    "remove": "Zugriff entfernen",
+    "addPerson": "Person hinzufügen",
+    "add": "Hinzufügen",
+    "added": "Hinzugefügt",
+    "ownTemplates": "Vorlagen dieses Bereichs",
+    "ownTemplatesHelp": "Auf einer Seite über „…“ → „Als Vorlage speichern“ angelegt.",
+    "noTemplates": "Noch keine eigenen Vorlagen.",
+    "templateBy": "Von {name}, {date}",
+    "deleteTemplate": "Vorlage löschen",
+    "confirmDeleteTemplate": "Vorlage „{name}“ löschen?",
+    "builtInTemplates": "Eingebaute Vorlagen",
+    "builtInTemplatesHelp": "Stehen in jedem Bereich zur Wahl, wenn eine neue Seite beginnt.",
+    "spaces": "Bereiche",
+    "spacesCount": "{count, plural, one {# Bereich} other {# Bereiche}}",
+    "newSpace": "Neuer Bereich",
+    "openSettings": "Einstellungen von {name}",
+    "inviteGuest": "Gast einladen"
+  },
+  "homePage": {
+    "title": "Home",
+    "subtitle": "Deine Apps, deine Arbeit und was zuletzt passiert ist.",
+    "greetMorning": "Guten Morgen, {name}",
+    "greetDay": "Hallo, {name}",
+    "greetEvening": "Guten Abend, {name}",
+    "apps": "Deine Apps",
+    "projectsStat": "{projects, plural, one {# Projekt} other {# Projekte}} · {assigned} dir zugewiesen",
+    "wikiStat": "{spaces, plural, one {# Bereich} other {# Bereiche}}",
+    "recent": "Zuletzt geöffnet",
+    "assigned": "Mir zugewiesen",
+    "noAssigned": "Gerade ist dir nichts zugewiesen.",
+    "activity": "Was passiert ist",
+    "noActivity": "Noch nichts passiert. Sobald jemand Issues anlegt oder Seiten schreibt, steht es hier.",
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "more": "Ältere laden",
+    "someone": "Jemand",
+    "untitled": "Ohne Titel",
+    "kind": {
+      "issue_created": "<b>{who}</b> hat <b>{title}</b> angelegt",
+      "issue_updated": "<b>{who}</b> hat <b>{title}</b> geändert{count, plural, =1 {} other { (#×)}}",
+      "issue_comment": "<b>{who}</b> hat <b>{title}</b> kommentiert",
+      "page_created": "<b>{who}</b> hat die Seite <b>{title}</b> erstellt",
+      "page_edited": "<b>{who}</b> hat <b>{title}</b> bearbeitet{count, plural, =1 {} other { (#×)}}",
+      "page_comment": "<b>{who}</b> hat <b>{title}</b> kommentiert"
+    },
+    "memberships": "Wo du dabei bist",
+    "projects": "Projekte",
+    "spaces": "Wiki-Bereiche",
+    "emptyWorkspace": "Noch keine Projekte oder Bereiche.",
+    "guest": "Gast"
   }
 }

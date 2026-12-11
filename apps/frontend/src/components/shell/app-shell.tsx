@@ -3,10 +3,12 @@
 import { Drawer, Spinner, useOverlayState } from '@heroui/react';
 import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { preloadEditors } from '../rich/lazy';
-import { useWorkspaceByKey } from '../../lib/hooks';
+import { useAllWorkspaces, useWorkspaceByKey } from '../../lib/hooks';
 import { parseIssueKey } from '../../lib/routes';
+import { appOf } from '../../lib/apps';
+import { useRememberedWorkspace } from '../../lib/current-workspace';
 import { isDemo } from '../../demo';
 import { CreateIssueProvider } from './create-issue-context';
 import { CreateProjectProvider } from './create-project-context';
@@ -16,6 +18,7 @@ import { TopNav } from './top-nav';
 import { WorkspaceProvider } from './workspace-context';
 import { UpdateBanner } from '../version';
 import { WikiSidebar } from '../wiki/wiki-sidebar';
+import { useSpaceWorkspace } from '../wiki/wiki-api';
 
 /**
  * Jira Cloud layout: a top bar everywhere, and a project sidebar only inside a project. Pages
@@ -28,38 +31,61 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     key?: string;
     issueKey?: string;
     slug?: string;
+    spaceKey?: string;
   }>();
   const pathname = usePathname();
   const drawer = useOverlayState();
   const t = useTranslations('demo');
   const t2 = useTranslations('home');
-  // Addresses name the workspace by its key (`/projects/ACME`, `/browse/ACME-1`); pages outside a
-  // workspace keep the one you were last in. Re-read on every navigation.
-  const remembered = useMemo(() => {
-    try {
-      return localStorage.getItem('work.lastWorkspace') ?? undefined;
-    } catch {
-      return undefined; // storage may be unavailable
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  // Addresses name the workspace by its key (`/software/projects/ACME/...`, `/browse/ACME-1`); pages outside a
+  // workspace keep the one you were last in, or the one just switched to.
+  const remembered = useRememberedWorkspace();
   const keyParam =
     params.key ??
     (params.issueKey ? parseIssueKey(params.issueKey)?.key : undefined);
   const byKey = useWorkspaceByKey(keyParam);
-  const workspaceId = keyParam ? byKey.workspace?.id : remembered;
+  // Wiki addresses name only the space (`/wiki/spaces/ENG/...`), as in Confluence.
+  const bySpace = useSpaceWorkspace(
+    keyParam ? undefined : params.spaceKey,
+    remembered,
+  );
+  const resolved = keyParam ? byKey : params.spaceKey ? bySpace : null;
+  // The wiki directory names no workspace either: the last one, or else the first there is.
+  const all = useAllWorkspaces();
+  const inWiki = pathname.startsWith('/wiki');
+  const fallback = inWiki ? all.workspaces[0]?.id : undefined;
+  const workspaceId = resolved
+    ? resolved.workspace?.id
+    : (remembered ?? fallback);
   // Project settings bring their own sidebar.
   const inProject =
-    /^\/projects\/[^/]+\/lists\//.test(pathname) &&
+    /^\/software\/projects\/[^/]+\/boards\//.test(pathname) &&
     !pathname.includes('/settings');
   // Inside a wiki space the page tree takes the place of the project sidebar.
-  const inWikiSpace = /^\/projects\/[^/]+\/wiki\/[^/]+/.test(pathname);
+  // Its settings bring their own sidebar, as a project's do.
+  const inWikiSpace =
+    /^\/wiki\/spaces\/[^/]+/.test(pathname) &&
+    !/^\/wiki\/spaces\/[^/]+\/settings(\/|$)/.test(pathname);
+  // The app the page belongs to colours it (see `lib/apps.ts`): on <html>, so menus and panels
+  // in portals follow too. See `data-app` in global.css.
+  const app = appOf(pathname).id;
+  useEffect(() => {
+    document.documentElement.dataset.app = app;
+    return () => {
+      delete document.documentElement.dataset.app;
+    };
+  }, [app]);
+
+  /** The sheet the content lies on: rounded, lifted a little off the ground. */
+  const sheet =
+    'min-w-0 flex-1 rounded-xl border border-separator bg-surface shadow-[0_1px_2px_rgb(9_30_66/0.06)]';
 
   const chrome = (inner: React.ReactNode, hasMenu = false) => (
-    <div className="flex min-h-screen flex-col bg-surface text-foreground">
+    // The app's ground; the content lies on a rounded sheet on it (see `sheet`).
+    <div className="flex min-h-screen flex-col bg-(--ground) text-foreground">
       {isDemo() && (
         <p
-          className="bg-accent px-3 py-1 text-center text-xs text-accent-foreground"
+          className="bg-(--brand) px-3 py-1 text-center text-xs text-(--brand-foreground)"
           data-testid="demo-banner"
         >
           {t('banner')}
@@ -71,10 +97,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
-  if (keyParam && !byKey.workspace) {
+  if (resolved && !resolved.workspace) {
     return chrome(
-      <main className="min-w-0 flex-1">
-        {byKey.failed ? (
+      <main className={`${sheet} mx-2 mb-2`}>
+        {resolved.failed ? (
           <p
             className="p-12 text-center text-muted"
             data-testid="workspace-not-found"
@@ -89,26 +115,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>,
     );
   }
+  if (!workspaceId && inWiki) {
+    // The wiki lives in a workspace; wait for one, or say there is none.
+    return chrome(
+      <main className={`${sheet} mx-2 mb-2`}>
+        {all.loading ? (
+          <div className="flex justify-center p-12">
+            <Spinner aria-label={t2('loading')} />
+          </div>
+        ) : (
+          <p
+            className="p-12 text-center text-muted"
+            data-testid="workspace-not-found"
+          >
+            {t2('notFound')}
+          </p>
+        )}
+      </main>,
+    );
+  }
   if (!workspaceId) {
-    return chrome(<main className="min-w-0 flex-1">{children}</main>);
+    return chrome(
+      <div className="flex min-h-0 flex-1 px-2 pb-2">
+        <main className={sheet}>{children}</main>
+      </div>,
+    );
   }
   return (
     <WorkspaceProvider
       key={workspaceId}
       workspaceId={workspaceId}
-      initial={byKey.workspace}
+      initial={keyParam ? byKey.workspace : undefined}
     >
       <CreateIssueProvider workspaceId={workspaceId}>
         <CreateProjectProvider workspaceId={workspaceId}>
           {chrome(
-            <div className="flex min-h-0 flex-1">
+            <div className="flex min-h-0 flex-1 px-2 pb-2">
               {inProject && (
-                <aside className="hidden w-64 shrink-0 border-r border-border md:block">
+                <aside className="sticky top-0 hidden w-60 shrink-0 self-start md:block md:h-[calc(100dvh-3.75rem)]">
                   <SideNav />
                 </aside>
               )}
               {inWikiSpace && (
-                <aside className="sticky top-0 hidden max-h-dvh w-72 shrink-0 self-start border-r border-border md:block md:h-[calc(100dvh-4.5rem)]">
+                <aside className="sticky top-0 hidden max-h-dvh w-72 shrink-0 self-start md:block md:h-[calc(100dvh-3.75rem)]">
                   <WikiSidebar />
                 </aside>
               )}
@@ -130,7 +179,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Drawer.Content>
                 </Drawer.Backdrop>
               </Drawer>
-              <main className="min-w-0 flex-1">{children}</main>
+              <main className={sheet}>{children}</main>
             </div>,
             true,
           )}

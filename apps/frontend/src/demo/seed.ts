@@ -43,6 +43,7 @@ export const project: ProjectOut = {
   id: PROJECT,
   name: 'Acme Product',
   role: 'owner',
+  restricted: false,
   created_at: iso(-60),
 };
 
@@ -132,6 +133,7 @@ export const stages: StageOut[] = lists.flatMap((l, li) =>
   STAGES.map(([name, color, done], i) => ({
     id: uid(100 + li * 10 + i),
     list_id: l.id,
+    next: [],
     name,
     color,
     is_completed: done,
@@ -575,10 +577,7 @@ const seeds: Seed[] = [
   },
 ];
 
-const doc = (text: string) => ({
-  type: 'doc',
-  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
-});
+const doc = (text: string) => [{ type: 'p', children: [{ text }] }];
 
 export function seedCards(): CardOut[] {
   return seeds.map((s, i) => {

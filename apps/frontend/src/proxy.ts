@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { buildCsp, newNonce } from './lib/csp';
+import { drawioOrigin } from './lib/drawio';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
 const isDev = process.env.NODE_ENV !== 'production';
@@ -17,7 +18,7 @@ export default function proxy(request: NextRequest) {
   // Every page response gets its own nonce. It travels to the renderer in the request headers
   // (that is where Next looks for it) and to the browser in the response header.
   const nonce = newNonce();
-  const csp = buildCsp(nonce, isDev);
+  const csp = buildCsp(nonce, isDev, drawioOrigin());
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);
   headers.set('Content-Security-Policy', csp);

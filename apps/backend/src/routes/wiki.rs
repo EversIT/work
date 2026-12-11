@@ -55,6 +55,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(put_grant, delete_grant))
         .routes(routes!(list_pages, create_page).layer(DefaultBodyLimit::max(PAGE_BODY_LIMIT)))
         .routes(routes!(trash))
+        .routes(routes!(get_page_by_number))
         .routes(
             routes!(get_page, update_page, delete_page)
                 .layer(DefaultBodyLimit::max(PAGE_BODY_LIMIT)),
@@ -72,7 +73,7 @@ pub fn router() -> OpenApiRouter<AppState> {
 }
 
 fn empty_doc() -> Value {
-    serde_json::json!({"type": "doc", "content": [{"type": "paragraph"}]})
+    serde_json::json!([{"type": "p", "children": [{"text": ""}]}])
 }
 
 fn check_access_type(v: &str) -> ApiResult<()> {
@@ -119,12 +120,18 @@ pub struct WikiSpaceOut {
     pub description: String,
     pub access_type: String,
     pub homepage_id: Option<Uuid>,
+    /// The home page's number in the space, for its address.
+    pub homepage_number: Option<i32>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    /// May the caller change the space's settings and permissions?
+    #[sqlx(default)]
+    pub can_admin: bool,
 }
 
 const SPACE_COLS: &str =
-    "id, workspace_id, key, name, description, access_type, homepage_id, created_at, updated_at";
+    "id, workspace_id, key, name, description, access_type, homepage_id,
+     (SELECT hp.number FROM pages hp WHERE hp.id = homepage_id) AS homepage_number, created_at, updated_at";
 
 /// Wiki spaces of the workspace that the caller can see.
 #[utoipa::path(get, operation_id = "listWikiSpaces", path = "/workspaces/{id}/wiki/spaces", tag = "wiki",
@@ -145,7 +152,12 @@ pub(crate) async fn list_spaces_for(
     let project = require_workspace_role(&s.db, user_id, wid, Role::Viewer).await?;
     let (role, restricted) = require_membership(&s.db, user_id, project, Role::Viewer).await?;
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {SPACE_COLS} FROM wiki_spaces ws
+        "SELECT {SPACE_COLS},
+                ($2 OR ((ws.access_type <> 'public' OR $3) AND EXISTS (
+                    SELECT 1 FROM resource_grants g WHERE g.resource_type = 'wiki_space'
+                       AND g.resource_id = ws.id AND g.user_id = $4
+                       AND g.role IN ('admin','owner')))) AS can_admin
+           FROM wiki_spaces ws
           WHERE ws.workspace_id = $1 AND ws.deleted_at IS NULL
             AND ($2 OR (ws.access_type = 'public' AND NOT $3)
                  OR EXISTS (SELECT 1 FROM resource_grants g WHERE g.resource_type = 'wiki_space'
@@ -229,13 +241,16 @@ async fn create_space(
         sqlx::query("INSERT INTO resource_grants (resource_type, resource_id, user_id, role) VALUES ('wiki_space',$1,$2,'admin')")
             .bind(id).bind(user.id).execute(&mut *tx).await?;
     }
-    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let mut row: WikiSpaceOut = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SPACE_COLS} FROM wiki_spaces WHERE id = $1"
     )))
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    row.can_admin = require_wiki_space_role(&s.db, user.id, id, Role::Admin)
+        .await
+        .is_ok();
     Ok(Json(row))
 }
 
@@ -246,13 +261,14 @@ async fn get_space(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<WikiSpaceOut>> {
-    require_wiki_space_role(&s.db, user.id, id, Role::Viewer).await?;
-    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let scope = require_wiki_space_role(&s.db, user.id, id, Role::Viewer).await?;
+    let mut row: WikiSpaceOut = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {SPACE_COLS} FROM wiki_spaces WHERE id = $1"
     )))
     .bind(id)
     .fetch_one(&s.db)
     .await?;
+    row.can_admin = scope.role >= Role::Admin;
     Ok(Json(row))
 }
 
@@ -280,7 +296,7 @@ async fn update_space(
     } else {
         Role::Member
     };
-    require_wiki_space_role(&s.db, user.id, id, min).await?;
+    let scope = require_wiki_space_role(&s.db, user.id, id, min).await?;
     if let Some(n) = &b.name {
         short(n, 100, "name")?;
     }
@@ -303,7 +319,7 @@ async fn update_space(
         .await?;
         ok.ok_or_else(|| ApiError::BadRequest("homepage_id is not a page of this space".into()))?;
     }
-    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let mut row: WikiSpaceOut = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "UPDATE wiki_spaces SET name = COALESCE($2, name), description = COALESCE($3, description),
                 access_type = COALESCE($4, access_type), homepage_id = COALESCE($5, homepage_id),
                 updated_at = now()
@@ -316,6 +332,7 @@ async fn update_space(
     .bind(b.homepage_id)
     .fetch_one(&s.db)
     .await?;
+    row.can_admin = scope.role >= Role::Admin;
     Ok(Json(row))
 }
 
@@ -431,6 +448,8 @@ async fn insert_page(
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct PageBrief {
     pub id: Uuid,
+    /// The page's number in its space: its address is `/wiki/spaces/{key}/pages/{number}`.
+    pub number: i32,
     pub parent_id: Option<Uuid>,
     pub title: String,
     pub kind: String,
@@ -478,7 +497,7 @@ pub(crate) async fn list_pages_for(
         None => require_wiki_space_role(&s.db, user_id, id, Role::Viewer).await?,
     };
     let rows = sqlx::query_as(
-        "SELECT p.id, p.parent_id, p.title, p.kind, p.position, p.updated_at,
+        "SELECT p.id, p.number, p.parent_id, p.title, p.kind, p.position, p.updated_at,
                 EXISTS (SELECT 1 FROM pages c WHERE c.parent_id = p.id AND c.deleted_at IS NULL) AS has_children,
                 EXISTS (SELECT 1 FROM page_restrictions r WHERE r.page_id = p.id AND r.kind = 'view') AS restricted
            FROM pages p
@@ -502,12 +521,14 @@ pub(crate) async fn list_pages_for(
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct PageRef {
     pub id: Uuid,
+    pub number: i32,
     pub title: String,
 }
 
 #[derive(sqlx::FromRow)]
 struct PageRow {
     id: Uuid,
+    number: i32,
     space_id: Uuid,
     parent_id: Option<Uuid>,
     title: String,
@@ -523,11 +544,13 @@ struct PageRow {
 #[derive(Serialize, ToSchema)]
 pub struct PageOut {
     pub id: Uuid,
+    /// The page's number in its space, for its address.
+    pub number: i32,
     pub space_id: Uuid,
     pub parent_id: Option<Uuid>,
     pub title: String,
     /// The page as a rich-text document.
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub body: Value,
     pub kind: String,
     /// The current version number.
@@ -546,7 +569,7 @@ pub struct PageOut {
 
 async fn page_out(s: &AppState, id: Uuid, scope: WikiScope) -> ApiResult<PageOut> {
     let p: PageRow = sqlx::query_as(
-        "SELECT id, space_id, parent_id, title, body, kind, version, created_by, updated_by, created_at, updated_at
+        "SELECT id, number, space_id, parent_id, title, body, kind, version, created_by, updated_by, created_at, updated_at
            FROM pages WHERE id = $1",
     )
     .bind(id)
@@ -559,7 +582,7 @@ async fn page_out(s: &AppState, id: Uuid, scope: WikiScope) -> ApiResult<PageOut
              SELECT p.parent_id, c.depth + 1 FROM pages p JOIN chain c ON p.id = c.id
               WHERE c.id IS NOT NULL AND c.depth < 200
          )
-         SELECT p.id, p.title FROM chain c JOIN pages p ON p.id = c.id ORDER BY c.depth DESC",
+         SELECT p.id, p.number, p.title FROM chain c JOIN pages p ON p.id = c.id ORDER BY c.depth DESC",
     )
     .bind(id)
     .fetch_all(&s.db)
@@ -571,6 +594,7 @@ async fn page_out(s: &AppState, id: Uuid, scope: WikiScope) -> ApiResult<PageOut
             .await?;
     Ok(PageOut {
         id: p.id,
+        number: p.number,
         space_id: p.space_id,
         parent_id: p.parent_id,
         title: p.title,
@@ -610,7 +634,7 @@ pub struct PageBody {
     /// Without it, the top level of the space.
     pub parent_id: Option<Uuid>,
     /// A rich-text document; an empty page without it.
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub body: Option<Value>,
     /// `page` (default) or `blog`.
     pub kind: Option<String>,
@@ -679,6 +703,24 @@ async fn get_page(
     get_page_for(&s, user.id, id).await.map(Json)
 }
 
+/// A page by its number in the space, as its address names it.
+#[utoipa::path(get, operation_id = "getWikiPageByNumber", path = "/wiki/spaces/{id}/pages/by-number/{number}", tag = "wiki",
+    params(("id" = Uuid, Path), ("number" = i32, Path)), responses((status = 200, body = PageOut), (status = 404)), security(("bearer" = [])))]
+async fn get_page_by_number(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path((space, number)): Path<(Uuid, i32)>,
+) -> ApiResult<Json<PageOut>> {
+    let id: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM pages WHERE space_id = $1 AND number = $2")
+            .bind(space)
+            .bind(number)
+            .fetch_optional(&s.db)
+            .await?;
+    let (id,) = id.ok_or(ApiError::NotFound)?;
+    get_page_for(&s, user.id, id).await.map(Json)
+}
+
 pub(crate) async fn get_page_for(s: &AppState, user_id: Uuid, id: Uuid) -> ApiResult<PageOut> {
     let scope = require_page_role(&s.db, user_id, id, Role::Viewer).await?;
     page_out(s, id, scope).await
@@ -687,7 +729,7 @@ pub(crate) async fn get_page_for(s: &AppState, user_id: Uuid, id: Uuid) -> ApiRe
 #[derive(Deserialize, ToSchema)]
 pub struct PagePatch {
     pub title: Option<String>,
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub body: Option<Value>,
     /// Describes the change; it also starts a new version.
     pub message: Option<String>,
@@ -1067,7 +1109,7 @@ async fn list_versions(
 pub struct VersionOut {
     pub version: i32,
     pub title: String,
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub body: Value,
     pub author_id: Option<Uuid>,
     pub message: String,
@@ -1247,6 +1289,7 @@ pub struct SearchQuery {
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
 pub struct SearchHit {
     pub id: Uuid,
+    pub number: i32,
     pub space_id: Uuid,
     pub title: String,
     /// A short excerpt around the match, plain text.
@@ -1303,7 +1346,7 @@ pub(crate) async fn search_for(
     // Candidates from the spaces the caller can open; page restrictions are checked one by one
     // below, so a few more are fetched than shown.
     let candidates: Vec<SearchHit> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT p.id, p.space_id, p.title, p.updated_at, {excerpt} AS excerpt
+        "SELECT p.id, p.number, p.space_id, p.title, p.updated_at, {excerpt} AS excerpt
            FROM pages p JOIN wiki_spaces ws ON ws.id = p.space_id
           WHERE ws.workspace_id = $1 AND ws.deleted_at IS NULL AND p.deleted_at IS NULL
             AND ($3::uuid IS NULL OR p.space_id = $3)
@@ -1419,13 +1462,13 @@ mod tests {
     #[test]
     fn page_bodies_use_the_page_bounds() {
         let many: Vec<Value> = (0..6000)
-            .map(|i| serde_json::json!({"type": "paragraph", "content": [{"type": "text", "text": format!("line {i}")}]}))
+            .map(|i| serde_json::json!({"type": "p", "children": [{"text": format!("line {i}")}]}))
             .collect();
-        let doc = serde_json::json!({"type": "doc", "content": many});
+        let doc = serde_json::Value::Array(many);
         let text = page_body(&doc).unwrap();
         assert!(text.starts_with("line 0\n\nline 1"));
         assert!(
-            page_body(&serde_json::json!({"type": "doc", "content": [{"type": "script"}]}))
+            page_body(&serde_json::json!([{"type": "script", "children": [{"text": ""}]}]))
                 .is_err()
         );
     }

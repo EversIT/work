@@ -7,8 +7,12 @@ import { useTranslations } from 'next-intl';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { acceptInvite } from '../../api/generated/projects/projects';
-import { getWorkspace } from '../../api/generated/workspaces/workspaces';
+import {
+  getWorkspace,
+  listWorkspaces,
+} from '../../api/generated/workspaces/workspaces';
 import { body, errorKind } from '../../lib/api';
+import { rememberWorkspace } from '../../lib/current-workspace';
 
 export function InvitePage() {
   const t = useTranslations('project');
@@ -48,6 +52,13 @@ export function InvitePage() {
                 await qc.invalidateQueries();
                 // An invitation to one project opens that project, not the workspace.
                 let to = routes.home();
+                // A guest of one wiki space lands in that space.
+                if (res.status === 200 && res.data.space_key) {
+                  if (res.data.workspace_id)
+                    rememberWorkspace(res.data.workspace_id);
+                  router.replace(routes.wikiSpace(res.data.space_key));
+                  return;
+                }
                 if (
                   res.status === 200 &&
                   res.data.workspace_id &&
@@ -56,6 +67,12 @@ export function InvitePage() {
                   const ws = body(await getWorkspace(res.data.workspace_id));
                   if (ws)
                     to = routes.project(ws.key_prefix, res.data.list_slug);
+                } else if (res.status === 200) {
+                  // An invitation to the whole team opens its (first) workspace.
+                  const first = body(
+                    await listWorkspaces(res.data.project_id),
+                  )?.[0];
+                  if (first) to = routes.workspace(first.key_prefix);
                 }
                 router.replace(to);
               } catch (e) {

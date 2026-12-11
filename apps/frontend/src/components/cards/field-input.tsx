@@ -2,11 +2,14 @@
 
 import { isEmptyDoc } from '../../lib/rich';
 import { RichEditor } from '../rich/lazy';
+import { usePeople } from '../rich/use-people';
 import { Checkbox, Input, Label, TextField } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import type { FieldOut } from '../../api/generated/model';
 import { asStrings } from '../../lib/cards';
 import { fullName, toDateInput, toDateTimeInput } from '../../lib/format';
+import { UserAvatar } from '../shell/user-avatar';
+import { InlinePicker } from '../ui/inline-picker';
 import {
   MultiCheck,
   SimpleSelect,
@@ -34,16 +37,20 @@ export function FieldInput({
   members,
   label,
   hideLabel,
+  inline,
 }: {
   field: FieldOut;
   value: unknown;
   onChange: (v: unknown) => void;
   members: Member[];
+  /** In the details column: values as text that turns into a search field (Jira's style). */
+  inline?: boolean;
   label?: string;
   /** Label only for screen readers (the caller draws its own, e.g. in a table-like row). */
   hideLabel?: boolean;
 }) {
   const t = useTranslations('cards');
+  const people = usePeople();
   const name = label ?? field.name;
   switch (field.type) {
     case 'text':
@@ -73,6 +80,7 @@ export function FieldInput({
             label={name}
             value={value}
             testId={`rich-${field.slug}`}
+            people={people}
             onChange={(doc) => onChange(isEmptyDoc(doc) ? null : doc)}
           />
         </div>
@@ -141,6 +149,24 @@ export function FieldInput({
     case 'dropdown':
     case 'label': {
       const options = itemsOf(field).map((i) => ({ value: i, label: i }));
+      if (inline)
+        return (
+          <InlinePicker
+            label={name}
+            value={asStrings(value)}
+            multiple={field.multiple || field.type === 'label'}
+            options={options}
+            onChange={(v) =>
+              onChange(
+                v.length === 0
+                  ? null
+                  : field.multiple || field.type === 'label'
+                    ? v
+                    : v[0],
+              )
+            }
+          />
+        );
       return field.multiple ? (
         <MultiCheck
           hideLabel={hideLabel}
@@ -165,7 +191,21 @@ export function FieldInput({
       const options = members.map((m) => ({
         value: m.user_id,
         label: fullName(m),
+        lead: <UserAvatar user={m} size="sm" />,
       }));
+      if (inline)
+        return (
+          <InlinePicker
+            label={name}
+            value={asStrings(value)}
+            multiple={field.multiple}
+            options={options}
+            empty={field.is_assignee ? t('unassigned') : undefined}
+            onChange={(v) =>
+              onChange(v.length === 0 ? null : field.multiple ? v : v[0])
+            }
+          />
+        );
       return field.multiple ? (
         <MultiCheck
           hideLabel={hideLabel}

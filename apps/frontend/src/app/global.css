@@ -1,5 +1,34 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
+@import './editor-ui.css';
+
+/*
+ * The editor's parts come from Plate UI (shadcn style). Their colours are named the shadcn way
+ * with a `pl-` prefix (HeroUI has its own `accent` and `muted`) and taken from the HeroUI theme,
+ * so they follow light and dark mode.
+ */
+:root {
+  /* Menus and tooltips of the editor stay above HeroUI's dialogs (`--z-index-overlay`). */
+  --z-editor-popup: calc(var(--z-index-overlay, 100000) + 10);
+}
+
+@theme inline {
+  --color-pl-popover: var(--overlay);
+  --color-pl-popover-foreground: var(--overlay-foreground);
+  --color-pl-muted: var(--default);
+  --color-pl-muted-foreground: var(--muted);
+  --color-pl-accent: var(--default);
+  --color-pl-accent-foreground: var(--foreground);
+  --color-pl-primary: var(--foreground);
+  --color-pl-primary-foreground: var(--background);
+  --color-pl-secondary: var(--default);
+  --color-pl-secondary-foreground: var(--default-foreground);
+  --color-pl-destructive: var(--danger);
+  --color-pl-brand: var(--accent);
+  --color-pl-input: var(--field-border);
+  --color-pl-ring: var(--focus);
+  --color-pl-highlight: var(--warning-soft);
+}
 
 /*
  * Jira-like look on top of the HeroUI v3 theme: compact density, square-ish corners, Atlassian
@@ -27,6 +56,10 @@
   --accent-soft: #e9f2ff;
   --accent-soft-hover: #cfe1fd;
   --accent-soft-foreground: #0055cc;
+  /* The product's own blue: logo, banner, info boxes. Unlike --accent it stays blue in the wiki. */
+  --brand: #0c66e4;
+  --brand-foreground: #ffffff;
+  --brand-soft: #e9f2ff;
 
   --danger: #c9372c;
   --success: #1f845a;
@@ -42,6 +75,9 @@
   --field-border-focus: #0c66e4;
   --field-foreground: #172b4d;
   --field-placeholder: #758195;
+
+  /* The app's ground, below the sheet the content lies on. */
+  --ground: #f1f2f4;
 }
 
 /* Dark theme (Jira Cloud's dark palette); next-themes sets the `dark` class and `data-theme`. */
@@ -67,6 +103,9 @@
   --accent-soft: #1c2b41;
   --accent-soft-hover: #09326c;
   --accent-soft-foreground: #85b8ff;
+  --brand: #579dff;
+  --brand-foreground: #101214;
+  --brand-soft: #1c2b41;
 
   --danger: #f87168;
   --success: #4bce97;
@@ -81,6 +120,52 @@
   --field-border-focus: #579dff;
   --field-foreground: #b6c2cf;
   --field-placeholder: #8c9bab;
+
+  --ground: #161a1d;
+}
+
+/* Each app has its colour (its mark in the app switcher, see `lib/apps.ts`): Home violet, the wiki
+   green; projects keep the blue. */
+:root[data-app='home'] {
+  --accent: #6e5dc6;
+  --accent-hover: #5e4db2;
+  --accent-foreground: #ffffff;
+  --accent-soft: #f3f0ff;
+  --accent-soft-hover: #dfd8fd;
+  --accent-soft-foreground: #5e4db2;
+  --field-border-focus: #6e5dc6;
+}
+
+:root.dark[data-app='home'],
+:root[data-theme='dark'][data-app='home'] {
+  --accent: #9f8fef;
+  --accent-hover: #b8acf6;
+  --accent-foreground: #101214;
+  --accent-soft: #2b273f;
+  --accent-soft-hover: #352c63;
+  --accent-soft-foreground: #b8acf6;
+  --field-border-focus: #9f8fef;
+}
+
+:root[data-app='wiki'] {
+  --accent: #1f845a;
+  --accent-hover: #216e4e;
+  --accent-foreground: #ffffff;
+  --accent-soft: #dcfff1;
+  --accent-soft-hover: #baf3db;
+  --accent-soft-foreground: #216e4e;
+  --field-border-focus: #1f845a;
+}
+
+:root.dark[data-app='wiki'],
+:root[data-theme='dark'][data-app='wiki'] {
+  --accent: #4bce97;
+  --accent-hover: #7ee2b8;
+  --accent-foreground: #101214;
+  --accent-soft: #1c3329;
+  --accent-soft-hover: #164b35;
+  --accent-soft-foreground: #7ee2b8;
+  --field-border-focus: #4bce97;
 }
 
 html {
@@ -190,159 +275,413 @@ body {
 }
 
 /*
- * Rich-text nodes inside the editor (the read-only view styles them with utility classes in
- * `rich-view.tsx`). The editor renders them through ProseMirror, so they need plain selectors.
+ * Document typography in the style of Plate / shadcn: calm, roomy, clearly tiered headings.
+ * Shared by the editor (Plate's content, `.rich-prose`) and the read-only view (`rich-view.tsx`), so a
+ * document looks the same while it is written and after it is saved.
  */
-.ProseMirror table {
-  border-collapse: collapse;
-  margin: 0.5rem 0;
-  min-width: 100%;
-  table-layout: fixed;
+.rich-prose {
+  color: var(--foreground);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
-.ProseMirror th,
-.ProseMirror td {
+.rich-prose > * + * {
+  margin-top: 0.6em;
+}
+.rich-prose
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    .rich-h1,
+    .rich-h2,
+    .rich-h3,
+    .rich-h4,
+    .rich-h5,
+    .rich-h6
+  ) {
+  color: var(--foreground);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+.rich-prose
+  > :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    .rich-h1,
+    .rich-h2,
+    .rich-h3,
+    .rich-h4,
+    .rich-h5,
+    .rich-h6
+  ) {
+  margin-top: 1.4em;
+}
+.rich-prose > :first-child {
+  margin-top: 0;
+}
+/* A page's editor wraps each block (for its drag handle): the spacing follows the block inside, so
+   headings keep their room and the items of a list stay together, as in the read view. */
+.rich-prose
+  > :not(:first-child):has(
+    > .slate-blockWrapper > :is(h1, h2, h3, h4, h5, h6)
+  ) {
+  margin-top: 0;
+}
+.rich-prose
+  > :not(:first-child)
+  > .slate-blockWrapper
+  > :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 1.4em;
+}
+.rich-prose
+  > :is([data-list], :has(li, [role='listitem']))
+  + :is([data-list], :has(li, [role='listitem'])) {
+  margin-top: 0.2em;
+}
+.rich-prose :is(h1, .rich-h1) {
+  font-size: 1.75em;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.rich-prose :is(h2, .rich-h2) {
+  font-size: 1.4em;
+}
+.rich-prose :is(h3, .rich-h3) {
+  font-size: 1.2em;
+}
+.rich-prose :is(h4, .rich-h4) {
+  font-size: 1.05em;
+}
+.rich-prose :is(h5, h6, .rich-h5, .rich-h6) {
+  color: var(--muted);
+  font-size: 1em;
+}
+/* The read view puts each heading one level below the page title (an `h1` of the document is an
+   `h2` there); its look follows the document's level, which the class names, as in the editor. */
+.rich-prose .rich-h1.rich-h1 {
+  font-size: 1.75em;
+}
+.rich-prose .rich-h2.rich-h2 {
+  font-size: 1.4em;
+}
+.rich-prose .rich-h3.rich-h3 {
+  font-size: 1.2em;
+}
+.rich-prose .rich-h4.rich-h4 {
+  color: var(--foreground);
+  font-size: 1.05em;
+}
+.rich-prose p {
+  min-height: 1.7em;
+}
+.rich-prose :is(ul, ol):not([data-type='taskList']) {
+  padding-left: 1.5em;
+}
+.rich-prose ul:not([data-type='taskList']) {
+  list-style: disc;
+}
+.rich-prose ol {
+  list-style: decimal;
+}
+.rich-prose li + li {
+  margin-top: 0.2em;
+}
+.rich-prose li::marker {
+  color: var(--muted);
+}
+.rich-prose blockquote {
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+  font-style: italic;
+  padding-left: 1.25em;
+}
+.rich-prose pre {
+  background: var(--surface-secondary);
   border: 1px solid var(--separator);
-  padding: 0.25rem 0.5rem;
-  position: relative;
+  border-radius: 0.5rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  line-height: 1.6;
+  overflow-x: auto;
+  padding: 0.9em 1.1em;
+}
+.rich-prose :not(pre) > code {
+  background: var(--surface-tertiary);
+  border-radius: 0.375rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  padding: 0.15em 0.35em;
+}
+.rich-prose a {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--accent) 40%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms;
+}
+.rich-prose a:hover {
+  text-decoration-color: var(--accent);
+}
+.rich-prose hr {
+  background: var(--separator);
+  border: 0;
+  border-radius: 1px;
+  height: 2px;
+  margin: 0;
+}
+/* Jumps from the page outline leave some air above the heading. */
+.rich-prose :is(.rich-h1, .rich-h2, .rich-h3, .rich-h4, .rich-h5, .rich-h6) {
+  scroll-margin-top: 1.5rem;
+}
+.rich-prose .rich-hr {
+  padding: 0.75em 0;
+}
+/*
+ * draw.io diagrams follow the theme: saved with dark lines on a transparent background, they are
+ * turned around in dark mode (dark lines become light, white fills dark; the hue of a colour stays).
+ */
+:is(.dark, [data-theme='dark']) .rich-diagram {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+/* Tables, the same in the editor and the read view. */
+.rich-prose .rich-table {
+  padding: 0.25em 0;
+}
+.rich-prose .rich-table table {
+  /* Separate borders: only then can the corners be round. */
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  --table-radius: 10px;
+}
+.rich-prose .rich-table table[data-auto-cols] :is(td, th) {
+  max-width: none !important;
+  min-width: 0 !important;
+}
+.rich-prose .rich-table:not(.slate-table) :is(td, th) {
+  /* As the editor draws them: every cell its right and bottom line, the outer ones the rest. */
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
   vertical-align: top;
 }
-.ProseMirror th {
-  background-color: var(--surface-secondary);
-  font-weight: 600;
-  text-align: left;
-}
-.ProseMirror .selectedCell::after {
-  background-color: var(--accent-soft);
-  content: '';
-  inset: 0;
-  opacity: 0.6;
-  pointer-events: none;
-  position: absolute;
-}
-.ProseMirror ul[data-type='taskList'] {
-  list-style: none;
-  padding-left: 0.25rem;
-}
-.ProseMirror ul[data-type='taskList'] li {
-  align-items: flex-start;
-  display: flex;
-  gap: 0.5rem;
-}
-.ProseMirror ul[data-type='taskList'] li > label {
-  margin-top: 0.15rem;
-}
-.ProseMirror ul[data-type='taskList'] li > div {
-  flex: 1;
-  min-width: 0;
-}
-.ProseMirror .rich-panel {
-  background-color: var(--accent-soft);
-  border-left: 4px solid var(--accent);
-  border-radius: 0.375rem;
-  margin: 0.5rem 0;
-  padding: 0.5rem 0.75rem;
-}
-.ProseMirror .rich-panel[data-panel='note'] {
-  background-color: var(--surface-secondary);
-  border-left-color: var(--border);
-}
-.ProseMirror .rich-panel[data-panel='tip'],
-.ProseMirror .rich-panel[data-panel='success'] {
-  background-color: var(--success-soft);
-  border-left-color: var(--success);
-}
-.ProseMirror .rich-panel[data-panel='warning'] {
-  background-color: var(--warning-soft);
-  border-left-color: var(--warning);
-}
-.ProseMirror .rich-panel[data-panel='error'] {
-  background-color: var(--danger-soft);
-  border-left-color: var(--danger);
-}
-.ProseMirror .rich-expand {
-  border: 1px solid var(--separator);
-  border-radius: 0.375rem;
-  margin: 0.5rem 0;
-  padding: 0.5rem 0.75rem;
-}
-.ProseMirror .rich-expand::before {
-  color: var(--muted);
-  content: '▸ ' attr(data-title);
-  display: block;
-  font-weight: 500;
-  margin-bottom: 0.25rem;
-}
-.ProseMirror .rich-status {
-  background-color: var(--surface-tertiary);
-  border-radius: 0.25rem;
-  font-size: 0.8em;
-  font-weight: 600;
-  padding: 0 0.25rem;
-}
-.ProseMirror .rich-status[data-color='blue'],
-.ProseMirror .rich-status[data-color='purple'] {
-  background-color: var(--accent-soft);
-  color: var(--accent);
-}
-.ProseMirror .rich-status[data-color='green'] {
-  background-color: var(--success-soft);
-  color: var(--success);
-}
-.ProseMirror .rich-status[data-color='yellow'] {
-  background-color: var(--warning-soft);
-  color: var(--warning);
-}
-.ProseMirror .rich-status[data-color='red'] {
-  background-color: var(--danger-soft);
-  color: var(--danger);
-}
-.ProseMirror .rich-mention {
-  background-color: var(--accent-soft);
-  border-radius: 0.25rem;
-  color: var(--accent);
-  padding: 0 0.25rem;
-}
-.ProseMirror .rich-date {
-  background-color: var(--surface-tertiary);
-  border-radius: 0.25rem;
-  padding: 0 0.25rem;
-}
-.ProseMirror .rich-image {
-  border-radius: 0.375rem;
-  display: block;
-  height: auto;
-  margin: 0.5rem 0;
-  max-width: 100%;
-}
-/* Holds the place while the bytes load. */
-.ProseMirror .rich-image:not([src]) {
+.rich-prose .rich-table:not(.slate-table) th {
   background: var(--surface-secondary);
-  min-height: 2rem;
-  min-width: 4rem;
+  font-weight: 600;
 }
-.ProseMirror .rich-image.ProseMirror-selectednode,
-.ProseMirror .rich-macro.ProseMirror-selectednode {
-  outline: 2px solid var(--accent);
+.rich-prose .rich-table:not(.slate-table) tr > :first-child {
+  border-left: 1px solid var(--border);
 }
-.ProseMirror .rich-macro {
-  border: 1px dashed var(--separator);
-  border-radius: 0.375rem;
+.rich-prose
+  .rich-table:not(.slate-table)
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > * {
+  border-top: 1px solid var(--border);
+}
+/*
+ * Round corners: the corner cells, and in the editor the line drawn over them (`::before`); there a
+ * row starts with a narrow control cell, so the first cell is the first `.slate-td`/`.slate-th`.
+ */
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :first-child,
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :first-child::before,
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :nth-child(1 of .slate-td, .slate-th),
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :nth-child(1 of .slate-td, .slate-th)::before {
+  border-top-left-radius: var(--table-radius);
+}
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :last-child,
+.rich-prose
+  .rich-table
+  :is(thead, tbody):not(thead ~ tbody)
+  > tr:first-child
+  > :last-child::before {
+  border-top-right-radius: var(--table-radius);
+}
+.rich-prose .rich-table tbody:last-of-type > tr:last-child > :first-child,
+.rich-prose
+  .rich-table
+  tbody:last-of-type
+  > tr:last-child
+  > :first-child::before,
+.rich-prose
+  .rich-table
+  tbody:last-of-type
+  > tr:last-child
+  > :nth-child(1 of .slate-td, .slate-th),
+.rich-prose
+  .rich-table
+  tbody:last-of-type
+  > tr:last-child
+  > :nth-child(1 of .slate-td, .slate-th)::before {
+  border-bottom-left-radius: var(--table-radius);
+}
+.rich-prose .rich-table tbody:last-of-type > tr:last-child > :last-child,
+.rich-prose
+  .rich-table
+  tbody:last-of-type
+  > tr:last-child
+  > :last-child::before {
+  border-bottom-right-radius: var(--table-radius);
+}
+/*
+ * In the editor the column handles reach a few pixels past the last column: room for them, so a
+ * table that fits gets no scroll bar, and a thin, quiet one for a table that is really wider.
+ */
+.rich-prose .slate-table.rich-table {
+  margin-right: -8px;
+  padding-right: 8px;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--separator) transparent;
+}
+/* Code colours (highlight.js classes), shared by the editor and the read view. */
+.rich-prose .hljs-keyword,
+.rich-prose .hljs-doctag,
+.rich-prose .hljs-template-tag,
+.rich-prose .hljs-template-variable,
+.rich-prose .hljs-type {
+  color: #d73a49;
+}
+.rich-prose
+  :is(
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-literal,
+    .hljs-meta,
+    .hljs-number,
+    .hljs-operator,
+    .hljs-selector-attr,
+    .hljs-selector-class,
+    .hljs-selector-id,
+    .hljs-variable
+  ) {
+  color: #005cc5;
+}
+.rich-prose :is(.hljs-built_in, .hljs-symbol) {
+  color: #e36209;
+}
+.rich-prose :is(.hljs-comment, .hljs-code, .hljs-formula) {
+  color: #6a737d;
+}
+.rich-prose
+  :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+  color: #22863a;
+}
+.rich-prose :is(.hljs-regexp, .hljs-string) {
+  color: #032f62;
+}
+.rich-prose :is(.hljs-title, .hljs-section) {
+  color: #6f42c1;
+}
+:is(.dark, [data-theme='dark'])
+  .rich-prose
+  :is(
+    .hljs-keyword,
+    .hljs-doctag,
+    .hljs-template-tag,
+    .hljs-template-variable,
+    .hljs-type
+  ) {
+  color: #ee6960;
+}
+:is(.dark, [data-theme='dark'])
+  .rich-prose
+  :is(
+    .hljs-attr,
+    .hljs-attribute,
+    .hljs-literal,
+    .hljs-meta,
+    .hljs-number,
+    .hljs-operator,
+    .hljs-selector-attr,
+    .hljs-selector-class,
+    .hljs-selector-id,
+    .hljs-variable
+  ) {
+  color: #6596cf;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-built_in, .hljs-symbol) {
+  color: #c3854e;
+}
+:is(.dark, [data-theme='dark'])
+  .rich-prose
+  :is(.hljs-name, .hljs-quote, .hljs-selector-tag, .hljs-selector-pseudo) {
+  color: #36a84f;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-regexp, .hljs-string) {
+  color: #3593ff;
+}
+:is(.dark, [data-theme='dark']) .rich-prose :is(.hljs-title, .hljs-section) {
+  color: #a77bfa;
+}
+.rich-prose mark {
+  border-radius: 0.2em;
+  color: inherit;
+  padding: 0.05em 0.15em;
+}
+.rich-prose ul[data-type='taskList'] li[data-checked='true'] > div {
   color: var(--muted);
-  font-size: 0.75rem;
-  margin: 0.5rem 0;
-  padding: 0.5rem 0.75rem;
+  text-decoration: line-through;
 }
-
+.rich-prose input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+/* A code block of the read-only view sits in a figure (with its language), which draws the frame. */
+.rich-prose figure pre {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+.rich-prose figure figcaption + pre {
+  margin-top: 0;
+}
+/* Somebody tagged with @: a small pill, as in Plate. */
+.rich-prose .rich-mention {
+  background: var(--accent-soft);
+  border-radius: 0.375rem;
+  color: var(--accent-soft-foreground);
+  font-weight: 500;
+  padding: 0.1em 0.35em;
+  white-space: nowrap;
+}
 /* Other people's carets and selections in a shared editor (colour set per person inline). */
-.ProseMirror .collaboration-carets__caret {
+.collaboration-carets__caret {
   border-left: 2px solid;
   margin-left: -1px;
-  margin-right: -1px;
   pointer-events: none;
-  position: relative;
-  word-break: normal;
 }
-.ProseMirror .collaboration-carets__label {
+.collaboration-carets__label {
   border-radius: 3px 3px 3px 0;
   color: #fff;
   font-size: 0.7rem;
@@ -356,32 +695,6 @@ body {
   user-select: none;
   white-space: nowrap;
 }
-.ProseMirror .collaboration-carets__label::after {
+.collaboration-carets__label::after {
   content: attr(data-name);
-}
-
-/* The list of people offered after typing @ in an editor. */
-.rich-suggest {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.375rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
-  display: flex;
-  flex-direction: column;
-  max-width: 18rem;
-  min-width: 12rem;
-  padding: 0.25rem;
-  position: absolute;
-  z-index: 60;
-}
-.rich-suggest-item {
-  border-radius: 0.25rem;
-  font-size: 0.875rem;
-  padding: 0.35rem 0.5rem;
-  text-align: left;
-}
-.rich-suggest-item:hover,
-.rich-suggest-item.is-active {
-  background: var(--accent-soft);
-  color: var(--accent);
 }

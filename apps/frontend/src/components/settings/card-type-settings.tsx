@@ -20,6 +20,7 @@ import { useCardTypes } from '../../lib/hooks';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
 import { Panel } from '../ui/settings';
+import { confirmAction } from '../ui/confirm-bar';
 
 const FIELD_TYPES = [
   'text',
@@ -101,7 +102,8 @@ export function CardTypeSettings({ workspaceId }: { workspaceId: string }) {
                 variant="ghost"
                 aria-label={t('deleteCardType')}
                 onPress={async () => {
-                  if (!window.confirm(t('confirmDeleteCardType'))) return;
+                  if (!(await confirmAction(t('confirmDeleteCardType'))))
+                    return;
                   try {
                     await delType.mutateAsync({ id: ct.id });
                     await refresh();
@@ -166,7 +168,8 @@ export function CardTypeSettings({ workspaceId }: { workspaceId: string }) {
                       variant="ghost"
                       aria-label={t('deleteField')}
                       onPress={async () => {
-                        if (!window.confirm(t('confirmDeleteField'))) return;
+                        if (!(await confirmAction(t('confirmDeleteField'))))
+                          return;
                         try {
                           await delField.mutateAsync({ id: f.id });
                           await refresh();

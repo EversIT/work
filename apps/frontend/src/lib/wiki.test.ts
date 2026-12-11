@@ -7,14 +7,11 @@ import {
   suggestKey,
 } from './wiki';
 
-const p = (text: string) => ({
-  type: 'paragraph',
-  content: [{ type: 'text', text }],
-});
-const doc = (...texts: string[]) => ({ type: 'doc', content: texts.map(p) });
+const p = (text: string) => ({ type: 'p', children: [{ text }] });
+const doc = (...texts: string[]) => texts.map(p);
 const ops = (before: unknown, after: unknown) =>
   diffBlocks(before, after).map(
-    (c) => `${c.op[0]}:${c.node.content?.[0]?.text ?? ''}`,
+    (c) => `${c.op[0]}:${(c.node.children[0] as { text?: string }).text ?? ''}`,
   );
 
 describe('diffBlocks', () => {
@@ -42,15 +39,7 @@ describe('diffBlocks', () => {
   });
 
   it('notices formatting changes too', () => {
-    const bold = {
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          content: [{ type: 'text', text: 'a', marks: [{ type: 'bold' }] }],
-        },
-      ],
-    };
+    const bold = [{ type: 'p', children: [{ text: 'a', bold: true }] }];
     expect(diffStats(diffBlocks(doc('a'), bold))).toEqual({
       added: 1,
       removed: 1,
@@ -79,18 +68,11 @@ describe('space keys', () => {
 describe('headings', () => {
   it('lists the headings of a page for its outline', () => {
     expect(
-      headings({
-        type: 'doc',
-        content: [
-          {
-            type: 'heading',
-            attrs: { level: 2 },
-            content: [{ type: 'text', text: 'Setup' }],
-          },
-          p('text'),
-          { type: 'heading', attrs: { level: 3 } },
-        ],
-      }),
+      headings([
+        { type: 'h2', children: [{ text: 'Setup' }] },
+        p('text'),
+        { type: 'h3', children: [{ text: '' }] },
+      ]),
     ).toEqual([{ level: 2, text: 'Setup' }]);
   });
 });

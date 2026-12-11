@@ -795,7 +795,7 @@ mod tests {
         let p = data_patch(a.as_object().unwrap(), Some("title"), Some("description")).unwrap();
         assert_eq!(p["title"], "Fix it");
         assert_eq!(p["priority"], "High");
-        assert_eq!(p["description"]["type"], "doc");
+        assert_eq!(p["description"][0]["type"], "p");
         let no_title = data_patch(a.as_object().unwrap(), None, Some("d"));
         assert!(no_title.is_err());
         let bad = json!({"fields": [1]});

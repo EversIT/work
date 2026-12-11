@@ -297,7 +297,7 @@ async fn editors_converge_content_never_doubles_and_roles_are_enforced(db: PgPoo
 }
 
 fn doc_json(text: &str) -> Value {
-    json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
+    json!([{"type": "p", "children": [{"text": text}]}])
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -335,10 +335,10 @@ async fn rich_text_is_validated_and_outside_writes_end_the_session(db: PgPool) {
     );
 
     // Anything active or unknown is refused, in fields and in comments.
-    let evil = json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "x", "marks": [{"type": "link", "attrs": {"href": "javascript:alert(1)"}}]}]}]});
+    let evil = json!([{"type": "p", "children": [{"text": ""}, {"type": "a", "url": "javascript:alert(1)", "children": [{"text": "x"}]}, {"text": ""}]}]);
     let (st, body) = patch(&f.owner, json!({"data": {"description": evil.clone()}})).await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
-    let script = json!({"type": "doc", "content": [{"type": "script"}]});
+    let script = json!([{"type": "script", "children": [{"text": ""}]}]);
     assert_eq!(
         patch(&f.owner, json!({"data": {"description": script.clone()}}))
             .await
@@ -500,4 +500,60 @@ async fn editors_see_each_other_but_cannot_pose_as_someone_else(db: PgPool) {
         StatusCode::BAD_REQUEST
     );
     assert!(events.try_recv().is_err(), "nothing refused was relayed");
+}
+
+/// Documents of the earlier editor are converted once at start, and live sessions (which hold the
+/// earlier structure) are dropped.
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn earlier_documents_are_converted_once(db: PgPool) {
+    let f = fixture(db.clone()).await;
+    let card: Uuid = f.card.parse().unwrap();
+    let old = json!({"type": "doc", "content": [
+        {"type": "heading", "attrs": {"level": 2}, "content": [{"type": "text", "text": "Plan"}]},
+        {"type": "bulletList", "content": [{"type": "listItem", "content": [
+            {"type": "paragraph", "content": [{"type": "text", "text": "first"}]}
+        ]}]}
+    ]});
+    sqlx::query("UPDATE cards SET data = data || jsonb_build_object('description', $2::jsonb) WHERE id = $1")
+        .bind(card)
+        .bind(&old)
+        .execute(&db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO collab_docs (card_id, slug, state) VALUES ($1, 'description', '\\x00')",
+    )
+    .bind(card)
+    .execute(&db)
+    .await
+    .unwrap();
+
+    crate::domain::data_migrations::run(&db).await.unwrap();
+    let got =
+        f.c.ok("GET", &format!("/cards/{}", f.card), &f.owner, None)
+            .await;
+    let want = json!([
+        {"type": "h2", "children": [{"text": "Plan"}]},
+        {"type": "p", "listStyleType": "disc", "indent": 1, "children": [{"text": "first"}]}
+    ]);
+    assert_eq!(got["data"]["description"], want);
+    let (sessions,): (i64,) = sqlx::query_as("SELECT count(*) FROM collab_docs")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(sessions, 0);
+
+    // It runs once: a document written later in the old form (by nobody) would stay as it is.
+    sqlx::query("UPDATE cards SET data = data || jsonb_build_object('description', $2::jsonb) WHERE id = $1")
+        .bind(card)
+        .bind(&old)
+        .execute(&db)
+        .await
+        .unwrap();
+    crate::domain::data_migrations::run(&db).await.unwrap();
+    let got =
+        f.c.ok("GET", &format!("/cards/{}", f.card), &f.owner, None)
+            .await;
+    assert_eq!(got["data"]["description"]["type"], "doc");
 }

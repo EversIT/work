@@ -13,6 +13,7 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { deviceLabel } from '../../lib/device';
 import { formatDate } from '../../lib/format';
 import { Panel } from '../ui/settings';
+import { confirmAction } from '../ui/confirm-bar';
 
 /** Where the account is signed in right now, with a way to end each sign-in. */
 export function SessionSettings() {
@@ -45,8 +46,8 @@ export function SessionSettings() {
           size="sm"
           variant="secondary"
           isDisabled={others.length === 0}
-          onPress={() => {
-            if (!window.confirm(t('confirmOthers'))) return;
+          onPress={async () => {
+            if (!(await confirmAction(t('confirmOthers')))) return;
             void run(() => revokeOthers.mutateAsync());
           }}
           data-testid="revoke-other-sessions"
@@ -55,7 +56,7 @@ export function SessionSettings() {
         </Button>
       </Panel.Header>
       <Panel.Content>
-        <ul className="divide-y divide-border" data-testid="session-list">
+        <ul className="divide-y divide-separator" data-testid="session-list">
           {sessions.map((s) => (
             <li key={s.id} className="flex items-center gap-3 py-2 text-sm">
               <div className="min-w-0 flex-1">

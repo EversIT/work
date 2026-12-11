@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMPTY_DOC,
-  dropUnsafeLinks,
+  cleanDoc,
   isEmptyDoc,
   isIsoDate,
   isUuid,
   looksLikeMarkdown,
+  mentionedIds,
   plainText,
   safeHref,
+  sameDoc,
   toDoc,
   toHexColor,
 } from './rich';
+
+const UID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
 describe('safeHref', () => {
   it('accepts http(s) and mailto only', () => {
@@ -37,20 +41,25 @@ describe('safeHref', () => {
 
 describe('toDoc', () => {
   it('turns plain text from before the editor into paragraphs', () => {
-    expect(toDoc('one\ntwo')).toEqual({
-      type: 'doc',
-      content: [
-        { type: 'paragraph', content: [{ type: 'text', text: 'one' }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'two' }] },
-      ],
-    });
-    expect(toDoc('a\n\nb').content).toHaveLength(3);
+    expect(toDoc('one\ntwo')).toEqual([
+      { type: 'p', children: [{ text: 'one' }] },
+      { type: 'p', children: [{ text: 'two' }] },
+    ]);
+    expect(toDoc('a\n\nb')).toHaveLength(3);
   });
 
   it('keeps documents and survives anything else', () => {
-    const doc = { type: 'doc', content: [{ type: 'paragraph' }] };
+    const doc = [{ type: 'p', children: [{ text: 'x' }] }];
     expect(toDoc(doc)).toBe(doc);
-    for (const v of [null, undefined, '', 5, [], { type: 'paragraph' }])
+    for (const v of [
+      null,
+      undefined,
+      '',
+      5,
+      [],
+      { type: 'doc', content: [] },
+      [{ type: 'p' }],
+    ])
       expect(toDoc(v)).toEqual(EMPTY_DOC);
   });
 });
@@ -61,6 +70,16 @@ describe('plainText / isEmptyDoc', () => {
     expect(isEmptyDoc(toDoc('  '))).toBe(true);
     expect(isEmptyDoc(null)).toBe(true);
     expect(isEmptyDoc(toDoc('x'))).toBe(false);
+    // A report or an image is content without any text.
+    expect(
+      isEmptyDoc([
+        {
+          type: 'properties_report',
+          label: 'service',
+          children: [{ text: '' }],
+        },
+      ]),
+    ).toBe(false);
   });
 });
 
@@ -81,15 +100,45 @@ describe('markdown detection', () => {
     '[x](javascript:alert(1))',
   ])('leaves %j alone', (text) => expect(looksLikeMarkdown(text)).toBe(false));
   it('removes unsafe links but keeps the text', () => {
-    const doc = dropUnsafeLinks({
-      type: 'text',
-      text: 'x',
-      marks: [
-        { type: 'link', attrs: { href: 'javascript:alert(1)' } },
-        { type: 'bold' },
-      ],
-    });
-    expect(doc.marks).toEqual([{ type: 'bold' }]);
+    const doc = cleanDoc([
+      {
+        type: 'p',
+        children: [
+          { text: '' },
+          {
+            type: 'a',
+            url: 'javascript:alert(1)',
+            children: [{ text: 'x', bold: true }],
+          },
+          { text: '' },
+          { type: 'a', url: 'https://ok.test', children: [{ text: 'ok' }] },
+        ],
+      },
+    ]);
+    expect(doc[0].children).toEqual([
+      { text: '' },
+      { text: 'x', bold: true },
+      { text: '' },
+      { type: 'a', url: 'https://ok.test', children: [{ text: 'ok' }] },
+    ]);
+  });
+
+  it('turns open @ and / menus into their text', () => {
+    const doc = cleanDoc([
+      {
+        type: 'p',
+        children: [
+          { text: 'hi ' },
+          { type: 'mention_input', trigger: '@', children: [{ text: 'ad' }] },
+          { text: '' },
+        ],
+      },
+    ]);
+    expect(doc[0].children).toEqual([
+      { text: 'hi ' },
+      { text: '@ad' },
+      { text: '' },
+    ]);
   });
 });
 
@@ -120,41 +169,83 @@ describe('wiki node helpers', () => {
     expect(isUuid('../etc/passwd')).toBe(false);
   });
 
-  it('reads the text of tables, tasks, panels and atoms', () => {
-    const doc = {
-      type: 'doc',
-      content: [
-        {
-          type: 'table',
-          content: [
-            {
-              type: 'tableRow',
-              content: ['a', 'b'].map((t) => ({
-                type: 'tableCell',
-                content: [
-                  { type: 'paragraph', content: [{ type: 'text', text: t }] },
-                ],
-              })),
-            },
-          ],
-        },
-        {
-          type: 'panel',
-          content: [
-            {
-              type: 'paragraph',
-              content: [
-                { type: 'mention', attrs: { label: 'Ada' } },
-                { type: 'text', text: ' ' },
-                { type: 'status', attrs: { text: 'DONE' } },
-                { type: 'text', text: ' ' },
-                { type: 'date', attrs: { value: '2026-12-10' } },
-              ],
-            },
-          ],
-        },
-      ],
-    };
-    expect(plainText(doc)).toBe('a\tb\t\n@Ada [DONE] 2026-12-10\n\n');
+  it('reads the text of tables, callouts and void elements', () => {
+    const doc = [
+      {
+        type: 'table',
+        children: [
+          {
+            type: 'tr',
+            children: ['a', 'b'].map((t) => ({
+              type: 'td',
+              children: [{ type: 'p', children: [{ text: t }] }],
+            })),
+          },
+        ],
+      },
+      {
+        type: 'callout',
+        variant: 'info',
+        children: [
+          {
+            type: 'p',
+            children: [
+              { text: '' },
+              {
+                type: 'mention',
+                userId: UID,
+                value: 'Ada',
+                children: [{ text: '' }],
+              },
+              { text: ' ' },
+              { type: 'status', label: 'DONE', children: [{ text: '' }] },
+              { text: ' ' },
+              { type: 'date', date: '2026-12-10', children: [{ text: '' }] },
+              { text: '' },
+            ],
+          },
+        ],
+      },
+    ];
+    expect(plainText(doc)).toBe('a\tb\n@Ada [DONE] 2026-12-10\n');
+    expect(mentionedIds(doc)).toEqual([UID]);
+  });
+});
+
+describe('sameDoc', () => {
+  const table = {
+    type: 'table',
+    children: [
+      {
+        type: 'tr',
+        children: [
+          { type: 'td', children: [{ type: 'p', children: [{ text: 'x' }] }] },
+        ],
+      },
+    ],
+  };
+  it('ignores the empty line the editor adds after a closing block', () => {
+    expect(
+      sameDoc([table], [table, { type: 'p', children: [{ text: '' }] }]),
+    ).toBe(true);
+  });
+  it('ignores block ids, which the editor adds for dragging', () => {
+    expect(
+      sameDoc(
+        [{ type: 'p', children: [{ text: 'a' }] }],
+        [{ type: 'p', id: 'x1', children: [{ text: 'a' }] }],
+      ),
+    ).toBe(true);
+  });
+  it('sees real edits', () => {
+    expect(
+      sameDoc([table], [table, { type: 'p', children: [{ text: 'new' }] }]),
+    ).toBe(false);
+    expect(
+      sameDoc(
+        [{ type: 'p', children: [{ text: 'a' }] }],
+        [{ type: 'p', children: [{ text: 'a', bold: true }] }],
+      ),
+    ).toBe(false);
   });
 });

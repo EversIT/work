@@ -55,7 +55,7 @@ async fn fixture(db: PgPool) -> Fixture {
 }
 
 fn doc(text: &str) -> Value {
-    json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
+    json!([{"type": "p", "children": [{"text": text}]}])
 }
 
 fn id(v: &Value) -> String {
@@ -437,23 +437,18 @@ async fn saves_become_versions_that_can_be_compared_and_restored(db: PgPool) {
 
     // Bodies are validated with the page bounds: long pages are fine, unknown nodes are not.
     let long: Vec<Value> = (0..8000)
-        .map(|i| json!({"type": "paragraph", "content": [{"type": "text", "text": format!("Paragraph number {i} of a long imported page.")}]}))
+        .map(|i| json!({"type": "p", "children": [{"text": format!("Paragraph number {i} of a long imported page.")}]}))
         .collect();
     let (st, out) =
-        f.c.api(
-            "PATCH",
-            &path,
-            &f.member,
-            Some(json!({"body": {"type": "doc", "content": long}})),
-        )
-        .await;
+        f.c.api("PATCH", &path, &f.member, Some(json!({"body": long})))
+            .await;
     assert_eq!(st, StatusCode::OK, "{out}");
     let (st, _) =
         f.c.api(
             "PATCH",
             &path,
             &f.member,
-            Some(json!({"body": {"type": "doc", "content": [{"type": "iframe"}]}})),
+            Some(json!({"body": [{"type": "iframe", "children": [{"text": ""}]}]})),
         )
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
@@ -775,4 +770,229 @@ async fn pages_are_edited_live_and_outside_saves_restart_the_session(db: PgPool)
         f.c.api("POST", &sync, &f.viewer, Some(json!({}))).await.0,
         StatusCode::NOT_FOUND
     );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn pages_are_numbered_per_space_and_found_by_number(db: PgPool) {
+    let f = fixture(db).await;
+    let eng = f.space(&f.owner, "ENG", "public").await;
+    let ops = f.space(&f.owner, "OPS", "private").await;
+    let (eng, ops) = (id(&eng), id(&ops));
+    // The home page of a new space is its page 1; the next pages count on, per space.
+    let home =
+        f.c.ok("GET", &format!("/wiki/spaces/{eng}"), &f.owner, None)
+            .await;
+    assert_eq!(home["homepage_number"], 1);
+    let a = f.page(&f.owner, &eng, "A", None, "a").await;
+    let b = f.page(&f.owner, &eng, "B", Some(&a), "b").await;
+    let o = f.page(&f.owner, &ops, "O", None, "o").await;
+    let num = |v: &Value| v["number"].as_i64().unwrap();
+    assert_eq!(
+        num(&f.c.ok("GET", &format!("/pages/{a}"), &f.owner, None).await),
+        2
+    );
+    let pb = f.c.ok("GET", &format!("/pages/{b}"), &f.owner, None).await;
+    assert_eq!(num(&pb), 3);
+    assert_eq!(pb["ancestors"][0]["number"], 2);
+    assert_eq!(
+        num(&f.c.ok("GET", &format!("/pages/{o}"), &f.owner, None).await),
+        2
+    );
+
+    // By number, with the rights of the page itself.
+    let got =
+        f.c.ok(
+            "GET",
+            &format!("/wiki/spaces/{eng}/pages/by-number/3"),
+            &f.member,
+            None,
+        )
+        .await;
+    assert_eq!(id(&got), b);
+    let (st, _) =
+        f.c.api(
+            "GET",
+            &format!("/wiki/spaces/{eng}/pages/by-number/99"),
+            &f.member,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) =
+        f.c.api(
+            "GET",
+            &format!("/wiki/spaces/{ops}/pages/by-number/2"),
+            &f.stranger,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    // A deleted page keeps its number; the next one does not reuse it.
+    f.c.ok("DELETE", &format!("/pages/{b}"), &f.owner, None)
+        .await;
+    let c = f.page(&f.owner, &eng, "C", None, "c").await;
+    assert_eq!(
+        num(&f.c.ok("GET", &format!("/pages/{c}"), &f.owner, None).await),
+        4
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_guest_of_one_space_sees_that_space_and_nothing_else(db: PgPool) {
+    let f = fixture(db).await;
+    let docs = id(&f.space(&f.owner, "DOCS", "private").await);
+    let other = id(&f.space(&f.owner, "ENG", "public").await);
+    let inv =
+        f.c.ok(
+            "POST",
+            &format!("/wiki/spaces/{docs}/invites"),
+            &f.owner,
+            Some(json!({"role": "member", "expires_in_hours": 24, "max_uses": 1})),
+        )
+        .await;
+    // A member of the organisation without admin rights on the space cannot invite to it.
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &format!("/wiki/spaces/{docs}/invites"),
+            &f.viewer,
+            Some(json!({"role": "viewer", "expires_in_hours": 24, "max_uses": 1})),
+        )
+        .await;
+    assert!(
+        st == StatusCode::FORBIDDEN || st == StatusCode::NOT_FOUND,
+        "{st}"
+    );
+
+    let (guest, _, _) = f.c.register("guest@example.test").await;
+    let accepted =
+        f.c.ok(
+            "POST",
+            "/invites/accept",
+            &guest,
+            Some(json!({"token": inv["token"]})),
+        )
+        .await;
+    assert_eq!(accepted["space_key"], "DOCS");
+    assert_eq!(accepted["workspace_id"], f.ws.as_str());
+
+    // The guest sees the space they were invited to and may write in it, but no other space and
+    // no projects of the organisation.
+    let spaces =
+        f.c.ok(
+            "GET",
+            &format!("/workspaces/{}/wiki/spaces", f.ws),
+            &guest,
+            None,
+        )
+        .await;
+    let keys: Vec<_> = spaces
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys, ["DOCS"]);
+    f.page(&guest, &docs, "Guest notes", None, "hello").await;
+    let (st, _) =
+        f.c.api("GET", &format!("/wiki/spaces/{other}"), &guest, None)
+            .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let projects = f.c.ok("GET", "/projects", &guest, None).await;
+    let org = projects
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == f.project.as_str())
+        .unwrap();
+    assert_eq!(org["restricted"], true);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_properties_report_lists_the_facts_of_labelled_pages(db: PgPool) {
+    let f = fixture(db).await;
+    let space = id(&f.space(&f.owner, "OPS", "public").await);
+    let row = |k: &str, v: &str| {
+        json!({"type": "tr", "children": [
+            {"type": "th", "children": [{"type": "p", "children": [{"text": k}]}]},
+            {"type": "td", "children": [{"type": "p", "children": [{"text": v}]}]}]})
+    };
+    let mut pages = Vec::new();
+    for (title, owner, status) in [("Billing", "Ada", "Live"), ("Search", "Linus", "Planned")] {
+        let body =
+            json!([{"type": "table", "children": [row("Owner", owner), row("Status", status)]}]);
+        let p = id(&f
+            .c
+            .ok(
+                "POST",
+                &format!("/wiki/spaces/{space}/pages"),
+                &f.owner,
+                Some(json!({"title": title, "body": body})),
+            )
+            .await);
+        f.c.ok(
+            "PUT",
+            &format!("/pages/{p}/labels"),
+            &f.owner,
+            Some(json!({"labels": ["service"]})),
+        )
+        .await;
+        pages.push(p);
+    }
+    // Not labelled: not in the report.
+    f.page(&f.owner, &space, "Notes", None, "no facts").await;
+
+    let r =
+        f.c.ok(
+            "GET",
+            &format!("/wiki/spaces/{space}/properties?label=service"),
+            &f.viewer,
+            None,
+        )
+        .await;
+    assert_eq!(r["columns"], json!(["Owner", "Status"]));
+    let titles: Vec<_> = r["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["Billing", "Search"]);
+    assert_eq!(
+        r["rows"][1]["properties"][1],
+        json!({"key": "Status", "value": "Planned"})
+    );
+
+    // A page restricted to its author drops out of everyone else's report.
+    let me = f.c.ok("GET", "/me", &f.owner, None).await;
+    f.c.ok(
+        "PUT",
+        &format!("/pages/{}/restrictions", pages[1]),
+        &f.owner,
+        Some(json!({"view": [me["id"]], "edit": []})),
+    )
+    .await;
+    let r =
+        f.c.ok(
+            "GET",
+            &format!("/wiki/spaces/{space}/properties?label=service"),
+            &f.viewer,
+            None,
+        )
+        .await;
+    assert_eq!(r["rows"].as_array().unwrap().len(), 1);
+
+    // A report element is a valid part of a page.
+    let report =
+        json!([{"type": "properties_report", "label": "service", "children": [{"text": ""}]}]);
+    f.c.ok(
+        "POST",
+        &format!("/wiki/spaces/{space}/pages"),
+        &f.owner,
+        Some(json!({"title": "Service overview", "body": report})),
+    )
+    .await;
 }

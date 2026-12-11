@@ -4,6 +4,7 @@ import {
   Bell,
   Cpu,
   KeyRound,
+  LayoutDashboard,
   MonitorSmartphone,
   Palette,
   UserRound,
@@ -15,6 +16,7 @@ import { useGetSystemInfo } from '../../api/generated/system/system';
 import { body } from '../../lib/api';
 import { fullName } from '../../lib/format';
 import { AccountAppearance } from './account-appearance';
+import { AccountOverview } from './account-overview';
 import { AccountNotifications } from './account-notifications';
 import { AccountProfile } from './account-profile';
 import { AccountSecurity } from './account-security';
@@ -24,6 +26,7 @@ import { SessionSettings } from './session-settings';
 import { SettingsShell, type NavGroup } from './settings-shell';
 
 const SECTIONS = [
+  'overview',
   'profile',
   'appearance',
   'notifications',
@@ -34,13 +37,14 @@ const SECTIONS = [
 export type AccountSection = (typeof SECTIONS)[number];
 
 function accountSectionFrom(segment?: string): AccountSection {
-  if (!segment) return 'profile';
+  if (!segment) return 'overview';
   const hit = SECTIONS.find((s) => s === segment);
   if (!hit) notFound();
   return hit;
 }
 
 const ICON = {
+  overview: LayoutDashboard,
   profile: UserRound,
   appearance: Palette,
   notifications: Bell,
@@ -57,7 +61,7 @@ export function AccountSettingsShell({ segment }: { segment?: string }) {
   const info = body(useGetSystemInfo().data);
   const item = (s: AccountSection) => ({
     id: s,
-    href: `/settings${s === 'profile' ? '' : `/${s}`}`,
+    href: `/settings${s === 'overview' ? '' : `/${s}`}`,
     icon: ICON[s],
     label: t(`nav.${s}`),
     testId: `atab-${s}`,
@@ -65,7 +69,12 @@ export function AccountSettingsShell({ segment }: { segment?: string }) {
   const groups: NavGroup[] = [
     {
       label: t('group.account'),
-      items: [item('profile'), item('appearance'), item('notifications')],
+      items: [
+        item('overview'),
+        item('profile'),
+        item('appearance'),
+        item('notifications'),
+      ],
     },
     {
       label: t('group.security'),
@@ -93,6 +102,7 @@ export function AccountSettingsShell({ segment }: { segment?: string }) {
       }}
       ready={!!me}
     >
+      {me && section === 'overview' && <AccountOverview me={me} />}
       {me && section === 'profile' && <AccountProfile me={me} />}
       {me && section === 'appearance' && <AccountAppearance />}
       {section === 'notifications' && <AccountNotifications />}

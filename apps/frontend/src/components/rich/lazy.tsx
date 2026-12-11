@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 
 /**
- * The editor (Tiptap, ProseMirror, Yjs) is the heaviest code of the app and only needed once
+ * The editor (Plate, Slate, Yjs) is the heaviest code of the app and only needed once
  * an issue is open. It is split off, so boards and lists load without it, and fetched ahead
  * as soon as the browser is idle (`preloadEditors`), so opening an issue does not wait for it.
  */

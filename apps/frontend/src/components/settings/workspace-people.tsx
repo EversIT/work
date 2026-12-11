@@ -36,6 +36,7 @@ import {
   Stagger,
   nth,
 } from '../ui/settings';
+import { confirmAction } from '../ui/confirm-bar';
 
 const RANK: Record<string, number> = {
   viewer: 0,
@@ -100,7 +101,7 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
             </Button>
           )}
         </Panel.Header>
-        <Stagger as="ul" className="divide-y divide-border" testId="members">
+        <Stagger as="ul" className="divide-y divide-separator" testId="members">
           {members.map((m, i) => {
             const mine = m.user_id === me?.id;
             const editable = canManage && !mine && RANK[m.role] < myRank;
@@ -192,9 +193,9 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
                     aria-label={t('removeMember')}
                     onPress={async () => {
                       if (
-                        !window.confirm(
+                        !(await confirmAction(
                           mine ? t('confirmLeave') : t('confirmRemove'),
-                        )
+                        ))
                       )
                         return;
                       try {

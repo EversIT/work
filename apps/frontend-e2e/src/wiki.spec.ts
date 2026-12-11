@@ -1,10 +1,23 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createWorkspaceSpaceList, login, register } from './helpers';
+import {
+  createWorkspaceSpaceList,
+  fillSignUp,
+  finishSignUp,
+  login,
+  newUser,
+  register,
+} from './helpers';
 
+/** A page just created opens for editing with its title selected: typing names it. */
 async function newPage(page: Page, title: string) {
-  const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Title').fill(title);
-  await dialog.getByRole('button', { name: 'Create' }).click();
+  const input = page.getByTestId('wiki-title-input');
+  await expect(input).toHaveValue('Untitled page');
+  await expect(input).toBeFocused();
+  await page.keyboard.type(title);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId(`wiki-node-${title}`)).toBeVisible();
+  // It starts with the choice of a template; these tests write on a blank page.
+  await page.getByTestId('wiki-template-blank').click();
   await expect(page.getByTestId('wiki-editor')).toBeVisible();
   await expect(page.getByTestId('collab-status')).toContainText('Live');
 }
@@ -17,6 +30,8 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await createWorkspaceSpaceList(page);
 
   // The wiki of the project starts empty; a space is created with a suggested key.
+  // The wiki is its own app, reached through the app switcher at the top right.
+  await page.getByTestId('app-switcher').click();
   await page.getByTestId('wiki-link').click();
   await expect(page.getByTestId('wiki-home-title')).toHaveText('Wiki');
   await page.getByTestId('wiki-new-space').click();
@@ -50,6 +65,8 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await expect(article.locator('h3')).toHaveText('Install');
   await expect(article).toContainText('Clone the repository');
   await expect(page.getByTestId('wiki-node-Setup guide')).toBeVisible();
+  // Its address is short, as in Confluence: the space, the page's number and its title.
+  await expect(page).toHaveURL(/\/wiki\/spaces\/ED\/pages\/2\/Setup\+guide$/);
   const url = page.url();
 
   // A child page: the tree opens the way to it and the breadcrumbs lead back.
@@ -113,7 +130,10 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await page.goto(url);
   await page.getByTestId('wiki-more').click();
   await page.getByRole('menuitem', { name: 'Move to trash' }).click();
-  await page.getByTestId('wiki-delete-confirm').click();
+  // No question first; the notice could take it back.
+  await expect(
+    page.getByText('“Setup guide” was moved to the trash.'),
+  ).toBeVisible();
   await expect(page.getByTestId('wiki-node-Setup guide')).toHaveCount(0);
   await page.getByTestId('wiki-trash-link').click();
   await page.getByTestId('wiki-restore-Setup guide').click();
@@ -134,6 +154,8 @@ test('pages get labels, images, attachments and comments with mentions', async (
 }) => {
   const user = await register(page);
   await createWorkspaceSpaceList(page);
+  // The wiki is its own app, reached through the app switcher at the top right.
+  await page.getByTestId('app-switcher').click();
   await page.getByTestId('wiki-link').click();
   await page.getByTestId('wiki-new-space').click();
   const dialog = page.getByRole('dialog');
@@ -158,6 +180,8 @@ test('pages get labels, images, attachments and comments with mentions', async (
     .getByTestId('wiki-editor')
     .getByRole('textbox', { name: 'Page content' })
     .click();
+  await page.keyboard.type('Read this first.');
+  await page.keyboard.press('Enter');
   await page.getByTestId('rich-image-input').setInputFiles({
     name: 'diagram.png',
     mimeType: 'image/png',
@@ -177,30 +201,197 @@ test('pages get labels, images, attachments and comments with mentions', async (
     'diagram.png',
   );
 
-  // A comment with a mention picked after @, and a reply to it.
-  const composer = page.getByTestId('wiki-composer').last();
-  await composer.getByRole('textbox').click();
-  await page.keyboard.type('Thanks @Eve');
+  // A comment on a passage: select it, press "Comment" and write; a mention picked after @.
+  await page
+    .getByTestId('rich-view')
+    .getByText('Read this first.')
+    .selectText();
+  await page.getByTestId('wiki-comment-selection').click();
+  const draft = page.getByTestId('wiki-comment-draft');
+  await expect(draft).toContainText('Read this first.');
+  await expect(draft.getByRole('textbox')).toBeFocused();
+  // With a pause after `@`, as people type: the search must still take the letters.
+  await page.keyboard.type('Thanks @');
+  await page.waitForTimeout(400);
+  await page.keyboard.type('Eve', { delay: 80 });
   await expect(page.getByTestId('mention-option').first()).toHaveText(
     `${user.first} ${user.last}`,
   );
   await page.keyboard.press('Enter');
   await page.keyboard.type('for the diagram.');
-  await page.getByTestId('wiki-post-comment').last().click();
-  const comment = page.getByTestId('wiki-comment').first();
+  await draft.getByTestId('wiki-post-comment').click();
+  const thread = page.getByTestId('wiki-thread');
+  await expect(thread).toHaveCount(1);
+  await expect(thread).toContainText('Read this first.');
+  const comment = thread.getByTestId('wiki-comment').first();
   await expect(comment).toContainText(
     `Thanks @${user.first} ${user.last} for the diagram.`,
   );
-  await comment.getByTestId('wiki-reply').click();
-  await page.getByTestId('wiki-composer').first().getByRole('textbox').click();
+
+  // A reply in the thread.
+  await thread.getByTestId('wiki-reply').click();
+  await thread.getByTestId('wiki-composer').getByRole('textbox').click();
   await page.keyboard.type('You are welcome.');
-  await page.getByTestId('wiki-post-comment').first().click();
-  await expect(page.getByTestId('wiki-comment')).toHaveCount(2);
+  await thread.getByTestId('wiki-post-comment').click();
+  await expect(thread.getByTestId('wiki-comment')).toHaveCount(2);
+
+  // Resolved threads step aside and come back on request.
+  await thread.getByTestId('wiki-resolve').click();
+  await expect(page.getByTestId('wiki-thread')).toHaveCount(0);
+  await page.getByTestId('wiki-show-resolved').click();
+  await expect(page.getByTestId('wiki-thread')).toHaveCount(1);
+  await page.getByTestId('wiki-thread').getByTestId('wiki-resolve').click();
+  await expect(page.getByTestId('wiki-show-resolved')).toBeHidden();
 
   // Deleting the first comment keeps its place for the reply.
   await comment.getByTestId('wiki-delete-comment').first().click();
   await expect(comment).toContainText('This comment was deleted.');
-  await expect(page.getByTestId('wiki-comment').nth(1)).toContainText(
+  await expect(thread.getByTestId('wiki-comment').nth(1)).toContainText(
     'You are welcome.',
   );
+});
+
+test('a new page starts from a template, and a page becomes a template of its space', async ({
+  page,
+}) => {
+  await register(page);
+  await createWorkspaceSpaceList(page);
+  await page.getByTestId('app-switcher').click();
+  await page.getByTestId('wiki-link').click();
+  await page.getByTestId('wiki-new-space').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Team');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByTestId('wiki-title')).toHaveText('Team');
+
+  // A built-in template fills the new page, which is then written live.
+  await page.getByTestId('wiki-new-page').click();
+  await expect(page.getByTestId('wiki-title-input')).toBeFocused();
+  await page.keyboard.type('Weekly sync');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('wiki-template-notes').click();
+  const editor = page.getByTestId('wiki-editor');
+  await expect(editor).toContainText('Attendees');
+  await expect(editor).toContainText('Action items');
+  await expect(page.getByTestId('collab-status')).toContainText('Live');
+  await page.getByTestId('wiki-done').click();
+  await expect(page.getByTestId('rich-view')).toContainText('Agenda');
+
+  // Saved as a template, it is offered for the next new page of the space.
+  await page.getByTestId('wiki-more').click();
+  await page.getByRole('menuitem', { name: 'Save as template' }).click();
+  await expect(
+    page.getByText('“Weekly sync” is now a template of this space.'),
+  ).toBeVisible();
+  await page.getByTestId('wiki-new-page').click();
+  await page.getByTestId('wiki-template-Weekly sync').click();
+  await expect(page.getByTestId('wiki-editor')).toContainText('Attendees');
+});
+
+test('a guest invited to one wiki space works there and sees no projects', async ({
+  browser,
+}) => {
+  const owner = await (await browser.newContext()).newPage();
+  const guest = await (await browser.newContext()).newPage();
+  await register(owner);
+  await createWorkspaceSpaceList(owner);
+
+  // A private space, and a guest invited into it only.
+  await owner.getByTestId('app-switcher').click();
+  await owner.getByTestId('wiki-link').click();
+  await owner.getByTestId('wiki-new-space').click();
+  const dialog = owner.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Partner Docs');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(owner.getByTestId('wiki-title')).toHaveText('Partner Docs');
+  await owner.getByTestId('wiki-space-settings-link').click();
+  await owner.getByTestId('wiki-settings-permissions').click();
+  await owner.getByTestId('wiki-visibility-private').click();
+  await owner.getByTestId('wiki-invite-guest').click();
+  await owner
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Create invite' })
+    .click();
+  const link = await owner.getByTestId('invite-link').inputValue();
+
+  const gu = newUser();
+  await guest.goto(link);
+  await guest.getByRole('link', { name: /Register/ }).click();
+  await fillSignUp(guest, gu);
+  await finishSignUp(guest, gu, guest.getByTestId('accept-invite'));
+  await guest.getByTestId('accept-invite').click();
+
+  // The guest lands in the space, may write there, and the app list offers only Home and the wiki.
+  await expect(guest.getByTestId('wiki-title')).toHaveText('Partner Docs');
+  await guest.getByTestId('app-switcher').click();
+  await expect(guest.getByTestId('wiki-link')).toBeVisible();
+  await expect(guest.getByTestId('projects-app')).toHaveCount(0);
+  await guest.keyboard.press('Escape');
+  await guest.getByTestId('wiki-new-page').click();
+  await newPage(guest, 'Guest notes');
+  await expect(guest.getByTestId('wiki-node-Guest notes')).toBeVisible();
+});
+
+test('a page properties report collects the facts of labelled pages and stays current', async ({
+  page,
+}) => {
+  await register(page);
+  await createWorkspaceSpaceList(page);
+  await page.getByTestId('app-switcher').click();
+  await page.getByTestId('wiki-link').click();
+  await page.getByTestId('wiki-new-space').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Services');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(page.getByTestId('wiki-title')).toHaveText('Services');
+
+  // A page with its facts in a two-column table, labelled "service".
+  await page.getByTestId('wiki-new-page').click();
+  await newPage(page, 'Billing');
+  const text = page
+    .getByTestId('wiki-editor')
+    .locator('[contenteditable="true"]')
+    .first();
+  await text.click();
+  await page.keyboard.type('/table');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('wiki-editor').locator('table')).toBeVisible();
+  await page.keyboard.type('Owner');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Ada');
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-add-label').click();
+  await page.getByTestId('wiki-label-input').fill('service');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('wiki-label-service')).toBeVisible();
+
+  // Another page reports on every page with the label.
+  await page.getByTestId('wiki-new-page').click();
+  await newPage(page, 'Overview');
+  await page
+    .getByTestId('wiki-editor')
+    .locator('[contenteditable="true"]')
+    .first()
+    .click();
+  await page.keyboard.type('/report');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('properties-report-label').fill('service');
+  await page.getByTestId('properties-report-label').press('Enter');
+  const report = page.getByTestId('properties-report-service');
+  await expect(
+    report.getByRole('columnheader', { name: 'Owner' }),
+  ).toBeVisible();
+  await expect(
+    report.getByRole('row', { name: /Billing\s+Ada/ }),
+  ).toBeVisible();
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-done').click();
+  await expect(report.getByRole('link', { name: 'Billing' })).toBeVisible();
+  await report.getByRole('link', { name: 'Billing' }).click();
+  await expect(page.getByTestId('wiki-page')).toContainText('Ada');
 });

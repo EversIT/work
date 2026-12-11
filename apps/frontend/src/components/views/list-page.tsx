@@ -1,6 +1,6 @@
 'use client';
 
-import { routes } from '../../lib/routes';
+import { routes, SELECTED_ISSUE } from '../../lib/routes';
 import { SearchBox } from '../ui/inputs';
 import {
   Button,
@@ -29,10 +29,10 @@ import type { CardOut, CardPage, SearchBody } from '../../api/generated/model';
 import { useListSprints } from '../../api/generated/sprints/sprints';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { useCards } from '../../lib/cards';
-import { rememberProject } from '../../lib/recent';
+import { rememberProject, rememberVisit } from '../../lib/recent';
 import { GROUPABLE } from '../../lib/grouping';
 import { fullName } from '../../lib/format';
-import { IssueView } from '../cards/issue-view';
+import { SelectedIssue } from '../cards/selected-issue';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { BoardSummaryButton } from './ai-reports';
 import { UserAvatar } from '../shell/user-avatar';
@@ -52,6 +52,7 @@ import { CompleteSprintDialog } from './sprint-dialogs';
 import { TableView } from './table-view';
 import type { ViewOptions } from './types';
 import { invalidateCards, invalidateList, prefetchCard } from '../../lib/query';
+import { confirmAction } from '../ui/confirm-bar';
 
 const PAGE = 50;
 
@@ -91,7 +92,7 @@ export function ListPage({
 
   const viewId = params.get('view');
   const view = list?.views.find((v) => v.id === viewId) ?? list?.views[0];
-  const openCard = params.get('card');
+  const openKey = params.get(SELECTED_ISSUE);
   const opts = ((view?.options ?? {}) as ViewOptions) || {};
   const brief = ctx.lists.find((l) => l.slug === slug);
 
@@ -136,7 +137,16 @@ export function ListPage({
     } catch {
       /* ignore */
     }
-  }, [workspaceId, list]);
+    const wsKey = ctx.workspace?.key_prefix;
+    if (list && wsKey)
+      rememberVisit({
+        app: 'projects',
+        href: routes.project(wsKey, list.slug),
+        title: list.name,
+        caption: ctx.workspace?.name,
+        mark: list.slug,
+      });
+  }, [workspaceId, list, ctx.workspace]);
 
   const paged = view?.type === 'table';
   const sprintScoped =
@@ -214,7 +224,11 @@ export function ListPage({
     members: ctx.members,
     view,
     activeSprintId: activeSprint?.id,
-    onOpen: (id: string) => setParam('card', id),
+    onOpen: (id: string) =>
+      setParam(
+        SELECTED_ISSUE,
+        cards.data?.cards.find((c) => c.id === id)?.key ?? null,
+      ),
     onPeek: (id: string) => prefetchCard(qc, id),
     onMove: async (card: CardOut, stageId: string) => {
       // The card moves at once; if the server refuses, it goes back.
@@ -278,7 +292,7 @@ export function ListPage({
       </nav>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1
-          className="text-2xl font-medium text-foreground"
+          className="text-2xl font-bold tracking-tight text-foreground"
           data-testid="list-title"
         >
           {view.name === 'Board' || !view.name ? list.name : `${list.name}`}
@@ -377,6 +391,7 @@ export function ListPage({
         <div className="w-36">
           <SimpleSelect
             label={t('type.label')}
+            hideLabel
             value={typeFilter ?? '__all'}
             onChange={(v) => setTypeFilter(!v || v === '__all' ? null : v)}
             options={[
@@ -526,7 +541,7 @@ export function ListPage({
                     toast.danger(t('lastView'));
                     return;
                   }
-                  if (!window.confirm(t('confirmDeleteView'))) return;
+                  if (!(await confirmAction(t('confirmDeleteView')))) return;
                   try {
                     await deleteView.mutateAsync({ id: view.id });
                     setParam('view', null);
@@ -641,12 +656,14 @@ export function ListPage({
           onClose={() => setCompleting(false)}
         />
       )}
-      {openCard && (
-        <IssueView
-          cardId={openCard}
+      {openKey && (
+        <SelectedIssue
+          issueKey={openKey}
+          knownId={
+            cards.data?.cards.find((c) => c.key === openKey.toUpperCase())?.id
+          }
           workspaceId={workspaceId}
-          variant="modal"
-          onClose={() => setParam('card', null)}
+          onClose={() => setParam(SELECTED_ISSUE, null)}
         />
       )}
     </div>

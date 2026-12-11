@@ -111,7 +111,7 @@ test('the project settings suggest workflows and fields, and rules can be drafte
   // Rules: a sentence becomes a draft in the builder, and the rule is explained in one sentence.
   const sentence = 'when an issue is created, comment "Welcome aboard"';
   await page.goto(
-    `/projects/${key}/automations/new?describe=${encodeURIComponent(sentence)}`,
+    `/software/projects/${key}/settings/automations/rule/new?describe=${encodeURIComponent(sentence)}`,
   );
   await expect(page.getByTestId('rule-understood')).toContainText(
     'Understood as',
@@ -137,7 +137,9 @@ test('the home page catches you up, and the backlog helpers answer on an empty h
   );
   await createIssue(page, 'Plan the first sprint');
 
-  await page.goto(`/projects/${workspaceKey(page)}/lists/sprints/backlog`);
+  await page.goto(
+    `/software/projects/${workspaceKey(page)}/boards/sprints/backlog`,
+  );
   await expect(page.getByTestId('backlog-title')).toBeVisible();
 
   // Backlog: nothing finished yet, so there is no velocity and no estimate; the answers say so.
@@ -170,6 +172,6 @@ test('the home page catches you up, and the backlog helpers answer on an empty h
     .click();
 
   // Home: a "for you" line from the issues.
-  await page.goto(`/projects/${workspaceKey(page)}`);
+  await page.goto(`/software/projects/${workspaceKey(page)}`);
   await expect(page.getByTestId('catch-me-up')).toBeVisible();
 });

@@ -4,6 +4,7 @@ import { Toast } from '@heroui/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'next-themes';
 import { ApiError } from '../api/fetcher';
+import { ConfirmBarHost } from '../components/ui/confirm-bar';
 import { useState } from 'react';
 
 export function Providers({
@@ -46,6 +47,7 @@ export function Providers({
       <QueryClientProvider client={client}>
         {children}
         <Toast.Provider />
+        <ConfirmBarHost />
       </QueryClientProvider>
     </ThemeProvider>
   );

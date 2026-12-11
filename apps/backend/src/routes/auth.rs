@@ -813,6 +813,9 @@ struct Me {
     /// How this request was authenticated: `session` or `api_token`.
     #[sqlx(skip)]
     auth_method: String,
+    /// May start organisations and workspaces (see `WORK_WORKSPACE_CREATION`).
+    #[sqlx(skip)]
+    can_create_workspaces: bool,
 }
 
 #[utoipa::path(get, path="/me", tag="auth", responses((status=200, body=Me)), security(("bearer" = [])))]
@@ -829,6 +832,8 @@ async fn me(State(state): State<AppState>, user: AuthUser) -> ApiResult<Json<Me>
         "session"
     }
     .into();
+    me.can_create_workspaces =
+        crate::routes::projects::may_create_workspaces(&state, user.id).await?;
     Ok(Json(me))
 }
 

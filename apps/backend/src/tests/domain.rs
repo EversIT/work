@@ -3972,3 +3972,64 @@ async fn live_streams_are_never_compressed(db: PgPool) {
         "a compressed stream would be buffered"
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_workflow_limits_which_status_may_follow_which(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let (todo, doing, done) = (&w.stages[0], &w.stages[1], &w.stages[2]);
+    let card = new_card(&c, &w, &w.owner, json!({"title": "Ticket"})).await;
+    let cid = id(&card);
+    let to = |stage: &str| {
+        (
+            format!("/cards/{cid}/lists/{}", w.list),
+            json!({"stage_id": stage}),
+        )
+    };
+
+    // "In progress" may only go on to "Done": never back to "To do".
+    let st = c
+        .ok(
+            "PUT",
+            &format!("/stages/{doing}/transitions"),
+            &w.owner,
+            Some(json!({"to": [done]})),
+        )
+        .await;
+    assert_eq!(st["next"], json!([done]));
+    let list = c
+        .ok("GET", &format!("/lists/{}", w.list), &w.owner, None)
+        .await;
+    assert_eq!(list["stages"][1]["next"], json!([done]));
+    assert_eq!(list["stages"][0]["next"], json!([]));
+
+    // "To do" has no rule: anything goes.
+    let (u, b) = to(doing);
+    c.ok("PUT", &u, &w.owner, Some(b)).await;
+    let (u, b) = to(todo);
+    let (status, body) = c.api("PUT", &u, &w.owner, Some(b)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (u, b) = to(done);
+    c.ok("PUT", &u, &w.owner, Some(b)).await;
+
+    // Rules are checked: no loops to itself, no statuses of other projects; empty lifts the rule.
+    let (status, _) = c
+        .api(
+            "PUT",
+            &format!("/stages/{doing}/transitions"),
+            &w.owner,
+            Some(json!({"to": [doing]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let st = c
+        .ok(
+            "PUT",
+            &format!("/stages/{doing}/transitions"),
+            &w.owner,
+            Some(json!({"to": []})),
+        )
+        .await;
+    assert_eq!(st["next"], json!([]));
+}

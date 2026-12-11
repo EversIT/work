@@ -1,29 +1,36 @@
 'use client';
 
-import type { JSONContent } from '@tiptap/core';
-import Collaboration from '@tiptap/extension-collaboration';
-import CollaborationCaret from '@tiptap/extension-collaboration-caret';
-import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { YjsEditor } from '@slate-yjs/core';
+import { useRemoteCursorOverlayPositions } from '@slate-yjs/react';
+import { CheckIcon, LoaderCircleIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPlateEditor, createPlatePlugin, Plate } from 'platejs/react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { initials, type Peer } from '../../lib/presence';
-import { isEmptyDoc, toDoc } from '../../lib/rich';
-import { richExtensions } from './extensions';
+import type { People } from '../../lib/people';
+import { cleanDoc, isEmptyDoc, sameDoc, toDoc, type Doc } from '../../lib/rich';
+import { collabPlugin, ensureBlockIds } from '../editor/collab-plugin';
+import { editorPlugins } from '../editor/editor-kit';
 import {
   CollabClient,
-  FRAGMENT,
   cardEndpoints,
+  sharedRoot,
   type CollabEndpoints,
   type CollabStatus,
 } from './collab-client';
 import { RichView } from './rich-view';
-import { editorClass, Toolbar, type UploadImage } from './rich-editor';
-import type { People } from './mention-suggest';
+import { EditorFrame, type UploadImage } from './rich-editor';
 
 const SAVE_AFTER_MS = 1500;
 
 type Labels = Record<
-  'live' | 'offline' | 'connecting' | 'saving' | 'saved',
+  | 'live'
+  | 'offline'
+  | 'connecting'
+  | 'saving'
+  | 'saved'
+  | 'placeholder'
+  | 'placeholderMention',
   string
 > & { alsoEditing: (names: string) => string };
 type SaveState = 'idle' | 'saving' | 'saved';
@@ -62,7 +69,7 @@ export function CollabField({
   value: unknown;
   canWrite: boolean;
   /** Saves the document as the editor's own save (see `collab_keep` / `keep_collab`). */
-  onSave: (doc: JSONContent | null) => Promise<void>;
+  onSave: (doc: Doc | null) => Promise<void>;
   page?: boolean;
   /** Offers these people after `@`. */
   people?: People;
@@ -95,6 +102,8 @@ export function CollabField({
     connecting: t('connecting'),
     saving: t('saving'),
     saved: t('saved'),
+    placeholder: t('placeholder'),
+    placeholderMention: t('placeholderMention'),
     alsoEditing: (names) => t('alsoEditing', { names }),
   };
   return (
@@ -127,7 +136,7 @@ function Session({
   label: string;
   endpoints: CollabEndpoints;
   value: unknown;
-  onSave: (doc: JSONContent | null) => Promise<void>;
+  onSave: (doc: Doc | null) => Promise<void>;
   onReset: () => void;
   text: Labels;
   page: boolean;
@@ -180,6 +189,7 @@ function Session({
   }
   return (
     <Editing
+      stored={valueRef}
       label={label}
       client={client}
       status={status}
@@ -196,6 +206,7 @@ function Session({
 }
 
 function Editing({
+  stored,
   label,
   client,
   status,
@@ -208,12 +219,14 @@ function Editing({
   people,
   uploadImage,
 }: {
+  /** What the card or page holds now; a save that would not change it is skipped. */
+  stored: { current: unknown };
   label: string;
   client: CollabClient;
   status: CollabStatus;
   saved: SaveState;
   setSaved: (s: SaveState) => void;
-  onSave: (doc: JSONContent | null) => Promise<void>;
+  onSave: (doc: Doc | null) => Promise<void>;
   peers: Peer[];
   text: Labels;
   page: boolean;
@@ -221,24 +234,54 @@ function Editing({
   uploadImage?: UploadImage;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const editorRef = useRef<Editor | null>(null);
   // The parent re-renders often and passes a new function each time; saving must not restart.
   const onSaveRef = useRef(onSave);
   useEffect(() => {
     onSaveRef.current = onSave;
   });
 
+  // The editor is bound to the shared Yjs text: edits go into the Yjs document (and from there to
+  // the server), the others' edits come back the same way. Undo only takes back our own edits.
+  // Our caret goes into the awareness as `cursor`; the others' name and colour come from the
+  // server (`user`), never from what they send.
+  const [editor] = useState(() =>
+    createPlateEditor({
+      plugins: [
+        ...editorPlugins({
+          document: page,
+          placeholder: people ? text.placeholderMention : text.placeholder,
+        }),
+        collabPlugin(sharedRoot(client.doc), client.awareness),
+        // The others' carets, over the text (inside the editor, where Slate's context is).
+        createPlatePlugin({
+          key: 'remote-carets',
+          render: { afterEditable: RemoteCarets },
+        }),
+      ],
+    }),
+  );
+  useEffect(() => {
+    const yjs = editor as unknown as YjsEditor;
+    YjsEditor.connect(yjs);
+    // A block can only be dragged (or picked) with an id. Stored documents have none, and a block
+    // split from one without an id has none either: give them ids now, shared with the others.
+    ensureBlockIds(editor);
+    return () => YjsEditor.disconnect(yjs);
+  }, [editor]);
+
   const saveRef = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => {
     saveRef.current = async () => {
       clearTimeout(timer.current);
-      const editor = editorRef.current;
-      if (!editor || editor.isDestroyed || !client.hasUnsavedEdits()) return;
+      if (!client.hasUnsavedEdits()) return;
       client.setUnsaved(false);
+      const doc = cleanDoc(editor.children as unknown as Doc);
+      // Opening the editor normalizes the document (an empty line after a closing table, …):
+      // that reaches the others through Yjs, but is no change worth storing as a new version.
+      if (sameDoc(doc, stored.current)) return;
       setSaved('saving');
       try {
         await client.push(); // everything typed is on the server before the card is written
-        const doc = editor.getJSON();
         await onSaveRef.current(isEmptyDoc(doc) ? null : doc);
         setSaved('saved');
       } catch {
@@ -246,41 +289,7 @@ function Editing({
         setSaved('idle');
       }
     };
-  }, [client, setSaved]);
-
-  const editor = useEditor(
-    {
-      extensions: [
-        ...richExtensions(true, { people }),
-        Collaboration.configure({ document: client.doc, field: FRAGMENT }),
-        // Draws the others' carets and selections from the awareness. Their name and colour come
-        // from the server; what we set as our own `user` is never sent.
-        CollaborationCaret.configure({
-          provider: { awareness: client.awareness },
-          user: {},
-          render: caret,
-        }),
-      ],
-      immediatelyRender: false,
-      editorProps: {
-        attributes: {
-          'aria-label': label,
-          role: 'textbox',
-          'aria-multiline': 'true',
-        },
-      },
-      onCreate: ({ editor: e }) => {
-        editorRef.current = e;
-      },
-      onUpdate: () => {
-        if (!client.hasUnsavedEdits()) return; // a change that came from somebody else
-        clearTimeout(timer.current);
-        timer.current = setTimeout(() => void saveRef.current(), SAVE_AFTER_MS);
-      },
-      onBlur: () => void saveRef.current(),
-    },
-    [client],
-  );
+  }, [client, editor, setSaved, stored]);
 
   // Leaving the page or the card must not lose the last edits.
   useEffect(() => {
@@ -290,93 +299,148 @@ function Editing({
     };
   }, [client]);
 
-  if (!editor)
-    return (
-      <div
-        className="min-h-24 rounded-sm border border-field-border"
-        aria-busy
-      />
-    );
+  const connection =
+    status === 'live'
+      ? text.live
+      : status === 'offline'
+        ? text.offline
+        : text.connecting;
+  const saving =
+    saved === 'saving' ? text.saving : saved === 'saved' ? text.saved : '';
+  const fullStatus = saving ? `${connection} · ${saving}` : connection;
+  const state = (
+    <>
+      <Peers peers={peers} label={text.alsoEditing} />
+      {page ? (
+        // In a page's toolbar, where room is short: a dot for the connection, a mark for saving;
+        // the words for the tooltip and screen readers.
+        <p
+          className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted"
+          title={fullStatus}
+          aria-live="polite"
+          data-testid="collab-status"
+        >
+          <span
+            aria-hidden
+            className={`size-2 rounded-full ${
+              status === 'live'
+                ? 'bg-success shadow-[0_0_0_3px_color-mix(in_srgb,var(--success)_20%,transparent)]'
+                : status === 'offline'
+                  ? 'bg-danger'
+                  : 'animate-pulse bg-warning'
+            }`}
+          />
+          <span aria-hidden>{connection}</span>
+          {saved === 'saving' && (
+            <LoaderCircleIcon aria-hidden className="size-3.5 animate-spin" />
+          )}
+          {saved === 'saved' && (
+            <CheckIcon aria-hidden className="size-3.5 text-success" />
+          )}
+          <span className="sr-only">{fullStatus}</span>
+        </p>
+      ) : (
+        <p
+          className="text-xs whitespace-nowrap text-muted"
+          aria-live="polite"
+          data-testid="collab-status"
+        >
+          {fullStatus}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <div data-testid={`collab-${label}`}>
-      <div className="mb-1 flex items-center justify-between">
-        <p className={page ? 'sr-only' : 'text-xs font-semibold text-muted'}>
-          {label}
-        </p>
-        {page && <span />}
-        <div className="flex items-center gap-2">
-          <Peers peers={peers} label={text.alsoEditing} />
-          <p
-            className="text-xs text-muted"
-            aria-live="polite"
-            data-testid="collab-status"
-          >
-            {status === 'live'
-              ? text.live
-              : status === 'offline'
-                ? text.offline
-                : text.connecting}
-            {saved === 'saving'
-              ? ` · ${text.saving}`
-              : saved === 'saved'
-                ? ` · ${text.saved}`
-                : ''}
-          </p>
+      {/* A page shows the state in its toolbar; a field above its frame, beside its label. */}
+      {page ? (
+        <p className="sr-only">{label}</p>
+      ) : (
+        <div className="mb-1 flex items-center justify-between">
+          <p className="text-xs font-semibold text-muted">{label}</p>
+          <div className="flex items-center gap-2">{state}</div>
         </div>
-      </div>
-      <div
-        className={
-          page
-            ? 'rounded-sm border border-field-border bg-surface focus-within:border-accent'
-            : 'overflow-hidden rounded-sm border border-field-border bg-surface focus-within:border-accent'
-        }
+      )}
+      <Plate
+        editor={editor}
+        onValueChange={() => {
+          if (!client.hasUnsavedEdits()) return; // a change that came from somebody else
+          clearTimeout(timer.current);
+          timer.current = setTimeout(
+            () => void saveRef.current(),
+            SAVE_AFTER_MS,
+          );
+        }}
       >
-        {page ? (
-          // A long page scrolls with the window; the toolbar stays in reach at the top.
-          <div className="sticky top-0 z-10">
-            <Toolbar
-              editor={editor}
-              history={false}
-              uploadImage={uploadImage}
-            />
-          </div>
-        ) : (
-          <Toolbar editor={editor} history={false} uploadImage={uploadImage} />
-        )}
-        {/* Room above the first line for the name tags of others' carets. */}
-        <EditorContent
+        <EditorFrame
           editor={editor}
-          className={
-            page
-              ? `${editorClass} pt-5 text-base max-h-none! overflow-visible! [&_.ProseMirror]:min-h-[50vh]`
-              : `${editorClass} pt-5`
-          }
+          label={label}
+          page={page}
+          history={false}
+          people={people}
+          uploadImage={uploadImage}
+          onBlur={() => void saveRef.current()}
+          status={page ? state : undefined}
+          placeholder={people ? text.placeholderMention : text.placeholder}
         />
-      </div>
+      </Plate>
     </div>
   );
 }
 
+type CaretData = { name?: unknown; color?: unknown };
+
 /**
- * Another person's caret. The name is drawn by CSS from `data-name`, so it is not part of the
- * editor's text: it cannot be selected or copied and does not show up in the field's content.
+ * The others' carets and selections, drawn over the text. The name is drawn by CSS from
+ * `data-name`, so it is not part of the editor's text: it cannot be selected or copied.
  */
-function caret(user: Record<string, unknown>): HTMLElement {
-  const color =
-    typeof user.color === 'string' && /^#[0-9a-f]{6}$/i.test(user.color)
-      ? user.color
-      : '#626f86';
-  const el = document.createElement('span');
-  el.className = 'collaboration-carets__caret';
-  el.style.borderColor = color;
-  el.setAttribute('aria-hidden', 'true');
-  const label = document.createElement('span');
-  label.className = 'collaboration-carets__label';
-  label.style.backgroundColor = color;
-  label.dataset.name = typeof user.name === 'string' ? user.name : '';
-  label.dataset.testid = 'collab-caret';
-  el.append(label);
-  return el;
+function RemoteCarets() {
+  const box = useRef<HTMLDivElement>(null);
+  const [cursors] = useRemoteCursorOverlayPositions<CaretData>({
+    containerRef: box,
+  });
+  return (
+    <div
+      ref={box}
+      aria-hidden
+      className="pointer-events-none absolute inset-0 z-10"
+    >
+      {cursors.map((c) => {
+        const color =
+          typeof c.data?.color === 'string' &&
+          /^#[0-9a-f]{6}$/i.test(c.data.color)
+            ? c.data.color
+            : '#626f86';
+        return (
+          <Fragment key={c.clientId}>
+            {c.selectionRects.map((r, i) => (
+              <div
+                key={i}
+                className="absolute"
+                style={{ ...r, backgroundColor: `${color}33` }}
+              />
+            ))}
+            {c.caretPosition && (
+              <div
+                className="collaboration-carets__caret absolute"
+                style={{ ...c.caretPosition, borderColor: color }}
+              >
+                <span
+                  className="collaboration-carets__label"
+                  style={{ backgroundColor: color }}
+                  data-name={
+                    typeof c.data?.name === 'string' ? c.data.name : ''
+                  }
+                  data-testid="collab-caret"
+                />
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
 }
 
 /** The people editing this field right now, as small coloured avatars (like the carets). */

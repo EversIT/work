@@ -3,7 +3,6 @@
 import {
   Button,
   Dropdown,
-  Modal,
   Spinner,
   buttonVariants,
   toast,
@@ -52,9 +51,10 @@ import { BASE_PATH, routes } from '../../lib/routes';
 import { IssueTypeIcon, Lozenge, stageKind } from '../jira/issue-ui';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { JiraDialog } from '../ui/jira-dialog';
+import { usePeople } from '../rich/use-people';
+import { JiraDialog, PanelCloseButton } from '../ui/jira-dialog';
 import { Panel } from '../ui/settings';
-import { SimpleSelect } from '../ui/inputs';
+import { InlinePicker } from '../ui/inline-picker';
 import { AiAssistant } from './ai-assistant';
 import { InlineSuggestion, SuggestFieldsButton } from './ai-details';
 import { CrmHeader } from './crm-header';
@@ -63,6 +63,7 @@ import { FieldEditor } from './field-editor';
 import { IssueActivity } from './issue-activity';
 import { InlineTitle } from './inline-title';
 import { LinkedIssues } from './linked-issues';
+import { confirmAction } from '../ui/confirm-bar';
 
 /** Details-panel order, like Jira's right-hand column. */
 const DETAIL_ORDER = [
@@ -93,6 +94,7 @@ export function IssueView({
   const locale = useLocale();
   const qc = useQueryClient();
   const ctx = useWorkspaceCtx();
+  const people = usePeople();
   const createIssue = useCreateIssue();
   // An issue opened from a list is already in that list's cache: show it at once while the full
   // record loads, instead of a spinner.
@@ -228,6 +230,7 @@ export function IssueView({
               {description.type === 'rich' ? (
                 <CollabField
                   label={t('description')}
+                  people={people}
                   cardId={card.id}
                   slug={description.slug}
                   value={card.data[description.slug]}
@@ -398,11 +401,19 @@ export function IssueView({
                     }
                   }}
                 >
-                  {list.stages.map((s, i) => (
-                    <Dropdown.Item key={s.id} id={s.id} textValue={s.name}>
-                      <Lozenge kind={stageKind(s, i === 0)}>{s.name}</Lozenge>
-                    </Dropdown.Item>
-                  ))}
+                  {list.stages
+                    .map((s, i) => ({ s, first: i === 0 }))
+                    // The workflow: only the statuses this one may lead to.
+                    .filter(
+                      ({ s }) =>
+                        s.id !== stage.id &&
+                        (!stage.next?.length || stage.next.includes(s.id)),
+                    )
+                    .map(({ s, first }) => (
+                      <Dropdown.Item key={s.id} id={s.id} textValue={s.name}>
+                        <Lozenge kind={stageKind(s, first)}>{s.name}</Lozenge>
+                      </Dropdown.Item>
+                    ))}
                 </Dropdown.Menu>
               </Dropdown.Popover>
             </Dropdown>
@@ -423,6 +434,7 @@ export function IssueView({
                     value={card.data[f.slug]}
                     members={ctx.members}
                     hideLabel
+                    inline
                     onCommit={(v) => patch(f.slug, v)}
                   />
                   {canWrite &&
@@ -455,15 +467,15 @@ export function IssueView({
               ))}
               {primary && list?.methodology === 'scrum' && (
                 <DetailRow label={t('sprint')}>
-                  <SimpleSelect
-                    hideLabel
+                  <InlinePicker
                     label={t('sprint')}
-                    value={primary.sprint_id ?? '__backlog'}
+                    value={[primary.sprint_id ?? '__backlog']}
                     onChange={async (v) => {
                       try {
                         await putCardSprint(card.id, {
                           list_id: primary.list_id,
-                          sprint_id: !v || v === '__backlog' ? null : v,
+                          sprint_id:
+                            !v[0] || v[0] === '__backlog' ? null : v[0],
                         });
                         await invalidateCards(qc);
                       } catch (e) {
@@ -566,7 +578,7 @@ export function IssueView({
             aria-label={t('more')}
             onAction={async (key) => {
               if (key !== 'delete') return;
-              if (!window.confirm(t('confirmDelete'))) return;
+              if (!(await confirmAction(t('confirmDelete')))) return;
               try {
                 await del.mutateAsync({ id: card.id });
                 await invalidateCards(qc);
@@ -646,12 +658,13 @@ export function IssueView({
       title={card ? `${card.key}` : t('loading')}
       size="xl"
       testId="issue-dialog"
+      focusField={false}
       header={
-        <div className="flex items-center justify-between px-6 pb-2 pt-4">
+        <div className="flex items-center justify-between border-separator border-b px-5 py-2.5">
           {crumb ?? <span />}
           <div className="flex items-center gap-1">
             {actions}
-            <Modal.CloseTrigger className="static ml-1" />
+            <PanelCloseButton onClose={onClose} className="ml-1" />
           </div>
         </div>
       }
@@ -670,9 +683,9 @@ function DetailRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-start gap-1 px-3 py-0.5">
+    <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-2 px-3 py-0.5">
       <span
-        className="truncate pt-2.5 text-xs font-medium text-muted"
+        className="truncate pt-2 text-[13px] font-medium text-muted"
         title={label}
       >
         {label}

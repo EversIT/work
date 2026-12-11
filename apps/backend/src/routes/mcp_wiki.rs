@@ -286,6 +286,8 @@ async fn add_comment(s: &AppState, user: &AuthUser, a: &Args) -> ApiResult<Value
             parent_id: None,
             body,
             mentions: None,
+            quote: None,
+            occurrence: None,
         },
     )
     .await?;
@@ -314,7 +316,7 @@ mod tests {
     #[test]
     fn markdown_becomes_a_page() {
         let d = markdown("# Plan\n\n- [ ] decide").unwrap();
-        assert_eq!(d["content"][1]["type"], "taskList");
+        assert_eq!(d[1]["listStyleType"], "todo");
         assert!(markdown(&"x".repeat(MAX_MARKDOWN + 1)).is_err());
     }
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Checkbox, Chip, Label, toast, Tabs } from '@heroui/react';
+import { Button, Chip, toast, Tabs } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Paperclip, Pencil, Trash2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -18,9 +18,16 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { fullName, relativeTime } from '../../lib/format';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { isEmptyDoc, toDoc } from '../../lib/rich';
+import {
+  isElement,
+  isEmptyDoc,
+  mentionedIds,
+  plainText,
+  toDoc,
+} from '../../lib/rich';
 import { RichEditor } from '../rich/lazy';
 import { RichView } from '../rich/rich-view';
+import { usePeople } from '../rich/use-people';
 import {
   ReplyChips,
   SUMMARY_FROM,
@@ -52,6 +59,7 @@ export function IssueActivity({
   const qc = useQueryClient();
   const ctx = useWorkspaceCtx();
   const members = ctx.members;
+  const people = usePeople();
   const acts = body(useListCardActivities(cardId).data) ?? [];
   const create = useCreateCardActivity();
   const del = useDeleteActivity();
@@ -62,7 +70,6 @@ export function IssueActivity({
   const [composing, setComposing] = useState(false);
   const [doc, setDoc] = useState<unknown>(null);
   const [editorKey, setEditorKey] = useState(0);
-  const [mentions, setMentions] = useState<string[]>([]);
   const [files, setFiles] = useState<
     { id: string; name: string; content_type: string }[]
   >([]);
@@ -93,7 +100,7 @@ export function IssueActivity({
     if (isEmptyDoc(doc) && files.length === 0) return;
     const id = newId();
     const content = { content: isEmptyDoc(doc) ? '' : doc, files };
-    const draft = { doc, mentions, files };
+    const draft = { doc, files };
     await qc.cancelQueries({ queryKey: getListCardActivitiesQueryKey(cardId) });
     patchActivities(qc, cardId, (l) =>
       upsertActivity(l, {
@@ -108,21 +115,25 @@ export function IssueActivity({
     );
     setDoc(null);
     setEditorKey((k) => k + 1);
-    setMentions([]);
     setFiles([]);
     setComposing(false);
     try {
       const saved = body(
         await create.mutateAsync({
           id: cardId,
-          data: { id, type: 'comment', content, mentions: draft.mentions },
+          data: {
+            id,
+            type: 'comment',
+            content,
+            // Everybody tagged with `@` in the text is told.
+            mentions: mentionedIds(draft.doc),
+          },
         }),
       );
       if (saved) patchActivities(qc, cardId, (l) => upsertActivity(l, saved));
     } catch (e) {
       patchActivities(qc, cardId, (l) => l.filter((a) => a.id !== id));
       setDoc(draft.doc);
-      setMentions(draft.mentions);
       setFiles(draft.files);
       setComposing(true);
       setEditorKey((k) => k + 1);
@@ -155,71 +166,39 @@ export function IssueActivity({
         <div className="flex gap-3">
           {ctx.me && <UserAvatar user={ctx.me} />}
           <div className="min-w-0 flex-1">
-            {!composing ? (
-              <Button
-                onPress={() => setComposing(true)}
-                data-testid="add-comment"
-                variant="tertiary"
-                size="md"
-                className="w-full justify-start font-normal text-muted"
-              >
-                {t('addComment')}
-              </Button>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <RichEditor
-                  key={editorKey}
-                  label={t('comment')}
-                  value={doc}
-                  onChange={setDoc}
-                  testId="comment-editor"
+            {/* The field is there at once; its buttons come when you start writing in it. */}
+            <div
+              className="flex flex-col gap-2"
+              data-testid="add-comment"
+              onFocusCapture={() => setComposing(true)}
+            >
+              <RichEditor
+                key={editorKey}
+                label={t('comment')}
+                value={doc}
+                onChange={setDoc}
+                testId="comment-editor"
+                people={people}
+              />
+              {composing && isEmptyDoc(doc) && (
+                <ReplyChips
+                  cardId={cardId}
+                  onPick={(text) => {
+                    setDoc(toDoc(text));
+                    setEditorKey((k) => k + 1);
+                  }}
                 />
-                {isEmptyDoc(doc) && (
-                  <ReplyChips
-                    cardId={cardId}
-                    onPick={(text) => {
-                      setDoc(toDoc(text));
-                      setEditorKey((k) => k + 1);
-                    }}
-                  />
-                )}
-                {members.length > 1 && (
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    <span className="text-xs text-muted">{t('notify')}:</span>
-                    {members
-                      .filter((m) => m.user_id !== ctx.me?.id)
-                      .map((m) => (
-                        <Checkbox
-                          className="flex flex-row items-center gap-2"
-                          key={m.user_id}
-                          isSelected={mentions.includes(m.user_id)}
-                          onChange={(v) =>
-                            setMentions(
-                              v
-                                ? [...mentions, m.user_id]
-                                : mentions.filter((x) => x !== m.user_id),
-                            )
-                          }
-                        >
-                          <Checkbox.Control>
-                            <Checkbox.Indicator />
-                          </Checkbox.Control>
-                          <Checkbox.Content>
-                            <Label>{fullName(m)}</Label>
-                          </Checkbox.Content>
-                        </Checkbox>
-                      ))}
-                  </div>
-                )}
-                {files.length > 0 && (
-                  <ul className="flex flex-wrap gap-1">
-                    {files.map((f) => (
-                      <Chip key={f.id} size="sm">
-                        <Chip.Label>{f.name}</Chip.Label>
-                      </Chip>
-                    ))}
-                  </ul>
-                )}
+              )}
+              {files.length > 0 && (
+                <ul className="flex flex-wrap gap-1">
+                  {files.map((f) => (
+                    <Chip key={f.id} size="sm">
+                      <Chip.Label>{f.name}</Chip.Label>
+                    </Chip>
+                  ))}
+                </ul>
+              )}
+              {(composing || files.length > 0) && (
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
@@ -282,8 +261,8 @@ export function IssueActivity({
                     {t('attach')}
                   </Button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -364,6 +343,7 @@ function ActivityItem({
   onSave: (content: unknown) => Promise<boolean>;
   onDelete: () => void;
 }) {
+  const people = usePeople();
   const t = useTranslations('issue');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<unknown>(null);
@@ -394,6 +374,7 @@ function ActivityItem({
               value={draft}
               onChange={setDraft}
               testId="comment-edit-editor"
+              people={people}
             />
             <div className="flex gap-2">
               <Button
@@ -514,6 +495,12 @@ const linkRelation = (l: LinkChange) =>
 
 function show(v: unknown, members: Member[]): string {
   if (v === null || v === undefined || v === '') return '—';
+  // A rich text (a list of blocks): its words, shortened.
+  if (Array.isArray(v) && v.length > 0 && v.every(isElement)) {
+    const words = plainText(v).replace(/\s+/g, ' ').trim();
+    if (!words) return '—';
+    return words.length > 80 ? `${words.slice(0, 79)}…` : words;
+  }
   const one = (x: unknown) => {
     const m =
       typeof x === 'string'

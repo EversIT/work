@@ -13,7 +13,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Bell, ChevronDown, Menu, Plus, Search, Settings } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLogout } from '../../api/generated/auth/auth';
 import { useListNotifications } from '../../api/generated/notifications/notifications';
@@ -23,12 +23,13 @@ import { fullName } from '../../lib/format';
 import { useCurrentUser } from '../../lib/hooks';
 import { useCreateIssue } from './create-issue-context';
 import { SearchBox } from './search-box';
-import { Brand, useBranding } from '../brand';
 import { UserAvatar } from './user-avatar';
+import { AppSwitcher, AppTitle } from './app-switcher';
+import { appOf } from '../../lib/apps';
 import { useFrontendVersion, useVersionInfo } from '../version';
 import { useCreateProject } from './create-project-context';
 import { useOptionalWorkspaceCtx } from './workspace-context';
-import { useAllWorkspaces } from '../../lib/hooks';
+import { useAccess } from './use-access';
 import { readRecentProjects } from '../../lib/recent';
 import { prefetchList } from '../../lib/query';
 
@@ -60,13 +61,12 @@ export function TopNav({
   const shownVersion = backend ?? frontend;
   const router = useRouter();
   const qc = useQueryClient();
-  const branding = useBranding();
   const me = useCurrentUser();
   const ctx = useOptionalWorkspaceCtx();
   const logout = useLogout();
   const create = useCreateIssue();
   const createProject = useCreateProject();
-  const { workspaces } = useAllWorkspaces();
+  const access = useAccess();
   const [searchOpen, setSearchOpen] = useState(false);
   const unread =
     body(
@@ -108,7 +108,26 @@ export function TopNav({
 
   const wsKey = ctx?.workspace?.key_prefix;
   const home = wsKey ? routes.workspace(wsKey) : '/';
-  const link = `${buttonVariants({ variant: 'ghost', size: 'sm' })} inline-flex flex-row items-center gap-1`;
+  const pathname = usePathname();
+  // The main areas, the one you are in highlighted.
+  const navLink = (active: boolean) =>
+    `inline-flex h-8 flex-row items-center gap-1 rounded-lg px-3 text-[13px] font-medium transition-colors ${
+      active
+        ? 'bg-accent-soft text-foreground'
+        : 'text-muted hover:bg-default/70 hover:text-foreground'
+    }`;
+  const app = appOf(pathname);
+  const spaceKey = useParams<{ spaceKey?: string }>().spaceKey;
+  const place = { workspaceKey: wsKey, spaceKey };
+  const ta = useTranslations('apps');
+  const settingsLabel =
+    app.id === 'projects'
+      ? t('workspaceSettings')
+      : app.id === 'wiki'
+        ? spaceKey
+          ? ta('wiki.spaceSettings')
+          : ta('wiki.settings')
+        : t('settings');
   const iconLink = buttonVariants({
     variant: 'ghost',
     size: 'sm',
@@ -118,7 +137,7 @@ export function TopNav({
   return (
     <>
       <header
-        className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-surface px-3"
+        className="flex h-13 shrink-0 items-center gap-1 px-3"
         data-testid="top-nav"
       >
         {showMenu && (
@@ -133,57 +152,32 @@ export function TopNav({
             <Menu size={18} />
           </Button>
         )}
-        <Link
-          href="/"
-          className="mr-2 flex items-center gap-2 px-1 text-foreground"
-          aria-label={branding.title}
-        >
-          <Brand hideNameOnMobile />
-        </Link>
-        {ctx && workspaces.length > 1 && (
-          <Dropdown>
-            <Dropdown.Trigger
-              className={`${link} max-w-40`}
-              data-testid="workspace-switcher"
-              aria-label={t('chooseWorkspace')}
-            >
-              <span className="truncate">
-                {ctx.workspace?.name ?? t('chooseWorkspace')}
-              </span>
-              <ChevronDown size={14} />
-            </Dropdown.Trigger>
-            <Dropdown.Popover>
-              <Dropdown.Menu
-                aria-label={t('workspaces')}
-                onAction={(key) => {
-                  const w = workspaces.find((x) => x.id === String(key));
-                  if (w) router.push(routes.workspace(w.key_prefix));
-                }}
-              >
-                {workspaces.map((w) => (
-                  <Dropdown.Item key={w.id} id={w.id} textValue={w.name}>
-                    <span className="flex flex-col">
-                      <span>{w.name}</span>
-                      <span className="text-xs text-muted">
-                        {w.project.name}
-                      </span>
-                    </span>
-                  </Dropdown.Item>
-                ))}
-              </Dropdown.Menu>
-            </Dropdown.Popover>
-          </Dropdown>
-        )}
+        <AppSwitcher
+          place={place}
+          available={access.apps}
+          workspaces={access.workspaces}
+          currentWorkspaceId={ctx?.workspaceId}
+          canCreate={!!me?.can_create_workspaces}
+        />
+        <AppTitle
+          place={place}
+          workspace={
+            access.workspaces.length > 1 ? ctx?.workspace?.name : undefined
+          }
+        />
         <nav
-          className="hidden items-center gap-0.5 md:flex"
+          className={`${app.id === 'projects' ? 'hidden md:flex' : 'hidden'} items-center gap-0.5`}
           aria-label={t('main')}
         >
-          <Link href={home} className={link}>
+          <Link href={home} className={navLink(pathname === home)}>
             {t('yourWork')}
           </Link>
           {ctx && (
             <Dropdown>
-              <Dropdown.Trigger className={link} data-testid="projects-menu">
+              <Dropdown.Trigger
+                className={navLink(pathname !== home)}
+                data-testid="projects-menu"
+              >
                 {t('projects')}
                 <ChevronDown size={14} />
               </Dropdown.Trigger>
@@ -226,17 +220,9 @@ export function TopNav({
               </Dropdown.Popover>
             </Dropdown>
           )}
-          {ctx && wsKey && (
-            <Link
-              href={routes.wiki(wsKey)}
-              className={link}
-              data-testid="wiki-link"
-            >
-              {t('wiki')}
-            </Link>
-          )}
         </nav>
-        {ctx && (
+        {/* "Create" makes an issue; the wiki creates spaces and pages in place. */}
+        {ctx && app.id === 'projects' && (
           <Button
             size="sm"
             className="ml-1 md:ml-2"
@@ -288,21 +274,24 @@ export function TopNav({
           </Tooltip.Trigger>
           <Tooltip.Content>{t('notifications')}</Tooltip.Content>
         </Tooltip>
-        {ctx && (
-          <Tooltip>
-            <Tooltip.Trigger>
-              <Link
-                href={routes.workspaceSettings(ctx.workspace?.key_prefix ?? '')}
-                aria-label={t('workspaceSettings')}
-                className={`${iconLink} hidden md:inline-flex`}
-                data-testid="workspace-settings-link"
-              >
-                <Settings size={18} />
-              </Link>
-            </Tooltip.Trigger>
-            <Tooltip.Content>{t('workspaceSettings')}</Tooltip.Content>
-          </Tooltip>
-        )}
+        {/* The gear leads to the settings of the app you are in. */}
+        <Tooltip>
+          <Tooltip.Trigger>
+            <Link
+              href={app.settings(place)}
+              aria-label={settingsLabel}
+              className={`${iconLink} hidden md:inline-flex`}
+              data-testid={
+                app.id === 'projects'
+                  ? 'workspace-settings-link'
+                  : 'app-settings-link'
+              }
+            >
+              <Settings size={18} />
+            </Link>
+          </Tooltip.Trigger>
+          <Tooltip.Content>{settingsLabel}</Tooltip.Content>
+        </Tooltip>
         {me && (
           <Dropdown>
             <Dropdown.Trigger
@@ -321,7 +310,7 @@ export function TopNav({
                 aria-label={t('account')}
                 onAction={async (key) => {
                   if (key === 'settings') router.push('/settings');
-                  if (key === 'admin') router.push('/admin');
+                  if (key === 'admin') router.push(routes.admin());
                   if (key === 'signout') {
                     await logout.mutateAsync().catch(() => undefined);
                     qc.clear();
