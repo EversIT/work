@@ -2,6 +2,8 @@ import { useQueries, type QueryClient } from '@tanstack/react-query';
 import {
   getListWikiSpacesQueryOptions,
   syncWikiPage,
+  useGetWikiPage,
+  useGetWikiPageByNumber,
   useListWikiSpaces,
   wikiPagePresence,
 } from '../../api/generated/wiki/wiki';
@@ -17,6 +19,27 @@ export function pageEndpoints(pageId: string): CollabEndpoints {
     presence: (b, init) => wikiPagePresence(pageId, b, init),
     events: `/api/v1/pages/${pageId}/collab/events`,
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The page an address names: by its number in the space (`/pages/12/…`), or by its id in links
+ * from before pages had numbers. The number is looked up once; from then on the page is read and
+ * updated under its id, as everywhere else.
+ */
+export function usePageAt(spaceId: string | undefined, ref: string | undefined) {
+  const byId = !!ref && UUID.test(ref);
+  const n = Number(ref);
+  const lookup = useGetWikiPageByNumber(spaceId ?? '', n, {
+    query: { enabled: !byId && !!spaceId && Number.isInteger(n) && n > 0 },
+  });
+  const found = body(lookup.data);
+  const id = byId ? ref : found?.id;
+  const q = useGetWikiPage(id ?? '', { query: { enabled: !!id } });
+  const page = body(q.data) ?? found;
+  const failed = id ? q.isError : lookup.isError || (!byId && !!ref && !(n > 0));
+  return { page, id, isError: failed, error: id ? q.error : lookup.error };
 }
 
 /** The wiki spaces of the workspace, and the one with `key` among them. */

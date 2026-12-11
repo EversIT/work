@@ -29,7 +29,7 @@ import type { CardOut, CardPage, SearchBody } from '../../api/generated/model';
 import { useListSprints } from '../../api/generated/sprints/sprints';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { useCards } from '../../lib/cards';
-import { rememberProject } from '../../lib/recent';
+import { rememberProject, rememberVisit } from '../../lib/recent';
 import { GROUPABLE } from '../../lib/grouping';
 import { fullName } from '../../lib/format';
 import { SelectedIssue } from '../cards/selected-issue';
@@ -137,7 +137,16 @@ export function ListPage({
     } catch {
       /* ignore */
     }
-  }, [workspaceId, list]);
+    const wsKey = ctx.workspace?.key_prefix;
+    if (list && wsKey)
+      rememberVisit({
+        app: 'projects',
+        href: routes.project(wsKey, list.slug),
+        title: list.name,
+        caption: ctx.workspace?.name,
+        mark: list.slug,
+      });
+  }, [workspaceId, list, ctx.workspace]);
 
   const paged = view?.type === 'table';
   const sprintScoped =

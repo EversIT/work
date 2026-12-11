@@ -78,7 +78,10 @@
     "createFirst": "Create your first workspace to get started.",
     "workspaceName": "Workspace name",
     "createWorkspace": "Create workspace",
-    "notFound": "This workspace does not exist, or you cannot open it."
+    "notFound": "This workspace does not exist, or you cannot open it.",
+    "newWorkspace": "New workspace",
+    "newWorkspaceHelp": "A place of its own for another team or venture, with its own projects and wiki.",
+    "waitForInvite": "You are not in a workspace yet. Administrators create workspaces; ask someone to invite you."
   },
   "notFound": {
     "title": "Page not found",
@@ -787,12 +790,7 @@
     },
     "wiki": "Wiki",
     "version": "Version {version}",
-    "switchApp": "Switch app",
-    "apps": "Apps",
-    "appProjects": "Projects",
-    "appProjectsDesc": "Boards, backlogs and issues",
-    "appWiki": "Wiki",
-    "appWikiDesc": "Pages and knowledge for your team"
+    "switchApp": "Switch app"
   },
   "apiTokens": {
     "confirmRevoke": "Revoke this token? Integrations using it stop working immediately.",
@@ -981,7 +979,8 @@
       "projects": "Projects",
       "appearance": "Appearance",
       "audit": "Audit log",
-      "ai": "AI"
+      "ai": "AI",
+      "permissions": "Permissions"
     },
     "on": "On",
     "off": "Off",
@@ -1040,7 +1039,11 @@
       "disable": "Disable account",
       "enable": "Enable account",
       "unlock": "Clear lock-out",
-      "guard": "Not possible: an instance always keeps an administrator, and you cannot change yourself."
+      "guard": "Not possible: an instance always keeps an administrator, and you cannot change yourself.",
+      "createsWorkspaces": "May create workspaces",
+      "toggleCreator": "Workspace right",
+      "grantCreator": "Allow creating workspaces",
+      "revokeCreator": "Take away the workspace right"
     },
     "projects": {
       "name": "Project",
@@ -1103,6 +1106,28 @@
       "servers": "Run the model on your own hardware, for example with the bundled llama.cpp service (docker compose --profile ai) or Ollama.",
       "privacy": "Issue text goes only to the address you enter here, never to a cloud service.",
       "mcp": "The MCP server for AI agents does not depend on this setting; see Account settings → API tokens."
+    },
+    "permissions": {
+      "workspaceCreation": "Creating workspaces",
+      "workspaceCreationHelp": "Who may start new workspaces (and organisations). Administrators always may.",
+      "mode": {
+        "admins": {
+          "title": "Administrators only",
+          "help": "Everybody else is invited into existing workspaces."
+        },
+        "granted": {
+          "title": "Certain people",
+          "help": "Administrators and everyone you give the right to under “Users”."
+        },
+        "everyone": {
+          "title": "Everyone",
+          "help": "Every account may create its own workspaces."
+        }
+      },
+      "fromConfig": "Comes from the instance's configuration (WORK_WORKSPACE_CREATION).",
+      "setHere": "Set here; the configuration says “{mode}”.",
+      "reset": "Back to the configuration",
+      "saved": "Saved"
     }
   },
   "settingsui": {
@@ -1563,7 +1588,8 @@
     "saveAsTemplate": "Save as template",
     "savedAsTemplate": "“{name}” is now a template of this space.",
     "deleteTemplate": "Remove template",
-    "confirmDeleteTemplate": "Remove the template “{name}”?"
+    "confirmDeleteTemplate": "Remove the template “{name}”?",
+    "spaceSettings": "Space settings"
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",
@@ -1695,5 +1721,142 @@
       "callout": "A highlighted box",
       "date": "A date in the text"
     }
+  },
+  "apps": {
+    "switch": "Switch app",
+    "title": "Apps",
+    "recent": "Recently opened",
+    "home": {
+      "name": "Home",
+      "description": "An overview of everything you are part of"
+    },
+    "projects": {
+      "name": "Projects",
+      "description": "Boards, backlogs and issues"
+    },
+    "wiki": {
+      "name": "Wiki",
+      "description": "Your team's pages and knowledge",
+      "settings": "Wiki settings",
+      "spaceSettings": "Space settings"
+    },
+    "guest": "Guest",
+    "search": "Find an app or workspace …",
+    "createWorkspace": "Create workspace",
+    "shortcut": "Open quickly:"
+  },
+  "wikiSettings": {
+    "title": "Space settings",
+    "back": "Back to space",
+    "backToWiki": "Back to the wiki",
+    "group": {
+      "space": "Space",
+      "content": "Content"
+    },
+    "nav": {
+      "details": "Details",
+      "permissions": "Permissions",
+      "templates": "Templates",
+      "spaces": "Spaces"
+    },
+    "page": {
+      "details": {
+        "title": "Details",
+        "description": "Name and description of this space. Its key is part of every address and stays fixed."
+      },
+      "permissions": {
+        "title": "Permissions",
+        "description": "Who can read and edit this space."
+      },
+      "templates": {
+        "title": "Templates",
+        "description": "What new pages in this space can start with."
+      },
+      "spaces": {
+        "title": "Spaces",
+        "description": "All wiki spaces of this workspace, with the way to their settings."
+      }
+    },
+    "adminOnly": "You can look at these settings, but only admins of the space can change them.",
+    "saved": "Saved",
+    "name": "Name",
+    "nameHelp": "Shown in the sidebar, the directory and in links.",
+    "description": "Description",
+    "descriptionHelp": "What this space is about; shown in the directory.",
+    "key": "Key",
+    "keyHelp": "Part of every address in this space.",
+    "created": "Created",
+    "deleteTitle": "Delete space",
+    "deleteHelp": "The space and all its pages leave the wiki.",
+    "deleteButton": "Delete space",
+    "confirmDelete": "Delete “{name}” with all its pages?",
+    "visibility": "Visibility",
+    "visibilityHelp": "Whether the whole workspace sees the space, or only the people you add here.",
+    "access": {
+      "public": {
+        "title": "Open to the workspace",
+        "help": "Everyone in the workspace can read; members can write.",
+        "short": "Open"
+      },
+      "private": {
+        "title": "Private",
+        "help": "Only the people below and workspace admins see the space.",
+        "short": "Private"
+      }
+    },
+    "people": "People",
+    "peopleHelp": "Who has rights here beyond the workspace, and which.",
+    "everyone": "Everyone in the workspace",
+    "everyoneHelp": "Can read everything; members can write.",
+    "workspaceAdmin": "Workspace admin",
+    "remove": "Remove access",
+    "addPerson": "Add person",
+    "add": "Add",
+    "added": "Added",
+    "ownTemplates": "Templates of this space",
+    "ownTemplatesHelp": "Made on a page through “…” → “Save as template”.",
+    "noTemplates": "No templates of its own yet.",
+    "templateBy": "By {name}, {date}",
+    "deleteTemplate": "Delete template",
+    "confirmDeleteTemplate": "Delete the template “{name}”?",
+    "builtInTemplates": "Built-in templates",
+    "builtInTemplatesHelp": "Offered in every space when a new page starts.",
+    "spaces": "Spaces",
+    "spacesCount": "{count, plural, one {# space} other {# spaces}}",
+    "newSpace": "New space",
+    "openSettings": "Settings of {name}"
+  },
+  "homePage": {
+    "title": "Home",
+    "subtitle": "Your apps, your work and what happened lately.",
+    "greetMorning": "Good morning, {name}",
+    "greetDay": "Hello, {name}",
+    "greetEvening": "Good evening, {name}",
+    "apps": "Your apps",
+    "projectsStat": "{projects, plural, one {# project} other {# projects}} · {assigned} assigned to you",
+    "wikiStat": "{spaces, plural, one {# space} other {# spaces}}",
+    "recent": "Recently opened",
+    "assigned": "Assigned to me",
+    "noAssigned": "Nothing is assigned to you right now.",
+    "activity": "What happened",
+    "noActivity": "Nothing yet. Once people create issues or write pages, it shows here.",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "more": "Load older",
+    "someone": "Someone",
+    "untitled": "Untitled",
+    "kind": {
+      "issue_created": "<b>{who}</b> created <b>{title}</b>",
+      "issue_updated": "<b>{who}</b> changed <b>{title}</b>{count, plural, =1 {} other { (#×)}}",
+      "issue_comment": "<b>{who}</b> commented on <b>{title}</b>",
+      "page_created": "<b>{who}</b> created the page <b>{title}</b>",
+      "page_edited": "<b>{who}</b> edited <b>{title}</b>{count, plural, =1 {} other { (#×)}}",
+      "page_comment": "<b>{who}</b> commented on <b>{title}</b>"
+    },
+    "memberships": "Where you are",
+    "projects": "Projects",
+    "spaces": "Wiki spaces",
+    "emptyWorkspace": "No projects or spaces yet.",
+    "guest": "Guest"
   }
 }

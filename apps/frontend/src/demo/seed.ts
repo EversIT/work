@@ -43,6 +43,7 @@ export const project: ProjectOut = {
   id: PROJECT,
   name: 'Acme Product',
   role: 'owner',
+  restricted: false,
   created_at: iso(-60),
 };
 

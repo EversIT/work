@@ -43,6 +43,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(update_user))
         .routes(routes!(list_projects))
         .routes(routes!(audit_log))
+        .routes(routes!(get_policy, update_policy))
 }
 
 /// Admin rights are read from the database on every call, never from the token.
@@ -418,6 +419,8 @@ pub struct AdminUser {
     pub last_name: String,
     pub created_at: DateTime<Utc>,
     pub is_instance_admin: bool,
+    /// Was given the right to start workspaces (counts when the policy is `granted`).
+    pub can_create_workspaces: bool,
     pub disabled: bool,
     pub locked: bool,
     pub mfa_enabled: bool,
@@ -464,7 +467,7 @@ async fn list_users(
     .fetch_one(&s.db)
     .await?;
     let users = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT u.id, u.email::text AS email, u.first_name, u.last_name, u.created_at, u.is_instance_admin,
+        "SELECT u.id, u.email::text AS email, u.first_name, u.last_name, u.created_at, u.is_instance_admin, u.can_create_workspaces,
                 u.disabled_at IS NOT NULL AS disabled, EXISTS (SELECT 1 FROM login_locks l WHERE l.user_id = u.id AND l.locked_until > now()) AS locked,
                 u.mfa_enabled_at IS NOT NULL AS mfa_enabled,
                 (SELECT count(*) FROM passkeys p WHERE p.user_id = u.id) AS passkeys,
@@ -489,6 +492,8 @@ pub struct UserPatch {
     pub disabled: Option<bool>,
     /// Clears a lock-out after failed sign-ins.
     pub unlock: Option<bool>,
+    /// Gives or takes the right to start workspaces.
+    pub can_create_workspaces: Option<bool>,
 }
 
 #[utoipa::path(patch, operation_id = "adminUpdateUser", path = "/admin/users/{id}", tag = "admin",
@@ -553,6 +558,13 @@ async fn update_user(
         }
         None => {}
     }
+    if let Some(c) = b.can_create_workspaces {
+        sqlx::query("UPDATE users SET can_create_workspaces = $2 WHERE id = $1")
+            .bind(id)
+            .bind(c)
+            .execute(&mut *tx)
+            .await?;
+    }
     if b.unlock == Some(true) {
         sqlx::query("DELETE FROM login_locks WHERE user_id = $1")
             .bind(id)
@@ -560,8 +572,71 @@ async fn update_user(
             .await?;
     }
     tx.commit().await?;
-    audit(&s, user.id, "user.update", Some(id.to_string()), json!({"is_instance_admin": b.is_instance_admin, "disabled": b.disabled, "unlock": b.unlock})).await?;
+    audit(&s, user.id, "user.update", Some(id.to_string()), json!({"is_instance_admin": b.is_instance_admin, "disabled": b.disabled, "unlock": b.unlock, "can_create_workspaces": b.can_create_workspaces})).await?;
     Ok(Json(OkOut { ok: true }))
+}
+
+// ---- policy -----------------------------------------------------------------------------------
+
+#[derive(Serialize, ToSchema)]
+pub struct Policy {
+    /// Who may start workspaces: `admins`, `granted` (admins and the people given the right) or
+    /// `everyone`.
+    pub workspace_creation: String,
+    /// What applies when the panel has not set it: the instance's `WORK_WORKSPACE_CREATION`.
+    pub workspace_creation_default: String,
+    /// The panel has set it.
+    pub workspace_creation_set: bool,
+}
+
+async fn read_policy(s: &AppState) -> ApiResult<Policy> {
+    let (set,): (Option<String>,) =
+        sqlx::query_as("SELECT workspace_creation FROM instance_policy")
+            .fetch_one(&s.db)
+            .await?;
+    Ok(Policy {
+        workspace_creation: set.clone().unwrap_or_else(|| s.config.workspace_creation.clone()),
+        workspace_creation_default: s.config.workspace_creation.clone(),
+        workspace_creation_set: set.is_some(),
+    })
+}
+
+#[utoipa::path(get, operation_id = "adminGetPolicy", path = "/admin/policy", tag = "admin",
+    responses((status = 200, body = Policy), (status = 404)), security(("bearer" = [])))]
+async fn get_policy(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<Policy>> {
+    require_admin(&s, &user).await?;
+    read_policy(&s).await.map(Json)
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PolicyPatch {
+    /// `admins`, `granted` or `everyone`; `null` goes back to the instance's default.
+    pub workspace_creation: Option<String>,
+}
+
+#[utoipa::path(put, operation_id = "adminUpdatePolicy", path = "/admin/policy", tag = "admin",
+    request_body = PolicyPatch, responses((status = 200, body = Policy), (status = 400), (status = 404)),
+    security(("bearer" = [])))]
+async fn update_policy(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Json(b): Json<PolicyPatch>,
+) -> ApiResult<Json<Policy>> {
+    require_admin(&s, &user).await?;
+    if let Some(m) = &b.workspace_creation {
+        if !matches!(m.as_str(), "admins" | "granted" | "everyone") {
+            return Err(ApiError::BadRequest(
+                "workspace_creation must be admins, granted or everyone".into(),
+            ));
+        }
+    }
+    sqlx::query("UPDATE instance_policy SET workspace_creation = $1, updated_at = now(), updated_by = $2")
+        .bind(&b.workspace_creation)
+        .bind(user.id)
+        .execute(&s.db)
+        .await?;
+    audit(&s, user.id, "policy.update", None, json!({"workspace_creation": b.workspace_creation})).await?;
+    read_policy(&s).await.map(Json)
 }
 
 // ---- projects and audit ---------------------------------------------------------------------------

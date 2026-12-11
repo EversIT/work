@@ -419,6 +419,73 @@
         ]
       }
     },
+    "/admin/policy": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminGetPolicy",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "operationId": "adminUpdatePolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PolicyPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Policy"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/projects": {
       "get": {
         "tags": [
@@ -3041,6 +3108,60 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/home/activity": {
+      "get": {
+        "tags": [
+          "home"
+        ],
+        "summary": "The feed of Home: newest first, across projects and the wiki.",
+        "operationId": "homeActivity",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Only entries before this moment (the `at` of the last entry seen).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1-50, default 30.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HomeActivity"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
           }
         },
         "security": [
@@ -6733,6 +6854,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "Forbidden"
           }
         },
         "security": [
@@ -8632,6 +8756,55 @@
         ]
       }
     },
+    "/wiki/spaces/{id}/pages/by-number/{number}": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "A page by its number in the space, as its address names it.",
+        "operationId": "getWikiPageByNumber",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/wiki/spaces/{id}/templates": {
       "get": {
         "tags": [
@@ -10048,6 +10221,7 @@
           "last_name",
           "created_at",
           "is_instance_admin",
+          "can_create_workspaces",
           "disabled",
           "locked",
           "mfa_enabled",
@@ -10057,6 +10231,10 @@
           "projects"
         ],
         "properties": {
+          "can_create_workspaces": {
+            "type": "boolean",
+            "description": "Was given the right to start workspaces (counts when the policy is `granted`)."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time"
@@ -12143,6 +12321,101 @@
           }
         }
       },
+      "HomeActivity": {
+        "type": "object",
+        "required": [
+          "kind",
+          "at",
+          "workspace_id",
+          "workspace_key",
+          "workspace_name",
+          "title",
+          "count"
+        ],
+        "properties": {
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actor_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "card_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many changes were folded into this entry."
+          },
+          "issue_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`ACME-12`"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`issue_created`, `issue_updated`, `issue_comment`, `page_created`, `page_edited`,\n`page_comment`."
+          },
+          "page_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "page_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The page's number in its space, for its address."
+          },
+          "space_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "What it is about: the issue's summary or the page's title."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workspace_key": {
+            "type": "string"
+          },
+          "workspace_name": {
+            "type": "string"
+          }
+        }
+      },
       "HookAccepted": {
         "type": "object",
         "required": [
@@ -12617,12 +12890,17 @@
           "last_name",
           "mfa_enabled",
           "is_instance_admin",
-          "auth_method"
+          "auth_method",
+          "can_create_workspaces"
         ],
         "properties": {
           "auth_method": {
             "type": "string",
             "description": "How this request was authenticated: `session` or `api_token`."
+          },
+          "can_create_workspaces": {
+            "type": "boolean",
+            "description": "May start organisations and workspaces (see `WORK_WORKSPACE_CREATION`)."
           },
           "email": {
             "type": "string"
@@ -12882,6 +13160,7 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "title",
           "kind",
           "position",
@@ -12899,6 +13178,11 @@
           },
           "kind": {
             "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The page's number in its space: its address is `/wiki/spaces/{key}/pages/{number}`."
           },
           "parent_id": {
             "type": [
@@ -13015,6 +13299,7 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "space_id",
           "title",
           "body",
@@ -13066,6 +13351,11 @@
           },
           "kind": {
             "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The page's number in its space, for its address."
           },
           "parent_id": {
             "type": [
@@ -13137,12 +13427,17 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "title"
         ],
         "properties": {
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
           },
           "title": {
             "type": "string"
@@ -13326,6 +13621,40 @@
           }
         }
       },
+      "Policy": {
+        "type": "object",
+        "required": [
+          "workspace_creation",
+          "workspace_creation_default",
+          "workspace_creation_set"
+        ],
+        "properties": {
+          "workspace_creation": {
+            "type": "string",
+            "description": "Who may start workspaces: `admins`, `granted` (admins and the people given the right) or\n`everyone`."
+          },
+          "workspace_creation_default": {
+            "type": "string",
+            "description": "What applies when the panel has not set it: the instance's `WORK_WORKSPACE_CREATION`."
+          },
+          "workspace_creation_set": {
+            "type": "boolean",
+            "description": "The panel has set it."
+          }
+        }
+      },
+      "PolicyPatch": {
+        "type": "object",
+        "properties": {
+          "workspace_creation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`admins`, `granted` or `everyone`; `null` goes back to the instance's default."
+          }
+        }
+      },
       "PreferenceBody": {
         "type": "object",
         "required": [
@@ -13415,6 +13744,7 @@
           "id",
           "name",
           "role",
+          "restricted",
           "created_at"
         ],
         "properties": {
@@ -13428,6 +13758,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "restricted": {
+            "type": "boolean",
+            "description": "A guest: sees only the projects and wiki spaces shared with them."
           },
           "role": {
             "type": "string"
@@ -13809,6 +14143,7 @@
         "type": "object",
         "required": [
           "id",
+          "number",
           "space_id",
           "title",
           "excerpt",
@@ -13822,6 +14157,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
           },
           "space_id": {
             "type": "string",
@@ -14863,6 +15202,13 @@
       "UserPatch": {
         "type": "object",
         "properties": {
+          "can_create_workspaces": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Gives or takes the right to start workspaces."
+          },
           "disabled": {
             "type": [
               "boolean",
@@ -15155,11 +15501,16 @@
           "description",
           "access_type",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "can_admin"
         ],
         "properties": {
           "access_type": {
             "type": "string"
+          },
+          "can_admin": {
+            "type": "boolean",
+            "description": "May the caller change the space's settings and permissions?"
           },
           "created_at": {
             "type": "string",
@@ -15174,6 +15525,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "homepage_number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The home page's number in the space, for its address."
           },
           "id": {
             "type": "string",

@@ -31,7 +31,7 @@ export function useCreatePage(spaceId: string, spaceKey: string) {
         }),
       );
       await refreshWiki(qc, spaceId);
-      if (page) router.push(`${routes.wikiPage(spaceKey, page.id)}?edit=1&new=1`);
+      if (page) router.push(`${routes.wikiPage(spaceKey, page.number)}?edit=1&new=1`);
     } catch (e) {
       toast.danger(serverMessage(e) ?? te(errorKind(e)));
     } finally {

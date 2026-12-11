@@ -3,10 +3,12 @@
 import { Drawer, Spinner, useOverlayState } from '@heroui/react';
 import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { preloadEditors } from '../rich/lazy';
 import { useAllWorkspaces, useWorkspaceByKey } from '../../lib/hooks';
 import { parseIssueKey } from '../../lib/routes';
+import { appOf } from '../../lib/apps';
+import { useRememberedWorkspace } from '../../lib/current-workspace';
 import { isDemo } from '../../demo';
 import { CreateIssueProvider } from './create-issue-context';
 import { CreateProjectProvider } from './create-project-context';
@@ -36,15 +38,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const t = useTranslations('demo');
   const t2 = useTranslations('home');
   // Addresses name the workspace by its key (`/software/projects/ACME/...`, `/browse/ACME-1`); pages outside a
-  // workspace keep the one you were last in. Re-read on every navigation.
-  const remembered = useMemo(() => {
-    try {
-      return localStorage.getItem('work.lastWorkspace') ?? undefined;
-    } catch {
-      return undefined; // storage may be unavailable
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pathname]);
+  // workspace keep the one you were last in, or the one just switched to.
+  const remembered = useRememberedWorkspace();
   const keyParam =
     params.key ??
     (params.issueKey ? parseIssueKey(params.issueKey)?.key : undefined);
@@ -62,15 +57,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     /^\/software\/projects\/[^/]+\/boards\//.test(pathname) &&
     !pathname.includes('/settings');
   // Inside a wiki space the page tree takes the place of the project sidebar.
-  const inWikiSpace = /^\/wiki\/spaces\/[^/]+/.test(pathname);
-  // The app the page belongs to colours it (the wiki is green): on <html>, so menus and panels
+  // Its settings bring their own sidebar, as a project's do.
+  const inWikiSpace =
+    /^\/wiki\/spaces\/[^/]+/.test(pathname) &&
+    !/^\/wiki\/spaces\/[^/]+\/settings(\/|$)/.test(pathname);
+  // The app the page belongs to colours it (see `lib/apps.ts`): on <html>, so menus and panels
   // in portals follow too. See `data-app` in global.css.
+  const app = appOf(pathname).id;
   useEffect(() => {
-    document.documentElement.dataset.app = inWiki ? 'wiki' : 'projects';
+    document.documentElement.dataset.app = app;
     return () => {
       delete document.documentElement.dataset.app;
     };
-  }, [inWiki]);
+  }, [app]);
 
   /** The sheet the content lies on: rounded, lifted a little off the ground. */
   const sheet =

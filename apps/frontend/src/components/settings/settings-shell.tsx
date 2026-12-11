@@ -1,7 +1,12 @@
 'use client';
 
-import { ArrowLeft, ChevronDown, type LucideIcon } from 'lucide-react';
-import Link from 'next/link';
+import { ChevronDown, type LucideIcon } from 'lucide-react';
+import {
+  BackLink,
+  InitialsAvatar,
+  NavItem as Item,
+  SidebarHeader,
+} from '../ui/nav';
 import { PageHeader, SettingsSkeleton } from '../ui/settings';
 
 export type NavItem = {
@@ -22,24 +27,16 @@ function NavLink({
   active: boolean;
   suffix?: string;
 }) {
-  const Icon = item.icon;
   return (
-    <Link
+    <Item
       href={item.href}
-      data-testid={`${item.testId}${suffix}`}
-      aria-current={active ? 'page' : undefined}
-      className={`group relative flex h-10 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 md:h-8 ${
-        active
-          ? 'bg-accent-soft font-medium text-foreground'
-          : 'text-foreground/80 hover:bg-default/70 hover:text-foreground'
-      }`}
+      active={active}
+      icon={item.icon}
+      testId={`${item.testId}${suffix}`}
+      compact={!!suffix}
     >
-      <Icon
-        size={16}
-        className={active ? 'text-accent' : 'text-muted group-hover:text-foreground'}
-      />
-      <span className="truncate">{item.label}</span>
-    </Link>
+      {item.label}
+    </Item>
   );
 }
 
@@ -72,25 +69,14 @@ export function SettingsShell({
   return (
     <div className="flex min-h-[calc(100dvh-3.75rem)]">
       <aside className="sticky top-0 hidden h-[calc(100dvh-3.75rem)] w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-l-xl border-r border-separator bg-surface-secondary/50 p-3 md:flex">
-        <Link
-          href={back.href}
-          data-testid={back.testId}
-          className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-default hover:text-foreground"
-        >
-          <ArrowLeft size={14} />
+        <BackLink href={back.href} testId={back.testId}>
           {back.label}
-        </Link>
-        <div className="flex items-center gap-2.5 rounded-xl border border-separator bg-surface p-2.5 shadow-xs">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent-hover to-accent text-sm font-bold text-accent-foreground shadow-sm">
-            {identity.initials}
-          </span>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">
-              {identity.name}
-            </p>
-            <p className="text-xs text-muted">{identity.caption}</p>
-          </div>
-        </div>
+        </BackLink>
+        <SidebarHeader
+          avatar={<InitialsAvatar initials={identity.initials} />}
+          title={identity.name}
+          caption={identity.caption}
+        />
         <nav aria-label={identity.caption} className="flex flex-col gap-4 pt-1">
           {groups.map((g) => (
             // Jira's tree: every group can be folded; the one holding the open page starts open.

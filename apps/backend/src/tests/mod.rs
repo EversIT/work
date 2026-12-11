@@ -7,6 +7,7 @@ mod ai;
 mod collab;
 mod domain;
 mod harness;
+mod home;
 mod hooks;
 mod links;
 mod mcp_wiki;

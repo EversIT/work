@@ -66,6 +66,12 @@ test('a project has its own settings, and someone invited to one project sees on
   await expect(projects.getByText('Backlog', { exact: true })).toBeVisible();
   await expect(projects.getByText('Other', { exact: true })).toHaveCount(0);
 
+  // A guest of one project has the projects app, but no wiki: nothing in it was shared.
+  await guest.getByTestId('app-switcher').click();
+  await expect(guest.getByTestId('projects-app')).toBeVisible();
+  await expect(guest.getByTestId('wiki-link')).toHaveCount(0);
+  await guest.keyboard.press('Escape');
+
   // A member of the project may look at its settings, but not change them.
   await guest.goto(`${workspaceUrl}/boards/backlog/settings`);
   await expect(guest.getByTestId('settings-readonly')).toBeVisible();

@@ -97,7 +97,7 @@ export function WikiHome() {
                   return (
                     <li key={h.id}>
                       <Link
-                        href={routes.wikiPage(s?.key ?? '', h.id, h.title)}
+                        href={routes.wikiPage(s?.key ?? '', h.number, h.title)}
                         className="flex gap-3 rounded-2xl border border-separator bg-surface p-4 transition hover:border-accent/40 hover:shadow-md"
                         data-testid={`wiki-hit-${h.title}`}
                       >
@@ -206,7 +206,7 @@ export function WikiSpaceRedirect({ spaceKey }: { spaceKey: string }) {
   useEffect(() => {
     if (space?.homepage_id)
       router.replace(
-        routes.wikiPage(space.key, space.homepage_id),
+        routes.wikiPage(space.key, space.homepage_number ?? space.homepage_id),
       );
   }, [space, workspaceKey, router]);
   if (!loading && !space)

@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  ArrowLeft,
   Calendar,
   GanttChart,
   KanbanSquare,
@@ -11,13 +10,13 @@ import {
   Table2,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import Link from 'next/link';
 import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { useGetListBySlug } from '../../api/generated/lists/lists';
 import { body } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from './workspace-context';
 import { ProjectAvatar } from './project-avatar';
+import { BackLink, NavItem, NavLabel, SidebarHeader } from '../ui/nav';
 
 const VIEW_ICON = {
   board: KanbanSquare,
@@ -26,42 +25,6 @@ const VIEW_ICON = {
   gantt: GanttChart,
   table: Table2,
 } as const;
-
-function NavItem({
-  href,
-  active,
-  icon: Icon,
-  children,
-  testId,
-}: {
-  href: string;
-  active: boolean;
-  icon: React.ComponentType<{ size?: number }>;
-  children: React.ReactNode;
-  testId?: string;
-}) {
-  return (
-    <Link
-      href={href}
-      data-testid={testId}
-      aria-current={active ? 'page' : undefined}
-      className={`group flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
-        active
-          ? 'bg-accent-soft font-medium text-foreground'
-          : 'text-foreground/80 hover:bg-default/70 hover:text-foreground'
-      }`}
-    >
-      <span
-        className={
-          active ? 'text-accent' : 'text-muted group-hover:text-foreground'
-        }
-      >
-        <Icon size={16} />
-      </span>
-      <span className="truncate">{children}</span>
-    </Link>
-  );
-}
 
 /**
  * The project sidebar, as in Jira Cloud: it only exists inside a project and holds that project's
@@ -93,35 +56,17 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
       className="flex h-full flex-col gap-3 px-2 py-2"
       data-testid="side-nav"
     >
-      <Link
-        href={base}
-        onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-default hover:text-foreground"
-        data-testid="back-to-projects"
-      >
-        <ArrowLeft size={14} />
+      <BackLink href={base} onClick={onNavigate} testId="back-to-projects">
         {t('allProjects')}
-      </Link>
-      <div className="flex items-center gap-2.5 rounded-xl px-1.5 py-1">
-        <ProjectAvatar name={brief.name} slug={slug} />
-        <div className="min-w-0">
-          <p
-            className="truncate text-sm font-semibold text-foreground"
-            data-testid="side-list-name"
-          >
-            {brief.name}
-          </p>
-          <p className="text-xs text-muted">
-            {brief.methodology === 'scrum'
-              ? t('scrumProject')
-              : t('kanbanProject')}
-          </p>
-        </div>
-      </div>
+      </BackLink>
+      <SidebarHeader
+        avatar={<ProjectAvatar name={brief.name} slug={slug} />}
+        title={brief.name}
+        titleTestId="side-list-name"
+        caption={brief.methodology === 'scrum' ? t('scrumProject') : t('kanbanProject')}
+      />
       <nav aria-label={t('project')} className="flex flex-col gap-0.5">
-        <p className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted/80">
-          {t('planning')}
-        </p>
+        <NavLabel>{t('planning')}</NavLabel>
         {list.views
           .filter((v) => v.type === 'gantt')
           .map((v) => (

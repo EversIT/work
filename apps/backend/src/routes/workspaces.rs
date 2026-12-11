@@ -159,6 +159,9 @@ async fn create(
     Json(b): Json<WorkspaceCreate>,
 ) -> ApiResult<Json<WorkspaceOut>> {
     require_role(&s.db, user.id, pid, Role::Member).await?;
+    if !crate::routes::projects::may_create_workspaces(&s, user.id).await? {
+        return Err(ApiError::Forbidden);
+    }
     short(&b.name, 100, "name")?;
     let row = match &b.key_prefix {
         // An explicit key that is taken is a conflict (the unique index maps to 409).

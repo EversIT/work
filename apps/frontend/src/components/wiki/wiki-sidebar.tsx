@@ -3,23 +3,22 @@
 import { Button, Spinner } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  ArrowLeft,
   ChevronDown,
   ChevronRight,
   FileText,
   Lock,
   Newspaper,
   Plus,
+  Settings,
   Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState, type DragEvent } from 'react';
 import type { PageBrief } from '../../api/generated/model';
 import {
   moveWikiPage,
-  useGetWikiPage,
   useListWikiPages,
 } from '../../api/generated/wiki/wiki';
 import { body } from '../../lib/api';
@@ -27,7 +26,8 @@ import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { useCreatePage } from './create-page';
 import { SpaceAvatar } from './space-avatar';
-import { refreshWiki, useWikiSpaces } from './wiki-api';
+import { BackLink, NavItem, SidebarHeader } from '../ui/nav';
+import { refreshWiki, usePageAt, useWikiSpaces } from './wiki-api';
 
 type Where = { workspaceKey: string; spaceKey: string; spaceId: string };
 
@@ -42,12 +42,9 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const params = useParams<{ spaceKey?: string; pageId?: string }>();
   const workspaceKey = ctx.workspace?.key_prefix ?? '';
   const { space } = useWikiSpaces(ctx.workspaceId, params.spaceKey);
-  const page = body(
-    useGetWikiPage(params.pageId ?? '', {
-      query: { enabled: !!params.pageId },
-    }).data,
-  );
+  const { page } = usePageAt(space?.id, params.pageId);
   const createPage = useCreatePage(space?.id ?? '', space?.key ?? '');
+  const pathname = usePathname();
   if (!space)
     return (
       <div className="h-full" data-testid="wiki-sidebar" />
@@ -63,40 +60,48 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       className="flex h-full flex-col gap-1 px-2 py-2"
       data-testid="wiki-sidebar"
     >
-      <Link
-        href={routes.wiki()}
-        onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-lg px-2 text-xs font-medium text-muted hover:bg-default hover:text-foreground"
-        data-testid="back-to-wiki"
-      >
-        <ArrowLeft size={14} />
+      <BackLink href={routes.wiki()} onClick={onNavigate} testId="back-to-wiki">
         {t('allSpaces')}
-      </Link>
-      <div className="my-2 flex items-center gap-3 rounded-xl border border-separator bg-surface p-2.5 shadow-xs">
-        <SpaceAvatar spaceKey={space.key} className="size-10 text-xs" />
-        <div className="min-w-0 flex-1">
-          <p
-            className="truncate text-sm font-semibold"
-            data-testid="wiki-space-name"
-          >
-            {space.name}
-          </p>
-          <p className="text-xs text-muted">
-            {space.access_type === 'private' ? t('private') : t('space')}
-          </p>
-        </div>
+      </BackLink>
+      <div className="my-2">
+        <SidebarHeader
+          avatar={<SpaceAvatar spaceKey={space.key} className="size-10 text-xs" />}
+          title={space.name}
+          titleTestId="wiki-space-name"
+          caption={space.access_type === 'private' ? t('private') : t('space')}
+        />
       </div>
-      <Link
-        href={routes.wikiTrash(space.key)}
+      <NavItem
+        href={routes.wikiSpace(space.key)}
+        active={!!page && page.id === space.homepage_id}
+        icon={Newspaper}
         onClick={onNavigate}
-        className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-[13px] text-muted transition-colors hover:bg-default hover:text-foreground"
-        data-testid="wiki-trash-link"
+        testId="wiki-overview-link"
       >
-        <Trash2 size={14} />
+        {t('overview')}
+      </NavItem>
+      <NavItem
+        href={routes.wikiTrash(space.key)}
+        active={pathname.endsWith('/trash')}
+        icon={Trash2}
+        onClick={onNavigate}
+        testId="wiki-trash-link"
+      >
         {t('trash')}
-      </Link>
+      </NavItem>
+      <NavItem
+        href={routes.wikiSpaceSettings(space.key)}
+        active={pathname.includes('/settings')}
+        icon={Settings}
+        onClick={onNavigate}
+        testId="wiki-space-settings-link"
+      >
+        {t('spaceSettings')}
+      </NavItem>
       <div className="flex items-center justify-between px-2 pt-3 pb-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted/80">{t('pages')}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted/80">
+          {t('pages')}
+        </p>
         <Button
           isIconOnly
           size="sm"
@@ -119,7 +124,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
           parentId={null}
           depth={0}
           path={path}
-          current={params.pageId}
+          current={page?.id}
           onNavigate={onNavigate}
         />
       </nav>
@@ -264,7 +269,7 @@ function Node({
           <span className="size-5 shrink-0" />
         )}
         <Link
-          href={routes.wikiPage(where.spaceKey, page.id, page.title)}
+          href={routes.wikiPage(where.spaceKey, page.number, page.title)}
           onClick={onNavigate}
           className="flex min-w-0 flex-1 items-center gap-1.5"
           aria-current={active ? 'page' : undefined}

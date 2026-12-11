@@ -7,6 +7,7 @@ import { AiSettings } from './ai-settings';
 import { Appearance } from './appearance';
 import { AuditLog } from './audit-log';
 import { Overview } from './overview';
+import { Permissions } from './permissions';
 import { Projects } from './projects';
 import { Users } from './users';
 
@@ -35,6 +36,7 @@ export function AdminPage() {
               [
                 'overview',
                 'users',
+                'permissions',
                 'projects',
                 'ai',
                 'appearance',
@@ -53,6 +55,9 @@ export function AdminPage() {
         </Tabs.Panel>
         <Tabs.Panel id="users" className="pt-4">
           <Users meId={me.id} />
+        </Tabs.Panel>
+        <Tabs.Panel id="permissions" className="pt-4">
+          <Permissions />
         </Tabs.Panel>
         <Tabs.Panel id="projects" className="pt-4">
           <Projects />

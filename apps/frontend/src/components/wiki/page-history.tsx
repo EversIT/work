@@ -9,7 +9,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
   restoreWikiPageVersion,
-  useGetWikiPage,
   useGetWikiPageVersion,
   useListWikiPageVersions,
 } from '../../api/generated/wiki/wiki';
@@ -18,7 +17,8 @@ import { formatDate } from '../../lib/format';
 import { routes } from '../../lib/routes';
 import { diffBlocks, diffStats } from '../../lib/wiki';
 import { RichView } from '../rich/rich-view';
-import { refreshWiki } from './wiki-api';
+import { useWorkspaceCtx } from '../shell/workspace-context';
+import { refreshWiki, usePageAt, useWikiSpaces } from './wiki-api';
 import { pageText } from './wiki-page';
 
 /**
@@ -27,17 +27,21 @@ import { pageText } from './wiki-page';
  */
 export function PageHistory({
   spaceKey,
-  pageId,
+  pageRef,
 }: {
   spaceKey: string;
-  pageId: string;
+  /** The page's number in the space (or its id, in old links). */
+  pageRef: string;
 }) {
   const t = useTranslations('wiki');
   const locale = useLocale();
   const qc = useQueryClient();
   const router = useRouter();
-  const page = body(useGetWikiPage(pageId).data);
-  const versions = body(useListWikiPageVersions(pageId).data);
+  const ctx = useWorkspaceCtx();
+  const { space } = useWikiSpaces(ctx.workspaceId, spaceKey);
+  const { page, id } = usePageAt(space?.id, pageRef);
+  const pageId = id ?? '';
+  const versions = body(useListWikiPageVersions(pageId, { query: { enabled: !!id } }).data);
   const [selected, setSelected] = useState<number | null>(null);
   const [against, setAgainst] = useState<number | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -48,12 +52,12 @@ export function PageHistory({
     null;
   const a = body(
     useGetWikiPageVersion(pageId, base ?? 0, {
-      query: { enabled: base !== null },
+      query: { enabled: !!id && base !== null },
     }).data,
   );
   const b = body(
     useGetWikiPageVersion(pageId, shown ?? 0, {
-      query: { enabled: shown !== null },
+      query: { enabled: !!id && shown !== null },
     }).data,
   );
   if (!page || !versions)
@@ -69,7 +73,7 @@ export function PageHistory({
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-6 md:px-10">
       <Link
-        href={routes.wikiPage(spaceKey, pageId)}
+        href={routes.wikiPage(spaceKey, page.number, page.title)}
         className="flex w-fit items-center gap-1 text-xs text-muted hover:underline"
       >
         <ArrowLeft size={14} />
@@ -157,7 +161,7 @@ export function PageHistory({
                     await restoreWikiPageVersion(pageId, shown);
                     await refreshWiki(qc, page.space_id);
                     router.push(
-                      routes.wikiPage(spaceKey, pageId),
+                      routes.wikiPage(spaceKey, page.number, page.title),
                     );
                   } finally {
                     setRestoring(false);

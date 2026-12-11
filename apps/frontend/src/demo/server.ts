@@ -35,7 +35,7 @@ import {
   workspace,
 } from './seed';
 import { demoStoreFile } from './files';
-import { wikiRoutes } from './wiki';
+import { wikiFeed, wikiRoutes } from './wiki';
 
 type Json = Record<string, unknown>;
 type Result = { status: number; data: unknown };
@@ -76,6 +76,7 @@ const db = {
     mfa_enabled: false,
     is_instance_admin: true,
     auth_method: 'session',
+    can_create_workspaces: true,
   } as Me,
   projects: [project],
   members: members.map((m): MemberOut => ({ ...m })),
@@ -553,6 +554,7 @@ on('POST', '/projects', ({ b }) => {
     id: crypto.randomUUID(),
     name: String(b.name ?? 'New project'),
     role: 'owner',
+    restricted: false,
     created_at: new Date().toISOString(),
   };
   db.projects.push(p);
@@ -705,6 +707,53 @@ on('GET', '/workspaces/{id}/cards/search', ({ q }) => {
 on('GET', '/workspaces/{id}/cards/by-key/{key}', ({ p }) => {
   const c = db.cards.find((x) => x.key.toLowerCase() === p[1].toLowerCase());
   return c ? ok(c) : notFound();
+});
+// Home's feed: issues created and commented on, and the wiki's pages, newest first.
+on('GET', '/home/activity', ({ q }) => {
+  const name = (id: string | null | undefined) => {
+    const p = people.find((x) => x.id === id);
+    return p ? `${p.first} ${p.last}` : null;
+  };
+  const issue = (cardId: string) => db.cards.find((c) => c.id === cardId);
+  const base = (cardId: string) => {
+    const c = issue(cardId);
+    return {
+      workspace_id: workspace.id,
+      workspace_key: workspace.key_prefix,
+      workspace_name: workspace.name,
+      title: String(c?.data.title ?? ''),
+      card_id: cardId,
+      issue_key: c?.key ?? null,
+      page_id: null,
+      space_key: null,
+      space_name: null,
+      count: 1,
+    };
+  };
+  const before = q.get('before');
+  const limit = Number(q.get('limit') ?? 30);
+  const feed = [
+    ...db.cards.map((c) => ({
+      ...base(c.id),
+      kind: 'issue_created',
+      at: c.created_at,
+      actor_id: c.created_by ?? null,
+      actor_name: name(c.created_by),
+    })),
+    ...db.activities
+      .filter((a) => a.type === 'comment' && issue(a.card_id))
+      .map((a) => ({
+        ...base(a.card_id),
+        kind: 'issue_comment',
+        at: a.created_at,
+        actor_id: a.created_by ?? null,
+        actor_name: name(a.created_by),
+      })),
+    ...wikiFeed(),
+  ]
+    .filter((e) => !before || e.at < before)
+    .sort((a, b) => b.at.localeCompare(a.at));
+  return ok(feed.slice(0, limit));
 });
 on('GET', '/workspaces/{id}/issues/mine', ({ q }) =>
   ok(
@@ -1133,6 +1182,7 @@ on('GET', '/admin/users', () =>
       locked: false,
       has_password: true,
       is_instance_admin: i === 0,
+      can_create_workspaces: false,
       mfa_enabled: false,
       passkeys: 0,
       projects: 1,
@@ -1140,6 +1190,18 @@ on('GET', '/admin/users', () =>
     })),
   }),
 );
+let workspaceCreation: string | null = null;
+const policy = () =>
+  ok({
+    workspace_creation: workspaceCreation ?? 'admins',
+    workspace_creation_default: 'admins',
+    workspace_creation_set: workspaceCreation !== null,
+  });
+on('GET', '/admin/policy', policy);
+on('PUT', '/admin/policy', ({ b }) => {
+  workspaceCreation = (b as { workspace_creation: string | null }).workspace_creation;
+  return policy();
+});
 on('GET', '/admin/projects', () =>
   ok([
     {

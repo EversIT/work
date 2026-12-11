@@ -124,7 +124,29 @@
   --ground: #161a1d;
 }
 
-/* The wiki is its own app, in green (its mark in the app switcher); projects keep the blue. */
+/* Each app has its colour (its mark in the app switcher, see `lib/apps.ts`): Home violet, the wiki
+   green; projects keep the blue. */
+:root[data-app='home'] {
+  --accent: #6e5dc6;
+  --accent-hover: #5e4db2;
+  --accent-foreground: #ffffff;
+  --accent-soft: #f3f0ff;
+  --accent-soft-hover: #dfd8fd;
+  --accent-soft-foreground: #5e4db2;
+  --field-border-focus: #6e5dc6;
+}
+
+:root.dark[data-app='home'],
+:root[data-theme='dark'][data-app='home'] {
+  --accent: #9f8fef;
+  --accent-hover: #b8acf6;
+  --accent-foreground: #101214;
+  --accent-soft: #2b273f;
+  --accent-soft-hover: #352c63;
+  --accent-soft-foreground: #b8acf6;
+  --field-border-focus: #9f8fef;
+}
+
 :root[data-app='wiki'] {
   --accent: #1f845a;
   --accent-hover: #216e4e;

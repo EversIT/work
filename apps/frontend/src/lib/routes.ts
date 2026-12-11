@@ -43,12 +43,18 @@ export const routes = {
   wiki: () => '/wiki/spaces',
   /** A wiki space; it opens on its home page. */
   wikiSpace: (space: string) => `/wiki/spaces/${space}/overview`,
-  wikiPage: (space: string, page: string, title?: string) => {
+  /** A page by its number in the space; the title at the end is only for people to read. */
+  wikiPage: (space: string, page: number | string, title?: string) => {
     const t = titleSlug(title);
     return `/wiki/spaces/${space}/pages/${page}${t ? `/${t}` : ''}`;
   },
-  wikiHistory: (space: string, page: string) => `/wiki/spaces/${space}/history/${page}`,
+  wikiHistory: (space: string, page: number | string) => `/wiki/spaces/${space}/history/${page}`,
   wikiTrash: (space: string) => `/wiki/spaces/${space}/trash`,
+  /** Settings of one wiki space. */
+  wikiSpaceSettings: (space: string, section?: string) =>
+    `/wiki/spaces/${space}/settings${section ? `/${section}` : ''}`,
+  /** Settings of the wiki as a whole. */
+  wikiSettings: (section?: string) => `/wiki/settings${section ? `/${section}` : ''}`,
   automation: (key: string, id: string, listId?: string, describe?: string) => {
     const q = new URLSearchParams();
     if (listId) q.set('list', listId);

@@ -28,11 +28,11 @@ import {
   getListWikiPageTemplatesQueryKey,
   restoreWikiPage,
   updateWikiPage,
-  useGetWikiPage,
 } from '../../api/generated/wiki/wiki';
 import { body, errorKind } from '../../lib/api';
 import { fullName, relativeTime } from '../../lib/format';
 import { EMPTY_DOC, isEmptyDoc, plainText } from '../../lib/rich';
+import { rememberVisit } from '../../lib/recent';
 import { routes } from '../../lib/routes';
 import { headings } from '../../lib/wiki';
 import { CollabField } from '../rich/lazy';
@@ -42,7 +42,7 @@ import { useWorkspaceCtx } from '../shell/workspace-context';
 import { useCreatePage } from './create-page';
 import { RestrictionsDialog } from './restrictions-dialog';
 import { SpaceAvatar } from './space-avatar';
-import { pageEndpoints, refreshWiki, useWikiSpaces } from './wiki-api';
+import { pageEndpoints, refreshWiki, usePageAt, useWikiSpaces } from './wiki-api';
 import { PageAttachments, PageLabels, useAttachUpload } from './page-extras';
 import {
   CommentsColumn,
@@ -71,22 +71,35 @@ export function WikiPage({
   const t = useTranslations('wiki');
   const ctx = useWorkspaceCtx();
   const { space } = useWikiSpaces(ctx.workspaceId, spaceKey);
-  const q = useGetWikiPage(pageId);
-  const page = body(q.data);
+  const q = usePageAt(space?.id, pageId);
+  const page = q.page;
+  const number = page?.number;
   const search = useSearchParams();
   const router = useRouter();
   const editing = search.get('edit') === '1' && !!page?.can_edit;
   // As in Confluence, the address ends in the page's current title (also after a rename).
   const pathname = usePathname();
-  const canonical = page ? routes.wikiPage(spaceKey, pageId, page.title) : null;
+  const canonical = page ? routes.wikiPage(spaceKey, page.number, page.title) : null;
   useEffect(() => {
     if (canonical && pathname !== canonical) {
       // The query as it is now (`?edit=1` may have been set a moment ago), not as last rendered.
       router.replace(`${canonical}${window.location.search}`, { scroll: false });
     }
   }, [canonical, pathname, router]);
+  const pageTitle = page?.title;
+  const spaceName = space?.name;
+  useEffect(() => {
+    if (pageTitle && spaceName)
+      rememberVisit({
+        app: 'wiki',
+        href: routes.wikiPage(spaceKey, number ?? pageId, pageTitle),
+        title: pageTitle,
+        caption: spaceName,
+        mark: spaceKey,
+      });
+  }, [pageTitle, spaceName, spaceKey, number, pageId]);
   const setEditing = (on: boolean) => {
-    const url = routes.wikiPage(spaceKey, pageId, page?.title);
+    const url = routes.wikiPage(spaceKey, number ?? pageId, page?.title);
     router.replace(on ? `${url}?edit=1` : url, { scroll: false });
   };
 
@@ -149,7 +162,7 @@ function PageLayout({
   // A page just made starts with the choice of a template, where its text will be.
   const choosing = editing && search.get('new') === '1' && isEmptyDoc(page.body);
   const startWriting = () =>
-    router.replace(`${routes.wikiPage(spaceKey, page.id, page.title)}?edit=1`, {
+    router.replace(`${routes.wikiPage(spaceKey, page.number, page.title)}?edit=1`, {
       scroll: false,
     });
   const openCount = threads.filter((c) => !c.resolved && !c.deleted).length;
@@ -272,7 +285,7 @@ function Breadcrumbs({
         <span key={a.id} className="flex min-w-0 items-center gap-1">
           <ChevronRight size={14} className="shrink-0 opacity-60" />
           <Link
-            href={routes.wikiPage(spaceKey, a.id, a.title)}
+            href={routes.wikiPage(spaceKey, a.number, a.title)}
             className={crumb}
           >
             {a.title}
@@ -327,7 +340,7 @@ function Header({
     const parent = page.ancestors.at(-1);
     router.push(
       parent
-        ? routes.wikiPage(spaceKey, parent.id, parent.title)
+        ? routes.wikiPage(spaceKey, parent.number, parent.title)
         : routes.wikiSpace(spaceKey),
     );
     toast(t('movedToTrash', { title: page.title }), {
@@ -338,7 +351,7 @@ function Header({
         onPress: async () => {
           await restoreWikiPage(page.id);
           await refreshWiki(qc, page.space_id);
-          router.push(routes.wikiPage(spaceKey, page.id, page.title));
+          router.push(routes.wikiPage(spaceKey, page.number, page.title));
         },
       },
     });
@@ -453,7 +466,7 @@ function Header({
                 onAction={(key) => {
                   if (key === 'history')
                     router.push(
-                      routes.wikiHistory(spaceKey, page.id),
+                      routes.wikiHistory(spaceKey, page.number),
                     );
                   else if (key === 'child') void createPage.create(page.id);
                   else if (key === 'delete') void moveToTrash();

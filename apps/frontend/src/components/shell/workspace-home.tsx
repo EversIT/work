@@ -20,6 +20,7 @@ import { spaceGradient } from '../wiki/space-avatar';
 import { useCreateProject } from './create-project-context';
 import { useWorkspaceCtx } from './workspace-context';
 import { useQueryClient } from '@tanstack/react-query';
+import { EmptyState, GlowPage, SectionTitle } from '../ui/page';
 import { prefetchList } from '../../lib/query';
 
 const noSubscription = () => () => {};
@@ -79,12 +80,7 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
   );
 
   return (
-    <div className="relative isolate">
-      {/* A soft glow behind the header, as on the wiki's home. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-72 rounded-t-xl bg-[radial-gradient(60%_100%_at_50%_0%,color-mix(in_oklab,var(--accent)_14%,transparent),transparent)]"
-      />
+    <GlowPage>
       <div className="mx-auto flex max-w-5xl flex-col gap-10 px-4 pt-10 pb-16 md:px-10">
         <header>
           <p className="text-sm font-medium text-muted">{greeting}</p>
@@ -147,12 +143,7 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
         <section aria-label={t('assignedToMe')}>
           <SectionTitle count={mine.length}>{t('assignedToMe')}</SectionTitle>
           {mine.length === 0 ? (
-            <p
-              className="rounded-2xl border border-dashed border-separator px-6 py-8 text-center text-sm text-muted"
-              data-testid="no-assigned"
-            >
-              {t('noAssigned')}
-            </p>
+            <EmptyState testId="no-assigned">{t('noAssigned')}</EmptyState>
           ) : (
             <ul
               className="divide-y divide-separator overflow-hidden rounded-2xl border border-separator bg-surface shadow-xs"
@@ -331,30 +322,6 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
           )}
         </section>
       </div>
-    </div>
-  );
-}
-
-/** A section's heading: small capitals, with how many things are in it. */
-function SectionTitle({
-  children,
-  count,
-  inline,
-}: {
-  children: React.ReactNode;
-  count?: number;
-  inline?: boolean;
-}) {
-  return (
-    <h2
-      className={`flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted ${inline ? '' : 'mb-3'}`}
-    >
-      {children}
-      {count !== undefined && count > 0 && (
-        <span className="rounded-full bg-default px-2 py-0.5 text-[11px] font-medium tracking-normal">
-          {count}
-        </span>
-      )}
-    </h2>
+    </GlowPage>
   );
 }

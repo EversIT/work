@@ -58,6 +58,8 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await expect(article.locator('h3')).toHaveText('Install');
   await expect(article).toContainText('Clone the repository');
   await expect(page.getByTestId('wiki-node-Setup guide')).toBeVisible();
+  // Its address is short, as in Confluence: the space, the page's number and its title.
+  await expect(page).toHaveURL(/\/wiki\/spaces\/ED\/pages\/2\/Setup\+guide$/);
   const url = page.url();
 
   // A child page: the tree opens the way to it and the breadcrumbs lead back.

@@ -771,3 +771,36 @@ async fn pages_are_edited_live_and_outside_saves_restart_the_session(db: PgPool)
         StatusCode::NOT_FOUND
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn pages_are_numbered_per_space_and_found_by_number(db: PgPool) {
+    let f = fixture(db).await;
+    let eng = f.space(&f.owner, "ENG", "public").await;
+    let ops = f.space(&f.owner, "OPS", "private").await;
+    let (eng, ops) = (id(&eng), id(&ops));
+    // The home page of a new space is its page 1; the next pages count on, per space.
+    let home = f.c.ok("GET", &format!("/wiki/spaces/{eng}"), &f.owner, None).await;
+    assert_eq!(home["homepage_number"], 1);
+    let a = f.page(&f.owner, &eng, "A", None, "a").await;
+    let b = f.page(&f.owner, &eng, "B", Some(&a), "b").await;
+    let o = f.page(&f.owner, &ops, "O", None, "o").await;
+    let num = |v: &Value| v["number"].as_i64().unwrap();
+    assert_eq!(num(&f.c.ok("GET", &format!("/pages/{a}"), &f.owner, None).await), 2);
+    let pb = f.c.ok("GET", &format!("/pages/{b}"), &f.owner, None).await;
+    assert_eq!(num(&pb), 3);
+    assert_eq!(pb["ancestors"][0]["number"], 2);
+    assert_eq!(num(&f.c.ok("GET", &format!("/pages/{o}"), &f.owner, None).await), 2);
+
+    // By number, with the rights of the page itself.
+    let got = f.c.ok("GET", &format!("/wiki/spaces/{eng}/pages/by-number/3"), &f.member, None).await;
+    assert_eq!(id(&got), b);
+    let (st, _) = f.c.api("GET", &format!("/wiki/spaces/{eng}/pages/by-number/99"), &f.member, None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let (st, _) = f.c.api("GET", &format!("/wiki/spaces/{ops}/pages/by-number/2"), &f.stranger, None).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    // A deleted page keeps its number; the next one does not reuse it.
+    f.c.ok("DELETE", &format!("/pages/{b}"), &f.owner, None).await;
+    let c = f.page(&f.owner, &eng, "C", None, "c").await;
+    assert_eq!(num(&f.c.ok("GET", &format!("/pages/{c}"), &f.owner, None).await), 4);
+}

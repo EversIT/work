@@ -386,3 +386,49 @@ async fn the_last_administrator_cannot_delete_their_account(db: PgPool) {
     .await;
     c.ok("DELETE", "/me", &admin, Some(leave)).await;
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn workspaces_are_made_by_admins(db: PgPool) {
+    // The default of a real instance: only its administrators start organisations and workspaces.
+    let c = Client::new_with(db, |cfg| cfg.workspace_creation = "admins".into());
+    let (admin, _, _) = c.register("admin@example.test").await;
+    let (user, _, _) = c.register("user@example.test").await;
+    assert_eq!(c.ok("GET", "/me", &admin, None).await["can_create_workspaces"], true);
+    assert_eq!(c.ok("GET", "/me", &user, None).await["can_create_workspaces"], false);
+
+    let mine = c.first_project(&user).await;
+    let (status, _) = c
+        .api("POST", &format!("/projects/{mine}/workspaces"), &user, Some(json!({"name": "Side"})))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = c.api("POST", "/projects", &user, Some(json!({"name": "Mine"}))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let theirs = c.first_project(&admin).await;
+    c.ok("POST", &format!("/projects/{theirs}/workspaces"), &admin, Some(json!({"name": "Main"})))
+        .await;
+    c.ok("POST", "/projects", &admin, Some(json!({"name": "Partner"}))).await;
+
+    // The admin panel can hand the right to certain people ...
+    let user_id = c.ok("GET", "/me", &user, None).await["id"].as_str().unwrap().to_owned();
+    let p = c.ok("PUT", "/admin/policy", &admin, Some(json!({"workspace_creation": "granted"}))).await;
+    assert_eq!(p["workspace_creation"], "granted");
+    assert_eq!(c.ok("GET", "/me", &user, None).await["can_create_workspaces"], false);
+    c.ok("PATCH", &format!("/admin/users/{user_id}"), &admin, Some(json!({"can_create_workspaces": true})))
+        .await;
+    c.ok("POST", &format!("/projects/{mine}/workspaces"), &user, Some(json!({"name": "Side"})))
+        .await;
+    // ... or open it to everybody, and back to the configured default.
+    c.ok("PATCH", &format!("/admin/users/{user_id}"), &admin, Some(json!({"can_create_workspaces": false})))
+        .await;
+    c.ok("PUT", "/admin/policy", &admin, Some(json!({"workspace_creation": "everyone"}))).await;
+    assert_eq!(c.ok("GET", "/me", &user, None).await["can_create_workspaces"], true);
+    let p = c.ok("PUT", "/admin/policy", &admin, Some(json!({"workspace_creation": null}))).await;
+    assert_eq!(p["workspace_creation"], "admins");
+    assert_eq!(p["workspace_creation_set"], false);
+    assert_eq!(c.ok("GET", "/me", &user, None).await["can_create_workspaces"], false);
+    // Only admins see or change it.
+    let (status, _) = c.api("GET", "/admin/policy", &user, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

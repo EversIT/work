@@ -43,6 +43,7 @@ export function Users({ meId }: { meId: string }) {
       is_instance_admin?: boolean;
       disabled?: boolean;
       unlock?: boolean;
+      can_create_workspaces?: boolean;
     },
   ) => {
     try {
@@ -133,6 +134,11 @@ export function Users({ meId }: { meId: string }) {
                           <Chip.Label>{t('users.admin')}</Chip.Label>
                         </Chip>
                       )}
+                      {u.can_create_workspaces && !u.is_instance_admin && (
+                        <Chip size="sm" data-testid={`user-creates-${u.email}`}>
+                          <Chip.Label>{t('users.createsWorkspaces')}</Chip.Label>
+                        </Chip>
+                      )}
                       {u.disabled && (
                         <Chip size="sm" color="danger">
                           <Chip.Label>{t('users.disabled')}</Chip.Label>
@@ -170,6 +176,10 @@ export function Users({ meId }: { meId: string }) {
                               });
                             if (key === 'disable')
                               void act(u.id, { disabled: !u.disabled });
+                            if (key === 'creator')
+                              void act(u.id, {
+                                can_create_workspaces: !u.can_create_workspaces,
+                              });
                             if (key === 'unlock')
                               void act(u.id, { unlock: true });
                           }}
@@ -183,6 +193,17 @@ export function Users({ meId }: { meId: string }) {
                               ? t('users.removeAdmin')
                               : t('users.makeAdmin')}
                           </Dropdown.Item>
+                          {!u.is_instance_admin ? (
+                            <Dropdown.Item
+                              id="creator"
+                              textValue={t('users.toggleCreator')}
+                              data-testid="user-toggle-creator"
+                            >
+                              {u.can_create_workspaces
+                                ? t('users.revokeCreator')
+                                : t('users.grantCreator')}
+                            </Dropdown.Item>
+                          ) : null}
                           <Dropdown.Item
                             id="disable"
                             textValue={t('users.toggleDisabled')}

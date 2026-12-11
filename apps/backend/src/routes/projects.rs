@@ -33,13 +33,15 @@ struct ProjectOut {
     id: Uuid,
     name: String,
     role: String,
+    /// A guest: sees only the projects and wiki spaces shared with them.
+    restricted: bool,
     created_at: DateTime<Utc>,
 }
 
 #[utoipa::path(operation_id="listProjects", get, path="/projects", tag="projects", responses((status=200, body=Vec<ProjectOut>)), security(("bearer" = [])))]
 async fn list(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<Vec<ProjectOut>>> {
     let rows = sqlx::query_as(
-        "SELECT p.id, p.name, m.role, p.created_at FROM projects p
+        "SELECT p.id, p.name, m.role, m.restricted, p.created_at FROM projects p
          JOIN project_members m ON m.project_id = p.id WHERE m.user_id = $1 ORDER BY p.created_at",
     )
     .bind(user.id)
@@ -54,13 +56,34 @@ pub struct NameBody {
     pub name: String,
 }
 
-#[utoipa::path(operation_id="createProject", post, path="/projects", tag="projects", request_body = NameBody, responses((status=200, body=ProjectOut)), security(("bearer" = [])))]
+/// May this person start organisations and workspaces? Instance administrators always; others as
+/// the admin panel's policy says (by default the instance's `WORK_WORKSPACE_CREATION`).
+pub(crate) async fn may_create_workspaces(s: &AppState, user_id: Uuid) -> ApiResult<bool> {
+    let row: Option<(bool, bool, Option<String>)> = sqlx::query_as(
+        "SELECT u.is_instance_admin, u.can_create_workspaces,
+                (SELECT workspace_creation FROM instance_policy)
+           FROM users u WHERE u.id = $1 AND u.deleted_at IS NULL",
+    )
+    .bind(user_id)
+    .fetch_optional(&s.db)
+    .await?;
+    let Some((admin, granted, policy)) = row else {
+        return Ok(false);
+    };
+    let mode = policy.as_deref().unwrap_or(s.config.workspace_creation.as_str());
+    Ok(admin || mode == "everyone" || (mode == "granted" && granted))
+}
+
+#[utoipa::path(operation_id="createProject", post, path="/projects", tag="projects", request_body = NameBody, responses((status=200, body=ProjectOut), (status=403)), security(("bearer" = [])))]
 async fn create(
     State(s): State<AppState>,
     user: AuthUser,
     Json(b): Json<NameBody>,
 ) -> ApiResult<Json<ProjectOut>> {
     b.validate()?;
+    if !may_create_workspaces(&s, user.id).await? {
+        return Err(ApiError::Forbidden);
+    }
     let id = Uuid::new_v4();
     let mut tx = s.db.begin().await?;
     sqlx::query("INSERT INTO projects (id, name, created_by) VALUES ($1,$2,$3)")
@@ -86,7 +109,7 @@ async fn get_one(
 ) -> ApiResult<Json<ProjectOut>> {
     require_role(&s.db, user.id, id, Role::Viewer).await?;
     let row = sqlx::query_as(
-        "SELECT p.id, p.name, m.role, p.created_at FROM projects p
+        "SELECT p.id, p.name, m.role, m.restricted, p.created_at FROM projects p
          JOIN project_members m ON m.project_id = p.id AND m.user_id = $2 WHERE p.id = $1",
     )
     .bind(id)

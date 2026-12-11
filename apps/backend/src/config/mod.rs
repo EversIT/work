@@ -21,6 +21,9 @@ pub struct Config {
     pub frontend_url: String,
     pub bind_addr: SocketAddr,
     pub registration_enabled: bool,
+    /// Who may start workspaces until the admin panel says otherwise (`WORK_WORKSPACE_CREATION`):
+    /// `admins` (the default), `granted` or `everyone`.
+    pub workspace_creation: String,
     /// Use the last `X-Forwarded-For` entry as client IP. Enable only behind a proxy you control.
     /// How many proxies in front of the backend append to `X-Forwarded-For` and are trusted to;
     /// see `security::client_ip`. 0 uses the TCP peer address.
@@ -165,6 +168,15 @@ impl Config {
         let registration_enabled = env::var("WORK_REGISTRATION_ENABLED")
             .map(|v| v != "false")
             .unwrap_or(true);
+        let workspace_creation = match env::var("WORK_WORKSPACE_CREATION").as_deref() {
+            Err(_) => "admins".to_owned(),
+            Ok(v @ ("admins" | "granted" | "everyone")) => v.to_owned(),
+            Ok(v) => {
+                return Err(ConfigError::Invalid(format!(
+                    "WORK_WORKSPACE_CREATION must be `admins`, `granted` or `everyone`, not `{v}`"
+                )))
+            }
+        };
 
         // WORK_TRUST_FORWARDED_FOR=true is the older spelling of one trusted proxy.
         let trusted_proxy_hops = match env::var("WORK_TRUSTED_PROXY_HOPS") {
@@ -271,6 +283,7 @@ impl Config {
             frontend_url,
             bind_addr,
             registration_enabled,
+            workspace_creation,
             trusted_proxy_hops,
             upload_dir,
             max_upload_bytes,
@@ -317,6 +330,8 @@ impl Config {
             frontend_url: "https://example.test".into(),
             bind_addr: "127.0.0.1:0".parse().expect("valid address"),
             registration_enabled: true,
+            // Most tests set up their own workspaces; `workspaces_are_made_by_admins` checks the default.
+            workspace_creation: "everyone".into(),
             trusted_proxy_hops: 1,
             upload_dir: std::env::temp_dir()
                 .join("work-test-uploads")

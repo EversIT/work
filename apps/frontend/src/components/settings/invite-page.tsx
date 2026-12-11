@@ -7,7 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { acceptInvite } from '../../api/generated/projects/projects';
-import { getWorkspace } from '../../api/generated/workspaces/workspaces';
+import { getWorkspace, listWorkspaces } from '../../api/generated/workspaces/workspaces';
 import { body, errorKind } from '../../lib/api';
 
 export function InvitePage() {
@@ -56,6 +56,10 @@ export function InvitePage() {
                   const ws = body(await getWorkspace(res.data.workspace_id));
                   if (ws)
                     to = routes.project(ws.key_prefix, res.data.list_slug);
+                } else if (res.status === 200) {
+                  // An invitation to the whole team opens its (first) workspace.
+                  const first = body(await listWorkspaces(res.data.project_id))?.[0];
+                  if (first) to = routes.workspace(first.key_prefix);
                 }
                 router.replace(to);
               } catch (e) {
