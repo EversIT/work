@@ -86,3 +86,16 @@ docker compose -f packages/deploy/docker-compose.yml --env-file .env up
 
 Compose refuses to start when a secret is missing. Only `127.0.0.1:3000` is published; put a TLS-terminating
 reverse proxy in front for production. `--profile dev` adds Mailpit.
+
+## Releases and images
+
+Images are published to Docker Hub as `eversit/work-backend` and `eversit/work-frontend`. Releases are cut from
+`main` on a maintainer's machine: `npx nx release` derives the next version from the conventional commits, tags
+`vX.Y.Z`, pushes the tag and creates the GitHub release (it needs a personal `GITHUB_TOKEN` or `GH_TOKEN`; the first
+release needs `--first-release`). Publishing the release starts the **publish** workflow, which pushes the images as
+`X.Y.Z`, `X.Y`, `X` and `latest` (no branch tag). A manual run of **publish** on a tag (`build_all` ticked) pushes them
+again.
+
+One-time setup: create the two public repositories on Docker Hub, and add the repository secrets
+`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (an access token with Read & Write). To publish somewhere else, set the
+repository variables `IMAGE_REGISTRY` and `IMAGE_NAMESPACE`.
