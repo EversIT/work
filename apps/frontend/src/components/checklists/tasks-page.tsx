@@ -61,7 +61,7 @@ export function TasksPage() {
     if (!value) return;
     setText('');
     try {
-      let listId = target || lists[0]?.id;
+      let listId: string | undefined = target || lists[0]?.id;
       if (!listId)
         listId = body(await createMyChecklist({ title: t('defaultList') }))?.id;
       if (listId)
