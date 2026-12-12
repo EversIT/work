@@ -506,6 +506,60 @@ async fn workspaces_are_made_by_admins(db: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn sign_ups_are_opened_and_closed_in_the_panel(db: PgPool) {
+    let c = Client::new(db);
+    let (admin, _, _) = c.register("admin@example.test").await;
+    let sign_up = |email: &str| json!({"email": email, "password": "correct-horse-battery", "first_name": "N", "last_name": "P"});
+    let p = c
+        .ok(
+            "PUT",
+            "/admin/policy",
+            &admin,
+            Some(json!({"registration_enabled": false})),
+        )
+        .await;
+    assert_eq!(p["registration_enabled"], false);
+    assert_eq!(p["registration_enabled_set"], true);
+    // Sending one setting leaves the other alone.
+    assert_eq!(p["workspace_creation_set"], false);
+    let (status, info, _) = c.call("GET", "/system/info", None, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(info["registration_enabled"], false);
+    let (status, _, _) = c
+        .call(
+            "POST",
+            "/auth/register",
+            None,
+            None,
+            Some(sign_up("new@example.test")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Back to the configured default, which lets people in.
+    let p = c
+        .ok(
+            "PUT",
+            "/admin/policy",
+            &admin,
+            Some(json!({"registration_enabled": null})),
+        )
+        .await;
+    assert_eq!(p["registration_enabled_set"], false);
+    let (status, _, _) = c
+        .call(
+            "POST",
+            "/auth/register",
+            None,
+            None,
+            Some(sign_up("new@example.test")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn insights_system_and_one_persons_details(db: PgPool) {
     let c = Client::new(db);
     let (admin, _, _) = c.register("admin@example.test").await;

@@ -1565,6 +1565,11 @@
       "mcp": "The MCP server for AI agents does not depend on this setting; see Account settings → API tokens."
     },
     "permissions": {
+      "registration": "Sign-ups",
+      "registrationHelp": "Whether new people may create an account, by e-mail or single sign-on. Invited people always may.",
+      "registrationOpen": "New people may sign up",
+      "registrationFromConfig": "Comes from the instance's configuration (WORK_REGISTRATION_ENABLED).",
+      "registrationSetHere": "Set here; the configuration says {value, select, true {open} other {closed}}.",
       "workspaceCreation": "Creating workspaces",
       "workspaceCreationHelp": "Who may start new workspaces (and organisations). Administrators always may.",
       "mode": {

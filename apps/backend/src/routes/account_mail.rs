@@ -55,8 +55,12 @@ pub struct SystemInfo {
 /// Public, non-sensitive facts the sign-in pages need.
 #[utoipa::path(get, operation_id = "getSystemInfo", path = "/system/info", tag = "system", responses((status = 200, body = SystemInfo)))]
 async fn system_info(State(s): State<AppState>) -> Json<SystemInfo> {
+    // A database hiccup must not break the sign-in page: it falls back to the configured value.
+    let registration_enabled = crate::routes::admin::registration_open(&s)
+        .await
+        .unwrap_or(s.config.registration_enabled);
     Json(SystemInfo {
-        registration_enabled: s.config.registration_enabled,
+        registration_enabled,
         mail_enabled: mailer::enabled(&s),
         slack_enabled: s.config.slack.is_some(),
         mfa_available: s.config.encryption_key.is_some(),
