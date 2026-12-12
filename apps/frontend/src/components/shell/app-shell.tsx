@@ -13,6 +13,7 @@ import { isDemo } from '../../demo';
 import { CreateIssueProvider } from './create-issue-context';
 import { CreateProjectProvider } from './create-project-context';
 import { MobileNav } from './mobile-nav';
+import { ResizableSidebar } from './resizable-sidebar';
 import { SideNav } from './side-nav';
 import { OpsSideNav } from '../ops/ops-side-nav';
 import { TopNav } from './top-nav';
@@ -166,21 +167,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <CreateProjectProvider workspaceId={workspaceId}>
           {chrome(
             <div className="flex min-h-0 flex-1 px-2 pb-2">
-              {inProject && (
-                <aside className="sticky top-0 hidden w-60 shrink-0 self-start md:block md:h-[calc(100dvh-3.75rem)]">
-                  <SideNav />
-                </aside>
-              )}
-              {inOps && (
-                <aside className="sticky top-0 hidden w-60 shrink-0 self-start md:block md:h-[calc(100dvh-3.75rem)]">
-                  <OpsSideNav />
-                </aside>
-              )}
-              {inWikiSpace && (
-                <aside className="sticky top-0 hidden max-h-dvh w-72 shrink-0 self-start md:block md:h-[calc(100dvh-3.75rem)]">
+              {/* One sidebar for the project, operations or wiki space: it slides shut on pages
+                  without one (all projects, settings), so the content glides over. */}
+              <ResizableSidebar open={inProject || inOps || inWikiSpace}>
+                {inWikiSpace ? (
                   <WikiSidebar />
-                </aside>
-              )}
+                ) : inOps ? (
+                  <OpsSideNav />
+                ) : (
+                  <SideNav />
+                )}
+              </ResizableSidebar>
               <Drawer state={drawer}>
                 <Drawer.Backdrop>
                   <Drawer.Content placement="left">
@@ -201,7 +198,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Drawer.Content>
                 </Drawer.Backdrop>
               </Drawer>
-              <main className={sheet}>{children}</main>
+              <main className={sheet}>
+                {/* A new page fades in, instead of replacing the old one with a jump. */}
+                <div key={pathname} className="page-enter h-full">
+                  {children}
+                </div>
+              </main>
             </div>,
             true,
           )}

@@ -1,6 +1,6 @@
 'use client';
 
-import { Chip } from '@heroui/react';
+import { Chip, Label, Switch } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { explainFailure, summarizeRuns } from '../../lib/automation-text';
@@ -459,8 +459,28 @@ export function StepConfig({
               onChange({ ...c, body: parsed });
             }}
           />
+          <Switch
+            className="flex flex-row items-center gap-2"
+            isSelected={c.raw === true}
+            onChange={(v) => onChange({ ...c, raw: v || undefined })}
+            data-testid="webhook-raw"
+          >
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+            <Switch.Content>
+              <Label>{t('rawBody')}</Label>
+            </Switch.Content>
+          </Switch>
           <p className="text-xs text-muted">
-            {t('payloadHint', { example: '{{trigger.card.key}}' })}
+            {c.raw === true
+              ? t('rawBodyHint', { example: '{{trigger.card.key}}' })
+              : t('payloadHint', { example: '{{trigger.card.key}}' })}
+          </p>
+          <p className="text-xs text-muted">
+            {t('placeholderList', {
+              list: '{{trigger.actor.name}}, {{trigger.card.title}}, {{trigger.card.url}}, {{trigger.change.field}}, {{trigger.change.from}}, {{trigger.change.to}}, {{trigger.comment.text}}, {{trigger.at}}',
+            })}
           </p>
         </div>
       );

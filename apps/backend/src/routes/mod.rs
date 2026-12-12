@@ -8,6 +8,7 @@ pub mod assets;
 pub mod auth;
 pub mod backups;
 pub mod board_import;
+pub mod card_files;
 pub mod card_types;
 pub mod cards;
 pub mod checklists;

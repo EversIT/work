@@ -24,7 +24,8 @@ export type ViewProps = {
   onOpen: (cardId: string) => void;
   /** The pointer or focus is on an issue: start loading it, so opening it is instant. */
   onPeek?: (cardId: string) => void;
-  onMove: (card: CardOut, stageId: string) => void;
+  /** Moves an issue to a status; with `order`, to that position (the issues from there move down). */
+  onMove: (card: CardOut, stageId: string, order?: number) => void;
   onQuickCreate: (title: string, stageId?: string) => Promise<void>;
   /** Scrum lists: the running sprint, used to pre-fill new issues. */
   activeSprintId?: string | null;

@@ -568,6 +568,7 @@
     "spaceName": "Name des neuen Spaces"
   },
   "settings": {
+    "dragToReorder": "Ziehen zum Sortieren",
     "access": "Zugriff",
     "add": "Hinzufügen",
     "appearance": "Darstellung",
@@ -909,6 +910,9 @@
     "mailSent": "Einladung gesendet."
   },
   "automations": {
+    "rawBody": "Payload unverändert senden (z. B. Discord oder Slack)",
+    "rawBodyHint": "Die Payload wird genau so gesendet, wie sie hier steht, ohne den signierten Umschlag; für Ziele mit eigenem Format wie einen Discord-Webhook. Mit {example} fügst du Werte ein.",
+    "placeholderList": "Lesbare Werte: {list}",
     "action": {
       "set_field": "Feld setzen",
       "set_stage": "Stufe setzen",
@@ -1102,6 +1106,20 @@
     "addChild": "Untergeordnetes Issue hinzufügen",
     "addComment": "Kommentar hinzufügen…",
     "assignToMe": "Mir zuweisen",
+    "attachments": "Anhänge",
+    "uploading": "{name} wird hochgeladen …",
+    "uploadFailed": "{name} konnte nicht hochgeladen werden",
+    "dropFiles": "Dateien hierher ziehen oder klicken zum Anhängen",
+    "removeAttachment": "{name} entfernen",
+    "download": "Herunterladen",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "zoomFit": "An Bildschirm anpassen",
+    "textCut": "Nur der Anfang wird angezeigt; lade die Datei für den ganzen Inhalt herunter.",
+    "closeViewer": "Schließen",
+    "previousFile": "Vorherige",
+    "nextFile": "Nächste",
+    "noPreview": "Für diese Datei gibt es keine Vorschau.",
     "attach": "Anhängen",
     "backlog": "Backlog",
     "cancel": "Abbrechen",
@@ -1176,6 +1194,9 @@
     "servicePortal": "Serviceportal",
     "open": "Öffnen",
     "account": "Konto",
+    "collapseSidebar": "Nur Icons zeigen",
+    "expandSidebar": "Sidebar ausklappen",
+    "resizeSidebar": "Sidebar-Breite ändern",
     "allProjects": "Alle Projekte",
     "backlog": "Backlog",
     "chooseWorkspace": "Workspace wählen",
@@ -1574,6 +1595,11 @@
       "mcp": "Der MCP-Server für KI-Agenten hängt nicht von dieser Einstellung ab; siehe Kontoeinstellungen → API-Tokens."
     },
     "permissions": {
+      "registration": "Registrierung",
+      "registrationHelp": "Ob neue Leute ein Konto anlegen dürfen, per E-Mail oder Single Sign-on. Eingeladene dürfen es immer.",
+      "registrationOpen": "Neue Leute dürfen sich registrieren",
+      "registrationFromConfig": "Gilt aus der Konfiguration der Instanz (WORK_REGISTRATION_ENABLED).",
+      "registrationSetHere": "Hier festgelegt; die Konfiguration sagt {value, select, true {offen} other {geschlossen}}.",
       "workspaceCreation": "Workspaces anlegen",
       "workspaceCreationHelp": "Wer neue Workspaces (und Organisationen) starten darf. Administratoren dürfen es immer.",
       "mode": {

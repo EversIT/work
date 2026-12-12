@@ -568,6 +568,7 @@
     "spaceName": "New space name"
   },
   "settings": {
+    "dragToReorder": "Drag to reorder",
     "access": "Access",
     "add": "Add",
     "appearance": "Appearance",
@@ -909,6 +910,9 @@
     "mailSent": "Invitation sent."
   },
   "automations": {
+    "rawBody": "Send the payload as is (e.g. Discord or Slack)",
+    "rawBodyHint": "The payload is sent exactly as written, without the signed envelope; for targets with their own format such as a Discord webhook. Use {example} to insert values.",
+    "placeholderList": "Readable values: {list}",
     "action": {
       "set_field": "Set a field",
       "set_stage": "Set stage",
@@ -1102,6 +1106,20 @@
     "addChild": "Add a child issue",
     "addComment": "Add a comment…",
     "assignToMe": "Assign to me",
+    "attachments": "Attachments",
+    "uploading": "Uploading {name} …",
+    "uploadFailed": "{name} could not be uploaded",
+    "dropFiles": "Drop files here or click to attach",
+    "removeAttachment": "Remove {name}",
+    "download": "Download",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomFit": "Fit to screen",
+    "textCut": "Only the beginning is shown; download the file for all of it.",
+    "closeViewer": "Close",
+    "previousFile": "Previous",
+    "nextFile": "Next",
+    "noPreview": "No preview for this file.",
     "attach": "Attach",
     "backlog": "Backlog",
     "cancel": "Cancel",
@@ -1176,6 +1194,9 @@
     "servicePortal": "Service portal",
     "open": "Open",
     "account": "Account",
+    "collapseSidebar": "Show icons only",
+    "expandSidebar": "Show full sidebar",
+    "resizeSidebar": "Resize sidebar",
     "allProjects": "All projects",
     "backlog": "Backlog",
     "chooseWorkspace": "Choose workspace",
@@ -1574,6 +1595,11 @@
       "mcp": "The MCP server for AI agents does not depend on this setting; see Account settings → API tokens."
     },
     "permissions": {
+      "registration": "Sign-ups",
+      "registrationHelp": "Whether new people may create an account, by e-mail or single sign-on. Invited people always may.",
+      "registrationOpen": "New people may sign up",
+      "registrationFromConfig": "Comes from the instance's configuration (WORK_REGISTRATION_ENABLED).",
+      "registrationSetHere": "Set here; the configuration says {value, select, true {open} other {closed}}.",
       "workspaceCreation": "Creating workspaces",
       "workspaceCreationHelp": "Who may start new workspaces (and organisations). Administrators always may.",
       "mode": {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Label, Radio, RadioGroup, toast } from '@heroui/react';
+import { Button, Label, Radio, RadioGroup, Switch, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Globe, ShieldCheck, UserCheck } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -19,7 +19,7 @@ const MODES = [
 ] as const;
 
 /**
- * What the instance lets people do: for now, who may start workspaces. Administrators always may;
+ * What the instance lets people do: whether new people may sign up, and who may start workspaces. Administrators always may;
  * with "certain people" the right is handed out in the user list.
  */
 export function Permissions() {
@@ -29,9 +29,12 @@ export function Permissions() {
   const policy = body(useAdminGetPolicy().data);
   const update = useAdminUpdatePolicy();
 
-  const save = async (mode: string | null) => {
+  const save = async (data: {
+    workspace_creation?: string | null;
+    registration_enabled?: boolean | null;
+  }) => {
     try {
-      await update.mutateAsync({ data: { workspace_creation: mode } });
+      await update.mutateAsync({ data });
       await qc.invalidateQueries({ queryKey: getAdminGetPolicyQueryKey() });
       // The person's own "may create" flag comes with /me.
       await qc.invalidateQueries();
@@ -43,60 +46,103 @@ export function Permissions() {
 
   if (!policy) return null;
   return (
-    <Panel data-testid="admin-permissions">
-      <Panel.Header>
-        <div>
-          <Panel.Title>{t('workspaceCreation')}</Panel.Title>
-          <Panel.Description>{t('workspaceCreationHelp')}</Panel.Description>
-        </div>
-      </Panel.Header>
-      <Panel.Content className="flex flex-col gap-3">
-        <RadioGroup
-          aria-label={t('workspaceCreation')}
-          value={policy.workspace_creation}
-          onChange={(v) => void save(v)}
-          className="gap-3"
-          data-testid="workspace-creation"
-        >
-          {MODES.map(({ id, icon: Icon }) => (
-            <Radio
-              key={id}
-              value={id}
-              className="flex-row items-start gap-3 rounded-xl border border-separator p-3 transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
-              data-testid={`workspace-creation-${id}`}
-            >
-              <Radio.Control>
-                <Radio.Indicator />
-              </Radio.Control>
-              <Radio.Content className="flex flex-col">
-                <Label className="flex items-center gap-2 self-start">
-                  <Icon size={14} />
-                  {t(`mode.${id}.title`)}
-                </Label>
-                <p className="text-xs text-muted">{t(`mode.${id}.help`)}</p>
-              </Radio.Content>
-            </Radio>
-          ))}
-        </RadioGroup>
-        <p className="text-xs text-muted">
-          {policy.workspace_creation_set
-            ? t('setHere', {
-                mode: t(`mode.${policy.workspace_creation_default}.title`),
-              })
-            : t('fromConfig')}
-          {policy.workspace_creation_set ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="ml-2 h-6"
-              onPress={() => void save(null)}
-              data-testid="workspace-creation-reset"
-            >
-              {t('reset')}
-            </Button>
-          ) : null}
-        </p>
-      </Panel.Content>
-    </Panel>
+    <div className="flex flex-col gap-6">
+      <Panel data-testid="admin-registration">
+        <Panel.Header>
+          <div>
+            <Panel.Title>{t('registration')}</Panel.Title>
+            <Panel.Description>{t('registrationHelp')}</Panel.Description>
+          </div>
+        </Panel.Header>
+        <Panel.Content className="flex flex-col gap-3">
+          <Switch
+            className="flex flex-row items-center gap-3"
+            isSelected={policy.registration_enabled}
+            onChange={(v) => void save({ registration_enabled: v })}
+            data-testid="registration-enabled"
+          >
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+            <Switch.Content>
+              <Label>{t('registrationOpen')}</Label>
+            </Switch.Content>
+          </Switch>
+          <p className="text-xs text-muted">
+            {policy.registration_enabled_set
+              ? t('registrationSetHere', {
+                  value: String(policy.registration_enabled_default),
+                })
+              : t('registrationFromConfig')}
+            {policy.registration_enabled_set ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-2 h-6"
+                onPress={() => void save({ registration_enabled: null })}
+                data-testid="registration-reset"
+              >
+                {t('reset')}
+              </Button>
+            ) : null}
+          </p>
+        </Panel.Content>
+      </Panel>
+      <Panel data-testid="admin-permissions">
+        <Panel.Header>
+          <div>
+            <Panel.Title>{t('workspaceCreation')}</Panel.Title>
+            <Panel.Description>{t('workspaceCreationHelp')}</Panel.Description>
+          </div>
+        </Panel.Header>
+        <Panel.Content className="flex flex-col gap-3">
+          <RadioGroup
+            aria-label={t('workspaceCreation')}
+            value={policy.workspace_creation}
+            onChange={(v) => void save({ workspace_creation: v })}
+            className="gap-3"
+            data-testid="workspace-creation"
+          >
+            {MODES.map(({ id, icon: Icon }) => (
+              <Radio
+                key={id}
+                value={id}
+                className="flex-row items-start gap-3 rounded-xl border border-separator p-3 transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+                data-testid={`workspace-creation-${id}`}
+              >
+                <Radio.Control>
+                  <Radio.Indicator />
+                </Radio.Control>
+                <Radio.Content className="flex flex-col">
+                  <Label className="flex items-center gap-2 self-start">
+                    <Icon size={14} />
+                    {t(`mode.${id}.title`)}
+                  </Label>
+                  <p className="text-xs text-muted">{t(`mode.${id}.help`)}</p>
+                </Radio.Content>
+              </Radio>
+            ))}
+          </RadioGroup>
+          <p className="text-xs text-muted">
+            {policy.workspace_creation_set
+              ? t('setHere', {
+                  mode: t(`mode.${policy.workspace_creation_default}.title`),
+                })
+              : t('fromConfig')}
+            {policy.workspace_creation_set ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-2 h-6"
+                onPress={() => void save({ workspace_creation: null })}
+                data-testid="workspace-creation-reset"
+              >
+                {t('reset')}
+              </Button>
+            ) : null}
+          </p>
+        </Panel.Content>
+      </Panel>
+    </div>
   );
 }

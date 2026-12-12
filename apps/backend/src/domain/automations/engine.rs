@@ -161,6 +161,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
             slug,
             old,
             new,
+            actor,
             depth,
             ..
         } => {
@@ -177,7 +178,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                 *depth,
                 None,
                 k,
-                json!({"type": "field_updated", "field": slug, "oldValue": old, "newValue": new}),
+                json!({"type": "field_updated", "field": slug, "oldValue": old, "newValue": new, "actorId": actor}),
             )
         }
         Event::StageUpdated {
@@ -186,6 +187,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
             list_id,
             from,
             to,
+            actor,
             depth,
             ..
         } => (
@@ -194,12 +196,13 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
             *depth,
             Some(*list_id),
             vec!["stage_changed"],
-            json!({"type": "stage_changed", "oldValue": from, "newValue": to}),
+            json!({"type": "stage_changed", "oldValue": from, "newValue": to, "actorId": actor}),
         ),
         Event::CommentCreated {
             card_id,
             workspace_id,
             activity_id,
+            actor,
             depth,
             ..
         } => (
@@ -208,7 +211,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
             *depth,
             None,
             vec!["comment_created"],
-            json!({"type": "comment_created", "activityId": activity_id}),
+            json!({"type": "comment_created", "activityId": activity_id, "actorId": actor}),
         ),
     };
     if depth >= MAX_DEPTH {
@@ -418,6 +421,8 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
             ctx["card"]["key"] = json!(key);
         }
     }
+    // Readable values: who, a link, what changed as text (see `context`).
+    super::context::enrich(s, &mut ctx, workspace_id, *card_id).await?;
     let need_card = || {
         card_id.ok_or_else(|| bad("this action needs a card: send `card_id` in the webhook body"))
     };
@@ -572,10 +577,18 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                     Some(b) if !b.is_null() => b.clone(),
                     _ => json!({"automation": automation, "trigger": ctx}),
                 };
-                let body = serde_json::to_vec(
-                    &json!({"event": "automation.run", "run_id": run_id, "data": payload}),
-                )
-                .map_err(|e| ApiError::Internal(Box::new(e)))?;
+                // `raw`: the body exactly as written, for targets with their own format (a Discord
+                // or Slack webhook); otherwise wrapped in the event envelope.
+                let envelope = if raw["raw"] == json!(true) {
+                    if !payload.is_object() {
+                        return Err(bad("send_webhook with `raw` needs a JSON object as body"));
+                    }
+                    payload
+                } else {
+                    json!({"event": "automation.run", "run_id": run_id, "data": payload})
+                };
+                let body =
+                    serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?;
                 if body.len() > 256 * 1024 {
                     return Err(bad("webhook payload too large"));
                 }

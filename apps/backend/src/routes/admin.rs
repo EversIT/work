@@ -389,11 +389,12 @@ async fn overview(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<O
     .fetch_one(&s.db)
     .await?;
     let c = &s.config;
+    let registration_enabled = registration_open(&s).await?;
     Ok(Json(Overview {
         counts,
         config: ConfigSummary {
             version: s.config.version.clone(),
-            registration_enabled: c.registration_enabled,
+            registration_enabled,
             email_enabled: c.smtp.is_some(),
             email_verification_required: c.require_email_verification,
             sso_providers: c.sso.names(),
@@ -746,7 +747,7 @@ async fn system(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<Dep
         mfa_available: c.encryption_key.is_some(),
         sso_providers: c.sso.names(),
         ai_enabled: s.ai().await.is_some(),
-        registration_enabled: c.registration_enabled,
+        registration_enabled: registration_open(&s).await?,
     }))
 }
 
@@ -858,11 +859,18 @@ pub struct Policy {
     pub workspace_creation_default: String,
     /// The panel has set it.
     pub workspace_creation_set: bool,
+    /// Whether new people may sign up (also through single sign-on and invitations confirmed by
+    /// e-mail).
+    pub registration_enabled: bool,
+    /// What applies when the panel has not set it: the instance's `WORK_REGISTRATION_ENABLED`.
+    pub registration_enabled_default: bool,
+    /// The panel has set it.
+    pub registration_enabled_set: bool,
 }
 
 async fn read_policy(s: &AppState) -> ApiResult<Policy> {
-    let (set,): (Option<String>,) =
-        sqlx::query_as("SELECT workspace_creation FROM instance_policy")
+    let (set, registration): (Option<String>, Option<bool>) =
+        sqlx::query_as("SELECT workspace_creation, registration_enabled FROM instance_policy")
             .fetch_one(&s.db)
             .await?;
     Ok(Policy {
@@ -871,7 +879,30 @@ async fn read_policy(s: &AppState) -> ApiResult<Policy> {
             .unwrap_or_else(|| s.config.workspace_creation.clone()),
         workspace_creation_default: s.config.workspace_creation.clone(),
         workspace_creation_set: set.is_some(),
+        registration_enabled: registration.unwrap_or(s.config.registration_enabled),
+        registration_enabled_default: s.config.registration_enabled,
+        registration_enabled_set: registration.is_some(),
     })
+}
+
+/// Whether new people may sign up: the admin panel's choice, else `WORK_REGISTRATION_ENABLED`.
+pub(crate) async fn registration_open(s: &AppState) -> Result<bool, sqlx::Error> {
+    let row: Option<(Option<bool>,)> =
+        sqlx::query_as("SELECT registration_enabled FROM instance_policy")
+            .fetch_optional(&s.db)
+            .await?;
+    Ok(row
+        .and_then(|r| r.0)
+        .unwrap_or(s.config.registration_enabled))
+}
+
+/// A field that may be left out (unchanged), `null` (back to the default) or a value.
+fn present<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
 }
 
 #[utoipa::path(get, operation_id = "adminGetPolicy", path = "/admin/policy", tag = "admin",
@@ -883,8 +914,16 @@ async fn get_policy(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json
 
 #[derive(Deserialize, ToSchema)]
 pub struct PolicyPatch {
-    /// `admins`, `granted` or `everyone`; `null` goes back to the instance's default.
-    pub workspace_creation: Option<String>,
+    /// `admins`, `granted` or `everyone`; `null` goes back to the instance's default, left out
+    /// keeps it.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<String>)]
+    pub workspace_creation: Option<Option<String>>,
+    /// Whether new people may sign up; `null` goes back to the instance's default, left out
+    /// keeps it.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<bool>)]
+    pub registration_enabled: Option<Option<bool>>,
 }
 
 #[utoipa::path(put, operation_id = "adminUpdatePolicy", path = "/admin/policy", tag = "admin",
@@ -896,28 +935,35 @@ async fn update_policy(
     Json(b): Json<PolicyPatch>,
 ) -> ApiResult<Json<Policy>> {
     require_admin(&s, &user).await?;
-    if let Some(m) = &b.workspace_creation {
+    if let Some(Some(m)) = &b.workspace_creation {
         if !matches!(m.as_str(), "admins" | "granted" | "everyone") {
             return Err(ApiError::BadRequest(
                 "workspace_creation must be admins, granted or everyone".into(),
             ));
         }
     }
+    // Each field changes only when it was sent.
     sqlx::query(
-        "UPDATE instance_policy SET workspace_creation = $1, updated_at = now(), updated_by = $2",
+        "UPDATE instance_policy SET
+            workspace_creation = CASE WHEN $1 THEN $2 ELSE workspace_creation END,
+            registration_enabled = CASE WHEN $3 THEN $4 ELSE registration_enabled END,
+            updated_at = now(), updated_by = $5",
     )
-    .bind(&b.workspace_creation)
+    .bind(b.workspace_creation.is_some())
+    .bind(b.workspace_creation.clone().flatten())
+    .bind(b.registration_enabled.is_some())
+    .bind(b.registration_enabled.flatten())
     .bind(user.id)
     .execute(&s.db)
     .await?;
-    audit(
-        &s,
-        user.id,
-        "policy.update",
-        None,
-        json!({"workspace_creation": b.workspace_creation}),
-    )
-    .await?;
+    let mut changed = serde_json::Map::new();
+    if let Some(v) = &b.workspace_creation {
+        changed.insert("workspace_creation".into(), json!(v));
+    }
+    if let Some(v) = b.registration_enabled {
+        changed.insert("registration_enabled".into(), json!(v));
+    }
+    audit(&s, user.id, "policy.update", None, Value::Object(changed)).await?;
     read_policy(&s).await.map(Json)
 }
 
