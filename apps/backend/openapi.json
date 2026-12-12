@@ -4454,6 +4454,153 @@
         ]
       }
     },
+    "/cards/{id}/attachments": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "listCardAttachments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AttachmentOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "addCardAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/cards/{id}/attachments/{file_id}": {
+      "delete": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Takes a file off the issue (the file itself stays, as other issues or pages may use it).",
+        "operationId": "removeCardAttachment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/cards/{id}/checklists": {
       "get": {
         "tags": [
@@ -18655,7 +18802,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Position within the stage (lower first). Defaults to the end."
+            "description": "Position within the stage (lower first): the issues at and after it move down one place.\nDefaults to the end."
           },
           "stage_id": {
             "type": "string",
@@ -18694,6 +18841,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "stage_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when the issue is in its status in this list: the last status change, or else the\nissue's creation. Boards fold away issues that have long been done."
           }
         }
       },
@@ -23366,9 +23521,24 @@
         "required": [
           "workspace_creation",
           "workspace_creation_default",
-          "workspace_creation_set"
+          "workspace_creation_set",
+          "registration_enabled",
+          "registration_enabled_default",
+          "registration_enabled_set"
         ],
         "properties": {
+          "registration_enabled": {
+            "type": "boolean",
+            "description": "Whether new people may sign up (also through single sign-on and invitations confirmed by\ne-mail)."
+          },
+          "registration_enabled_default": {
+            "type": "boolean",
+            "description": "What applies when the panel has not set it: the instance's `WORK_REGISTRATION_ENABLED`."
+          },
+          "registration_enabled_set": {
+            "type": "boolean",
+            "description": "The panel has set it."
+          },
           "workspace_creation": {
             "type": "string",
             "description": "Who may start workspaces: `admins`, `granted` (admins and the people given the right) or\n`everyone`."
@@ -23386,12 +23556,19 @@
       "PolicyPatch": {
         "type": "object",
         "properties": {
+          "registration_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether new people may sign up; `null` goes back to the instance's default, left out\nkeeps it."
+          },
           "workspace_creation": {
             "type": [
               "string",
               "null"
             ],
-            "description": "`admins`, `granted` or `everyone`; `null` goes back to the instance's default."
+            "description": "`admins`, `granted` or `everyone`; `null` goes back to the instance's default, left out\nkeeps it."
           }
         }
       },

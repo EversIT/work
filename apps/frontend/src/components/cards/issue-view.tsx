@@ -62,6 +62,7 @@ import { CollabField } from '../rich/lazy';
 import { FieldEditor } from './field-editor';
 import { IssueActivity } from './issue-activity';
 import { IssueChecklists } from '../checklists/issue-checklists';
+import { hasFiles, IssueAttachments, useIssueUpload } from './issue-files';
 import {
   ServiceRequestPanel,
   useServiceRequest,
@@ -125,6 +126,21 @@ export function IssueView({
   // Values suggested for empty fields, shown under the field until accepted.
   const [suggested, setSuggested] = useState<FieldSuggestion[]>([]);
   const putList = usePutCardList();
+  const uploadToIssue = useIssueUpload(cardId, ctx.workspace?.project_id);
+  const dropOnIssue = async (files: File[]) => {
+    for (const file of files) {
+      const pending = toast(t('uploading', { name: file.name }), {
+        timeout: 0,
+      });
+      try {
+        if (!(await uploadToIssue(file))) throw new Error('upload failed');
+      } catch {
+        toast.danger(t('uploadFailed', { name: file.name }));
+      } finally {
+        toast.close(pending);
+      }
+    }
+  };
   const children = body(useGetCardChildren(cardId).data) ?? [];
   const primary = card?.lists[0];
   const list = body(
@@ -202,7 +218,18 @@ export function IssueView({
         className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem]"
         data-testid="card-detail"
       >
-        <div className="flex min-w-0 flex-col gap-6">
+        {/* Files dropped anywhere on the issue (outside a text) become attachments. */}
+        <div
+          className="flex min-w-0 flex-col gap-6"
+          onDragOver={(e) => {
+            if (canWrite && hasFiles(e)) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            if (!canWrite || !hasFiles(e) || e.defaultPrevented) return;
+            e.preventDefault();
+            void dropOnIssue(Array.from(e.dataTransfer.files));
+          }}
+        >
           {type.layout !== 'default' && (
             <CrmHeader
               card={card}
@@ -247,6 +274,7 @@ export function IssueView({
             <section data-testid="issue-description">
               {description.type === 'rich' ? (
                 <CollabField
+                  uploadImage={uploadToIssue}
                   label={t('description')}
                   people={people}
                   cardId={card.id}
@@ -290,6 +318,12 @@ export function IssueView({
             </div>
           )}
           <IssueChecklists cardId={card.id} canWrite={canWrite} />
+          <IssueAttachments
+            cardId={card.id}
+            projectId={ctx.workspace?.project_id}
+            description={description ? card.data[description.slug] : null}
+            canWrite={canWrite}
+          />
           {type.icon !== 'subtask' && (
             <section aria-label={t('childIssues')} data-testid="subtasks">
               <div className="mb-2 flex items-center justify-between">

@@ -214,6 +214,8 @@ async fn download_file(
                SELECT 1 FROM cards c JOIN workspaces w ON w.id = c.workspace_id
                 WHERE w.project_id = $1 AND c.deleted_at IS NULL AND {vis}
                   AND (strpos(c.data::text, $2) > 0
+                       OR EXISTS (SELECT 1 FROM card_attachments x
+                                   WHERE x.card_id = c.id AND x.file_id::text = $2)
                        OR EXISTS (SELECT 1 FROM card_activities a
                                    WHERE a.card_id = c.id AND strpos(a.content::text, $2) > 0)))"
         )))

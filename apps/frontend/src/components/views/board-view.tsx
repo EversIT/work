@@ -1,11 +1,36 @@
 'use client';
 
-import { Button } from '@heroui/react';
-import { ListChecks, Plus } from 'lucide-react';
+import {
+  Button,
+  Dropdown,
+  Input,
+  TextField,
+  buttonVariants,
+  toast,
+} from '@heroui/react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ListChecks,
+  MoreHorizontal,
+  Plus,
+  X,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
-import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import {
+  useCreateStage,
+  useDeleteStage,
+  useReorderStages,
+  useUpdateStage,
+} from '../../api/generated/lists/lists';
+import type { CardOut, StageOut } from '../../api/generated/model';
+import { body, errorKind, serverMessage } from '../../lib/api';
+import { moveColumn, orderWithNew, splitOld } from '../../lib/board';
 import { stageOf } from '../../lib/cards';
+import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
 import {
   IssueTypeIcon,
   PointsBadge,
@@ -18,24 +43,60 @@ import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import type { ViewProps } from './types';
 
-/** Jira board: one column per status, issue cards with type, key, priority, points and assignee. */
+/**
+ * Jira board: one column per status, issue cards with type, key, priority, points and assignee.
+ * Project admins add, rename, move and delete columns right here. In done columns, issues done
+ * for more than two weeks fold away under "Old issues".
+ */
 export function BoardView({
   list,
-  stages,
+  stages: unsorted,
   cards,
   members,
   onOpen,
   onPeek,
   onMove,
   activeSprintId,
+  view,
 }: ViewProps) {
   const t = useTranslations('views');
+  const ts = useTranslations('settings');
   const ctx = useWorkspaceCtx();
   const create = useCreateIssue();
+  const qc = useQueryClient();
+  const createStage = useCreateStage();
+  const updateStage = useUpdateStage();
+  const deleteStage = useDeleteStage();
+  const reorder = useReorderStages();
+  const stages = [...unsorted].sort((a, b) => a.sort_order - b.sort_order);
+  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
+  const isAdmin = role === 'owner' || role === 'admin';
+  const [now] = useState(() => Date.now());
   const [over, setOver] = useState<string | null>(null);
   // While an issue is dragged: the status it comes from, so that columns the workflow does not
   // allow fade out and do not take it.
   const [from, setFrom] = useState<string | null>(null);
+  const [dragged, setDragged] = useState<string | null>(null);
+  // Where the dragged issue would land: a column and the place among its issues.
+  const [drop, setDrop] = useState<{ stage: string; index: number } | null>(
+    null,
+  );
+  // While a column is dragged (admins): it and the place it would land at.
+  const [dragColumn, setDragColumn] = useState<string | null>(null);
+  const [columnDrop, setColumnDrop] = useState<number | null>(null);
+  // Issues keep their place in a column only in manual order; sorted views just change status.
+  const manual =
+    ((view.options as { sortBy?: string } | null)?.sortBy ?? 'order') ===
+    'order';
+  const endDrag = () => {
+    setFrom(null);
+    setDragged(null);
+    setDrop(null);
+    setOver(null);
+  };
+  const [showOld, setShowOld] = useState<Set<string>>(new Set());
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const source = stages.find((s) => s.id === from);
   const allowed = (to: string) =>
     !source ||
@@ -43,128 +104,518 @@ export function BoardView({
     !source.next?.length ||
     source.next.includes(to);
 
+  const fail = (e: unknown) =>
+    toast.danger(
+      errorKind(e) === 'conflict'
+        ? ts('stageInUse')
+        : (serverMessage(e) ?? errorKind(e)),
+    );
+  const refresh = () => qc.invalidateQueries();
+  const act = async (work: () => Promise<unknown>) => {
+    try {
+      await work();
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const addColumn = (name: string) =>
+    act(async () => {
+      const added = body(
+        await createStage.mutateAsync({ id: list.id, data: { name } }),
+      );
+      if (added) {
+        const ids = orderWithNew([...stages, added], added.id);
+        await reorder.mutateAsync({ id: list.id, data: { ids } });
+      }
+    });
+  const columnAction = (stage: StageOut, action: string) => {
+    if (action === 'rename') setRenaming(stage.id);
+    if (action === 'left' || action === 'right')
+      act(() =>
+        reorder.mutateAsync({
+          id: list.id,
+          data: {
+            ids: moveColumn(stages, stage.id, action === 'left' ? -1 : 1),
+          },
+        }),
+      );
+    if (action === 'delete')
+      act(() => deleteStage.mutateAsync({ id: stage.id }));
+  };
+  const dropColumn = () => {
+    const at = columnDrop;
+    const id = dragColumn;
+    setDragColumn(null);
+    setColumnDrop(null);
+    if (!id || at === null) return;
+    const ids = stages.map((s) => s.id);
+    const fromIndex = ids.indexOf(id);
+    ids.splice(fromIndex, 1);
+    ids.splice(at > fromIndex ? at - 1 : at, 0, id);
+    if (ids.join() !== stages.map((s) => s.id).join())
+      act(() => reorder.mutateAsync({ id: list.id, data: { ids } }));
+  };
+  /** Drops the dragged issue where the placeholder is. */
+  const dropCard = (stage: StageOut, visible: CardOut[]) => {
+    const card = cards.find((c) => c.id === dragged);
+    const target = drop?.stage === stage.id ? drop.index : null;
+    endDrag();
+    if (!card) return;
+    const others = visible.filter((c) => c.id !== card.id);
+    const sameStage = stageOf(card, list.id) === stage.id;
+    if (!manual || target === null || target >= others.length) {
+      // At the end of the column (or a sorted view: only the status changes).
+      if (!sameStage) onMove(card, stage.id);
+      else if (manual && visible[visible.length - 1]?.id !== card.id)
+        onMove(card, stage.id);
+      return;
+    }
+    if (sameStage && visible.indexOf(card) === target) return;
+    const order = others[target].lists.find(
+      (l) => l.list_id === list.id,
+    )?.sort_order;
+    onMove(card, stage.id, order);
+  };
+
+  const cardButton = (
+    card: CardOut,
+    stageId: string,
+    onCard?: (after: 0 | 1) => void,
+  ) => {
+    const type = issueType(card, ctx.cardTypes);
+    const people = issueAssignees(card, ctx.cardTypes, members);
+    return (
+      <button
+        type="button"
+        key={card.id}
+        draggable
+        data-testid={`card-${issueTitle(card, ctx.cardTypes)}`}
+        onDragStart={(e) => {
+          e.dataTransfer.setData('text/card-id', card.id);
+          e.dataTransfer.effectAllowed = 'move';
+          setFrom(stageId);
+          setDragged(card.id);
+        }}
+        onDragEnd={endDrag}
+        onDragOver={(e) => {
+          if (!dragged || dragged === card.id || !onCard) return;
+          e.preventDefault();
+          e.stopPropagation();
+          // Over the upper half: in front of this issue, else behind it.
+          const r = e.currentTarget.getBoundingClientRect();
+          onCard(e.clientY < r.top + r.height / 2 ? 0 : 1);
+        }}
+        onClick={() => onOpen(card.id)}
+        onMouseEnter={() => onPeek?.(card.id)}
+        onFocus={() => onPeek?.(card.id)}
+        className={`block w-full cursor-pointer rounded-xl border border-separator bg-surface p-3 text-left shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${dragged === card.id ? 'opacity-40' : ''}`}
+      >
+        <p className="text-sm text-foreground">
+          {issueTitle(card, ctx.cardTypes)}
+        </p>
+        <div className="mt-3 flex items-center gap-2">
+          <IssueTypeIcon
+            icon={type?.icon}
+            color={type?.color}
+            title={type?.name}
+          />
+          <span className="text-xs font-medium text-muted">{card.key}</span>
+          <span className="ml-auto flex items-center gap-1.5">
+            {card.checklist_total > 0 && (
+              <span
+                className={`flex items-center gap-0.5 rounded px-1 text-[11px] tabular-nums ${card.checklist_done === card.checklist_total ? 'bg-success-soft text-success' : 'text-muted'}`}
+                title={t('checklistProgress', {
+                  done: card.checklist_done,
+                  total: card.checklist_total,
+                })}
+                data-testid="card-checklist"
+              >
+                <ListChecks size={12} />
+                {card.checklist_done}/{card.checklist_total}
+              </span>
+            )}
+            <PriorityIcon value={card.data.priority} />
+            <PointsBadge value={card.data.story_points} />
+            {people[0] && <UserAvatar user={people[0]} size="sm" />}
+          </span>
+        </div>
+      </button>
+    );
+  };
+
   return (
     <div
       className="flex items-start gap-3 overflow-x-auto px-1 pb-4 pt-1"
       data-testid="board"
     >
-      {stages.map((stage) => {
+      {stages.map((stage, i) => {
         const inStage = cards.filter((c) => stageOf(c, list.id) === stage.id);
+        const { recent, old } = splitOld(
+          inStage,
+          list.id,
+          stage.is_completed,
+          now,
+        );
+        const oldOpen = showOld.has(stage.id);
         const open = allowed(stage.id);
         return (
-          <div
-            key={stage.id}
-            aria-label={stage.name}
-            data-testid={`stage-${stage.name}`}
-            data-blocked={open ? undefined : 'true'}
-            className={`flex w-[272px] shrink-0 flex-col rounded-2xl bg-surface-secondary p-2 transition-opacity ${over === stage.id ? 'ring-2 ring-accent' : ''} ${open ? '' : 'opacity-40'}`}
-            onDragOver={(e) => {
-              if (!open) return;
-              e.preventDefault();
-              setOver(stage.id);
-            }}
-            onDragLeave={() => setOver((o) => (o === stage.id ? null : o))}
-            onDrop={(e) => {
-              e.preventDefault();
-              setOver(null);
-              setFrom(null);
-              if (!open) return;
-              const card = cards.find(
-                (c) => c.id === e.dataTransfer.getData('text/card-id'),
-              );
-              if (card && stageOf(card, list.id) !== stage.id)
-                onMove(card, stage.id);
-            }}
-          >
-            <header className="px-1.5 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted">
-              <span
-                className="mr-1.5 inline-block size-2.5 rounded-full border border-(--pill-fg) bg-(--pill-bg) align-[-1px]"
-                style={statusVars(
-                  statusColor(stage, stages[0]?.id === stage.id),
-                )}
-                aria-hidden
-              />
-              {stage.name}{' '}
-              <span className="ml-1 font-normal">{inStage.length}</span>
-              {stage.is_completed && (
-                <span className="ml-1 text-success">✓</span>
-              )}
-            </header>
-            <div className="flex flex-col gap-1.5">
-              {inStage.map((card) => {
-                const type = issueType(card, ctx.cardTypes);
-                const people = issueAssignees(card, ctx.cardTypes, members);
-                return (
-                  <button
-                    type="button"
-                    key={card.id}
-                    draggable
-                    data-testid={`card-${issueTitle(card, ctx.cardTypes)}`}
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData('text/card-id', card.id);
-                      setFrom(stage.id);
-                    }}
-                    onDragEnd={() => setFrom(null)}
-                    onClick={() => onOpen(card.id)}
-                    onMouseEnter={() => onPeek?.(card.id)}
-                    onFocus={() => onPeek?.(card.id)}
-                    className="block w-full cursor-pointer rounded-xl border border-separator bg-surface p-3 text-left shadow-sm transition-shadow hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    <p className="text-sm text-foreground">
-                      {issueTitle(card, ctx.cardTypes)}
-                    </p>
-                    <div className="mt-3 flex items-center gap-2">
-                      <IssueTypeIcon
-                        icon={type?.icon}
-                        color={type?.color}
-                        title={type?.name}
-                      />
-                      <span className="text-xs font-medium text-muted">
-                        {card.key}
-                      </span>
-                      <span className="ml-auto flex items-center gap-1.5">
-                        {card.checklist_total > 0 && (
-                          <span
-                            className={`flex items-center gap-0.5 rounded px-1 text-[11px] tabular-nums ${card.checklist_done === card.checklist_total ? 'bg-success-soft text-success' : 'text-muted'}`}
-                            title={t('checklistProgress', {
-                              done: card.checklist_done,
-                              total: card.checklist_total,
-                            })}
-                            data-testid="card-checklist"
-                          >
-                            <ListChecks size={12} />
-                            {card.checklist_done}/{card.checklist_total}
-                          </span>
-                        )}
-                        <PriorityIcon value={card.data.priority} />
-                        <PointsBadge value={card.data.story_points} />
-                        {people[0] && <UserAvatar user={people[0]} size="sm" />}
-                      </span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <Button
-              onPress={() =>
-                create.open({
-                  listId: list.id,
-                  stageId: stage.id,
-                  sprintId:
-                    list.methodology === 'scrum' ? activeSprintId : undefined,
-                })
-              }
-              data-testid={`add-card-${stage.name}`}
-              variant="ghost"
-              size="sm"
-              className="mt-1.5 justify-start text-muted"
+          <Fragment key={stage.id}>
+            {columnDrop === i && dragColumn && (
+              <ColumnMark onDrop={dropColumn} />
+            )}
+            <div
+              aria-label={stage.name}
+              data-testid={`stage-${stage.name}`}
+              data-blocked={open ? undefined : 'true'}
+              className={`flex w-[272px] shrink-0 flex-col rounded-2xl bg-surface-secondary p-2 transition-opacity ${over === stage.id ? 'ring-2 ring-accent' : ''} ${open ? '' : 'opacity-40'} ${dragColumn === stage.id ? 'hidden' : ''}`}
+              onDragOver={(e) => {
+                if (dragColumn) {
+                  e.preventDefault();
+                  // The left half: in front of this column, else behind it.
+                  const r = e.currentTarget.getBoundingClientRect();
+                  setColumnDrop(e.clientX < r.left + r.width / 2 ? i : i + 1);
+                  return;
+                }
+                if (!open || !dragged) return;
+                e.preventDefault();
+                setOver(stage.id);
+                // Below the issues: at the end.
+                if (drop?.stage !== stage.id)
+                  setDrop({ stage: stage.id, index: Number.MAX_SAFE_INTEGER });
+              }}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+                setOver((o) => (o === stage.id ? null : o));
+                setDrop((d) => (d?.stage === stage.id ? null : d));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragColumn) return dropColumn();
+                if (!open) return endDrag();
+                dropCard(stage, recent);
+              }}
             >
-              <Plus size={14} />
-              {t('createIssue')}
-            </Button>
-          </div>
+              <header
+                className={`flex items-center gap-1 px-1.5 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted ${isAdmin && renaming !== stage.id ? 'cursor-grab' : ''}`}
+                draggable={isAdmin && renaming !== stage.id}
+                onDragStart={(e) => {
+                  const column = e.currentTarget.parentElement;
+                  if (column) e.dataTransfer.setDragImage(column, 24, 16);
+                  e.dataTransfer.setData('text/column-id', stage.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  // Hidden (the placeholder takes its place) only once the browser has its picture.
+                  requestAnimationFrame(() => {
+                    setDragColumn(stage.id);
+                    setColumnDrop(i);
+                  });
+                }}
+                onDragEnd={() => {
+                  setDragColumn(null);
+                  setColumnDrop(null);
+                }}
+                data-testid={`column-handle-${stage.name}`}
+              >
+                {renaming === stage.id ? (
+                  <ColumnName
+                    label={t('columnName')}
+                    initial={stage.name}
+                    onDone={(name) => {
+                      setRenaming(null);
+                      if (name && name !== stage.name)
+                        act(() =>
+                          updateStage.mutateAsync({
+                            id: stage.id,
+                            data: { name },
+                          }),
+                        );
+                    }}
+                  />
+                ) : (
+                  <span className="min-w-0 flex-1 truncate">
+                    <span
+                      className="mr-1.5 inline-block size-2.5 rounded-full border border-(--pill-fg) bg-(--pill-bg) align-[-1px]"
+                      style={statusVars(statusColor(stage, i === 0))}
+                      aria-hidden
+                    />
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        className="cursor-text uppercase hover:text-foreground"
+                        title={t('renameColumn')}
+                        onClick={() => setRenaming(stage.id)}
+                        data-testid={`column-name-${stage.name}`}
+                      >
+                        {stage.name}
+                      </button>
+                    ) : (
+                      stage.name
+                    )}{' '}
+                    <span className="ml-1 font-normal">{inStage.length}</span>
+                    {stage.is_completed && (
+                      <span className="ml-1 text-success">✓</span>
+                    )}
+                  </span>
+                )}
+                {isAdmin && renaming !== stage.id && (
+                  <Dropdown>
+                    <Dropdown.Trigger
+                      className={buttonVariants({
+                        variant: 'ghost',
+                        isIconOnly: true,
+                        size: 'sm',
+                      })}
+                      aria-label={t('columnMenu', { name: stage.name })}
+                      data-testid={`column-menu-${stage.name}`}
+                    >
+                      <MoreHorizontal size={14} />
+                    </Dropdown.Trigger>
+                    <Dropdown.Popover>
+                      <Dropdown.Menu
+                        aria-label={t('columnMenu', { name: stage.name })}
+                        onAction={(k) => columnAction(stage, String(k))}
+                        disabledKeys={[
+                          ...(i === 0 ? ['left'] : []),
+                          ...(i === stages.length - 1 ? ['right'] : []),
+                          ...(stages.length === 1 ? ['delete'] : []),
+                        ]}
+                      >
+                        <Dropdown.Item
+                          id="rename"
+                          textValue={t('renameColumn')}
+                        >
+                          {t('renameColumn')}
+                        </Dropdown.Item>
+                        <Dropdown.Item id="left" textValue={t('moveLeft')}>
+                          {t('moveLeft')}
+                        </Dropdown.Item>
+                        <Dropdown.Item id="right" textValue={t('moveRight')}>
+                          {t('moveRight')}
+                        </Dropdown.Item>
+                        <Dropdown.Item
+                          id="delete"
+                          textValue={t('deleteColumn')}
+                          className="text-danger"
+                        >
+                          {t('deleteColumn')}
+                        </Dropdown.Item>
+                      </Dropdown.Menu>
+                    </Dropdown.Popover>
+                  </Dropdown>
+                )}
+              </header>
+              <div className="flex flex-col gap-1.5">
+                {(() => {
+                  const others = recent.filter((c) => c.id !== dragged);
+                  const at =
+                    drop?.stage === stage.id
+                      ? Math.min(drop.index, others.length)
+                      : null;
+                  const items = recent.map((card) =>
+                    cardButton(card, stage.id, (after) => {
+                      const index = others.findIndex((c) => c.id === card.id);
+                      setOver(stage.id);
+                      setDrop({ stage: stage.id, index: index + after });
+                    }),
+                  );
+                  if (at === null) return items;
+                  // The placeholder sits in front of the `at`-th other issue: the rest move down.
+                  const before = at < others.length ? others[at].id : null;
+                  const pos = before
+                    ? items.findIndex((el) => el.key === before)
+                    : items.length;
+                  items.splice(
+                    pos,
+                    0,
+                    <div
+                      key="drop-placeholder"
+                      aria-hidden
+                      data-testid="drop-placeholder"
+                      className="h-12 rounded-xl border-2 border-dashed border-accent/60 bg-accent/5"
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }}
+                    />,
+                  );
+                  return items;
+                })()}
+              </div>
+              {old.length > 0 && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="mt-1.5 justify-start text-muted"
+                    onPress={() =>
+                      setShowOld((s) => {
+                        const next = new Set(s);
+                        if (next.has(stage.id)) next.delete(stage.id);
+                        else next.add(stage.id);
+                        return next;
+                      })
+                    }
+                    aria-expanded={oldOpen}
+                    data-testid={`old-issues-${stage.name}`}
+                  >
+                    {oldOpen ? (
+                      <ChevronDown size={14} />
+                    ) : (
+                      <ChevronRight size={14} />
+                    )}
+                    {t('oldIssues', { count: old.length })}
+                  </Button>
+                  {oldOpen && (
+                    <div className="flex flex-col gap-1.5 opacity-80">
+                      {old.map((card) => cardButton(card, stage.id))}
+                    </div>
+                  )}
+                </>
+              )}
+              <Button
+                onPress={() =>
+                  create.open({
+                    listId: list.id,
+                    stageId: stage.id,
+                    sprintId:
+                      list.methodology === 'scrum' ? activeSprintId : undefined,
+                  })
+                }
+                data-testid={`add-card-${stage.name}`}
+                variant="ghost"
+                size="sm"
+                className="mt-1.5 justify-start text-muted"
+              >
+                <Plus size={14} />
+                {t('createIssue')}
+              </Button>
+            </div>
+          </Fragment>
         );
       })}
+      {columnDrop === stages.length && dragColumn && (
+        <ColumnMark onDrop={dropColumn} />
+      )}
+      {/* As in Jira: a small "+" after the last column; it opens a new column to name in place. */}
+      {isAdmin &&
+        (adding ? (
+          <div
+            className="flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl bg-surface-secondary p-2"
+            data-testid="new-column"
+          >
+            <ColumnName
+              label={t('columnName')}
+              initial=""
+              confirm={{ ok: t('createColumn'), cancel: t('cancelColumn') }}
+              onDone={(name) => {
+                setAdding(false);
+                if (name) addColumn(name);
+              }}
+            />
+          </div>
+        ) : (
+          <Button
+            isIconOnly
+            variant="secondary"
+            size="sm"
+            className="mt-1 shrink-0"
+            aria-label={t('addColumn')}
+            onPress={() => setAdding(true)}
+            data-testid="add-column"
+          >
+            <Plus size={16} />
+          </Button>
+        ))}
     </div>
+  );
+}
+
+/** Where a dragged column would land: the columns after it make room, as issues do. */
+function ColumnMark({ onDrop }: { onDrop: () => void }) {
+  return (
+    <div
+      aria-hidden
+      data-testid="column-drop-mark"
+      className="min-h-32 w-[272px] shrink-0 self-stretch rounded-2xl border-2 border-dashed border-accent/60 bg-accent/5"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        onDrop();
+      }}
+    />
+  );
+}
+
+/** A column name typed in place: Enter saves, Escape or leaving the field cancels. */
+function ColumnName({
+  label,
+  initial,
+  onDone,
+  confirm,
+}: {
+  label: string;
+  initial: string;
+  onDone: (name: string | null) => void;
+  /** A new column: ✓ and ✕ below the name, and leaving the field keeps what was typed. */
+  confirm?: { ok: string; cancel: string };
+}) {
+  const [value, setValue] = useState(initial);
+  const input = useRef<HTMLInputElement>(null);
+  // Typed into right away, like a new column in place.
+  useEffect(() => input.current?.focus(), []);
+  const field = (
+    <TextField
+      aria-label={label}
+      value={value}
+      onChange={setValue}
+      className="w-full normal-case"
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onDone(value.trim() || null);
+        if (e.key === 'Escape') onDone(null);
+      }}
+      onBlur={() => {
+        if (!confirm)
+          onDone(
+            value.trim() && value.trim() !== initial ? value.trim() : null,
+          );
+        else if (!value.trim()) onDone(null);
+      }}
+    >
+      <Input
+        ref={input}
+        placeholder={label}
+        maxLength={100}
+        data-testid="column-name"
+        className="text-sm font-normal tracking-normal"
+      />
+    </TextField>
+  );
+  if (!confirm) return field;
+  return (
+    <>
+      {field}
+      <div className="flex justify-end gap-1">
+        <Button
+          isIconOnly
+          size="sm"
+          aria-label={confirm.ok}
+          isDisabled={!value.trim()}
+          onPress={() => onDone(value.trim() || null)}
+          data-testid="column-create"
+        >
+          <Check size={14} />
+        </Button>
+        <Button
+          isIconOnly
+          size="sm"
+          variant="tertiary"
+          aria-label={confirm.cancel}
+          onPress={() => onDone(null)}
+          data-testid="column-cancel"
+        >
+          <X size={14} />
+        </Button>
+      </div>
+    </>
   );
 }

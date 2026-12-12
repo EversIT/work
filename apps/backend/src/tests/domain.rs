@@ -102,6 +102,46 @@ fn titles(page: &Value) -> Vec<String> {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn dropping_an_issue_at_a_position_moves_the_others_down(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let mut ids = vec![];
+    for title in ["a", "b", "c"] {
+        let card = c
+            .ok(
+                "POST",
+                &format!("/lists/{}/cards", w.list),
+                &w.owner,
+                Some(json!({"data": {"title": title}})),
+            )
+            .await;
+        ids.push(card["id"].as_str().unwrap().to_owned());
+    }
+    let order = |card: &Value| card["lists"][0]["sort_order"].as_i64().unwrap();
+    let first = c
+        .ok("GET", &format!("/cards/{}", ids[0]), &w.owner, None)
+        .await;
+
+    // "c" is dropped where "a" is: "a" and "b" make room below it.
+    c.ok(
+        "PUT",
+        &format!("/cards/{}/lists/{}", ids[2], w.list),
+        &w.owner,
+        Some(json!({"stage_id": w.stages[0], "order": order(&first)})),
+    )
+    .await;
+    let mut now = vec![];
+    for id in &ids {
+        let card = c.ok("GET", &format!("/cards/{id}"), &w.owner, None).await;
+        now.push(order(&card));
+        // Dated in its status (the last change, else its creation): boards fold old done ones.
+        assert!(card["lists"][0]["stage_since"].is_string());
+    }
+    assert!(now[2] < now[0] && now[0] < now[1], "c, a, b: {now:?}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn hierarchy_defaults_and_card_lifecycle(db: PgPool) {
     let c = Client::new(db);
     let w = world(&c).await;
@@ -4190,4 +4230,60 @@ async fn checklists_on_issues_and_ones_own(db: PgPool) {
     assert_eq!(tasks.as_array().unwrap().len(), 1, "{tasks}");
     assert_eq!(tasks[0]["card_title"], "t");
     assert!(tasks[0]["card_key"].as_str().unwrap().contains('-'));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn files_are_attached_to_issues(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let (member, _) = c
+        .join(&w.owner, &w.project, "member@example.test", "member")
+        .await;
+    let card = c
+        .ok(
+            "POST",
+            &format!("/lists/{}/cards", w.list),
+            &w.owner,
+            Some(json!({"data": {"title": "t"}})),
+        )
+        .await;
+    let card = card["id"].as_str().unwrap().to_owned();
+    let b = "----work-test-boundary";
+    let mut body = format!("--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"notes.txt\"\r\nContent-Type: text/plain\r\n\r\n").into_bytes();
+    body.extend_from_slice(b"some notes");
+    body.extend_from_slice(format!("\r\n--{b}--\r\n").as_bytes());
+    let resp = c
+        .raw(
+            "POST",
+            &format!("/projects/{}/files", w.project),
+            &w.owner,
+            &format!("multipart/form-data; boundary={b}"),
+            body,
+        )
+        .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let file: Value = serde_json::from_slice(&bytes).unwrap();
+    let fid = file["id"].as_str().unwrap().to_owned();
+
+    let uri = format!("/cards/{card}/attachments");
+    // Someone else's upload is not theirs to attach.
+    let (st, _) = c
+        .api("POST", &uri, &member, Some(json!({"file_id": fid})))
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let a = c
+        .ok("POST", &uri, &w.owner, Some(json!({"file_id": fid})))
+        .await;
+    assert_eq!(a["name"], "notes.txt");
+    // Attaching twice keeps one.
+    c.ok("POST", &uri, &w.owner, Some(json!({"file_id": fid})))
+        .await;
+    let list = c.ok("GET", &uri, &member, None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    c.ok("DELETE", &format!("{uri}/{fid}"), &member, None).await;
+    assert_eq!(c.ok("GET", &uri, &w.owner, None).await, json!([]));
 }

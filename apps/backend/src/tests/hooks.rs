@@ -532,6 +532,66 @@ async fn outgoing_webhooks_are_signed(db: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn raw_webhooks_carry_readable_values(db: PgPool) {
+    // A chat webhook (Discord) wants its own format at the top level: `raw` sends the body as
+    // written, and the placeholders read as text (names, not ids).
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let (url, captured) = receiver().await;
+    c.ok("POST", &format!("/workspaces/{}/automations", w.ws), &w.owner, Some(json!({
+        "name": "Discord", "is_enabled": true, "trigger_type": "stage_changed",
+        "steps": [{"action_type": "send_webhook", "config": {"url": url, "raw": true, "body": {"embeds": [{
+            "title": "{{trigger.card.key}} · {{trigger.card.title}}",
+            "url": "{{trigger.card.url}}",
+            "description": "{{trigger.change.field}}: {{trigger.change.from}} → {{trigger.change.to}}",
+            "author": {"name": "{{trigger.actor.name}}"},
+            "timestamp": "{{trigger.at}}"
+        }]}}}]
+    }))).await;
+    let list = c
+        .ok("GET", &format!("/lists/{}", w.list), &w.owner, None)
+        .await;
+    let stage = |i: usize| list["stages"][i]["id"].as_str().unwrap().to_owned();
+    let names = |i: usize| list["stages"][i]["name"].as_str().unwrap().to_owned();
+    let card = c
+        .ok(
+            "POST",
+            &format!("/lists/{}/cards", w.list),
+            &w.owner,
+            Some(json!({"data": {"title": "Ship it"}})),
+        )
+        .await;
+    c.ok(
+        "PUT",
+        &format!("/cards/{}/lists/{}", id(&card), w.list),
+        &w.owner,
+        Some(json!({"stage_id": stage(1)})),
+    )
+    .await;
+    let (headers, body) = wait_for(|| captured.0.lock().unwrap().first().cloned())
+        .await
+        .expect("the receiver was called");
+
+    let payload: Value = serde_json::from_slice(&body).unwrap();
+    assert!(payload.get("event").is_none(), "no envelope: {payload}");
+    let e = &payload["embeds"][0];
+    let key = card["key"].as_str().unwrap();
+    assert_eq!(e["title"], format!("{key} · Ship it"));
+    assert!(e["url"]
+        .as_str()
+        .unwrap()
+        .ends_with(&format!("/browse/{key}")));
+    assert_eq!(
+        e["description"],
+        format!("Status: {} → {}", names(0), names(1))
+    );
+    assert_ne!(e["author"]["name"], "Automation");
+    assert!(chrono::DateTime::parse_from_rfc3339(e["timestamp"].as_str().unwrap()).is_ok());
+    assert_eq!(headers["x-work-event"], "automation.run");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn outgoing_webhooks_cannot_reach_internal_addresses(db: PgPool) {
     // Production defaults: https only, public addresses only.
     let c = Client::new_with(db, |cfg| {

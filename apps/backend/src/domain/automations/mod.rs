@@ -8,6 +8,7 @@
 //! * Placeholders (`{{trigger.path}}`) are plain path lookups into the event, never evaluated.
 //! * Events caused by automations carry an incremented depth and stop at `MAX_DEPTH`.
 
+mod context;
 mod engine;
 mod routes;
 
