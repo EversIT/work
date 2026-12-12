@@ -692,6 +692,8 @@ pub struct DeploymentInfo {
     pub data_migrations: Vec<DataMigrationRun>,
     pub email_enabled: bool,
     pub storage: String,
+    /// New files are stored encrypted (`WORK_ENCRYPTION_KEY` is set).
+    pub files_encrypted: bool,
     pub scheduler: bool,
     pub shared_rate_limit: bool,
     pub mfa_available: bool,
@@ -742,6 +744,7 @@ async fn system(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<Dep
             crate::config::StorageConfig::Azure(_) => "azure",
         }
         .into(),
+        files_encrypted: s.storage.encrypted(),
         scheduler: c.scheduler,
         shared_rate_limit: c.shared_rate_limit,
         mfa_available: c.encryption_key.is_some(),
