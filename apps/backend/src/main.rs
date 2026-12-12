@@ -87,6 +87,7 @@ async fn main() {
         Command::MakeAdmin { email } => cli::make_admin(&state, &email).await,
         Command::Backup { out } => cli::backup(&state, out).await,
         Command::Restore { file } => cli::restore(&state, &file).await,
+        Command::EncryptFiles => cli::encrypt_files(&state).await,
         Command::MigrateUpstream { dry_run, schema } => {
             cli::migrate_upstream(&state, dry_run, schema).await
         }

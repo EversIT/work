@@ -1708,6 +1708,47 @@
           }
         ]
       },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Erases a person's account (GDPR Art. 17), as they could themselves: sign-in methods, sessions,\ntokens, notifications and private lists go; what they wrote in shared projects stays under\n\"Deleted user\". Refused (409) for one's own account (use the account settings), for the last\nadministrator, and while they are the only owner of a project others still use.",
+        "operationId": "adminEraseUser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "patch": {
         "tags": [
           "admin"
@@ -8149,6 +8190,32 @@
           },
           "400": {
             "description": "Bad Request"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/me/export": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Everything stored about the signed-in person, as one JSON file (GDPR Art. 15 and 20): the\naccount, sign-in methods, sessions, memberships, notifications, what they created, wrote,\nchanged and were given. Hashes, keys and secrets are left out.",
+        "operationId": "exportMe",
+        "responses": {
+          "200": {
+            "description": "application/json download",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -19919,6 +19986,7 @@
           "data_migrations",
           "email_enabled",
           "storage",
+          "files_encrypted",
           "scheduler",
           "shared_rate_limit",
           "mfa_available",
@@ -19949,6 +20017,10 @@
           },
           "email_enabled": {
             "type": "boolean"
+          },
+          "files_encrypted": {
+            "type": "boolean",
+            "description": "New files are stored encrypted (`WORK_ENCRYPTION_KEY` is set)."
           },
           "mfa_available": {
             "type": "boolean"

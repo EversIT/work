@@ -31,6 +31,8 @@ pub enum Command {
     Restore {
         file: String,
     },
+    /// `encrypt-files`: encrypts the files stored before `WORK_ENCRYPTION_KEY` was set, in place.
+    EncryptFiles,
 }
 
 impl Command {
@@ -63,6 +65,7 @@ impl Command {
                     "usage: work-backend restore <file> --yes   (replaces ALL data with the backup's)",
                 ),
             },
+            Some("encrypt-files") => Command::EncryptFiles,
             _ => Command::Serve,
         }
     }
@@ -91,6 +94,17 @@ pub async fn make_admin(state: &AppState, email: &str) {
         fail(1, &format!("no account with the e-mail address {email}"));
     }
     println!("{email} is an instance administrator now");
+}
+
+/// Encrypts the files still stored unencrypted. Safe to run again, and while the server runs:
+/// files are read either way, and each one is replaced in a single write.
+pub async fn encrypt_files(state: &AppState) {
+    match state.storage.encrypt_all().await {
+        Ok((done, already)) => {
+            println!("{done} files encrypted, {already} were encrypted already")
+        }
+        Err(e) => fail(1, &format!("encrypting files failed: {e}")),
+    }
 }
 
 /// A backup from the command line, for scripts and for when the web interface is out of reach.

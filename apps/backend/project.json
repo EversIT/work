@@ -84,8 +84,8 @@
         "metadata": {
           "images": ["${EVERSIT_WORK_BACKEND}"],
           "tags": [
-            "latest",
             "type=schedule",
+            "type=schedule,pattern=nightly-{{date 'YYYYMMDD'}}",
             "type=ref,event=pr",
             "type=semver,pattern={{version}}",
             "type=semver,pattern={{major}}",

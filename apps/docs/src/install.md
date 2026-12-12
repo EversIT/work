@@ -58,6 +58,12 @@ WORK_JWT_SECRET=<generated>
 WORK_FRONTEND_URL=https://work.example.com
 ```
 
+::: tip Nightly images
+Besides the release tags there is a `nightly` tag (and `nightly-<yyyymmdd>` for a given night), built every
+night from the current `main`. It is for trying what comes next, not for production: it is not a release,
+so the instance does not offer updates and `latest` always stays the newest release.
+:::
+
 ::: warning WORK_FRONTEND_URL must be exact
 It is the address people type in the browser, used for links in e-mails, cookies and passkeys, including
 `https://`. Passkeys only work on a hostname that does not change.

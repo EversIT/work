@@ -43,7 +43,11 @@ export function useChecks(
       detail: sys.version,
     },
     { id: 'email', state: sys.email_enabled ? 'ok' : 'off' },
-    { id: 'storage', state: 'ok', detail: sys.storage },
+    {
+      id: 'storage',
+      state: sys.files_encrypted ? 'ok' : 'warn',
+      detail: sys.storage,
+    },
     { id: 'scheduler', state: sys.scheduler ? 'ok' : 'off' },
     { id: 'mfa', state: sys.mfa_available ? 'ok' : 'warn' },
     {

@@ -603,6 +603,75 @@ async fn insights_system_and_one_persons_details(db: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn people_get_their_data_and_accounts_are_erased(db: PgPool) {
+    // GDPR: a person downloads everything stored about them; an administrator erases an account
+    // (sign-ins, sessions with their IP addresses, private data), its authorship stays anonymous.
+    let c = Client::new(db);
+    let (admin, _, admin_id) = c.register("admin@example.test").await;
+    let project = c.first_project(&admin).await;
+    let (member, member_id) = c
+        .join(&admin, &project, "member@example.test", "member")
+        .await;
+
+    let data = c.ok("GET", "/me/export", &member, None).await;
+    assert_eq!(data["account"]["email"], "member@example.test");
+    assert!(data["account"].get("password_hash").is_none());
+    assert!(data["account"].get("mfa_secret").is_none());
+    let sessions = data["sessions"].as_array().unwrap();
+    assert!(!sessions.is_empty());
+    assert!(sessions.iter().all(|s| s.get("token_hash").is_none()));
+    assert!(data["projects"].as_array().unwrap().len() >= 2, "{data}");
+    for section in [
+        "comments",
+        "files",
+        "notifications",
+        "issues_created",
+        "admin_actions",
+    ] {
+        assert!(data[section].is_array(), "{section}");
+    }
+
+    // Not oneself, and not somebody who is not there.
+    let (st, _) = c
+        .api("DELETE", &format!("/admin/users/{admin_id}"), &admin, None)
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _) = c
+        .api(
+            "DELETE",
+            &format!("/admin/users/{member_id}"),
+            &member,
+            None,
+        )
+        .await;
+    assert_eq!(
+        st,
+        StatusCode::NOT_FOUND,
+        "the admin area does not announce itself"
+    );
+
+    c.ok("DELETE", &format!("/admin/users/{member_id}"), &admin, None)
+        .await;
+    let (st, _) = c.api("GET", "/me", &member, None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let left: (i64, i64, String) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM sessions WHERE user_id = $1),
+                (SELECT count(*) FROM project_members WHERE user_id = $1),
+                (SELECT email FROM users WHERE id = $1)",
+    )
+    .bind(uuid::Uuid::parse_str(&member_id).unwrap())
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!((left.0, left.1), (0, 0));
+    assert!(left.2.ends_with("@invalid"));
+    let (st, _) = c
+        .api("DELETE", &format!("/admin/users/{member_id}"), &admin, None)
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND, "erased already");
+    let log = c.ok("GET", "/admin/audit", &admin, None).await;
+    assert_eq!(log[0]["action"], "user.erase");
+
 async fn records_about_people_are_removed_after_their_retention_period(db: PgPool) {
     // GDPR storage limitation: the daily clean-up drops what is older than its period
     // (defaults: log 365 days, notifications 90, ended sessions 30) and keeps the rest.
