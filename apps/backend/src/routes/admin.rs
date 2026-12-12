@@ -41,6 +41,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(system))
         .routes(routes!(user_detail))
         .routes(routes!(end_sessions))
+        .routes(routes!(erase_user))
         .routes(routes!(get_branding))
         .routes(routes!(get_favicon))
         .routes(routes!(update_branding))
@@ -845,6 +846,35 @@ async fn end_sessions(
         json!({}),
     )
     .await?;
+    Ok(Json(OkOut { ok: true }))
+}
+
+/// Erases a person's account (GDPR Art. 17), as they could themselves: sign-in methods, sessions,
+/// tokens, notifications and private lists go; what they wrote in shared projects stays under
+/// "Deleted user". Refused (409) for one's own account (use the account settings), for the last
+/// administrator, and while they are the only owner of a project others still use.
+#[utoipa::path(delete, operation_id = "adminEraseUser", path = "/admin/users/{id}", tag = "admin",
+    params(("id" = Uuid, Path)), responses((status = 200, body = OkOut), (status = 404), (status = 409)), security(("bearer" = [])))]
+async fn erase_user(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<OkOut>> {
+    require_admin(&s, &user).await?;
+    if id == user.id {
+        return Err(ApiError::Conflict);
+    }
+    let exists: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM users WHERE id = $1 AND deleted_at IS NULL")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    exists.ok_or(ApiError::NotFound)?;
+    if crate::domain::privacy::erase(&s, id).await?.is_err() {
+        return Err(ApiError::Conflict);
+    }
+    // The audit keeps that it happened, not who it was.
+    audit(&s, user.id, "user.erase", Some(id.to_string()), json!({})).await?;
     Ok(Json(OkOut { ok: true }))
 }
 

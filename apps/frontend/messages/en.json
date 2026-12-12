@@ -595,6 +595,9 @@
     "deleteCardType": "Delete issue type",
     "deleteConfirm": "This permanently deletes your account. Enter your password to confirm.",
     "deleteExplain": "Deleting your account removes your access and personal data.",
+    "myData": "Your data",
+    "myDataExplain": "Everything stored about you, as one file (JSON): account, sign-ins, memberships, what you created and wrote.",
+    "downloadMyData": "Download my data",
     "deleteField": "Delete field",
     "deleteList": "Delete list",
     "deleteSpace": "Delete space",
@@ -1529,7 +1532,13 @@
         "guest": "Guest",
         "sessions": "{count, plural, =0 {No open sessions} one {One open session} other {# open sessions}}",
         "endSessions": "Sign out everywhere",
-        "signedOut": "Signed out everywhere"
+        "signedOut": "Signed out everywhere",
+        "erase": "Erase account",
+        "eraseHelp": "Removes sign-ins, sessions, tokens, notifications and private data. What they wrote in shared projects stays, under \"Deleted user\". This cannot be undone.",
+        "eraseConfirm": "Type {email} to confirm",
+        "cancel": "Cancel",
+        "erased": "Account erased.",
+        "eraseBlocked": "Not possible: they are the only owner of a project others use, or the last administrator. Hand those over first."
       }
     },
     "projects": {

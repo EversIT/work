@@ -467,6 +467,10 @@ on('POST', '/auth/refresh', () =>
 );
 on('POST', '/auth/logout', done);
 on('GET', '/me', () => ok(db.me));
+// The demo's own made-up account, in the shape of the real export.
+on('GET', '/me/export', () =>
+  ok({ exported_at: new Date().toISOString(), account: db.me }),
+);
 on('PATCH', '/me', ({ b }) => {
   if (typeof b.first_name === 'string') db.me.first_name = b.first_name;
   if (typeof b.last_name === 'string') db.me.last_name = b.last_name;
