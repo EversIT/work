@@ -2405,6 +2405,17 @@
     "diagram": "Diagram (draw.io)",
     "diagramShort": "Diagram",
     "editDiagram": "Edit diagram",
+    "imageSize": "Image size",
+    "imageResize": "Drag to resize the image",
+    "imageSmall": "Small",
+    "imageMedium": "Medium",
+    "imageFull": "Full width",
+    "imageOriginal": "Original",
+    "imageAlign": {
+      "left": "Align left",
+      "center": "Centre",
+      "right": "Align right"
+    },
     "diagramTitle": "draw.io diagram",
     "diagramHint": "Save & exit in the editor puts the diagram on the page.",
     "diagramSaving": "Saving the diagram…",

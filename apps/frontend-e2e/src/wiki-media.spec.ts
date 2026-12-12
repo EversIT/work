@@ -156,3 +156,33 @@ test('a draw.io diagram is drawn in the page and opens again for editing', async
       : 'drawio-page.png',
   });
 });
+
+test('an image is made smaller in the editor, and the page keeps its size', async ({
+  page,
+}) => {
+  await editablePage(page);
+  const editor = page.getByTestId('wiki-editor');
+  const image = editor.locator('img.rich-image');
+  await dispatchFiles(page, 'drop', [
+    { name: 'shot.png', mime: 'image/png', base64: PNG },
+  ]);
+  await expect(image).toHaveAttribute('src', /^blob:/);
+  // Without a size of its own it never gets taller than the screen.
+  await expect(image).toHaveClass(/max-h-\[70vh\]/);
+
+  await image.click();
+  await page.getByTestId('image-size-imageMedium').click();
+  const width = Number(await image.getAttribute('width'));
+  const text = await editor.evaluate((el) => el.clientWidth);
+  expect(width).toBeGreaterThan(0);
+  expect(width).toBeLessThanOrEqual(text / 2 + 1);
+
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-done').click();
+  await expect(page.getByTestId('wiki-page').locator('img')).toHaveAttribute(
+    'width',
+    String(width),
+  );
+});

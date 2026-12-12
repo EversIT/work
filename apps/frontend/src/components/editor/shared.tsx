@@ -12,7 +12,13 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState, type ElementType } from 'react';
+import {
+  useEffect,
+  useState,
+  type ElementType,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { apiFetchBlob } from '../../api/blob';
 import {
   PANEL_KINDS,
@@ -108,6 +114,8 @@ export function FileImage({
   width: widthValue,
   align,
   diagram = false,
+  frameRef,
+  children,
 }: {
   fileId: unknown;
   alt?: unknown;
@@ -115,6 +123,10 @@ export function FileImage({
   align?: unknown;
   /** A draw.io diagram: drawn in the colours of the theme (see `.rich-diagram`). */
   diagram?: boolean;
+  /** The box around the image itself, to measure it (resizing in the editor). */
+  frameRef?: Ref<HTMLSpanElement>;
+  /** Drawn over the image, in its box: the editor's handles and size buttons. */
+  children?: ReactNode;
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -137,6 +149,7 @@ export function FileImage({
   }, [fileId]);
   const alt = typeof altValue === 'string' ? altValue : '';
   const width = Number(widthValue);
+  const sized = Number.isInteger(width) && width > 0;
   // The image keeps its own size (up to the width of the text); a block around it does the
   // alignment, so a container that stretches its children cannot blow a small image up.
   const alignClass =
@@ -149,13 +162,21 @@ export function FileImage({
     );
   return src ? (
     <div className={alignClass}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a blob URL, not something to optimise */}
-      <img
-        src={src}
-        alt={alt}
-        width={Number.isInteger(width) && width > 0 ? width : undefined}
-        className={`rich-image inline-block h-auto max-w-full rounded-md align-top${diagram ? ' rich-diagram' : ''}`}
-      />
+      <span
+        ref={frameRef}
+        className="relative inline-block max-w-full align-top"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- a blob URL, not something to optimise */}
+        <img
+          src={src}
+          alt={alt}
+          width={sized ? width : undefined}
+          // Without a size of its own an image stays within the screen: a tall screenshot
+          // would otherwise be the whole page.
+          className={`rich-image inline-block h-auto max-w-full rounded-md align-top${sized ? '' : ' max-h-[70vh] w-auto'}${diagram ? ' rich-diagram' : ''}`}
+        />
+        {children}
+      </span>
     </div>
   ) : (
     <div
