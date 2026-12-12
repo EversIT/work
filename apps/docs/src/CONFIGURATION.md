@@ -105,7 +105,7 @@ the SMTP settings above.
 | `WORK_WEBHOOK_ALLOW_PRIVATE`              | `false`        | Let automations call internal addresses (SSRF protection off; local development only).                   |
 | `WORK_WEBHOOK_ALLOW_HTTP`                 | `false`        | Allow plain `http://` webhook targets.                                                                   |
 | `WORK_ALLOW_EXTERNAL_EMAIL`               | `false`        | Let automations mail addresses that are not project members.                                             |
-| `WORK_UPDATE_CHECK`                       | `false`        | Ask GitHub twice a day for the newest release and tell administrators. Sends nothing about the instance. |
+| `WORK_UPDATE_CHECK`                       | `true`         | Ask GitHub twice a day for the newest release and tell administrators. Sends nothing about the instance. |
 | `WORK_VERSION`                            | from the image | The release the image belongs to; set by the published images, not by you.                               |
 | `WORK_IMPORT_ALLOW_PRIVATE`               | `false`        | Let Jira/Confluence imports read from internal addresses (Data Center on your network).                  |
 | `WORK_IMPORT_ALLOW_HTTP`                  | `false`        | Let imports read from plain `http://` addresses.                                                         |

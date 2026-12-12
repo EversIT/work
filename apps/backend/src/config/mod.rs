@@ -53,7 +53,7 @@ pub struct Config {
     /// The released version (`0.2.0`), set in the image from the release tag; `dev` otherwise.
     pub version: String,
     /// Look up the newest release on GitHub now and then, to tell administrators about updates.
-    /// Off unless `WORK_UPDATE_CHECK=true`: the request reaches a third party (GDPR).
+    /// On unless `WORK_UPDATE_CHECK=false`. The request carries nothing about the instance.
     pub update_check: bool,
     /// How long records about people are kept (see [`Retention`]).
     pub retention: Retention,
@@ -391,9 +391,9 @@ impl Config {
             import_allow_http: flag("WORK_IMPORT_ALLOW_HTTP"),
             allow_external_email: flag("WORK_ALLOW_EXTERNAL_EMAIL"),
             version: version_from(env::var("WORK_VERSION").ok().as_deref()),
-            update_check: matches!(
+            update_check: !matches!(
                 env::var("WORK_UPDATE_CHECK").ok().as_deref().map(str::trim),
-                Some("true" | "1" | "on" | "yes")
+                Some("false" | "0" | "off" | "no")
             ),
             retention: Retention::from_env()?,
             auth_rate_limit: env::var("WORK_AUTH_RATE_LIMIT")
