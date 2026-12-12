@@ -1,6 +1,8 @@
 import * as Y from 'yjs';
 import type {
   ActivityOut,
+  ChecklistItemOut,
+  ChecklistOut,
   AttachmentOut,
   AutomationOut,
   FieldOut,
@@ -13,6 +15,7 @@ import type {
   SpaceOut,
   SprintOut,
   StageOut,
+  TaskOut,
   ViewOut,
 } from '../api/generated/model';
 import {
@@ -295,6 +298,8 @@ function createCard(listId: string, b: Json): CardOut {
     key: `ACME-${number}`,
     data: { ...(b.data as Json) },
     children_count: 0,
+    checklist_total: 0,
+    checklist_done: 0,
     created_by: ME,
     created_by_type: 'user',
     created_at: new Date().toISOString(),
@@ -1087,6 +1092,122 @@ on('PUT', '/cards/{id}/lists/{id}', ({ p, b }) => {
   }
   return ok(c);
 });
+// Checklists: on issues and one's own, with the counts on the issue kept up to date.
+const checklists: ChecklistOut[] = [];
+const checklistCounts = (cardId: string | null | undefined) => {
+  const c = cardId ? card(cardId) : undefined;
+  if (!c) return;
+  const items = checklists
+    .filter((l) => l.card_id === cardId)
+    .flatMap((l) => l.items);
+  c.checklist_total = items.length;
+  c.checklist_done = items.filter((i) => i.done).length;
+};
+const listOfItem = (id: string) =>
+  checklists.find((l) => l.items.some((i) => i.id === id));
+const newChecklist = (cardId: string | null, title: string): ChecklistOut => {
+  const l: ChecklistOut = {
+    id: crypto.randomUUID(),
+    card_id: cardId,
+    title,
+    sort_order: (checklists.length + 1) * 100,
+    items: [],
+  };
+  checklists.push(l);
+  return l;
+};
+on('GET', '/cards/{id}/checklists', ({ p }) =>
+  ok(checklists.filter((l) => l.card_id === p[0])),
+);
+on('POST', '/cards/{id}/checklists', ({ p, b }) =>
+  ok(newChecklist(p[0], String(b.title ?? 'Checklist'))),
+);
+on('GET', '/me/checklists', () => ok(checklists.filter((l) => !l.card_id)));
+on('POST', '/me/checklists', ({ b }) =>
+  ok(newChecklist(null, String(b.title ?? 'Tasks'))),
+);
+on('PATCH', '/checklists/{id}', ({ p, b }) => {
+  const l = checklists.find((x) => x.id === p[0]);
+  if (!l) return notFound();
+  if (typeof b.title === 'string') l.title = b.title;
+  return ok(l);
+});
+on('DELETE', '/checklists/{id}', ({ p }) => {
+  const i = checklists.findIndex((x) => x.id === p[0]);
+  if (i >= 0) {
+    const [gone] = checklists.splice(i, 1);
+    checklistCounts(gone.card_id);
+  }
+  return done();
+});
+on('POST', '/checklists/{id}/items', ({ p, b }) => {
+  const l = checklists.find((x) => x.id === p[0]);
+  if (!l) return notFound();
+  const item: ChecklistItemOut = {
+    id: crypto.randomUUID(),
+    checklist_id: l.id,
+    text: String(b.text ?? ''),
+    done: false,
+    done_at: null,
+    due_date: (b.due_date as string | null) ?? null,
+    assignee_id: (b.assignee_id as string | null) ?? null,
+    sort_order: (l.items.length + 1) * 100,
+  };
+  l.items.push(item);
+  checklistCounts(l.card_id);
+  return ok(item);
+});
+on('PUT', '/checklists/{id}/items/order', ({ p, b }) => {
+  const l = checklists.find((x) => x.id === p[0]);
+  if (!l) return notFound();
+  const ids = (b.ids as string[] | undefined) ?? [];
+  l.items = ids
+    .map((id) => l.items.find((i) => i.id === id))
+    .filter((i): i is ChecklistItemOut => !!i)
+    .map((i, n) => ({ ...i, sort_order: (n + 1) * 100 }));
+  return ok(l);
+});
+on('PATCH', '/checklist-items/{id}', ({ p, b }) => {
+  const l = listOfItem(p[0]);
+  const item = l?.items.find((i) => i.id === p[0]);
+  if (!l || !item) return notFound();
+  if (typeof b.text === 'string') item.text = b.text;
+  if (typeof b.done === 'boolean') {
+    item.done = b.done;
+    item.done_at = b.done ? new Date().toISOString() : null;
+  }
+  if ('due_date' in b) item.due_date = (b.due_date as string | null) ?? null;
+  if ('assignee_id' in b)
+    item.assignee_id = (b.assignee_id as string | null) ?? null;
+  checklistCounts(l.card_id);
+  return ok(item);
+});
+on('DELETE', '/checklist-items/{id}', ({ p }) => {
+  const l = listOfItem(p[0]);
+  if (l) {
+    l.items = l.items.filter((i) => i.id !== p[0]);
+    checklistCounts(l.card_id);
+  }
+  return done();
+});
+on('GET', '/me/tasks', ({ q }) => {
+  const withDone = q.get('include_done') === 'true';
+  const tasks: TaskOut[] = checklists.flatMap((l) => {
+    const c = l.card_id ? card(l.card_id) : undefined;
+    return l.items
+      .filter((i) => (l.card_id ? i.assignee_id === ME : true))
+      .filter((i) => withDone || !i.done)
+      .map((i) => ({
+        ...i,
+        checklist_title: l.title,
+        card_id: c?.id ?? null,
+        card_key: c?.key ?? null,
+        card_title: c ? String(c.data.title ?? '') : null,
+      }));
+  });
+  return ok(tasks);
+});
+
 // Files on issues, kept per issue like the wiki's.
 const cardAttachments = new Map<string, AttachmentOut[]>();
 on('GET', '/cards/{id}/attachments', ({ p }) =>

@@ -13,6 +13,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ListChecks,
   MoreHorizontal,
   Plus,
   X,
@@ -221,6 +222,19 @@ export function BoardView({
           />
           <span className="text-xs font-medium text-muted">{card.key}</span>
           <span className="ml-auto flex items-center gap-1.5">
+            {card.checklist_total > 0 && (
+              <span
+                className={`flex items-center gap-0.5 rounded px-1 text-[11px] tabular-nums ${card.checklist_done === card.checklist_total ? 'bg-success-soft text-success' : 'text-muted'}`}
+                title={t('checklistProgress', {
+                  done: card.checklist_done,
+                  total: card.checklist_total,
+                })}
+                data-testid="card-checklist"
+              >
+                <ListChecks size={12} />
+                {card.checklist_done}/{card.checklist_total}
+              </span>
+            )}
             <PriorityIcon value={card.data.priority} />
             <PointsBadge value={card.data.story_points} />
             {people[0] && <UserAvatar user={people[0]} size="sm" />}

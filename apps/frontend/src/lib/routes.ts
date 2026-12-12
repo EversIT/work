@@ -26,6 +26,8 @@ export function titleSlug(title: string | undefined): string {
  */
 export const routes = {
   home: () => '/',
+  /** One's tasks: own to-do lists and the checklist items given to one. */
+  tasks: () => '/tasks',
   /** A workspace (a Jira project): its boards and the issues assigned to you. */
   workspace: (key: string) => `${project(key)}/summary`,
   /** A board or list inside a workspace. */

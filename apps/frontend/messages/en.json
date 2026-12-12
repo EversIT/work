@@ -716,6 +716,7 @@
     "unassigned": "Unassigned"
   },
   "views": {
+    "checklistProgress": "{done} of {total} checklist items done",
     "createColumn": "Create column",
     "cancelColumn": "Cancel",
     "addColumn": "Add column",
@@ -1189,6 +1190,7 @@
     "noTransitions": "The workflow allows no move from here."
   },
   "nav": {
+    "tasks": "Tasks",
     "servicePortal": "Service portal",
     "open": "Open",
     "account": "Account",
@@ -2778,5 +2780,44 @@
     "historyCreated": "created the object",
     "historyChanged": "changed {field}:",
     "editObject": "Edit {key}"
+  },
+  "checklists": {
+    "checklists": "Checklists",
+    "newChecklist": "Checklist",
+    "defaultTitle": "Checklist",
+    "emptyIssue": "Break the work into steps with a checklist.",
+    "title": "Name",
+    "rename": "Rename",
+    "menu": "Checklist {name}",
+    "hideDone": "Hide done items",
+    "showDone": "Show done",
+    "hiddenDone": "{count, plural, one {# done item hidden} other {# done items hidden}}",
+    "delete": "Delete",
+    "deleteQuestion": "Delete the checklist “{name}” and its items?",
+    "progress": "Progress",
+    "addItem": "Add an item …",
+    "itemText": "Item",
+    "drag": "Drag to reorder",
+    "setDue": "Due date",
+    "assign": "Assign",
+    "unassign": "Nobody",
+    "deleteItem": "Delete “{text}”",
+    "myTasks": "My tasks",
+    "myTasksHelp": "Your own lists and the checklist items of issues given to you.",
+    "quickAdd": "Add a task, press Enter …",
+    "intoList": "List",
+    "overview": "What is due",
+    "nothingToDo": "Nothing to do. Add a task above.",
+    "myLists": "My lists",
+    "newList": "List",
+    "defaultList": "Tasks",
+    "group": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "week": "Next 7 days",
+      "later": "Later",
+      "someday": "No date",
+      "done": "Done"
+    }
   }
 }

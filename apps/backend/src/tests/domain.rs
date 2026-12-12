@@ -4076,6 +4076,164 @@ async fn a_workflow_limits_which_status_may_follow_which(db: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn checklists_on_issues_and_ones_own(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let (viewer, _) = c
+        .join(&w.owner, &w.project, "viewer@example.test", "viewer")
+        .await;
+    let (stranger, _, _) = c.register("stranger@example.test").await;
+    let owner_id = c.ok("GET", "/me", &w.owner, None).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let card = c
+        .ok(
+            "POST",
+            &format!("/lists/{}/cards", w.list),
+            &w.owner,
+            Some(json!({"data": {"title": "t"}})),
+        )
+        .await;
+    let card = card["id"].as_str().unwrap().to_owned();
+
+    // On an issue: made by its people, read by its viewers, hidden from others.
+    let list = c
+        .ok(
+            "POST",
+            &format!("/cards/{card}/checklists"),
+            &w.owner,
+            Some(json!({"title": "Release"})),
+        )
+        .await;
+    let lid = list["id"].as_str().unwrap().to_owned();
+    let a = c
+        .ok(
+            "POST",
+            &format!("/checklists/{lid}/items"),
+            &w.owner,
+            Some(json!({"text": "Write notes", "due_date": "2026-12-20", "assignee_id": owner_id})),
+        )
+        .await;
+    let b = c
+        .ok(
+            "POST",
+            &format!("/checklists/{lid}/items"),
+            &w.owner,
+            Some(json!({"text": "Tag"})),
+        )
+        .await;
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/checklists/{lid}/items"),
+            &viewer,
+            Some(json!({"text": "no"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = c
+        .api("GET", &format!("/cards/{card}/checklists"), &stranger, None)
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    // Someone outside the project cannot be given an item.
+    let stranger_id = c.ok("GET", "/me", &stranger, None).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (st, _) = c
+        .api(
+            "PATCH",
+            &format!("/checklist-items/{}", b["id"].as_str().unwrap()),
+            &w.owner,
+            Some(json!({"assignee_id": stranger_id})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Ticking, reordering and the count on the issue.
+    let ticked = c
+        .ok(
+            "PATCH",
+            &format!("/checklist-items/{}", a["id"].as_str().unwrap()),
+            &w.owner,
+            Some(json!({"done": true})),
+        )
+        .await;
+    assert_eq!(ticked["done"], true);
+    assert!(ticked["done_at"].is_string());
+    assert_eq!(ticked["due_date"], "2026-12-20", "left out keeps it");
+    let ordered = c
+        .ok(
+            "PUT",
+            &format!("/checklists/{lid}/items/order"),
+            &w.owner,
+            Some(json!({"ids": [b["id"], a["id"]]})),
+        )
+        .await;
+    assert_eq!(ordered["items"][0]["text"], "Tag");
+    let issue = c.ok("GET", &format!("/cards/{card}"), &w.owner, None).await;
+    assert_eq!(
+        (
+            issue["checklist_done"].as_i64(),
+            issue["checklist_total"].as_i64()
+        ),
+        (Some(1), Some(2))
+    );
+
+    // One's own list, and the tasks: one's own items and those given to one.
+    let mine = c
+        .ok(
+            "POST",
+            "/me/checklists",
+            &stranger,
+            Some(json!({"title": "Einkauf"})),
+        )
+        .await;
+    c.ok(
+        "POST",
+        &format!("/checklists/{}/items", mine["id"].as_str().unwrap()),
+        &stranger,
+        Some(json!({"text": "Milch"})),
+    )
+    .await;
+    let (st, _) = c
+        .api(
+            "GET",
+            &format!("/checklists/{}", mine["id"].as_str().unwrap()),
+            &w.owner,
+            None,
+        )
+        .await;
+    assert_ne!(st, StatusCode::OK);
+    let (st, _) = c
+        .api(
+            "PATCH",
+            &format!("/checklists/{}", mine["id"].as_str().unwrap()),
+            &w.owner,
+            Some(json!({"title": "x"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let tasks = c.ok("GET", "/me/tasks", &stranger, None).await;
+    assert_eq!(tasks.as_array().unwrap().len(), 1);
+    assert_eq!(tasks[0]["text"], "Milch");
+    assert!(tasks[0]["card_id"].is_null());
+    c.ok(
+        "PATCH",
+        &format!("/checklist-items/{}", a["id"].as_str().unwrap()),
+        &w.owner,
+        Some(json!({"done": false})),
+    )
+    .await;
+    let tasks = c.ok("GET", "/me/tasks", &w.owner, None).await;
+    assert_eq!(tasks.as_array().unwrap().len(), 1, "{tasks}");
+    assert_eq!(tasks[0]["card_title"], "t");
+    assert!(tasks[0]["card_key"].as_str().unwrap().contains('-'));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn files_are_attached_to_issues(db: PgPool) {
     let c = Client::new(db);
     let w = world(&c).await;

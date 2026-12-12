@@ -53,7 +53,10 @@ export const APPS: readonly AppDef[] = [
     icon: KanbanSquare,
     tone: 'from-[#2684ff] to-[#0052cc]',
     testId: 'projects-app',
-    match: (p) => p.startsWith('/software') || p.startsWith('/browse'),
+    match: (p) =>
+      p.startsWith('/software') ||
+      p.startsWith('/browse') ||
+      p.startsWith('/tasks'),
     href: (at) =>
       at.workspaceKey ? routes.workspace(at.workspaceKey) : routes.home(),
     settings: (at) =>

@@ -72,6 +72,11 @@ pub struct CardOut {
     #[schema(value_type = Vec<CardListOut>)]
     pub lists: SqlJson<Vec<CardListOut>>,
     pub children_count: i64,
+    /// Checklist items on the issue, and how many of them are ticked.
+    #[sqlx(default)]
+    pub checklist_total: i64,
+    #[sqlx(default)]
+    pub checklist_done: i64,
 }
 
 pub const CARD_COLS: &str = "c.id, c.number, (SELECT w.key_prefix || '-' || c.number FROM workspaces w WHERE w.id = c.workspace_id) AS key, c.workspace_id, c.card_type_id, c.parent_id, c.data, c.created_by, c.created_by_type, c.created_at, c.updated_at,
@@ -80,7 +85,9 @@ pub const CARD_COLS: &str = "c.id, c.number, (SELECT w.key_prefix || '-' || c.nu
                                                                WHERE h.card_id = c.id AND h.field = 'status'
                                                                  AND (h.list_id = cl2.list_id OR h.list_id IS NULL)), c.created_at)) ORDER BY cl2.created_at)
             FROM card_lists cl2 WHERE cl2.card_id = c.id), '[]'::json) AS lists,
-  (SELECT count(*) FROM cards ch WHERE ch.parent_id = c.id AND ch.deleted_at IS NULL) AS children_count";
+  (SELECT count(*) FROM cards ch WHERE ch.parent_id = c.id AND ch.deleted_at IS NULL) AS children_count,
+  (SELECT count(*) FROM checklist_items ci JOIN checklists cc ON cc.id = ci.checklist_id WHERE cc.card_id = c.id) AS checklist_total,
+  (SELECT count(*) FROM checklist_items ci JOIN checklists cc ON cc.id = ci.checklist_id WHERE cc.card_id = c.id AND ci.done) AS checklist_done";
 
 pub async fn load_card(s: &AppState, id: Uuid) -> ApiResult<CardOut> {
     let sql = format!("SELECT {CARD_COLS} FROM cards c WHERE c.id = $1 AND c.deleted_at IS NULL");

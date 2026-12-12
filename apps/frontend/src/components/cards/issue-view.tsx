@@ -61,6 +61,7 @@ import { CrmHeader } from './crm-header';
 import { CollabField } from '../rich/lazy';
 import { FieldEditor } from './field-editor';
 import { IssueActivity } from './issue-activity';
+import { IssueChecklists } from '../checklists/issue-checklists';
 import { hasFiles, IssueAttachments, useIssueUpload } from './issue-files';
 import {
   ServiceRequestPanel,
@@ -316,6 +317,7 @@ export function IssueView({
               />
             </div>
           )}
+          <IssueChecklists cardId={card.id} canWrite={canWrite} />
           <IssueAttachments
             cardId={card.id}
             projectId={ctx.workspace?.project_id}
