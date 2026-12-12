@@ -2396,6 +2396,17 @@
     "diagram": "Diagramm (draw.io)",
     "diagramShort": "Diagramm",
     "editDiagram": "Diagramm bearbeiten",
+    "imageSize": "Bildgröße",
+    "imageResize": "Ziehen, um die Bildgröße zu ändern",
+    "imageSmall": "Klein",
+    "imageMedium": "Mittel",
+    "imageFull": "Ganze Breite",
+    "imageOriginal": "Original",
+    "imageAlign": {
+      "left": "Links",
+      "center": "Zentriert",
+      "right": "Rechts"
+    },
     "diagramTitle": "draw.io-Diagramm",
     "diagramHint": "„Speichern & beenden“ im Editor setzt das Diagramm in die Seite.",
     "diagramSaving": "Diagramm wird gespeichert…",
