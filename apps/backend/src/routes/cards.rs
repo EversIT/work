@@ -47,6 +47,10 @@ pub struct CardListOut {
     pub list_stage_id: Uuid,
     pub sort_order: i32,
     pub sprint_id: Option<Uuid>,
+    /// Since when the issue is in its status in this list: the last status change, or else the
+    /// issue's creation. Boards fold away issues that have long been done.
+    #[serde(default)]
+    pub stage_since: Option<DateTime<Utc>>,
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -71,7 +75,10 @@ pub struct CardOut {
 }
 
 pub const CARD_COLS: &str = "c.id, c.number, (SELECT w.key_prefix || '-' || c.number FROM workspaces w WHERE w.id = c.workspace_id) AS key, c.workspace_id, c.card_type_id, c.parent_id, c.data, c.created_by, c.created_by_type, c.created_at, c.updated_at,
-  COALESCE((SELECT json_agg(json_build_object('id', cl2.id, 'list_id', cl2.list_id, 'list_stage_id', cl2.list_stage_id, 'sort_order', cl2.sort_order, 'sprint_id', cl2.sprint_id) ORDER BY cl2.created_at)
+  COALESCE((SELECT json_agg(json_build_object('id', cl2.id, 'list_id', cl2.list_id, 'list_stage_id', cl2.list_stage_id, 'sort_order', cl2.sort_order, 'sprint_id', cl2.sprint_id,
+                                     'stage_since', COALESCE((SELECT max(h.changed_at) FROM card_history h
+                                                               WHERE h.card_id = c.id AND h.field = 'status'
+                                                                 AND (h.list_id = cl2.list_id OR h.list_id IS NULL)), c.created_at)) ORDER BY cl2.created_at)
             FROM card_lists cl2 WHERE cl2.card_id = c.id), '[]'::json) AS lists,
   (SELECT count(*) FROM cards ch WHERE ch.parent_id = c.id AND ch.deleted_at IS NULL) AS children_count";
 
@@ -894,7 +901,8 @@ async fn delete_card(
 #[derive(Deserialize, ToSchema)]
 pub struct CardListBody {
     pub stage_id: Uuid,
-    /// Position within the stage (lower first). Defaults to the end.
+    /// Position within the stage (lower first): the issues at and after it move down one place.
+    /// Defaults to the end.
     pub order: Option<i32>,
 }
 
@@ -944,6 +952,19 @@ pub async fn set_card_stage(
         }
     }
     let mut tx = s.db.begin().await?;
+    // Dropped at a position: the issues from there on move down one place to make room.
+    if let Some(at) = order {
+        sqlx::query(
+            "UPDATE card_lists SET sort_order = sort_order + 1
+              WHERE list_id = $1 AND list_stage_id = $2 AND sort_order >= $3 AND card_id <> $4",
+        )
+        .bind(list_id)
+        .bind(stage_id)
+        .bind(at)
+        .bind(card_id)
+        .execute(&mut *tx)
+        .await?;
+    }
     sqlx::query(
         "INSERT INTO card_lists (id, card_id, list_id, list_stage_id, sort_order)
          VALUES ($1,$2,$3,$4,COALESCE($5,(SELECT COALESCE(max(sort_order),0)+100 FROM card_lists WHERE list_id = $3 AND list_stage_id = $4)))

@@ -18156,7 +18156,7 @@
               "null"
             ],
             "format": "int32",
-            "description": "Position within the stage (lower first). Defaults to the end."
+            "description": "Position within the stage (lower first): the issues at and after it move down one place.\nDefaults to the end."
           },
           "stage_id": {
             "type": "string",
@@ -18195,6 +18195,14 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "stage_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when the issue is in its status in this list: the last status change, or else the\nissue's creation. Boards fold away issues that have long been done."
           }
         }
       },
