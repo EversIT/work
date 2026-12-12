@@ -49,17 +49,17 @@ Work content stays until people delete it. Deleted issues and pages first go to 
 
 ## Who receives data
 
-Nothing leaves your servers by default. The services below receive data only when you set them up.
+Apart from the update check, nothing leaves your servers by default. The services below receive data only when you set them up. The update check sends no data about the instance or its people; GitHub sees the server's IP address. Turn it off with `WORK_UPDATE_CHECK=false`.
 
-| Service                        | Receives                                                | Set up with                    |
-| ------------------------------ | ------------------------------------------------------- | ------------------------------ |
-| Your mail server               | E-mail address, name and text of notifications          | `WORK_SMTP_*`                  |
-| Your AI model server           | The text of the issues and pages it is asked about      | `WORK_AI_MODEL_URL` or the app |
-| Slack                          | Notification text                                       | `WORK_SLACK_*`                 |
-| Webhook targets of automations | What each automation sends                              | The automation                 |
-| Object storage (S3, Azure)     | Uploaded files, encrypted with `WORK_ENCRYPTION_KEY`    | `WORK_STORAGE=s3` or `azure`   |
-| Single sign-on provider        | The sign-in, as with any SSO                            | `WORK_SSO_*`                   |
-| GitHub                         | Only a request for the newest release, no instance data | `WORK_UPDATE_CHECK=true`       |
+| Service                        | Receives                                                | Set up with                            |
+| ------------------------------ | ------------------------------------------------------- | -------------------------------------- |
+| Your mail server               | E-mail address, name and text of notifications          | `WORK_SMTP_*`                          |
+| Your AI model server           | The text of the issues and pages it is asked about      | `WORK_AI_MODEL_URL` or the app         |
+| Slack                          | Notification text                                       | `WORK_SLACK_*`                         |
+| Webhook targets of automations | What each automation sends                              | The automation                         |
+| Object storage (S3, Azure)     | Uploaded files, encrypted with `WORK_ENCRYPTION_KEY`    | `WORK_STORAGE=s3` or `azure`           |
+| Single sign-on provider        | The sign-in, as with any SSO                            | `WORK_SSO_*`                           |
+| GitHub                         | Only a request for the newest release, no instance data | On; off with `WORK_UPDATE_CHECK=false` |
 
 Each of these is a processor or a separate controller. Put a data processing agreement (Art. 28) in
 place where one is needed, and check transfers outside the EU.
