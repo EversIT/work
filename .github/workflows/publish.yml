@@ -4,13 +4,17 @@ name: publish
 # (docker.io/eversit/work-backend and work-frontend by default). No npm package
 # is published, this workspace only ships containers.
 #
-# Triggers: a manual dispatch and a published GitHub release. The release is created from a
-# maintainer's machine with `nx release` and their own token (a release created with the built-in
-# GITHUB_TOKEN would not fire the `release` event).
+# Triggers: a manual dispatch, a published GitHub release and a nightly schedule. The release is
+# created from a maintainer's machine with `nx release` and their own token (a release created with
+# the built-in GITHUB_TOKEN would not fire the `release` event).
 #
-# A release (or a manual run with `build_all: true`) rebuilds every image so the tag gets a
-# complete, self-consistent set; a plain manual run only rebuilds what `nx affected` marks as
-# changed since the last successful run.
+# A release, the nightly run (or a manual run with `build_all: true`) rebuilds every image so the
+# tag gets a complete, self-consistent set; a plain manual run only rebuilds what `nx affected`
+# marks as changed since the last successful run.
+#
+# Nightly: every night the current `main` is built and pushed as `nightly` and
+# `nightly-<yyyymmdd>` (the `type=schedule` tags of the `container` targets). It never moves
+# `latest`, which only a release sets.
 on:
   workflow_dispatch:
     inputs:
@@ -20,8 +24,16 @@ on:
         default: false
   release:
     types: [published]
+  schedule:
+    # 02:00 UTC. A schedule always runs on the default branch, so this is always `main`.
+    - cron: '0 2 * * *'
 
-run-name: ${{ github.event_name == 'workflow_dispatch' && 'Manual Image Build' || format('Release Image Build for {0}', github.ref_name) }}
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'Manual Image Build' || github.event_name == 'schedule' && 'Nightly Image Build' || format('Release Image Build for {0}', github.ref_name) }}
+
+# Two nightly runs (or a nightly and a manual run) must not push over each other.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   # Docker Hub by default; needs the DOCKERHUB_USERNAME / DOCKERHUB_TOKEN repository secrets
@@ -108,7 +120,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BUILD_ALL: ${{ inputs.build_all }}
         run: |
-          if [ "$EVENT_NAME" = "release" ] || [ "$BUILD_ALL" = "true" ]; then
+          if [ "$EVENT_NAME" = "release" ] || [ "$EVENT_NAME" = "schedule" ] || [ "$BUILD_ALL" = "true" ]; then
             echo "all=true" >> "$GITHUB_OUTPUT"
           else
             echo "all=false" >> "$GITHUB_OUTPUT"
@@ -161,15 +173,21 @@ jobs:
             echo "EVERSIT_WORK_FRONTEND=${base}/work-frontend"
           } >> "$GITHUB_ENV"
 
-      # The version both images report: the release tag without its `v`, or `dev-<commit>` for
-      # other builds. Event values reach the script as variables, never spliced into it.
+      # The version both images report: the release tag without its `v`, `nightly-<yyyymmdd>-<commit>`
+      # for the nightly build, or `dev-<commit>` for other builds. None of the latter two parses as a
+      # release, so such a server is never told to update. Event values reach the script as
+      # variables, never spliced into it.
       - name: Resolve version
         env:
           EVENT_NAME: ${{ github.event_name }}
           TAG: ${{ github.event.release.tag_name }}
           SHA: ${{ github.sha }}
         run: |
-          if [ "$EVENT_NAME" = "release" ]; then v="${TAG#v}"; else v="dev-${SHA:0:7}"; fi
+          case "$EVENT_NAME" in
+            release) v="${TAG#v}" ;;
+            schedule) v="nightly-$(date -u +%Y%m%d)-${SHA:0:7}" ;;
+            *) v="dev-${SHA:0:7}" ;;
+          esac
           case "$v" in
             ''|*[!0-9A-Za-z.+-]*) echo "::error::unexpected version '$v'"; exit 1 ;;
           esac
