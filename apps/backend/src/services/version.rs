@@ -132,6 +132,7 @@ mod tests {
         // Builds that are not releases are never told to update.
         assert!(!is_newer("9.9.9", "dev"));
         assert!(!is_newer("9.9.9", "dev-1a2b3c4"));
+        assert!(!is_newer("9.9.9", "nightly-20261212-1a2b3c4"));
         assert!(!is_newer("not.a.version", "1.0.0"));
     }
 
