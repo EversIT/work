@@ -16,6 +16,31 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(update_me, delete_me))
         .routes(routes!(change_password))
+        .routes(routes!(export_me))
+}
+
+/// Everything stored about the signed-in person, as one JSON file (GDPR Art. 15 and 20): the
+/// account, sign-in methods, sessions, memberships, notifications, what they created, wrote,
+/// changed and were given. Hashes, keys and secrets are left out.
+#[utoipa::path(get, operation_id = "exportMe", path = "/me/export", tag = "auth",
+    responses((status = 200, description = "application/json download", body = Object)), security(("bearer" = [])))]
+async fn export_me(
+    State(s): State<AppState>,
+    user: AuthUser,
+) -> ApiResult<impl axum::response::IntoResponse> {
+    user.require_session()?;
+    let data = crate::domain::privacy::export(&s, user.id).await?;
+    let name = format!("work-my-data-{}.json", chrono::Utc::now().format("%Y%m%d"));
+    Ok((
+        [
+            (
+                axum::http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
+            (axum::http::header::CACHE_CONTROL, "no-store".to_owned()),
+        ],
+        Json(data),
+    ))
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -146,67 +171,9 @@ async fn delete_me(
 ) -> ApiResult<Json<OkOut>> {
     user.require_session()?;
     verify_current(&s, &user, b.password).await?;
-    let blocking: (i64,) = sqlx::query_as(
-        "SELECT count(*) FROM project_members m WHERE m.user_id = $1 AND m.role = 'owner'
-           AND NOT EXISTS (SELECT 1 FROM project_members o WHERE o.project_id = m.project_id AND o.role = 'owner' AND o.user_id <> $1)
-           AND EXISTS (SELECT 1 FROM project_members x WHERE x.project_id = m.project_id AND x.user_id <> $1)")
-        .bind(user.id).fetch_one(&s.db).await?;
-    if blocking.0 > 0 {
-        return Err(ApiError::Conflict);
+    match crate::domain::privacy::erase(&s, user.id).await? {
+        Ok(()) => {}
+        Err(_) => return Err(ApiError::Conflict),
     }
-    let mut tx = s.db.begin().await?;
-    // The last administrator cannot leave: the instance would have nobody to run it.
-    crate::security::authz::lock_instance_admins(&mut tx).await?;
-    let (last_admin,): (bool,) = sqlx::query_as(
-        "SELECT u.is_instance_admin AND NOT EXISTS (
-                  SELECT 1 FROM users o WHERE o.is_instance_admin AND o.id <> u.id
-                     AND o.disabled_at IS NULL AND o.deleted_at IS NULL)
-           FROM users u WHERE u.id = $1",
-    )
-    .bind(user.id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if last_admin {
-        return Err(ApiError::Conflict);
-    }
-    // Projects only this user belongs to disappear with them.
-    // Their stored files are removed once the deletion is committed.
-    let keys: Vec<(String,)> = sqlx::query_as(
-        "WITH gone AS (
-           DELETE FROM projects p WHERE EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = $1)
-              AND NOT EXISTS (SELECT 1 FROM project_members o WHERE o.project_id = p.id AND o.user_id <> $1)
-           RETURNING p.id)
-         SELECT f.storage_key FROM files f JOIN gone ON gone.id = f.project_id",
-    )
-    .bind(user.id)
-    .fetch_all(&mut *tx)
-    .await?;
-    sqlx::query("DELETE FROM project_members WHERE user_id = $1")
-        .bind(user.id)
-        .execute(&mut *tx)
-        .await?;
-    // Ways to sign in disappear with the account (the row stays for authorship).
-    for table in ["passkeys", "sso_identities"] {
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "DELETE FROM {table} WHERE user_id = $1"
-        )))
-        .bind(user.id)
-        .execute(&mut *tx)
-        .await?;
-    }
-    sqlx::query("DELETE FROM user_integrations WHERE user_id = $1")
-        .bind(user.id)
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")
-        .bind(user.id)
-        .execute(&mut *tx)
-        .await?;
-    // Keep the row (authorship of activities) but make the account unusable and anonymous.
-    sqlx::query("UPDATE users SET deleted_at = now(), email = 'deleted-' || id::text || '@invalid', first_name = 'Deleted', last_name = 'user', password_hash = '' WHERE id = $1")
-        .bind(user.id).execute(&mut *tx).await?;
-    tx.commit().await?;
-    s.storage
-        .delete_later(keys.into_iter().map(|k| k.0).collect());
     Ok(Json(OkOut { ok: true }))
 }

@@ -56,6 +56,46 @@ docker compose exec backend app restore /data/backups/default/work-backup-202612
 
 Test a restore on another machine before you need it.
 
+## Encryption at rest
+
+**Files.** With `WORK_ENCRYPTION_KEY` set, every uploaded file (attachments, images, avatars, wiki files) is
+encrypted (AES-256-GCM) before it is written, whether to the `uploads` volume, S3 or Azure. The disk or bucket
+only holds ciphertext, and each file is bound to its name so stored files cannot be swapped. Files stored before
+the key was set stay readable; encrypt them once:
+
+```sh
+docker compose exec backend app encrypt-files
+```
+
+It can run while work runs and again at any time. **Administration → System** shows whether files are
+encrypted. Keep the key safe and do not change it: without it the files cannot be read, and changing keys is not
+supported yet.
+
+**Backups** hold the files decrypted, together with the database: set `WORK_BACKUP_KEY` as well (see above).
+
+**Database and volumes.** PostgreSQL does not encrypt its tables itself, so encrypt the disk the Docker volumes
+live on (`db-data`, `uploads`, `backups`, by default under `/var/lib/docker/volumes`):
+
+- At a cloud provider, use its encrypted volumes or disks (most switch them on by default).
+- On your own server, put Docker's data on a LUKS-encrypted disk. For a new, empty data disk `/dev/sdb`:
+
+  ```sh
+  cryptsetup luksFormat /dev/sdb            # asks for the passphrase: keep it safe
+  cryptsetup open /dev/sdb data
+  mkfs.ext4 /dev/mapper/data
+  systemctl stop docker
+  mount /dev/mapper/data /mnt && rsync -a /var/lib/docker/ /mnt/ && umount /mnt
+  mount /dev/mapper/data /var/lib/docker    # plus /etc/crypttab and /etc/fstab to open it at boot
+  systemctl start docker
+  ```
+
+  Unlocking at boot needs the passphrase (or a key file, a TPM or a network unlock such as Tang/Clevis). Plan
+  for it before the next reboot.
+
+**On the way.** Browsers reach work over HTTPS through your [reverse proxy](/install#https-and-reverse-proxy).
+With Compose the backend talks to PostgreSQL on an internal network only; for a database on another machine add
+`?sslmode=verify-full` to `WORK_DATABASE_URL`.
+
 ## Demo
 
 The demo is the normal frontend image started in demo mode. It needs neither a database nor a backend: every API
