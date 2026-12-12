@@ -617,8 +617,11 @@ async fn edits_deletions_and_files_trigger_with_the_whole_issue(db: PgPool) {
         .await;
     c.ok("DELETE", &format!("/cards/{cid}"), &w.owner, None)
         .await;
-    c.ok("DELETE", &format!("/cards/{cid}"), &w.owner, None)
+    // Deleted already: not found, and no second message.
+    let (st, _) = c
+        .api("DELETE", &format!("/cards/{cid}"), &w.owner, None)
         .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
 
     let all = wait_for(|| {
         let got = captured.0.lock().unwrap();
