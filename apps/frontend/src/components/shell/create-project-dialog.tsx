@@ -1,12 +1,14 @@
 'use client';
 
 import { routes } from '../../lib/routes';
-import { Label, Switch } from '@heroui/react';
+import { Label, Switch, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { useCreateList } from '../../api/generated/lists/lists';
+import { importBoard, useCreateList } from '../../api/generated/lists/lists';
+import type { ImportedBoard } from '../../lib/import/types';
+import { BoardImport, toImportBody } from './board-import';
 import { createSpace } from '../../api/generated/spaces/spaces';
 import { errorKind, serverMessage } from '../../lib/api';
 import { useCardTypes } from '../../lib/hooks';
@@ -43,6 +45,11 @@ export function CreateProjectDialog({
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Start empty, or bring a board over from another tool.
+  const [mode, setMode] = useState<'new' | 'import'>('new');
+  const [imported, setImported] = useState<ImportedBoard | null>(null);
+  const [name, setName] = useState('');
+  const ti = useTranslations('boardImport');
   const hasSpaces = ctx.spaces.length > 0;
 
   return (
@@ -52,9 +59,13 @@ export function CreateProjectDialog({
       title={t('newProject')}
       isPending={pending || create.isPending}
       error={error}
-      submitLabel={t('create')}
+      submitLabel={mode === 'import' ? ti('createAndImport') : t('create')}
       onSubmit={async (f) => {
         setError(null);
+        if (mode === 'import' && !imported) {
+          setError(ti('chooseFile'));
+          return;
+        }
         setPending(true);
         try {
           let spaceId = space && space !== NEW_SPACE ? space : null;
@@ -83,6 +94,14 @@ export function CreateProjectDialog({
                   : 'default_list',
             },
           });
+          if (res.status === 200 && mode === 'import' && imported) {
+            const done = await importBoard(
+              res.data.id,
+              await toImportBody(imported, true),
+            );
+            if (done.status === 200)
+              toast.success(ti('imported', { cards: done.data.cards }));
+          }
           await qc.invalidateQueries();
           onClose();
           if (res.status === 200)
@@ -96,11 +115,38 @@ export function CreateProjectDialog({
         }
       }}
     >
+      <fieldset
+        className="m-0 grid min-w-0 grid-cols-2 border-0 gap-1 rounded-xl bg-surface-secondary p-1 text-sm"
+        aria-label={ti('start')}
+      >
+        {(['new', 'import'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            onClick={() => setMode(m)}
+            data-testid={`project-start-${m}`}
+            className={`rounded-lg px-3 py-2 font-medium transition-colors ${mode === m ? 'bg-surface text-foreground shadow-xs' : 'text-muted hover:text-foreground'}`}
+          >
+            {ti(m === 'new' ? 'startNew' : 'startImport')}
+          </button>
+        ))}
+      </fieldset>
+      {mode === 'import' && (
+        <BoardImport
+          onBoard={(b) => {
+            setImported(b);
+            if (b?.name && !name) setName(b.name);
+          }}
+        />
+      )}
       <TextInput
         label={t('projectName')}
         name="name"
         required
         maxLength={100}
+        value={name}
+        onChange={setName}
       />
       <SimpleSelect
         label={t('template')}

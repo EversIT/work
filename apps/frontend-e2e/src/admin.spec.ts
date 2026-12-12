@@ -59,8 +59,9 @@ test('the administrator sees the instance and changes its name, colour and favic
   await expect(page.getByTestId('check-migrations')).toContainText(
     'migrations applied',
   );
+  // The newest few are listed by name; which ones changes with every release.
   await expect(page.getByTestId('admin-migrations')).toContainText(
-    'stage transitions',
+    'schema migrations applied',
   );
 
   // Users: the account is listed with its sign-in methods and cannot be turned off by itself.

@@ -2819,5 +2819,45 @@
       "someday": "Ohne Datum",
       "done": "Erledigt"
     }
+  },
+  "boardImport": {
+    "start": "Wie starten",
+    "startNew": "Neu anfangen",
+    "startImport": "Board importieren",
+    "createAndImport": "Anlegen und importieren",
+    "chooseFile": "Wähle zuerst die Export-Datei.",
+    "imported": "{cards, plural, one {# Vorgang importiert} other {# Vorgänge importiert}}",
+    "howTo": "So bekommst du den Export",
+    "dropFile": "Export hierher ziehen oder klicken zum Auswählen",
+    "wrongFile": "Das sieht nicht nach einem Export aus {source} aus.",
+    "unreadable": "Die Datei konnte nicht gelesen werden.",
+    "found": "{cards, plural, one {# Vorgang} other {# Vorgänge}}, {statuses, plural, one {# Status} other {# Status}}, {checklists, plural, one {# Checkliste} other {# Checklisten}}, {comments, plural, one {# Kommentar} other {# Kommentare}}",
+    "statusList": "Status: {names}",
+    "column": {
+      "title": "Titel",
+      "status": "Status",
+      "description": "Beschreibung",
+      "labels": "Labels",
+      "due": "Fällig am",
+      "none": "— keine —"
+    },
+    "source": {
+      "trello": {
+        "name": "Trello",
+        "howTo": "Board in Trello öffnen → Menü (⋯) → Drucken, Exportieren und Teilen → Als JSON exportieren. Listen werden zu Status; Labels, Fälligkeiten, Checklisten und Kommentare kommen mit, archivierte Karten als erledigt."
+      },
+      "jira": {
+        "name": "Jira",
+        "howTo": "In Jira: Filter → die Vorgänge des Projekts suchen (z. B. project = ABC) → Exportieren → CSV exportieren (alle Felder). Status, Labels, Fälligkeiten, Beschreibungen und Kommentare kommen mit."
+      },
+      "todo": {
+        "name": "Microsoft To Do",
+        "howTo": "Microsoft To Do hat keinen eigenen Export-Knopf. Exportiere deine Listen als JSON mit einem Microsoft-Graph-Export-Tool, oder als CSV über Outlook (Datei → Öffnen und exportieren → Importieren/Exportieren → In Datei exportieren → Aufgaben) oder Power Automate. Jede Liste wird zu einem Label, Schritte zu einer Checkliste, erledigte Aufgaben sind erledigt."
+      },
+      "csv": {
+        "name": "CSV / Excel",
+        "howTo": "Jede Tabelle: Asana (Exportieren → CSV), Monday (Board nach Excel exportieren, als CSV speichern), ClickUp, Notion oder Excel (Speichern unter → CSV). Nach der Auswahl legst du fest, welche Spalte Titel, Status und den Rest enthält."
+      }
+    }
   }
 }

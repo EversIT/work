@@ -159,6 +159,14 @@ jobs:
           if [ -f "$RUNNER_TEMP/stack.env" ]; then
             docker compose -f packages/deploy/docker-compose.yml --env-file "$RUNNER_TEMP/stack.env" logs --tail 200
           fi
+      # Screenshots, traces and the page as Playwright saw it, to find out why a test failed.
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results
+          path: dist/e2e-results
+          retention-days: 7
+          if-no-files-found: ignore
       - if: always()
         run: |
           if [ -f "$RUNNER_TEMP/stack.env" ]; then
