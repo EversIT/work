@@ -672,3 +672,51 @@ async fn people_get_their_data_and_accounts_are_erased(db: PgPool) {
     let log = c.ok("GET", "/admin/audit", &admin, None).await;
     assert_eq!(log[0]["action"], "user.erase");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn records_about_people_are_removed_after_their_retention_period(db: PgPool) {
+    // GDPR storage limitation: the daily clean-up drops what is older than its period
+    // (defaults: log 365 days, notifications 90, ended sessions 30) and keeps the rest.
+    let c = Client::new(db);
+    let (token, _, uid) = c.register("person@example.test").await;
+    let uid = uuid::Uuid::parse_str(&uid).unwrap();
+    let db = &c.state.db;
+    for days in [400, 10] {
+        sqlx::query("INSERT INTO admin_audit (at, actor, action) VALUES (now() - make_interval(days => $1), $2, 'test.old')")
+            .bind(days).bind(uid).execute(db).await.unwrap();
+        sqlx::query(
+            "INSERT INTO notifications (id, recipient_id, type, message, created_at)
+                     VALUES ($1, $2, 'mention', 'hi', now() - make_interval(days => $3))",
+        )
+        .bind(uuid::Uuid::new_v4())
+        .bind(uid)
+        .bind(days / 4 * 3)
+        .execute(db)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO sessions (id, family_id, user_id, token_hash, expires_at, revoked_at, family_started_at)
+                     VALUES ($1, $1, $2, $3, now() + interval '1 day', now() - make_interval(days => $4), now())")
+            .bind(uuid::Uuid::new_v4()).bind(uid).bind(uuid::Uuid::new_v4().as_bytes().to_vec())
+            .bind(days / 4).execute(db).await.unwrap();
+    }
+    let counts = || async {
+        sqlx::query_as::<_, (i64, i64, i64)>(
+            "SELECT (SELECT count(*) FROM admin_audit WHERE action = 'test.old'),
+                    (SELECT count(*) FROM notifications),
+                    (SELECT count(*) FROM sessions WHERE revoked_at IS NOT NULL)",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap()
+    };
+    assert_eq!(counts().await, (2, 2, 2));
+    let now = chrono::Utc::now();
+    crate::services::scheduler::tick(&c.state, now)
+        .await
+        .unwrap();
+    // 400 days of log, 300 days of notification and 100 days of ended session went.
+    assert_eq!(counts().await, (1, 1, 1));
+    // The person's own session lives on.
+    c.ok("GET", "/me", &token, None).await;
+}

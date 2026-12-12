@@ -53,7 +53,10 @@ pub struct Config {
     /// The released version (`0.2.0`), set in the image from the release tag; `dev` otherwise.
     pub version: String,
     /// Look up the newest release on GitHub now and then, to tell administrators about updates.
+    /// Off unless `WORK_UPDATE_CHECK=true`: the request reaches a third party (GDPR).
     pub update_check: bool,
+    /// How long records about people are kept (see [`Retention`]).
+    pub retention: Retention,
     /// Sign-in, registration and similar attempts allowed per source address and minute.
     pub auth_rate_limit: u32,
     /// Keep rate-limit counters in Postgres so several instances share one budget.
@@ -147,6 +150,62 @@ fn key_from_env(name: &str) -> Result<Option<[u8; 32]>, ConfigError> {
             Ok(Some(key))
         }
         _ => Ok(None),
+    }
+}
+
+/// How many days records about people are kept before the daily clean-up removes them (GDPR:
+/// storage limitation). `0` keeps them for good.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Retention {
+    /// Administration log (`WORK_RETAIN_AUDIT_DAYS`, 365).
+    pub audit_days: u32,
+    /// Notifications, read or not (`WORK_RETAIN_NOTIFICATIONS_DAYS`, 90).
+    pub notifications_days: u32,
+    /// Automation runs with their steps and errors (`WORK_RETAIN_AUTOMATION_RUNS_DAYS`, 30).
+    pub automation_runs_days: u32,
+    /// Raw data and problems of finished imports (`WORK_RETAIN_IMPORTS_DAYS`, 30).
+    pub imports_days: u32,
+    /// Ended sign-in sessions with their IP address and browser (`WORK_RETAIN_SESSIONS_DAYS`, 30).
+    pub sessions_days: u32,
+}
+
+impl Default for Retention {
+    fn default() -> Self {
+        Self {
+            audit_days: 365,
+            notifications_days: 90,
+            automation_runs_days: 30,
+            imports_days: 30,
+            sessions_days: 30,
+        }
+    }
+}
+
+impl Retention {
+    fn from_env() -> Result<Self, ConfigError> {
+        let d = Self::default();
+        let days = |name: &str, default: u32| -> Result<u32, ConfigError> {
+            match env::var(name) {
+                Ok(v) if !v.trim().is_empty() => v
+                    .trim()
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|n| *n <= 36_500)
+                    .ok_or_else(|| {
+                        ConfigError::Invalid(format!(
+                            "{name} must be a number of days (0 keeps for good)"
+                        ))
+                    }),
+                _ => Ok(default),
+            }
+        };
+        Ok(Self {
+            audit_days: days("WORK_RETAIN_AUDIT_DAYS", d.audit_days)?,
+            notifications_days: days("WORK_RETAIN_NOTIFICATIONS_DAYS", d.notifications_days)?,
+            automation_runs_days: days("WORK_RETAIN_AUTOMATION_RUNS_DAYS", d.automation_runs_days)?,
+            imports_days: days("WORK_RETAIN_IMPORTS_DAYS", d.imports_days)?,
+            sessions_days: days("WORK_RETAIN_SESSIONS_DAYS", d.sessions_days)?,
+        })
     }
 }
 
@@ -332,10 +391,11 @@ impl Config {
             import_allow_http: flag("WORK_IMPORT_ALLOW_HTTP"),
             allow_external_email: flag("WORK_ALLOW_EXTERNAL_EMAIL"),
             version: version_from(env::var("WORK_VERSION").ok().as_deref()),
-            update_check: !matches!(
+            update_check: matches!(
                 env::var("WORK_UPDATE_CHECK").ok().as_deref().map(str::trim),
-                Some("false" | "0" | "off" | "no")
+                Some("true" | "1" | "on" | "yes")
             ),
+            retention: Retention::from_env()?,
             auth_rate_limit: env::var("WORK_AUTH_RATE_LIMIT")
                 .ok()
                 .and_then(|v| v.parse().ok())
@@ -393,6 +453,7 @@ impl Config {
             allow_external_email: false,
             version: "dev".into(),
             update_check: false,
+            retention: Retention::default(),
             auth_rate_limit: 1000,
             shared_rate_limit: false,
             require_email_verification: false,

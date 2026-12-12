@@ -150,7 +150,89 @@ pub async fn tick(s: &AppState, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
         .bind(now - ChronoDuration::days(60))
         .execute(&mut *tx)
         .await?;
+    retention(s, &mut tx, now).await?;
     tx.commit().await?;
+    Ok(())
+}
+
+/// Once a day: removes records about people that are older than their retention period
+/// (`Config::retention`, GDPR storage limitation). Runs under the scheduler's lock.
+async fn retention(
+    s: &AppState,
+    tx: &mut sqlx::PgConnection,
+    now: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    let last: Option<(DateTime<Utc>,)> =
+        sqlx::query_as("SELECT last_run FROM scheduler_state WHERE job = 'retention'")
+            .fetch_optional(&mut *tx)
+            .await?;
+    if last.is_some_and(|(t,)| now - t < ChronoDuration::days(1)) {
+        return Ok(());
+    }
+    let r = &s.config.retention;
+    let cutoff = |days: u32| now - ChronoDuration::days(i64::from(days));
+    let mut removed = 0u64;
+    let mut run = async |days: u32, sql: &str| -> Result<(), sqlx::Error> {
+        if days > 0 {
+            removed += sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(cutoff(days))
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+        }
+        Ok(())
+    };
+    run(r.audit_days, "DELETE FROM admin_audit WHERE at < $1").await?;
+    run(
+        r.notifications_days,
+        "DELETE FROM notifications WHERE created_at < $1",
+    )
+    .await?;
+    run(
+        r.automation_runs_days,
+        "DELETE FROM automation_runs WHERE started_at < $1 AND status <> 'running'",
+    )
+    .await?;
+    // Ended sessions keep the IP address and browser they were used from.
+    run(
+        r.sessions_days,
+        "DELETE FROM sessions WHERE coalesce(revoked_at, expires_at) < $1",
+    )
+    .await?;
+    // Finished imports: their problems, the access secret, and the raw copies of the source
+    // unless an import that is not finished still reads them.
+    run(
+        r.imports_days,
+        "DELETE FROM import_problems p USING import_jobs j
+          WHERE p.job_id = j.id AND j.status IN ('completed','failed','cancelled') AND j.finished_at < $1",
+    )
+    .await?;
+    run(
+        r.imports_days,
+        "UPDATE import_jobs SET secret = NULL
+          WHERE secret IS NOT NULL AND status IN ('completed','failed','cancelled') AND finished_at < $1",
+    )
+    .await?;
+    run(
+        r.imports_days,
+        "DELETE FROM import_raw x WHERE x.fetched_at < $1
+            AND NOT EXISTS (SELECT 1 FROM import_jobs j WHERE j.source_key = x.source_key
+                               AND j.status IN ('draft','running','paused'))",
+    )
+    .await?;
+    sqlx::query(
+        "INSERT INTO scheduler_state (job, last_run) VALUES ('retention', $1)
+         ON CONFLICT (job) DO UPDATE SET last_run = EXCLUDED.last_run",
+    )
+    .bind(now)
+    .execute(&mut *tx)
+    .await?;
+    if removed > 0 {
+        tracing::info!(
+            removed,
+            "retention: removed records past their retention period"
+        );
+    }
     Ok(())
 }
 
