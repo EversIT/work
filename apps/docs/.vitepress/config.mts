@@ -74,6 +74,7 @@ export default defineConfig({
         items: [
           { text: 'Configuration', link: '/CONFIGURATION' },
           { text: 'Security model', link: '/SECURITY-MODEL' },
+          { text: 'Privacy and the GDPR', link: '/privacy' },
           { text: 'Data migration', link: '/DATA-MIGRATION' },
         ],
       },

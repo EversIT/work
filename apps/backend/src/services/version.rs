@@ -1,8 +1,8 @@
 //! Which version runs, and whether a newer one was released.
 //!
-//! The running version comes from the image (`WORK_VERSION`, set from the release tag). Unless
-//! `WORK_UPDATE_CHECK=false`, the server asks GitHub for the newest release at start and then
-//! twice a day. The request carries nothing about the instance (a fixed user agent, no
+//! The running version comes from the image (`WORK_VERSION`, set from the release tag). With
+//! `WORK_UPDATE_CHECK=true` (off by default: the request reaches a third party), the server asks
+//! GitHub for the newest release at start and then twice a day. The request carries nothing about the instance (a fixed user agent, no
 //! identifiers, no counts); only administrators are shown the result.
 
 use std::sync::RwLock;
