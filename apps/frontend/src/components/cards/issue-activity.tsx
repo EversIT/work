@@ -37,6 +37,7 @@ import {
   ToneCheck,
 } from './ai-comments';
 import { downloadFile } from './files';
+import { hasFiles } from './issue-files';
 import {
   patchActivities,
   upsertActivity,
@@ -84,6 +85,26 @@ export function IssueActivity({
   const fileRef = useRef<HTMLInputElement>(null);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
+  /** A file for the comment being written: pictures go into the text, other files under it. */
+  const attach = async (file: File, inline: boolean) => {
+    if (!projectId) return null;
+    const res = await uploadFile(projectId, { file });
+    if (res.status !== 200) return null;
+    const stored = res.data;
+    if (!inline || !stored.content_type.startsWith('image/'))
+      setFiles((fs) => [
+        ...fs,
+        {
+          id: stored.id,
+          name: stored.name,
+          content_type: stored.content_type,
+        },
+      ]);
+    setComposing(true);
+    return { id: stored.id, name: stored.name };
+  };
+  const uploadToComment = (file: File) => attach(file, true);
+  const [dropping, setDropping] = useState(false);
   const who = (id?: string | null) => members.find((m) => m.user_id === id);
 
   const shown = [...acts]
@@ -179,10 +200,29 @@ export function IssueActivity({
           {ctx.me && <UserAvatar user={ctx.me} />}
           <div className="min-w-0 flex-1">
             {/* The field is there at once; its buttons come when you start writing in it. */}
+            {/* Files dropped on the comment (outside its text) go under it. */}
             <div
-              className="flex flex-col gap-2"
+              className={`flex flex-col gap-2 rounded-xl transition-colors ${dropping ? 'bg-accent/5 ring-2 ring-accent' : ''}`}
               data-testid="add-comment"
               onFocusCapture={() => setComposing(true)}
+              onDragOver={(e) => {
+                if (!hasFiles(e)) return;
+                e.preventDefault();
+                setDropping(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node))
+                  setDropping(false);
+              }}
+              onDrop={(e) => {
+                setDropping(false);
+                if (!hasFiles(e)) return;
+                e.stopPropagation();
+                if (e.defaultPrevented) return;
+                e.preventDefault();
+                for (const file of Array.from(e.dataTransfer.files))
+                  void attach(file, false).catch(fail);
+              }}
             >
               {serviceRequest && (
                 <div
@@ -222,6 +262,7 @@ export function IssueActivity({
                 onChange={setDoc}
                 testId="comment-editor"
                 people={people}
+                uploadImage={uploadToComment}
               />
               {composing && isEmptyDoc(doc) && (
                 <ReplyChips
@@ -274,24 +315,12 @@ export function IssueActivity({
                     type="file"
                     className="hidden"
                     data-testid="file-input"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
+                    multiple
+                    onChange={(e) => {
+                      const list = Array.from(e.target.files ?? []);
                       e.target.value = '';
-                      if (!file || !projectId) return;
-                      try {
-                        const res = await uploadFile(projectId, { file });
-                        if (res.status === 200)
-                          setFiles((fs) => [
-                            ...fs,
-                            {
-                              id: res.data.id,
-                              name: res.data.name,
-                              content_type: res.data.content_type,
-                            },
-                          ]);
-                      } catch (err) {
-                        fail(err);
-                      }
+                      for (const file of list)
+                        void attach(file, false).catch(fail);
                     }}
                   />
                   <Button

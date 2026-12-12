@@ -195,7 +195,9 @@ export function useFileDrop(upload: UploadImage | undefined) {
     (e: DragEvent) => {
       const files = Array.from(e.dataTransfer?.files ?? []);
       if (!upload || files.length === 0) return false;
+      // Taken here: the issue or comment around the text must not store the files again.
       e.preventDefault();
+      e.stopPropagation();
       void store(files, editor.api.findEventRange(e));
       return true;
     },

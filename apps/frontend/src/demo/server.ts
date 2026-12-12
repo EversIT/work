@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 import type {
   ActivityOut,
+  AttachmentOut,
   AutomationOut,
   FieldOut,
   CardOut,
@@ -34,7 +35,7 @@ import {
   uid,
   workspace,
 } from './seed';
-import { demoStoreFile } from './files';
+import { demoAttachment, demoStoreFile } from './files';
 import { wikiFeed, wikiRoutes } from './wiki';
 import { assetRoutes, demoObjectNames } from './assets';
 import { parseDemo, runDemo, unknownField, type Getter } from './query';
@@ -1073,6 +1074,27 @@ on('PUT', '/cards/{id}/lists/{id}', ({ p, b }) => {
     });
   }
   return ok(c);
+});
+// Files on issues, kept per issue like the wiki's.
+const cardAttachments = new Map<string, AttachmentOut[]>();
+on('GET', '/cards/{id}/attachments', ({ p }) =>
+  ok(cardAttachments.get(p[0]) ?? []),
+);
+on('POST', '/cards/{id}/attachments', ({ p, b }) => {
+  const a = demoAttachment(String(b.file_id ?? ''));
+  if (!a) return notFound();
+  cardAttachments.set(p[0], [
+    ...(cardAttachments.get(p[0]) ?? []).filter((x) => x.id !== a.id),
+    a,
+  ]);
+  return ok(a);
+});
+on('DELETE', '/cards/{id}/attachments/{id}', ({ p }) => {
+  cardAttachments.set(
+    p[0],
+    (cardAttachments.get(p[0]) ?? []).filter((x) => x.id !== p[1]),
+  );
+  return done();
 });
 on('DELETE', '/cards/{id}/lists/{id}', ({ p }) => {
   const c = card(p[0]);
