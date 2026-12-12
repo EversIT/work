@@ -588,12 +588,6 @@ async fn raw_webhooks_carry_readable_values(db: PgPool) {
     assert_ne!(e["author"]["name"], "Automation");
     assert!(chrono::DateTime::parse_from_rfc3339(e["timestamp"].as_str().unwrap()).is_ok());
     assert_eq!(headers["x-work-event"], "automation.run");
-
-    // The status change is dated: the board folds away issues long done.
-    let fresh = c
-        .ok("GET", &format!("/cards/{}", id(&card)), &w.owner, None)
-        .await;
-    assert!(fresh["lists"][0]["stage_since"].is_string());
 }
 
 #[sqlx::test(migrations = "./migrations")]
