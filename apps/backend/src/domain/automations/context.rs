@@ -98,6 +98,12 @@ pub(super) async fn enrich(
             let to = display(s, &ty, &ctx["newValue"]).await?;
             ctx["change"] = json!({"field": name, "from": from, "to": to});
         }
+        // An edit carries the new text (the comment may change again before the run).
+        Some("comment_updated") if !ctx["content"].is_null() => {
+            let c = ctx["content"].take();
+            let text = text_of(c.get("content").unwrap_or(&c));
+            ctx["comment"] = json!({"text": or_empty(clip(&text, MAX_COMMENT))});
+        }
         Some("comment_created" | "comment_updated") => {
             let id = ctx["activityId"]
                 .as_str()

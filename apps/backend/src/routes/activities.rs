@@ -309,7 +309,8 @@ async fn update_activity(
                 card_id,
                 workspace_id: scope.workspace_id,
                 kind: "comment_updated",
-                detail: serde_json::json!({"activityId": id}),
+                // What it says now: the comment may be edited or gone again before the run.
+                detail: serde_json::json!({"activityId": id, "content": row.content.clone()}),
                 actor: Some(user.id),
             },
         );
