@@ -253,7 +253,7 @@ async fn register(
     headers: HeaderMap,
     Json(body): Json<RegisterBody>,
 ) -> ApiResult<Authed> {
-    if !state.config.registration_enabled {
+    if !crate::routes::admin::registration_open(&state).await? {
         return Err(ApiError::Forbidden);
     }
     throttle(
@@ -395,7 +395,7 @@ async fn verify_email(
     .await?;
     let invalid =
         || ApiError::BadRequest("this confirmation link is invalid or has expired".into());
-    if !state.config.registration_enabled {
+    if !crate::routes::admin::registration_open(&state).await? {
         return Err(ApiError::Forbidden);
     }
     let token_hash = hash_token(body.token.trim());

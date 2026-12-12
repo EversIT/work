@@ -22666,9 +22666,24 @@
         "required": [
           "workspace_creation",
           "workspace_creation_default",
-          "workspace_creation_set"
+          "workspace_creation_set",
+          "registration_enabled",
+          "registration_enabled_default",
+          "registration_enabled_set"
         ],
         "properties": {
+          "registration_enabled": {
+            "type": "boolean",
+            "description": "Whether new people may sign up (also through single sign-on and invitations confirmed by\ne-mail)."
+          },
+          "registration_enabled_default": {
+            "type": "boolean",
+            "description": "What applies when the panel has not set it: the instance's `WORK_REGISTRATION_ENABLED`."
+          },
+          "registration_enabled_set": {
+            "type": "boolean",
+            "description": "The panel has set it."
+          },
           "workspace_creation": {
             "type": "string",
             "description": "Who may start workspaces: `admins`, `granted` (admins and the people given the right) or\n`everyone`."
@@ -22686,12 +22701,19 @@
       "PolicyPatch": {
         "type": "object",
         "properties": {
+          "registration_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether new people may sign up; `null` goes back to the instance's default, left out\nkeeps it."
+          },
           "workspace_creation": {
             "type": [
               "string",
               "null"
             ],
-            "description": "`admins`, `granted` or `everyone`; `null` goes back to the instance's default."
+            "description": "`admins`, `granted` or `everyone`; `null` goes back to the instance's default, left out\nkeeps it."
           }
         }
       },

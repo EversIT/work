@@ -556,7 +556,10 @@ pub(crate) async fn finish(
         Some((id, false)) => id,
         None => {
             let email = email.ok_or("email_unverified")?;
-            if !s.config.registration_enabled {
+            if !crate::routes::admin::registration_open(s)
+                .await
+                .map_err(internal)?
+            {
                 return Err("registration_closed");
             }
             let exists: Option<(Uuid,)> =

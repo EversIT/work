@@ -1562,6 +1562,11 @@
       "mcp": "Der MCP-Server für KI-Agenten hängt nicht von dieser Einstellung ab; siehe Kontoeinstellungen → API-Tokens."
     },
     "permissions": {
+      "registration": "Registrierung",
+      "registrationHelp": "Ob neue Leute ein Konto anlegen dürfen, per E-Mail oder Single Sign-on. Eingeladene dürfen es immer.",
+      "registrationOpen": "Neue Leute dürfen sich registrieren",
+      "registrationFromConfig": "Gilt aus der Konfiguration der Instanz (WORK_REGISTRATION_ENABLED).",
+      "registrationSetHere": "Hier festgelegt; die Konfiguration sagt {value, select, true {offen} other {geschlossen}}.",
       "workspaceCreation": "Workspaces anlegen",
       "workspaceCreationHelp": "Wer neue Workspaces (und Organisationen) starten darf. Administratoren dürfen es immer.",
       "mode": {
