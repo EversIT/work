@@ -6901,7 +6901,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ImportBody"
+                "$ref": "#/components/schemas/BoardImportBody"
               }
             }
           },
@@ -6913,7 +6913,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportResult"
+                  "$ref": "#/components/schemas/BoardImportResult"
                 }
               }
             }
@@ -18523,6 +18523,58 @@
           }
         }
       },
+      "BoardImportBody": {
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportCard"
+            }
+          },
+          "replace_statuses": {
+            "type": "boolean",
+            "description": "A board that was just made for this: its statuses become exactly those brought over, in\ntheir order (only while it has no issues yet)."
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportStatus"
+            },
+            "description": "The statuses of the other tool, in order; those the board lacks are added."
+          }
+        }
+      },
+      "BoardImportResult": {
+        "type": "object",
+        "required": [
+          "cards",
+          "statuses_added",
+          "checklists",
+          "comments"
+        ],
+        "properties": {
+          "cards": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checklists": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "statuses_added": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "BoardSummary": {
         "type": "object",
         "required": [
@@ -20822,9 +20874,12 @@
           },
           "description": {
             "type": [
-              "object",
+              "array",
               "null"
             ],
+            "items": {
+              "type": "object"
+            },
             "description": "The description as a rich text document."
           },
           "due_date": {
@@ -20883,7 +20938,10 @@
             "description": "Who wrote it in the other tool (people are not matched; the name is kept with the text)."
           },
           "content": {
-            "type": "object",
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
             "description": "The text as a rich text document."
           },
           "created_at": {
@@ -21037,33 +21095,6 @@
               "string",
               "null"
             ]
-          }
-        }
-      },
-      "ImportResult": {
-        "type": "object",
-        "required": [
-          "cards",
-          "statuses_added",
-          "checklists",
-          "comments"
-        ],
-        "properties": {
-          "cards": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "checklists": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "comments": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "statuses_added": {
-            "type": "integer",
-            "minimum": 0
           }
         }
       },

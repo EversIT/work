@@ -66,7 +66,7 @@ pub struct ImportComment {
     /// Who wrote it in the other tool (people are not matched; the name is kept with the text).
     pub author: Option<String>,
     /// The text as a rich text document.
-    #[schema(value_type = Object)]
+    #[schema(value_type = Vec<Object>)]
     pub content: Value,
     pub created_at: Option<DateTime<Utc>>,
 }
@@ -75,7 +75,7 @@ pub struct ImportComment {
 pub struct ImportCard {
     pub title: String,
     /// The description as a rich text document.
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<Vec<Object>>)]
     pub description: Option<Value>,
     /// The name of its status; the first status when left out or unknown.
     pub status: Option<String>,
@@ -90,7 +90,7 @@ pub struct ImportCard {
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct ImportBody {
+pub struct BoardImportBody {
     /// The statuses of the other tool, in order; those the board lacks are added.
     #[serde(default)]
     pub statuses: Vec<ImportStatus>,
@@ -102,7 +102,7 @@ pub struct ImportBody {
 }
 
 #[derive(Serialize, ToSchema)]
-pub struct ImportResult {
+pub struct BoardImportResult {
     pub cards: usize,
     pub statuses_added: usize,
     pub checklists: usize,
@@ -127,14 +127,14 @@ fn comment_doc(author: Option<&str>, content: &Value) -> Value {
 
 /// Brings issues over into the board, for its administrators.
 #[utoipa::path(post, operation_id = "importBoard", path = "/lists/{id}/import", tag = "lists",
-    params(("id" = Uuid, Path)), request_body = ImportBody,
-    responses((status = 200, body = ImportResult), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
+    params(("id" = Uuid, Path)), request_body = BoardImportBody,
+    responses((status = 200, body = BoardImportResult), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
 async fn import_board(
     State(s): State<AppState>,
     user: AuthUser,
     Path(list_id): Path<Uuid>,
-    Json(b): Json<ImportBody>,
-) -> ApiResult<Json<ImportResult>> {
+    Json(b): Json<BoardImportBody>,
+) -> ApiResult<Json<BoardImportResult>> {
     let scope = require_list_role(&s.db, user.id, list_id, Role::Admin).await?;
     if b.cards.len() > MAX_CARDS {
         return Err(bad(format!("at most {MAX_CARDS} issues at once")));
@@ -259,7 +259,7 @@ async fn import_board(
         .find(|f| f.r#type == "date" && (f.slug == "due_at" || f.slug.contains("due")))
         .map(|f| f.slug.clone());
 
-    let mut result = ImportResult {
+    let mut result = BoardImportResult {
         cards: 0,
         statuses_added: added,
         checklists: 0,

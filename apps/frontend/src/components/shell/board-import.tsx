@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
-import type { ImportBody } from '../../api/generated/model';
+import type { BoardImportBody } from '../../api/generated/model';
 import {
   csvColumns,
   type CsvMapping,
@@ -236,7 +236,7 @@ export async function toImportBody(
   board: ImportedBoard,
   /** The board was just made for this: its statuses become those of the export. */
   fresh = false,
-): Promise<ImportBody> {
+): Promise<BoardImportBody> {
   // The editor (for reading Markdown) loads only when something is brought over.
   const { markdownToDoc } = await import('../editor/markdown');
   return {
