@@ -4191,3 +4191,133 @@ async fn checklists_on_issues_and_ones_own(db: PgPool) {
     assert_eq!(tasks[0]["card_title"], "t");
     assert!(tasks[0]["card_key"].as_str().unwrap().contains('-'));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_board_is_brought_over_from_another_tool(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let p = |t: &str| json!([{"type": "p", "children": [{"text": t}]}]);
+    let r = c
+        .ok(
+            "POST",
+            &format!("/lists/{}/import", w.list),
+            &w.owner,
+            Some(json!({
+                "statuses": [{"name": "Backlog"}, {"name": "Review"}, {"name": "Archived", "done": true}],
+                "cards": [
+                    {"title": "Ship it", "status": "review", "description": p("Notes"),
+                     "labels": ["web"], "created_at": "2025-01-02T03:04:05Z",
+                     "checklists": [{"title": "Steps", "items": [{"text": "a", "done": true}, {"text": "b"}]}],
+                     "comments": [{"author": "Ada", "content": p("Looks good"), "created_at": "2025-01-03T00:00:00Z"}]},
+                    {"title": "Old", "status": "Archived"},
+                    {"title": "   "}
+                ]
+            })),
+        )
+        .await;
+    assert_eq!(r["cards"], 2);
+    assert_eq!(r["checklists"], 1);
+    assert_eq!(r["comments"], 1);
+    let list = c
+        .ok("GET", &format!("/lists/{}", w.list), &w.owner, None)
+        .await;
+    let stages = list["stages"].as_array().unwrap();
+    let names: Vec<&str> = stages.iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert!(
+        names.contains(&"Review") && names.contains(&"Archived"),
+        "{names:?}"
+    );
+    // Done statuses come last.
+    let last = stages
+        .iter()
+        .max_by_key(|s| s["sort_order"].as_i64())
+        .unwrap();
+    assert_eq!(last["is_completed"], true);
+
+    let cards = c
+        .ok(
+            "POST",
+            &format!("/lists/{}/cards/search", w.list),
+            &w.owner,
+            Some(json!({})),
+        )
+        .await;
+    let ship = cards["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["data"]["title"] == "Ship it")
+        .unwrap()
+        .clone();
+    assert_eq!(ship["checklist_total"], 2);
+    assert_eq!(ship["checklist_done"], 1);
+    assert!(ship["created_at"]
+        .as_str()
+        .unwrap()
+        .starts_with("2025-01-02"));
+    let review = stages.iter().find(|s| s["name"] == "Review").unwrap();
+    assert_eq!(ship["lists"][0]["list_stage_id"], review["id"]);
+    let acts = c
+        .ok(
+            "GET",
+            &format!("/cards/{}/activities", ship["id"].as_str().unwrap()),
+            &w.owner,
+            None,
+        )
+        .await;
+    let comment = acts
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["type"] == "comment")
+        .unwrap();
+    assert_eq!(
+        comment["content"]["content"][0]["children"][0]["text"],
+        "Ada:"
+    );
+
+    // A board made for the import takes exactly the statuses brought over (once, while empty).
+    let fresh = c
+        .ok(
+            "POST",
+            &format!("/spaces/{}/lists", w.space),
+            &w.owner,
+            Some(json!({"name": "Fresh"})),
+        )
+        .await;
+    let fresh = fresh["id"].as_str().unwrap().to_owned();
+    c.ok(
+        "POST",
+        &format!("/lists/{fresh}/import"),
+        &w.owner,
+        Some(json!({
+            "replace_statuses": true,
+            "statuses": [{"name": "Offen"}, {"name": "Fertig", "done": true}],
+            "cards": [{"title": "x", "status": "Fertig"}]
+        })),
+    )
+    .await;
+    let list = c
+        .ok("GET", &format!("/lists/{fresh}"), &w.owner, None)
+        .await;
+    let mut stages = list["stages"].as_array().unwrap().clone();
+    stages.sort_by_key(|s| s["sort_order"].as_i64());
+    let names: Vec<&str> = stages.iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Offen", "Fertig"]);
+    assert_eq!(stages[1]["is_completed"], true);
+
+    // Only the board's administrators bring things over.
+    let (member, _) = c
+        .join(&w.owner, &w.project, "m@example.test", "member")
+        .await;
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/lists/{}/import", w.list),
+            &member,
+            Some(json!({"cards": []})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+}

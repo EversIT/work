@@ -2793,5 +2793,45 @@
       "someday": "No date",
       "done": "Done"
     }
+  },
+  "boardImport": {
+    "start": "How to start",
+    "startNew": "Start fresh",
+    "startImport": "Import a board",
+    "createAndImport": "Create and import",
+    "chooseFile": "Choose the export file first.",
+    "imported": "{cards, plural, one {# issue imported} other {# issues imported}}",
+    "howTo": "How to get the export",
+    "dropFile": "Drop the export here or click to choose it",
+    "wrongFile": "This does not look like an export from {source}.",
+    "unreadable": "The file could not be read.",
+    "found": "{cards, plural, one {# issue} other {# issues}}, {statuses, plural, one {# status} other {# statuses}}, {checklists, plural, one {# checklist} other {# checklists}}, {comments, plural, one {# comment} other {# comments}}",
+    "statusList": "Statuses: {names}",
+    "column": {
+      "title": "Title",
+      "status": "Status",
+      "description": "Description",
+      "labels": "Labels",
+      "due": "Due date",
+      "none": "— none —"
+    },
+    "source": {
+      "trello": {
+        "name": "Trello",
+        "howTo": "Open the board in Trello → menu (⋯) → Print, export and share → Export as JSON. Lists become statuses; labels, due dates, checklists and comments come along, archived cards as done."
+      },
+      "jira": {
+        "name": "Jira",
+        "howTo": "In Jira: Filters → search the project's issues (e.g. project = ABC) → Export → Export CSV (all fields). Statuses, labels, due dates, descriptions and comments come along."
+      },
+      "todo": {
+        "name": "Microsoft To Do",
+        "howTo": "Microsoft To Do has no export button of its own. Export your lists as JSON with a Microsoft Graph export tool, or as CSV through Outlook (File → Open & Export → Import/Export → Export to a file → Tasks) or Power Automate. Each list becomes a label, steps become a checklist, completed tasks are done."
+      },
+      "csv": {
+        "name": "CSV / Excel",
+        "howTo": "Any spreadsheet: Asana (Export → CSV), Monday (Export board to Excel, saved as CSV), ClickUp, Notion or Excel (Save as → CSV). After choosing the file you pick which column holds the title, status and the rest."
+      }
+    }
   }
 }
