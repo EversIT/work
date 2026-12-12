@@ -134,6 +134,8 @@ async fn dropping_an_issue_at_a_position_moves_the_others_down(db: PgPool) {
     for id in &ids {
         let card = c.ok("GET", &format!("/cards/{id}"), &w.owner, None).await;
         now.push(order(&card));
+        // Dated in its status (the last change, else its creation): boards fold old done ones.
+        assert!(card["lists"][0]["stage_since"].is_string());
     }
     assert!(now[2] < now[0] && now[0] < now[1], "c, a, b: {now:?}");
 }
