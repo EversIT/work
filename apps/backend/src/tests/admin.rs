@@ -671,7 +671,10 @@ async fn people_get_their_data_and_accounts_are_erased(db: PgPool) {
     assert_eq!(st, StatusCode::NOT_FOUND, "erased already");
     let log = c.ok("GET", "/admin/audit", &admin, None).await;
     assert_eq!(log[0]["action"], "user.erase");
+}
 
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn records_about_people_are_removed_after_their_retention_period(db: PgPool) {
     // GDPR storage limitation: the daily clean-up drops what is older than its period
     // (defaults: log 365 days, notifications 90, ended sessions 30) and keeps the rest.
