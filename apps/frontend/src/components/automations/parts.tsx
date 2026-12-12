@@ -18,6 +18,11 @@ export const TRIGGERS = [
   'field_updated',
   'stage_changed',
   'comment_created',
+  'comment_updated',
+  'comment_deleted',
+  'card_deleted',
+  'attachment_added',
+  'attachment_removed',
   'assignee_added',
   'assignee_removed',
   'date_arrives',
@@ -479,7 +484,13 @@ export function StepConfig({
           </p>
           <p className="text-xs text-muted">
             {t('placeholderList', {
-              list: '{{trigger.actor.name}}, {{trigger.card.title}}, {{trigger.card.url}}, {{trigger.change.field}}, {{trigger.change.from}}, {{trigger.change.to}}, {{trigger.comment.text}}, {{trigger.at}}',
+              list: '{{trigger.actor.name}}, {{trigger.card.title}}, {{trigger.card.url}}, {{trigger.change.field}}, {{trigger.change.from}}, {{trigger.change.to}}, {{trigger.comment.text}}, {{trigger.file.name}}, {{trigger.at}}',
+            })}
+          </p>
+          <p className="text-xs text-muted">
+            {t('issuePlaceholders', {
+              list: '{{issue.key}}, {{issue.summary}}, {{issue.url}}, {{issue.description}}, {{issue.status.name}}, {{issue.issueType.name}}, {{issue.priority.name}}, {{issue.assignee.displayName}}, {{issue.reporter.displayName}}, {{issue.duedate}}, {{issue.labels}}, {{issue.project.name}}, {{issue.fields.<slug>}}',
+              whole: '{{issue}}',
             })}
           </p>
         </div>

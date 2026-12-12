@@ -336,7 +336,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
                 }
             }
         }
-        Event::CardCreated { .. } => {}
+        Event::CardCreated { .. } | Event::CardChanged { .. } => {}
     }
     Ok(())
 }

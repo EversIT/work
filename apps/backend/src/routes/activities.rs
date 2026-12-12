@@ -290,7 +290,7 @@ async fn update_activity(
     Path(id): Path<Uuid>,
     Json(b): Json<ActivityPatch>,
 ) -> ApiResult<Json<ActivityOut>> {
-    let (_, ty, scope) = writable_activity(&s, &user, id).await?;
+    let (card_id, ty, scope) = writable_activity(&s, &user, id).await?;
     check_content(&s, scope.project_id, &ty, &b.content).await?;
     // An edit (an admin moderating a customer's comment) keeps who wrote it.
     let row: ActivityOut = sqlx::query_as(
@@ -302,6 +302,19 @@ async fn update_activity(
     .fetch_one(&s.db)
     .await?;
     publish_activity(&s, "updated", &row);
+    if ty == "comment" {
+        emit(
+            &s,
+            Event::CardChanged {
+                card_id,
+                workspace_id: scope.workspace_id,
+                kind: "comment_updated",
+                // What it says now: the comment may be edited or gone again before the run.
+                detail: serde_json::json!({"activityId": id, "content": row.content.clone()}),
+                actor: Some(user.id),
+            },
+        );
+    }
     Ok(Json(row))
 }
 
@@ -312,11 +325,25 @@ async fn delete_activity(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<OkOut>> {
-    let (card_id, ..) = writable_activity(&s, &user, id).await?;
-    sqlx::query("DELETE FROM card_activities WHERE id = $1")
-        .bind(id)
-        .execute(&s.db)
-        .await?;
+    let (card_id, ty, scope) = writable_activity(&s, &user, id).await?;
+    let gone: Option<(SqlJson<Value>,)> =
+        sqlx::query_as("DELETE FROM card_activities WHERE id = $1 RETURNING content")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?;
+    // Automations still get to say what the comment was.
+    if let (Some((SqlJson(content),)), "comment") = (gone, ty.as_str()) {
+        emit(
+            &s,
+            Event::CardChanged {
+                card_id,
+                workspace_id: scope.workspace_id,
+                kind: "comment_deleted",
+                detail: serde_json::json!({"activityId": id, "content": content}),
+                actor: Some(user.id),
+            },
+        );
+    }
     s.hub.publish(
         activity_room(card_id),
         serde_json::json!({"t": "deleted", "id": id}).to_string(),

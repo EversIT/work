@@ -11,11 +11,15 @@ import {
   ChevronUp,
   Columns3,
   FilePlus2,
+  FileX,
   Flag,
   GripVertical,
   ListTree,
   Mail,
   MessageSquare,
+  MessageSquareDiff,
+  MessageSquareX,
+  Paperclip,
   Pencil,
   Play,
   SlidersHorizontal,
@@ -67,6 +71,11 @@ const TRIGGER_ICON: Record<string, LucideIcon> = {
   field_updated: Pencil,
   stage_changed: ArrowRightLeft,
   comment_created: MessageSquare,
+  comment_updated: MessageSquareDiff,
+  comment_deleted: MessageSquareX,
+  card_deleted: FileX,
+  attachment_added: Paperclip,
+  attachment_removed: Paperclip,
   assignee_added: UserRoundPlus,
   assignee_removed: UserRoundPlus,
   date_arrives: CalendarClock,
@@ -327,8 +336,10 @@ function BuilderInner({
   };
 
   return (
+    // On wide screens as high as the window: palette, flow and settings scroll each on their
+    // own, so an action from far down the palette can still be dragged to the top of the flow.
     <div
-      className="flex min-h-[calc(100vh-3.5rem)] flex-col"
+      className="flex min-h-[calc(100vh-3.5rem)] flex-col lg:h-[calc(100dvh-3.5rem)] lg:min-h-0"
       data-testid="automation-builder"
     >
       {/* Top bar: where you are, the name, on/off, and the one button that saves. */}

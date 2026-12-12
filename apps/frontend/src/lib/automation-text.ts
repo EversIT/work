@@ -42,7 +42,12 @@ function when(rule: RuleLike, lk: RuleLookups, t: T): string {
     case 'card_created':
       return t('explain.card_created');
     case 'comment_created':
-      return t('explain.comment_created');
+    case 'comment_updated':
+    case 'comment_deleted':
+    case 'card_deleted':
+    case 'attachment_added':
+    case 'attachment_removed':
+      return t(`explain.${rule.trigger_type}`);
     case 'webhook':
       return t('explain.webhook');
     case 'field_updated': {

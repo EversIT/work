@@ -14,6 +14,7 @@ use crate::{
     error::{ApiError, ApiResult},
     security::auth::AuthUser,
     security::authz::{require_card_role, Role},
+    services::events::{emit, Event},
     state::AppState,
 };
 
@@ -67,7 +68,7 @@ async fn add_attachment(
     if uploader != Some(user.id) {
         return Err(ApiError::Forbidden);
     }
-    sqlx::query(
+    let added = sqlx::query(
         "INSERT INTO card_attachments (card_id, file_id, added_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
     )
     .bind(card)
@@ -75,13 +76,26 @@ async fn add_attachment(
     .bind(user.id)
     .execute(&s.db)
     .await?;
-    let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let row: AttachmentOut = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{ROW} WHERE a.card_id = $1 AND a.file_id = $2"
     )))
     .bind(card)
     .bind(b.file_id)
     .fetch_one(&s.db)
     .await?;
+    // Attaching the same file again changes nothing, so it is not news either.
+    if added.rows_affected() > 0 {
+        emit(
+            &s,
+            Event::CardChanged {
+                card_id: card,
+                workspace_id: scope.workspace_id,
+                kind: "attachment_added",
+                detail: serde_json::json!({"file": {"id": b.file_id, "name": row.name}}),
+                actor: Some(user.id),
+            },
+        );
+    }
     Ok(Json(row))
 }
 
@@ -93,11 +107,26 @@ async fn remove_attachment(
     user: AuthUser,
     Path((card, file)): Path<(Uuid, Uuid)>,
 ) -> ApiResult<Json<OkOut>> {
-    require_card_role(&s.db, user.id, card, Role::Member).await?;
-    sqlx::query("DELETE FROM card_attachments WHERE card_id = $1 AND file_id = $2")
-        .bind(card)
-        .bind(file)
-        .execute(&s.db)
-        .await?;
+    let scope = require_card_role(&s.db, user.id, card, Role::Member).await?;
+    let gone: Option<(String,)> = sqlx::query_as(
+        "DELETE FROM card_attachments a USING files f
+          WHERE a.card_id = $1 AND a.file_id = $2 AND f.id = a.file_id RETURNING f.name",
+    )
+    .bind(card)
+    .bind(file)
+    .fetch_optional(&s.db)
+    .await?;
+    if let Some((name,)) = gone {
+        emit(
+            &s,
+            Event::CardChanged {
+                card_id: card,
+                workspace_id: scope.workspace_id,
+                kind: "attachment_removed",
+                detail: serde_json::json!({"file": {"id": file, "name": name}}),
+                actor: Some(user.id),
+            },
+        );
+    }
     Ok(Json(OkOut { ok: true }))
 }

@@ -896,10 +896,23 @@ async fn delete_card(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<OkOut>> {
-    require_card_role(&s.db, user.id, id, Role::Member).await?;
-    sqlx::query(
+    let scope = require_card_role(&s.db, user.id, id, Role::Member).await?;
+    let done = sqlx::query(
         "WITH RECURSIVE d AS (SELECT id FROM cards WHERE id = $1 UNION SELECT c.id FROM cards c JOIN d ON c.parent_id = d.id)
          UPDATE cards SET deleted_at = now() WHERE id IN (SELECT id FROM d) AND deleted_at IS NULL").bind(id).execute(&s.db).await?;
+    // Once, for the issue itself (not for each sub-issue, nor for a repeated request).
+    if done.rows_affected() > 0 {
+        emit(
+            &s,
+            Event::CardChanged {
+                card_id: id,
+                workspace_id: scope.workspace_id,
+                kind: "card_deleted",
+                detail: Value::Null,
+                actor: Some(user.id),
+            },
+        );
+    }
     Ok(Json(OkOut { ok: true }))
 }
 

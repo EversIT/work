@@ -532,6 +532,142 @@ async fn outgoing_webhooks_are_signed(db: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn edits_deletions_and_files_trigger_with_the_whole_issue(db: PgPool) {
+    // Comments edited and deleted, files attached and taken off, the issue deleted: each is a
+    // trigger, and every run can show the whole issue the way Jira names it.
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let (url, captured) = receiver().await;
+    for kind in [
+        "comment_updated",
+        "comment_deleted",
+        "attachment_added",
+        "attachment_removed",
+        "card_deleted",
+    ] {
+        c.ok("POST", &format!("/workspaces/{}/automations", w.ws), &w.owner, Some(json!({
+            "name": kind, "is_enabled": true, "trigger_type": kind,
+            "steps": [{"action_type": "send_webhook", "config": {"url": url, "raw": true, "body": {
+                "kind": "{{trigger.type}}",
+                "text": "{{trigger.comment.text}}",
+                "file": "{{trigger.file.name}}",
+                "line": "{{issue.key}} {{issue.summary}} [{{issue.status.name}}]",
+                "url": "{{issue.url}}",
+                "issue": "{{issue}}"
+            }}}]
+        }))).await;
+    }
+    let card = c
+        .ok(
+            "POST",
+            &format!("/lists/{}/cards", w.list),
+            &w.owner,
+            Some(json!({"data": {"title": "Ship it"}})),
+        )
+        .await;
+    let cid = id(&card);
+    let key = card["key"].as_str().unwrap().to_owned();
+    let comment = c
+        .ok(
+            "POST",
+            &format!("/cards/{cid}/activities"),
+            &w.owner,
+            Some(json!({"type": "comment", "content": {"content": "first"}})),
+        )
+        .await;
+    c.ok(
+        "PATCH",
+        &format!("/activities/{}", id(&comment)),
+        &w.owner,
+        Some(json!({"content": {"content": "second"}})),
+    )
+    .await;
+    c.ok(
+        "DELETE",
+        &format!("/activities/{}", id(&comment)),
+        &w.owner,
+        None,
+    )
+    .await;
+
+    let b = "----work-test-boundary";
+    let mut body = format!("--{b}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"notes.txt\"\r\nContent-Type: text/plain\r\n\r\n").into_bytes();
+    body.extend_from_slice(b"some notes");
+    body.extend_from_slice(format!("\r\n--{b}--\r\n").as_bytes());
+    let resp = c
+        .raw(
+            "POST",
+            &format!("/projects/{}/files", w.project),
+            &w.owner,
+            &format!("multipart/form-data; boundary={b}"),
+            body,
+        )
+        .await;
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let fid = id(&serde_json::from_slice::<Value>(&bytes).unwrap());
+    let uri = format!("/cards/{cid}/attachments");
+    c.ok("POST", &uri, &w.owner, Some(json!({"file_id": fid})))
+        .await;
+    // Attaching it again is no news.
+    c.ok("POST", &uri, &w.owner, Some(json!({"file_id": fid})))
+        .await;
+    c.ok("DELETE", &format!("{uri}/{fid}"), &w.owner, None)
+        .await;
+    c.ok("DELETE", &format!("/cards/{cid}"), &w.owner, None)
+        .await;
+    // Deleted already: not found, and no second message.
+    let (st, _) = c
+        .api("DELETE", &format!("/cards/{cid}"), &w.owner, None)
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    let all = wait_for(|| {
+        let got = captured.0.lock().unwrap();
+        (got.len() >= 5).then(|| {
+            got.iter()
+                .map(|(_, b)| serde_json::from_slice::<Value>(b).unwrap())
+                .collect::<Vec<_>>()
+        })
+    })
+    .await
+    .expect("every trigger ran");
+    // Give stray duplicates a moment to arrive, then count.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(captured.0.lock().unwrap().len(), 5, "{all:?}");
+    let by = |k: &str| {
+        all.iter()
+            .find(|p| p["kind"] == k)
+            .unwrap_or_else(|| panic!("{k}: {all:?}"))
+    };
+    assert_eq!(by("comment_updated")["text"], "second");
+    assert_eq!(by("comment_deleted")["text"], "second");
+    assert_eq!(by("attachment_added")["file"], "notes.txt");
+    assert_eq!(by("attachment_removed")["file"], "notes.txt");
+    let gone = by("card_deleted");
+    assert!(
+        gone["line"]
+            .as_str()
+            .unwrap()
+            .starts_with(&format!("{key} Ship it [")),
+        "{gone}"
+    );
+    assert!(gone["url"]
+        .as_str()
+        .unwrap()
+        .ends_with(&format!("/browse/{key}")));
+    // The whole issue as an object, readable.
+    let issue = &gone["issue"];
+    assert_eq!(issue["key"], key);
+    assert_eq!(issue["summary"], "Ship it");
+    assert!(issue["issueType"]["name"].is_string());
+    assert!(issue["creator"]["displayName"].as_str().unwrap() != "–");
+    assert_eq!(issue["fields"]["title"], "Ship it");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn raw_webhooks_carry_readable_values(db: PgPool) {
     // A chat webhook (Discord) wants its own format at the top level: `raw` sends the body as
     // written, and the placeholders read as text (names, not ids).

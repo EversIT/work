@@ -91,6 +91,36 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
                 &[],
             ),
             h(
+                "comment_updated",
+                "Comment edited",
+                "A comment on a card is edited.",
+                &[],
+            ),
+            h(
+                "comment_deleted",
+                "Comment deleted",
+                "A comment on a card is deleted. `{{trigger.comment.text}}` is what it said.",
+                &[],
+            ),
+            h(
+                "card_deleted",
+                "Card deleted",
+                "A card is deleted (its sub-cards with it).",
+                &[],
+            ),
+            h(
+                "attachment_added",
+                "File attached",
+                "A file is attached to a card. `{{trigger.file.name}}` names it.",
+                &[],
+            ),
+            h(
+                "attachment_removed",
+                "File removed",
+                "A file is taken off a card. `{{trigger.file.name}}` names it.",
+                &[],
+            ),
+            h(
                 "assignee_added",
                 "Assignee added",
                 "Someone is assigned. Optional `user_id`.",

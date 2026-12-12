@@ -18,9 +18,13 @@ use super::bad;
 // ---- engine ---------------------------------------------------------------------------------
 
 /// Replace `{{trigger.a.b}}` with the (stringified) value found at that path. No expressions.
+/// `{{issue.…}}` is short for `{{trigger.issue.…}}`, as in Jira.
 pub fn substitute(value: &Value, trigger: &Value) -> Value {
     match value {
         Value::String(s) => {
+            let s = &s
+                .replace("{{issue.", "{{trigger.issue.")
+                .replace("{{issue}}", "{{trigger.issue}}");
             // Whole-string placeholder keeps the original JSON type (e.g. a user id array).
             if let Some(path) = s
                 .strip_prefix("{{trigger.")
@@ -92,7 +96,9 @@ fn trigger_matches(kind: &str, cfg: &Value, ev: &Value) -> bool {
     };
     match kind {
         // `date_arrives` cards are selected by the scheduler's query, not by an event.
-        "card_created" | "comment_created" | "webhook" | "date_arrives" => true,
+        "card_created" | "comment_created" | "comment_updated" | "comment_deleted"
+        | "card_deleted" | "attachment_added" | "attachment_removed" | "webhook"
+        | "date_arrives" => true,
         "field_updated" => {
             if let Some(f) = want("field") {
                 if ev["field"].as_str() != f.as_str() {
@@ -213,6 +219,19 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
             vec!["comment_created"],
             json!({"type": "comment_created", "activityId": activity_id, "actorId": actor}),
         ),
+        Event::CardChanged {
+            card_id,
+            workspace_id,
+            kind,
+            detail,
+            actor,
+        } => {
+            let mut p = json!({"type": kind, "actorId": actor});
+            if let (Some(p), Some(d)) = (p.as_object_mut(), detail.as_object()) {
+                p.extend(d.clone());
+            }
+            (*card_id, *workspace_id, 0, None, vec![*kind], p)
+        }
     };
     if depth >= MAX_DEPTH {
         return Ok(());
@@ -689,6 +708,13 @@ mod tests {
             substitute(&json!("{{trigger.missing.path}}"), &t),
             Value::Null
         );
+        // Jira's short form for the issue, and the whole issue as an object.
+        let i = json!({"issue": {"key": "W-1", "status": {"name": "Done"}}});
+        assert_eq!(
+            substitute(&json!("{{issue.key}} is {{issue.status.name}}"), &i),
+            json!("W-1 is Done")
+        );
+        assert_eq!(substitute(&json!("{{issue}}"), &i), i["issue"]);
         // Anything that looks like code is just text.
         assert_eq!(
             substitute(&json!("{{constructor.constructor('x')()}}"), &t),
