@@ -4,5 +4,6 @@
 pub mod automations;
 pub mod data_migrations;
 pub mod filters;
+pub mod privacy;
 pub mod query;
 pub mod rich;

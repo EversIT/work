@@ -6,14 +6,18 @@ import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { setAccessToken } from '../../api/fetcher';
-import { useDeleteMe, useUpdateMe } from '../../api/generated/auth/auth';
+import {
+  exportMe,
+  useDeleteMe,
+  useUpdateMe,
+} from '../../api/generated/auth/auth';
 import type { Me } from '../../api/generated/model';
-import { errorKind, serverMessage } from '../../lib/api';
+import { body, errorKind, serverMessage } from '../../lib/api';
 import { FormDialog } from '../ui/form-dialog';
 import { TextInput } from '../ui/inputs';
 import { Panel, SettingsRow } from '../ui/settings';
 
-/** Your name and e-mail address, and deleting the account. */
+/** Your name and e-mail address, a copy of your data, and deleting the account. */
 export function AccountProfile({ me }: { me: Me }) {
   const t = useTranslations('settings');
   const te = useTranslations('errors');
@@ -23,6 +27,7 @@ export function AccountProfile({ me }: { me: Me }) {
   const deleteMe = useDeleteMe();
   const [del, setDel] = useState(false);
   const [delError, setDelError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   return (
     <div className="flex flex-col gap-6">
@@ -72,6 +77,37 @@ export function AccountProfile({ me }: { me: Me }) {
             </Button>
           </div>
         </form>
+      </Panel>
+
+      <Panel>
+        <SettingsRow label={t('myData')} help={t('myDataExplain')}>
+          <Button
+            variant="secondary"
+            isPending={exporting}
+            data-testid="export-my-data"
+            onPress={async () => {
+              setExporting(true);
+              try {
+                const data = body(await exportMe());
+                const blob = new Blob([JSON.stringify(data, null, 2)], {
+                  type: 'application/json',
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `work-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 10_000);
+              } catch (err) {
+                toast.danger(serverMessage(err) ?? te(errorKind(err)));
+              } finally {
+                setExporting(false);
+              }
+            }}
+          >
+            {t('downloadMyData')}
+          </Button>
+        </SettingsRow>
       </Panel>
 
       <Panel tone="danger">

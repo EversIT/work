@@ -595,6 +595,9 @@
     "deleteCardType": "Issue-Typ löschen",
     "deleteConfirm": "Dein Konto wird endgültig gelöscht. Gib zur Bestätigung dein Passwort ein.",
     "deleteExplain": "Beim Löschen deines Kontos werden dein Zugang und deine persönlichen Daten entfernt.",
+    "myData": "Deine Daten",
+    "myDataExplain": "Alles, was über dich gespeichert ist, als eine Datei (JSON): Konto, Anmeldungen, Mitgliedschaften, was du erstellt und geschrieben hast.",
+    "downloadMyData": "Meine Daten herunterladen",
     "deleteField": "Feld löschen",
     "deleteList": "Liste löschen",
     "deleteSpace": "Space löschen",
@@ -1529,7 +1532,13 @@
         "guest": "Gast",
         "sessions": "{count, plural, =0 {Keine offenen Sitzungen} one {Eine offene Sitzung} other {# offene Sitzungen}}",
         "endSessions": "Überall abmelden",
-        "signedOut": "Überall abgemeldet"
+        "signedOut": "Überall abgemeldet",
+        "erase": "Konto löschen",
+        "eraseHelp": "Entfernt Anmeldungen, Sitzungen, Tokens, Benachrichtigungen und private Daten. Was die Person in gemeinsamen Projekten geschrieben hat, bleibt unter „Gelöschter Benutzer“. Das lässt sich nicht rückgängig machen.",
+        "eraseConfirm": "Gib {email} zur Bestätigung ein",
+        "cancel": "Abbrechen",
+        "erased": "Konto gelöscht.",
+        "eraseBlocked": "Nicht möglich: Die Person ist einzige Inhaberin eines Projekts, das andere nutzen, oder der letzte Admin. Übertrage das zuerst."
       }
     },
     "projects": {

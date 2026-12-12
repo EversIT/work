@@ -1,6 +1,6 @@
 'use client';
 
-import { SearchBox } from '../ui/inputs';
+import { SearchBox, TextInput } from '../ui/inputs';
 import {
   Button,
   Chip,
@@ -15,7 +15,9 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
   adminEndSessions,
+  adminEraseUser,
   adminUpdateUser,
+  getAdminListUsersQueryKey,
   useAdminListUsers,
   useAdminUserDetail,
 } from '../../api/generated/admin/admin';
@@ -314,7 +316,13 @@ export function Users({ meId }: { meId: string }) {
           </Button>
         </div>
       )}
-      {open && <UserPanel user={open} onClose={() => setOpen(null)} />}
+      {open && (
+        <UserPanel
+          user={open}
+          isSelf={open.id === meId}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </div>
   );
 }
@@ -322,16 +330,40 @@ export function Users({ meId }: { meId: string }) {
 /** One person: where they are a member, their open sessions, what they did; sign them out. */
 function UserPanel({
   user,
+  isSelf,
   onClose,
 }: {
   user: AdminUser;
+  isSelf: boolean;
   onClose: () => void;
 }) {
   const t = useTranslations('admin.users');
   const te = useTranslations('errors');
   const locale = useLocale();
+  const qc = useQueryClient();
   const q = useAdminUserDetail(user.id);
   const d = body(q.data);
+  // Erasing asks right here, in the panel: the e-mail address typed again confirms it.
+  const [erasing, setErasing] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [pending, setPending] = useState(false);
+  const erase = async () => {
+    setPending(true);
+    try {
+      await adminEraseUser(user.id);
+      await qc.invalidateQueries({ queryKey: getAdminListUsersQueryKey() });
+      toast.success(t('detail.erased'));
+      onClose();
+    } catch (e) {
+      toast.danger(
+        errorKind(e) === 'conflict'
+          ? t('detail.eraseBlocked')
+          : (serverMessage(e) ?? te(errorKind(e))),
+      );
+    } finally {
+      setPending(false);
+    }
+  };
   return (
     <SidePanel
       isOpen
@@ -427,6 +459,59 @@ function UserPanel({
                 ))}
               </ul>
             </section>
+            {!isSelf && (
+              <section
+                className="flex flex-col gap-2 rounded-xl border border-danger/30 p-3"
+                data-testid="admin-erase"
+              >
+                <h3 className="text-sm font-semibold text-danger">
+                  {t('detail.erase')}
+                </h3>
+                <p className="text-xs text-muted">{t('detail.eraseHelp')}</p>
+                {erasing ? (
+                  <>
+                    <TextInput
+                      label={t('detail.eraseConfirm', { email: user.email })}
+                      value={typed}
+                      onChange={setTyped}
+                      placeholder={user.email}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        size="sm"
+                        variant="tertiary"
+                        onPress={() => {
+                          setErasing(false);
+                          setTyped('');
+                        }}
+                      >
+                        {t('detail.cancel')}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        isPending={pending}
+                        isDisabled={typed.trim() !== user.email}
+                        data-testid="admin-erase-confirm"
+                        onPress={erase}
+                      >
+                        {t('detail.erase')}
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="danger-soft"
+                    className="self-start"
+                    data-testid="admin-erase-start"
+                    onPress={() => setErasing(true)}
+                  >
+                    {t('detail.erase')}
+                  </Button>
+                )}
+              </section>
+            )}
           </>
         )}
       </div>
