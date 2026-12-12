@@ -1092,6 +1092,84 @@ on('PUT', '/cards/{id}/lists/{id}', ({ p, b }) => {
   }
   return ok(c);
 });
+// Bringing a board over: statuses that are missing are added, issues land in theirs.
+on('POST', '/lists/{id}/import', ({ p, b }) => {
+  const listId = p[0];
+  const statuses = (b.statuses as { name: string; done?: boolean }[]) ?? [];
+  const names = statuses.map((x) => x.name.toLowerCase());
+  const fresh =
+    !!b.replace_statuses &&
+    names.length > 0 &&
+    !db.cards.some((c) => c.lists.some((l) => l.list_id === listId));
+  if (fresh)
+    db.stages = db.stages.filter(
+      (x) => x.list_id !== listId || names.includes(x.name.toLowerCase()),
+    );
+  let added = 0;
+  for (const st of statuses) {
+    const has = db.stages.some(
+      (x) =>
+        x.list_id === listId && x.name.toLowerCase() === st.name.toLowerCase(),
+    );
+    if (has) continue;
+    const max = Math.max(
+      0,
+      ...db.stages.filter((x) => x.list_id === listId).map((x) => x.sort_order),
+    );
+    db.stages.push({
+      id: crypto.randomUUID(),
+      list_id: listId,
+      next: [],
+      name: st.name,
+      color: 'grey',
+      is_completed: !!st.done,
+      sort_order: max + 100,
+    });
+    added++;
+  }
+  if (fresh)
+    statuses.forEach((st, n) => {
+      const x = db.stages.find(
+        (y) =>
+          y.list_id === listId &&
+          y.name.toLowerCase() === st.name.toLowerCase(),
+      );
+      if (x) {
+        x.sort_order = (n + 1) * 100;
+        x.is_completed = !!st.done;
+      }
+    });
+  const cards =
+    (b.cards as {
+      title: string;
+      status?: string | null;
+      description?: unknown;
+    }[]) ?? [];
+  for (const c of cards) {
+    const stage = db.stages.find(
+      (x) =>
+        x.list_id === listId &&
+        x.name.toLowerCase() === (c.status ?? '').toLowerCase(),
+    );
+    demoRequest(`/api/v1/lists/${listId}/cards`, {
+      method: 'POST',
+      body: JSON.stringify({
+        data: {
+          title: c.title,
+          ...(c.description ? { description: c.description } : {}),
+        },
+        stage_id: stage?.id,
+      }),
+    });
+  }
+  return ok({
+    cards: cards.length,
+    statuses_added: added,
+    checklists: 0,
+    comments: 0,
+  });
+});
+
 // Checklists: on issues and one's own, with the counts on the issue kept up to date.
 const checklists: ChecklistOut[] = [];
 const checklistCounts = (cardId: string | null | undefined) => {

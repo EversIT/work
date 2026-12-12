@@ -7026,6 +7026,62 @@
         ]
       }
     },
+    "/lists/{id}/import": {
+      "post": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "Brings issues over into the board, for its administrators.",
+        "operationId": "importBoard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoardImportBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BoardImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/lists/{id}/invites": {
       "post": {
         "tags": [
@@ -18614,6 +18670,58 @@
           }
         }
       },
+      "BoardImportBody": {
+        "type": "object",
+        "required": [
+          "cards"
+        ],
+        "properties": {
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportCard"
+            }
+          },
+          "replace_statuses": {
+            "type": "boolean",
+            "description": "A board that was just made for this: its statuses become exactly those brought over, in\ntheir order (only while it has no issues yet)."
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportStatus"
+            },
+            "description": "The statuses of the other tool, in order; those the board lacks are added."
+          }
+        }
+      },
+      "BoardImportResult": {
+        "type": "object",
+        "required": [
+          "cards",
+          "statuses_added",
+          "checklists",
+          "comments"
+        ],
+        "properties": {
+          "cards": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "checklists": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "comments": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "statuses_added": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
       "BoardSummary": {
         "type": "object",
         "required": [
@@ -20894,6 +21002,133 @@
           }
         }
       },
+      "ImportCard": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "checklists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportChecklist"
+            }
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportComment"
+            }
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "description": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object"
+            },
+            "description": "The description as a rich text document."
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of its status; the first status when left out or unknown."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportChecklist": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportItem"
+            }
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportComment": {
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who wrote it in the other tool (people are not matched; the name is kept with the text)."
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The text as a rich text document."
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ImportItem": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "ImportOut": {
         "type": "object",
         "required": [
@@ -21015,6 +21250,21 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ImportStatus": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "done": {
+            "type": "boolean",
+            "description": "Issues in it are done."
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
