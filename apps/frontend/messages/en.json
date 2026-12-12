@@ -898,6 +898,9 @@
     "mailSent": "Invitation sent."
   },
   "automations": {
+    "rawBody": "Send the payload as is (e.g. Discord or Slack)",
+    "rawBodyHint": "The payload is sent exactly as written, without the signed envelope; for targets with their own format such as a Discord webhook. Use {example} to insert values.",
+    "placeholderList": "Readable values: {list}",
     "action": {
       "set_field": "Set a field",
       "set_stage": "Set stage",
