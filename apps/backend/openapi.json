@@ -19919,6 +19919,7 @@
           "data_migrations",
           "email_enabled",
           "storage",
+          "files_encrypted",
           "scheduler",
           "shared_rate_limit",
           "mfa_available",
@@ -19949,6 +19950,10 @@
           },
           "email_enabled": {
             "type": "boolean"
+          },
+          "files_encrypted": {
+            "type": "boolean",
+            "description": "New files are stored encrypted (`WORK_ENCRYPTION_KEY` is set)."
           },
           "mfa_available": {
             "type": "boolean"

@@ -1697,9 +1697,9 @@
         },
         "storage": {
           "title": "Dateispeicher",
-          "ok": "Speicher: {detail}.",
+          "ok": "Speicher: {detail}, Dateien verschlüsselt.",
           "off": "",
-          "warn": ""
+          "warn": "Speicher: {detail}, Dateien unverschlüsselt. Setze WORK_ENCRYPTION_KEY und führe einmal encrypt-files aus."
         },
         "scheduler": {
           "title": "Zeitplaner",
