@@ -2,6 +2,7 @@
 
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
+import { useSidebarIcons } from '../shell/resizable-sidebar';
 
 /**
  * The pieces every sidebar is made of (project, wiki space, settings), so the apps look alike:
@@ -32,13 +33,15 @@ export function NavItem({
   /** Same height on touch screens too (strips that scroll sideways). */
   compact?: boolean;
 }) {
+  const icons = useSidebarIcons();
   return (
     <Link
       href={href}
       onClick={onClick}
       data-testid={testId}
       aria-current={active ? 'page' : undefined}
-      className={`group flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 ${
+      title={icons && typeof children === 'string' ? children : undefined}
+      className={`group flex shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150 ${icons ? 'justify-center' : ''} ${
         compact ? 'h-8' : 'h-10 md:h-8'
       } ${
         active
@@ -52,14 +55,18 @@ export function NavItem({
           active ? 'text-accent' : 'text-muted group-hover:text-foreground'
         }
       />
-      <span className="min-w-0 flex-1 truncate">{children}</span>
-      {trailing}
+      <span className={icons ? 'sr-only' : 'min-w-0 flex-1 truncate'}>
+        {children}
+      </span>
+      {!icons && trailing}
     </Link>
   );
 }
 
 /** The small label above a group of entries. */
 export function NavLabel({ children }: { children: React.ReactNode }) {
+  const icons = useSidebarIcons();
+  if (icons) return <div className="mx-2 my-1.5 border-t border-separator" />;
   return (
     <p className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted/80">
       {children}
@@ -79,15 +86,17 @@ export function BackLink({
   testId?: string;
   onClick?: () => void;
 }) {
+  const icons = useSidebarIcons();
   return (
     <Link
       href={href}
       onClick={onClick}
       data-testid={testId}
-      className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-default hover:text-foreground"
+      title={icons && typeof children === 'string' ? children : undefined}
+      className={`flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-muted transition-colors hover:bg-default hover:text-foreground ${icons ? 'justify-center' : ''}`}
     >
       <ArrowLeft size={14} />
-      {children}
+      <span className={icons ? 'sr-only' : undefined}>{children}</span>
     </Link>
   );
 }
@@ -107,6 +116,19 @@ export function SidebarHeader({
   /** A button at the right edge, such as "new page". */
   action?: React.ReactNode;
 }) {
+  const icons = useSidebarIcons();
+  if (icons)
+    return (
+      <div
+        className="flex justify-center py-1"
+        title={typeof title === 'string' ? title : undefined}
+      >
+        {avatar}
+        <span className="sr-only" data-testid={titleTestId}>
+          {title}
+        </span>
+      </div>
+    );
   return (
     <div className="flex items-center gap-2.5 rounded-xl border border-separator bg-surface p-2.5 shadow-xs">
       {avatar}
