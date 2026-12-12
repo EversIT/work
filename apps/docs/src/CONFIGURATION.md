@@ -105,10 +105,23 @@ the SMTP settings above.
 | `WORK_WEBHOOK_ALLOW_PRIVATE`              | `false`        | Let automations call internal addresses (SSRF protection off; local development only).                   |
 | `WORK_WEBHOOK_ALLOW_HTTP`                 | `false`        | Allow plain `http://` webhook targets.                                                                   |
 | `WORK_ALLOW_EXTERNAL_EMAIL`               | `false`        | Let automations mail addresses that are not project members.                                             |
-| `WORK_UPDATE_CHECK`                       | `true`         | Ask GitHub twice a day for the newest release and tell administrators. Sends nothing about the instance. |
+| `WORK_UPDATE_CHECK`                       | `false`        | Ask GitHub twice a day for the newest release and tell administrators. Sends nothing about the instance. |
 | `WORK_VERSION`                            | from the image | The release the image belongs to; set by the published images, not by you.                               |
 | `WORK_IMPORT_ALLOW_PRIVATE`               | `false`        | Let Jira/Confluence imports read from internal addresses (Data Center on your network).                  |
 | `WORK_IMPORT_ALLOW_HTTP`                  | `false`        | Let imports read from plain `http://` addresses.                                                         |
+
+## Retention
+
+Days after which the daily clean-up removes records about people; `0` keeps them for good. See
+[Privacy and the GDPR](./privacy#how-long).
+
+| Variable                           | Default | Records                                                  |
+| ---------------------------------- | ------- | -------------------------------------------------------- |
+| `WORK_RETAIN_AUDIT_DAYS`           | `365`   | Administration log                                       |
+| `WORK_RETAIN_NOTIFICATIONS_DAYS`   | `90`    | Notifications                                            |
+| `WORK_RETAIN_AUTOMATION_RUNS_DAYS` | `30`    | Automation runs                                          |
+| `WORK_RETAIN_SESSIONS_DAYS`        | `30`    | Ended sessions with IP address and browser               |
+| `WORK_RETAIN_IMPORTS_DAYS`         | `30`    | Raw copies, problems and access keys of finished imports |
 
 ## One-off commands
 

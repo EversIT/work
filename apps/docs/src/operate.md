@@ -5,8 +5,8 @@
 **Which version runs, and is there a newer one?** The account menu shows the version to everyone. Instance
 administrators also see it in **Administration → Overview**, next to the frontend's version, and get a notice at
 the top of the app when a newer release is out (closed per version). For that the backend asks GitHub for the
-newest release twice a day; the request carries nothing about your instance. Set `WORK_UPDATE_CHECK=false` to turn
-it off, for example on a server without internet access.
+newest release twice a day; the request carries nothing about your instance. It is off by default, as it reaches a
+third party: set `WORK_UPDATE_CHECK=true` to turn it on.
 
 If frontend and backend report different versions, one of the two images was not updated: change both tags.
 

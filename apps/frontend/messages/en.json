@@ -2305,7 +2305,7 @@
     "updates": "Updates",
     "newer": "{latest} available",
     "upToDate": "Up to date",
-    "checkOff": "Not checked (WORK_UPDATE_CHECK=false)"
+    "checkOff": "Not checked (turn on with WORK_UPDATE_CHECK=true)"
   },
   "editor": {
     "paragraph": "Text",
