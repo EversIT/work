@@ -568,6 +568,7 @@
     "spaceName": "Name des neuen Spaces"
   },
   "settings": {
+    "dragToReorder": "Ziehen zum Sortieren",
     "access": "Zugriff",
     "add": "Hinzufügen",
     "appearance": "Darstellung",
@@ -715,6 +716,16 @@
     "unassigned": "Nicht zugewiesen"
   },
   "views": {
+    "createColumn": "Spalte anlegen",
+    "cancelColumn": "Abbrechen",
+    "addColumn": "Spalte hinzufügen",
+    "columnName": "Name der Spalte",
+    "columnMenu": "Spalte {name}",
+    "renameColumn": "Umbenennen",
+    "moveLeft": "Nach links",
+    "moveRight": "Nach rechts",
+    "deleteColumn": "Spalte löschen",
+    "oldIssues": "{count, plural, one {# alter Vorgang} other {# alte Vorgänge}}",
     "add": "Hinzufügen",
     "addCard": "Karte hinzufügen",
     "addFilter": "Filter hinzufügen",

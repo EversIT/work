@@ -893,7 +893,7 @@ on('POST', '/lists/{id}/stages', ({ p, b }) => {
   return ok(s);
 });
 on('PUT', '/lists/{id}/stages/order', ({ b }) => {
-  (b.stage_ids as string[] | undefined)?.forEach((id, i) => {
+  (b.ids as string[] | undefined)?.forEach((id, i) => {
     const s = db.stages.find((x) => x.id === id);
     if (s) s.sort_order = (i + 1) * 100;
   });
@@ -1059,16 +1059,28 @@ on('DELETE', '/activities/{id}', ({ p }) => {
 on('PUT', '/cards/{id}/lists/{id}', ({ p, b }) => {
   const c = card(p[0]);
   if (!c) return notFound();
+  // As the server does: dropped at a position, the issues from there move down one place;
+  // otherwise the issue goes to the end of the status.
+  const stage = String(b.stage_id);
+  const others = db.cards
+    .filter((x) => x.id !== c.id)
+    .flatMap((x) => x.lists)
+    .filter((l) => l.list_id === p[1] && l.list_stage_id === stage);
+  let at: number;
+  if (typeof b.order === 'number') {
+    at = b.order;
+    for (const l of others) if (l.sort_order >= at) l.sort_order += 1;
+  } else at = Math.max(0, ...others.map((l) => l.sort_order)) + 100;
   const link = c.lists.find((l) => l.list_id === p[1]);
   if (link) {
-    link.list_stage_id = String(b.stage_id);
-    if (typeof b.order === 'number') link.sort_order = b.order;
+    link.list_stage_id = stage;
+    link.sort_order = at;
   } else {
     c.lists.push({
       id: crypto.randomUUID(),
       list_id: p[1],
-      list_stage_id: String(b.stage_id),
-      sort_order: typeof b.order === 'number' ? b.order : 100,
+      list_stage_id: stage,
+      sort_order: at,
       sprint_id: null,
     });
   }

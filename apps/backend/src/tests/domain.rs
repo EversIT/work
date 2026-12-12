@@ -102,6 +102,46 @@ fn titles(page: &Value) -> Vec<String> {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn dropping_an_issue_at_a_position_moves_the_others_down(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let mut ids = vec![];
+    for title in ["a", "b", "c"] {
+        let card = c
+            .ok(
+                "POST",
+                &format!("/lists/{}/cards", w.list),
+                &w.owner,
+                Some(json!({"data": {"title": title}})),
+            )
+            .await;
+        ids.push(card["id"].as_str().unwrap().to_owned());
+    }
+    let order = |card: &Value| card["lists"][0]["sort_order"].as_i64().unwrap();
+    let first = c
+        .ok("GET", &format!("/cards/{}", ids[0]), &w.owner, None)
+        .await;
+
+    // "c" is dropped where "a" is: "a" and "b" make room below it.
+    c.ok(
+        "PUT",
+        &format!("/cards/{}/lists/{}", ids[2], w.list),
+        &w.owner,
+        Some(json!({"stage_id": w.stages[0], "order": order(&first)})),
+    )
+    .await;
+    let mut now = vec![];
+    for id in &ids {
+        let card = c.ok("GET", &format!("/cards/{id}"), &w.owner, None).await;
+        now.push(order(&card));
+        // Dated in its status (the last change, else its creation): boards fold old done ones.
+        assert!(card["lists"][0]["stage_since"].is_string());
+    }
+    assert!(now[2] < now[0] && now[0] < now[1], "c, a, b: {now:?}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn hierarchy_defaults_and_card_lifecycle(db: PgPool) {
     let c = Client::new(db);
     let w = world(&c).await;

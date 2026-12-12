@@ -28,6 +28,7 @@ import {
 import type { CardOut, CardPage, SearchBody } from '../../api/generated/model';
 import { useListSprints } from '../../api/generated/sprints/sprints';
 import { body, errorKind, serverMessage } from '../../lib/api';
+import { moveInPage } from '../../lib/board';
 import { useCards } from '../../lib/cards';
 import { rememberProject, rememberVisit } from '../../lib/recent';
 import { GROUPABLE } from '../../lib/grouping';
@@ -262,7 +263,7 @@ export function ListPage({
         cards.data?.cards.find((c) => c.id === id)?.key ?? null,
       ),
     onPeek: (id: string) => prefetchCard(qc, id),
-    onMove: async (card: CardOut, stageId: string) => {
+    onMove: async (card: CardOut, stageId: string, order?: number) => {
       // The card moves at once; if the server refuses, it goes back.
       const key = ['cards', list.id, search];
       const before = qc.getQueryData<CardPage>(key);
@@ -272,25 +273,14 @@ export function ListPage({
         (page) =>
           page && {
             ...page,
-            cards: page.cards.map((c) =>
-              c.id !== card.id
-                ? c
-                : {
-                    ...c,
-                    lists: c.lists.map((l) =>
-                      l.list_id === list.id
-                        ? { ...l, list_stage_id: stageId }
-                        : l,
-                    ),
-                  },
-            ),
+            cards: moveInPage(page.cards, list.id, card.id, stageId, order),
           },
       );
       try {
         await putList.mutateAsync({
           id: card.id,
           listId: list.id,
-          data: { stage_id: stageId },
+          data: { stage_id: stageId, order },
         });
       } catch (e) {
         qc.setQueryData(key, before);

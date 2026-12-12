@@ -568,6 +568,7 @@
     "spaceName": "New space name"
   },
   "settings": {
+    "dragToReorder": "Drag to reorder",
     "access": "Access",
     "add": "Add",
     "appearance": "Appearance",
@@ -715,6 +716,16 @@
     "unassigned": "Unassigned"
   },
   "views": {
+    "createColumn": "Create column",
+    "cancelColumn": "Cancel",
+    "addColumn": "Add column",
+    "columnName": "Column name",
+    "columnMenu": "Column {name}",
+    "renameColumn": "Rename",
+    "moveLeft": "Move left",
+    "moveRight": "Move right",
+    "deleteColumn": "Delete column",
+    "oldIssues": "{count, plural, one {# old issue} other {# old issues}}",
     "add": "Add",
     "addCard": "Add card",
     "addFilter": "Add filter",
