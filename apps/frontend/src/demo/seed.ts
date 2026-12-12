@@ -607,6 +607,8 @@ export function seedCards(): CardOut[] {
       key: `ACME-${number}`,
       data,
       children_count: seeds.filter((x) => x.parent === number).length,
+      checklist_total: 0,
+      checklist_done: 0,
       created_by: people[0].id,
       created_by_type: 'user',
       created_at: iso(-20 + (i % 15)),

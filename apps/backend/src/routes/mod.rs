@@ -9,6 +9,7 @@ pub mod auth;
 pub mod backups;
 pub mod card_types;
 pub mod cards;
+pub mod checklists;
 pub mod files;
 pub mod home;
 pub mod imports;

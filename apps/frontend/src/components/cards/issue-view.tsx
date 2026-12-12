@@ -61,6 +61,7 @@ import { CrmHeader } from './crm-header';
 import { CollabField } from '../rich/lazy';
 import { FieldEditor } from './field-editor';
 import { IssueActivity } from './issue-activity';
+import { IssueChecklists } from '../checklists/issue-checklists';
 import {
   ServiceRequestPanel,
   useServiceRequest,
@@ -288,6 +289,7 @@ export function IssueView({
               />
             </div>
           )}
+          <IssueChecklists cardId={card.id} canWrite={canWrite} />
           {type.icon !== 'subtask' && (
             <section aria-label={t('childIssues')} data-testid="subtasks">
               <div className="mb-2 flex items-center justify-between">

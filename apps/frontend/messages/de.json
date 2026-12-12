@@ -715,6 +715,17 @@
     "unassigned": "Nicht zugewiesen"
   },
   "views": {
+    "checklistProgress": "{done} von {total} Checklisten-Punkten erledigt",
+    "createColumn": "Spalte anlegen",
+    "cancelColumn": "Abbrechen",
+    "addColumn": "Spalte hinzufügen",
+    "columnName": "Name der Spalte",
+    "columnMenu": "Spalte {name}",
+    "renameColumn": "Umbenennen",
+    "moveLeft": "Nach links",
+    "moveRight": "Nach rechts",
+    "deleteColumn": "Spalte löschen",
+    "oldIssues": "{count, plural, one {# alter Vorgang} other {# alte Vorgänge}}",
     "add": "Hinzufügen",
     "addCard": "Karte hinzufügen",
     "addFilter": "Filter hinzufügen",
@@ -1161,6 +1172,7 @@
     "noTransitions": "Von hier geht es laut Workflow nicht weiter."
   },
   "nav": {
+    "tasks": "Aufgaben",
     "servicePortal": "Serviceportal",
     "open": "Öffnen",
     "account": "Konto",
@@ -2742,5 +2754,44 @@
     "historyCreated": "hat das Objekt erstellt",
     "historyChanged": "hat {field} geändert:",
     "editObject": "{key} bearbeiten"
+  },
+  "checklists": {
+    "checklists": "Checklisten",
+    "newChecklist": "Checkliste",
+    "defaultTitle": "Checkliste",
+    "emptyIssue": "Teile die Arbeit mit einer Checkliste in Schritte.",
+    "title": "Name",
+    "rename": "Umbenennen",
+    "menu": "Checkliste {name}",
+    "hideDone": "Erledigte ausblenden",
+    "showDone": "Erledigte zeigen",
+    "hiddenDone": "{count, plural, one {# erledigter Punkt ausgeblendet} other {# erledigte Punkte ausgeblendet}}",
+    "delete": "Löschen",
+    "deleteQuestion": "Checkliste „{name}“ mit allen Punkten löschen?",
+    "progress": "Fortschritt",
+    "addItem": "Punkt hinzufügen …",
+    "itemText": "Punkt",
+    "drag": "Ziehen zum Sortieren",
+    "setDue": "Fällig am",
+    "assign": "Zuweisen",
+    "unassign": "Niemand",
+    "deleteItem": "„{text}“ löschen",
+    "myTasks": "Meine Aufgaben",
+    "myTasksHelp": "Deine eigenen Listen und die Checklisten-Punkte aus Issues, die dir zugewiesen sind.",
+    "quickAdd": "Aufgabe hinzufügen, Enter drücken …",
+    "intoList": "Liste",
+    "overview": "Was ansteht",
+    "nothingToDo": "Nichts zu tun. Füge oben eine Aufgabe hinzu.",
+    "myLists": "Meine Listen",
+    "newList": "Liste",
+    "defaultList": "Aufgaben",
+    "group": {
+      "overdue": "Überfällig",
+      "today": "Heute",
+      "week": "Nächste 7 Tage",
+      "later": "Später",
+      "someday": "Ohne Datum",
+      "done": "Erledigt"
+    }
   }
 }

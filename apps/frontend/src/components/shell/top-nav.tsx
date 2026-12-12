@@ -188,6 +188,13 @@ export function TopNav({
           <Link href={home} className={navLink(pathname === home)}>
             {t('yourWork')}
           </Link>
+          <Link
+            href={routes.tasks()}
+            className={navLink(pathname === routes.tasks())}
+            data-testid="nav-tasks"
+          >
+            {t('tasks')}
+          </Link>
           {wsKey && (
             <Link
               href={routes.issues(wsKey)}
@@ -202,6 +209,7 @@ export function TopNav({
               <Dropdown.Trigger
                 className={navLink(
                   pathname !== home &&
+                    pathname !== routes.tasks() &&
                     !(wsKey && pathname === routes.issues(wsKey)),
                 )}
                 data-testid="projects-menu"
