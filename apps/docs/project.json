@@ -16,6 +16,7 @@
         "{projectRoot}/src/**/*.md",
         "{projectRoot}/src/public/**/*",
         "{projectRoot}/.vitepress/config.mts",
+        "{projectRoot}/.vitepress/theme/**/*",
         { "env": "DOCS_BASE" },
         { "env": "DOCS_DEMO_URL" }
       ],

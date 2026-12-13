@@ -1,0 +1,170 @@
+/* The app's blue (see the logo), in place of VitePress' indigo. */
+:root {
+  --vp-c-brand-1: #0c66e4;
+  --vp-c-brand-2: #1d7afc;
+  --vp-c-brand-3: #0c66e4;
+  --vp-c-brand-soft: rgb(12 102 228 / 0.12);
+
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #0c66e4 20%, #5e9eff);
+  --vp-home-hero-image-background-image: linear-gradient(
+    135deg,
+    rgb(29 122 252 / 0.45),
+    rgb(94 158 255 / 0.25)
+  );
+  --vp-home-hero-image-filter: blur(56px);
+
+  --vp-button-brand-bg: #0c66e4;
+  --vp-button-brand-hover-bg: #1d7afc;
+  --vp-button-brand-active-bg: #0055cc;
+}
+
+.dark {
+  --vp-c-brand-1: #579dff;
+  --vp-c-brand-2: #85b8ff;
+  --vp-c-brand-3: #1d7afc;
+  --vp-c-brand-soft: rgb(87 157 255 / 0.16);
+  --vp-button-brand-bg: #1d7afc;
+  --vp-button-brand-hover-bg: #388bff;
+  --vp-button-brand-active-bg: #0c66e4;
+}
+
+/* Numbered steps: `## 1. Title` reads as a step with a round number. */
+.vp-doc h2.step,
+.vp-doc .steps > h2 {
+  border-top: 0;
+}
+
+/* Screenshots: a frame, so white pages stand off the white page. */
+.vp-doc .shot {
+  margin: 20px 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px -12px rgb(9 30 66 / 0.25);
+}
+
+/* The home page: what comes after the hero and features. */
+.home-more {
+  padding-bottom: 64px;
+}
+.home-more h2 {
+  margin: 56px 0 8px;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  border: 0;
+  padding: 0;
+}
+.home-more > p.lead {
+  color: var(--vp-c-text-2);
+  margin: 0 0 24px;
+}
+.home-steps {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr;
+  counter-reset: step;
+}
+@media (min-width: 960px) {
+  .home-steps {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.home-step {
+  counter-increment: step;
+  border: 1px solid var(--vp-c-bg-soft);
+  background: var(--vp-c-bg-soft);
+  border-radius: 12px;
+  padding: 20px 20px 8px;
+  min-width: 0;
+}
+.home-step h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.home-step h3::before {
+  content: counter(step);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+  font-size: 13px;
+}
+.home-step p {
+  margin: 0 0 12px;
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+}
+.home-step div[class*='language-'] {
+  margin: 0 -20px 12px !important;
+  border-radius: 0 !important;
+}
+.home-gallery {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 768px) {
+  .home-gallery {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+.home-gallery figure {
+  margin: 0;
+}
+.home-gallery figure p {
+  margin: 0;
+}
+.home-gallery img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top left;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px -12px rgb(9 30 66 / 0.25);
+}
+.home-gallery figcaption {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--vp-c-text-2);
+}
+.home-cta {
+  margin-top: 56px;
+  padding: 28px;
+  border-radius: 16px;
+  background: linear-gradient(120deg, var(--vp-c-brand-soft), transparent);
+  border: 1px solid var(--vp-c-divider);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.home-cta p {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.home-cta a {
+  display: inline-block;
+  border-radius: 20px;
+  padding: 0 20px;
+  line-height: 40px;
+  font-weight: 600;
+  font-size: 14px;
+  background: var(--vp-button-brand-bg);
+  color: #fff;
+  text-decoration: none;
+}
+.home-cta a:hover {
+  background: var(--vp-button-brand-hover-bg);
+}

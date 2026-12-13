@@ -67,8 +67,8 @@ export function SettingsShell({
 }) {
   const all = groups.flatMap((g) => g.items);
   return (
-    <div className="flex min-h-[calc(100dvh-3.75rem)]">
-      <aside className="sticky top-0 hidden h-[calc(100dvh-3.75rem)] w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-l-xl border-r border-separator bg-surface-secondary/50 p-3 md:flex">
+    <div className="flex h-full">
+      <aside className="hidden h-full w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-l-xl border-r border-separator bg-surface-secondary/50 p-3 md:flex">
         <BackLink href={back.href} testId={back.testId}>
           {back.label}
         </BackLink>
@@ -102,7 +102,7 @@ export function SettingsShell({
         </nav>
       </aside>
 
-      <main className="min-w-0 flex-1 px-4 py-6 md:px-10 md:py-8">
+      <main className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-10 md:py-8">
         {/* Small screens: the same sections as a strip that scrolls sideways. */}
         <nav
           aria-label={identity.caption}

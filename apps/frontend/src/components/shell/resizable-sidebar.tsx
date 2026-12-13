@@ -87,7 +87,7 @@ export function ResizableSidebar({
 
   return (
     <aside
-      className={`sticky top-0 hidden shrink-0 self-start overflow-hidden md:block md:h-[calc(100dvh-3.75rem)] ${
+      className={`hidden shrink-0 overflow-hidden md:block ${
         dragging === null
           ? 'transition-[width] duration-200 ease-out motion-reduce:transition-none'
           : ''

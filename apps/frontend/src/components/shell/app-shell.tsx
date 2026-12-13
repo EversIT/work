@@ -94,11 +94,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   /** The sheet the content lies on: rounded, lifted a little off the ground. */
   const sheet =
-    'min-w-0 flex-1 rounded-xl border border-separator bg-surface shadow-[0_1px_2px_rgb(9_30_66/0.06)]';
+    'min-h-0 min-w-0 flex-1 rounded-xl border border-separator bg-surface shadow-[0_1px_2px_rgb(9_30_66/0.06)]';
 
   const chrome = (inner: React.ReactNode, hasMenu = false) => (
-    // The app's ground; the content lies on a rounded sheet on it (see `sheet`).
-    <div className="flex min-h-screen flex-col bg-(--ground) text-foreground">
+    // The app's ground; the content lies on a rounded sheet on it (see `sheet`). As high as the
+    // window and no higher: the bars stay where they are, only the sheet scrolls.
+    <div className="flex h-dvh flex-col overflow-hidden bg-(--ground) text-foreground">
       {isDemo() && (
         <p
           className="bg-(--brand) px-3 py-1 text-center text-xs text-(--brand-foreground)"
@@ -115,7 +116,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (resolved && !resolved.workspace) {
     return chrome(
-      <main className={`${sheet} mx-2 mb-2`}>
+      <main className={`${sheet} mx-2 mb-2 overflow-y-auto`}>
         {resolved.failed ? (
           <p
             className="p-12 text-center text-muted"
@@ -134,7 +135,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!workspaceId && needsWorkspace) {
     // The wiki lives in a workspace; wait for one, or say there is none.
     return chrome(
-      <main className={`${sheet} mx-2 mb-2`}>
+      <main className={`${sheet} mx-2 mb-2 overflow-y-auto`}>
         {all.loading ? (
           <div className="flex justify-center p-12">
             <Spinner aria-label={t2('loading')} />
@@ -153,7 +154,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (!workspaceId) {
     return chrome(
       <div className="flex min-h-0 flex-1 px-2 pb-2">
-        <main className={sheet}>{children}</main>
+        <main className={`${sheet} overflow-y-auto`}>{children}</main>
       </div>,
     );
   }
@@ -198,7 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Drawer.Content>
                 </Drawer.Backdrop>
               </Drawer>
-              <main className={sheet}>
+              <main className={`${sheet} overflow-y-auto`}>
                 {/* A new page fades in, instead of replacing the old one with a jump. */}
                 <div key={pathname} className="page-enter h-full">
                   {children}
