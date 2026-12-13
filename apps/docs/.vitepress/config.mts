@@ -50,42 +50,50 @@ export default defineConfig({
     logo: '/logo.svg',
     nav: [
       { text: 'Install', link: '/install' },
-      { text: 'Reference', link: '/CONFIGURATION' },
+      { text: 'Configuration', link: '/CONFIGURATION' },
+      { text: 'Upgrade', link: '/operate' },
       ...(demo ? [{ text: 'Live demo', link: demo, target: '_blank' }] : []),
       { text: 'Changelog', link: 'https://github.com/EversIT/work/releases' },
     ],
     sidebar: [
       {
-        text: 'Get started',
+        text: 'Set up',
         items: [
           { text: 'Install with Docker', link: '/install' },
-          { text: 'Upgrade and backup', link: '/operate' },
+          { text: 'Configuration', link: '/CONFIGURATION' },
           { text: 'People and access', link: '/access' },
+          { text: 'AI assistant and MCP', link: '/ai' },
+          { text: 'Data migration', link: '/DATA-MIGRATION' },
+        ],
+      },
+      {
+        text: 'Run',
+        items: [
+          { text: 'Upgrade and backup', link: '/operate' },
+          { text: 'Security model', link: '/SECURITY-MODEL' },
+          { text: 'Privacy and the GDPR', link: '/privacy' },
+        ],
+      },
+      {
+        text: 'Use',
+        items: [
           { text: 'Searching with queries', link: '/queries' },
           { text: 'Wiki', link: '/wiki' },
           { text: 'Assets', link: '/asset-management' },
           { text: 'Operations', link: '/operations' },
           { text: 'Using the API', link: '/api' },
-          { text: 'AI assistant and MCP', link: '/ai' },
-        ],
-      },
-      {
-        text: 'Reference',
-        items: [
-          { text: 'Configuration', link: '/CONFIGURATION' },
-          { text: 'Security model', link: '/SECURITY-MODEL' },
-          { text: 'Privacy and the GDPR', link: '/privacy' },
-          { text: 'Data migration', link: '/DATA-MIGRATION' },
         ],
       },
       {
         text: 'Contributing',
+        collapsed: true,
         items: [
           { text: 'Development', link: '/DEVELOPMENT' },
           { text: 'Architecture', link: '/ARCHITECTURE' },
         ],
       },
     ],
+    outline: { level: [2, 3], label: 'On this page' },
     socialLinks: [{ icon: 'github', link: 'https://github.com/EversIT/work' }],
     editLink: {
       pattern: 'https://github.com/EversIT/work/edit/main/apps/docs/src/:path',

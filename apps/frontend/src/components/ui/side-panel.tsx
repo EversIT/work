@@ -2,7 +2,15 @@
 
 import { XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useRef, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 const WIDTH = {
@@ -13,6 +21,52 @@ const WIDTH = {
 } as const;
 
 export type PanelSize = keyof typeof WIDTH;
+
+/**
+ * The open panels. Only one lies at the side at a time: opening a panel closes the others, except
+ * the one it was opened from (in its tree, or with the focus in it). That one waits hidden behind
+ * it, keeping what was typed, and comes back when it closes.
+ */
+type OpenPanel = { id: string; parent: string | null; close: () => void };
+let panels: OpenPanel[] = [];
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+const snapshot = () => panels;
+const serverSnapshot: OpenPanel[] = [];
+
+function ancestors(id: string | null): Set<string> {
+  const out = new Set<string>();
+  while (id && !out.has(id)) {
+    out.add(id);
+    id = panels.find((p) => p.id === id)?.parent ?? null;
+  }
+  return out;
+}
+
+function openPanel(panel: OpenPanel) {
+  const keep = ancestors(panel.parent);
+  // Its own nested panels stay too (they may register before it does).
+  const others = panels.filter(
+    (p) => !keep.has(p.id) && !ancestors(p.parent).has(panel.id),
+  );
+  const kept = panels.filter((p) => !others.includes(p));
+  panels = [...kept, panel];
+  emit();
+  others.forEach((p) => p.close());
+}
+
+function closePanel(id: string) {
+  if (!panels.some((p) => p.id === id)) return;
+  panels = panels.filter((p) => p.id !== id);
+  emit();
+}
+
+/** The panel a nested one is opened in. */
+const PanelParent = createContext<string | null>(null);
 
 /** The X of a panel, also for a panel with its own title bar. */
 export function PanelCloseButton({
@@ -39,7 +93,7 @@ export function PanelCloseButton({
 /**
  * A panel that slides in at the right edge, instead of a dialog in the middle of the screen: the
  * page stays visible and usable beside it, nothing is dimmed, and it is closed with its X or
- * Escape. Several open panels lie on top of each other, the newest in front.
+ * Escape. Only one is shown at a time (see `openPanel`).
  */
 export function SidePanel({
   isOpen,
@@ -69,6 +123,24 @@ export function SidePanel({
   useEffect(() => {
     onCloseRef.current = onClose;
   });
+  const id = useId();
+  const treeParent = useContext(PanelParent);
+  const open = useSyncExternalStore(subscribe, snapshot, () => serverSnapshot);
+  // A panel with one opened from it in front waits hidden behind that one.
+  const covered = open.some((p) => p.parent === id);
+
+  // Opened, it takes the side: the other panels close, except the one it was opened from.
+  useEffect(() => {
+    if (!isOpen) return;
+    const focused =
+      document.activeElement?.closest<HTMLElement>('[data-side-panel]');
+    const parent =
+      treeParent ??
+      (focused && focused !== ref.current ? focused.dataset.panelId : null) ??
+      null;
+    openPanel({ id, parent, close: () => onCloseRef.current() });
+    return () => closePanel(id);
+  }, [isOpen, id, treeParent]);
 
   // Opening moves the focus in (to the first field, or the panel itself); closing gives it back
   // to where it was, usually the button that opened it.
@@ -83,7 +155,10 @@ export function SidePanel({
         );
     (field ?? panel)?.focus({ preventScroll: true });
     return () => {
-      if (before?.isConnected) before.focus({ preventScroll: true });
+      // After the frame: the panel it came from is shown again only then.
+      requestAnimationFrame(() => {
+        if (before?.isConnected) before.focus({ preventScroll: true });
+      });
     };
   }, [isOpen, focusField]);
 
@@ -101,28 +176,33 @@ export function SidePanel({
       tabIndex={-1}
       data-testid={testId}
       data-side-panel=""
+      data-panel-id={id}
       onKeyDown={(e) => {
         // Escape that an inner popup (a menu, a list) has used already is not ours.
         if (e.key !== 'Escape' || e.defaultPrevented) return;
         e.stopPropagation();
         onCloseRef.current();
       }}
-      className={`side-panel fixed inset-x-2 top-2 bottom-2 z-50 m-0 flex h-auto max-h-none w-auto max-w-none flex-col p-0 overflow-hidden rounded-2xl border border-separator bg-surface text-foreground shadow-[0_24px_64px_-16px_rgb(9_30_66/0.35),0_4px_12px_-4px_rgb(9_30_66/0.15)] outline-none sm:left-auto ${WIDTH[size]}`}
+      className={`side-panel fixed ${covered ? 'hidden' : 'flex'} inset-x-2 top-2 bottom-2 z-50 m-0 h-auto max-h-none w-auto max-w-none flex-col p-0 overflow-hidden rounded-2xl border border-separator bg-surface text-foreground shadow-[0_24px_64px_-16px_rgb(9_30_66/0.35),0_4px_12px_-4px_rgb(9_30_66/0.15)] outline-none sm:left-auto ${WIDTH[size]}`}
     >
-      {header ?? (
-        <div className="flex items-center justify-between gap-3 border-separator border-b px-5 py-3.5">
-          <h2 className="truncate font-semibold text-[15px] text-foreground">
-            {title}
-          </h2>
-          <PanelCloseButton onClose={onClose} />
+      <PanelParent.Provider value={id}>
+        {header ?? (
+          <div className="flex items-center justify-between gap-3 border-separator border-b px-5 py-3.5">
+            <h2 className="truncate font-semibold text-[15px] text-foreground">
+              {title}
+            </h2>
+            <PanelCloseButton onClose={onClose} />
+          </div>
+        )}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+          {children}
         </div>
-      )}
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-      {footer && (
-        <div className="flex items-center justify-end gap-2 border-separator border-t bg-surface-secondary/60 px-5 py-3">
-          {footer}
-        </div>
-      )}
+        {footer && (
+          <div className="flex items-center justify-end gap-2 border-separator border-t bg-surface-secondary/60 px-5 py-3">
+            {footer}
+          </div>
+        )}
+      </PanelParent.Provider>
     </dialog>,
     document.body,
   );
