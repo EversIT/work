@@ -2,6 +2,7 @@
 
 import {
   Calendar,
+  Puzzle,
   GanttChart,
   KanbanSquare,
   List as ListIcon,
@@ -9,10 +10,12 @@ import {
   Settings,
   Table2,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { useGetListBySlug } from '../../api/generated/lists/lists';
+import { useListAppContributions } from '../../api/generated/extensions/extensions';
 import { body } from '../../lib/api';
+import { pickText } from '../../lib/extensions';
 import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from './workspace-context';
 import { ProjectAvatar } from './project-avatar';
@@ -33,6 +36,8 @@ const VIEW_ICON = {
  */
 export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const t = useTranslations('nav');
+  const locale = useLocale();
+  const apps = body(useListAppContributions().data);
   const ctx = useWorkspaceCtx();
   const params = useParams<{ slug?: string }>();
   const pathname = usePathname();
@@ -109,6 +114,40 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
             );
           })}
       </nav>
+      {/* The pages that installed apps add to the project. */}
+      {(apps ?? []).some((a) =>
+        a.pages.some((p) => p.kind === 'projectPage'),
+      ) && (
+        <nav aria-label={t('apps')} className="flex flex-col gap-0.5">
+          <NavLabel>{t('apps')}</NavLabel>
+          {(apps ?? []).flatMap((app) =>
+            app.pages
+              .filter((p) => p.kind === 'projectPage')
+              .map((page) => {
+                const href = routes.projectApp(
+                  wsKey,
+                  app.installation_id,
+                  page.id,
+                );
+                return (
+                  <NavItem
+                    key={`${app.installation_id}/${page.id}`}
+                    href={href}
+                    active={
+                      pathname.endsWith('/apps') &&
+                      search.get('i') === app.installation_id &&
+                      search.get('p') === page.id
+                    }
+                    icon={Puzzle}
+                    testId={`nav-app-${app.ext_id}-${page.id}`}
+                  >
+                    {pickText(page.title, locale)}
+                  </NavItem>
+                );
+              }),
+          )}
+        </nav>
+      )}
       <div className="mx-2.5 my-1 border-t border-separator" />
       <NavItem
         href={routes.projectSettings(wsKey, slug)}

@@ -18946,6 +18946,21 @@
           }
         }
       },
+      "AppActionOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "object"
+          }
+        }
+      },
       "AppApiIn": {
         "type": "object",
         "required": [
@@ -20948,9 +20963,17 @@
           "name",
           "version",
           "scopes",
-          "pages"
+          "pages",
+          "actions"
         ],
         "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppActionOut"
+            },
+            "description": "Issue actions that open a page of the app in a dialog."
+          },
           "ext_id": {
             "type": "string"
           },
@@ -28506,7 +28529,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "description": "`issuePanel`, `projectPage`, `adminPage` or `userPage`"
+            "description": "`issuePanel`, `issueAction`, `projectPage`, `adminPage` or `userPage`"
           },
           "page_id": {
             "type": "string"

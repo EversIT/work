@@ -155,6 +155,28 @@ pub struct ContributionOut {
     /// What the administrator granted, so a host can offer the app only what it may use.
     pub scopes: Vec<String>,
     pub pages: Vec<AppPageOut>,
+    /// Issue actions that open a page of the app in a dialog.
+    pub actions: Vec<AppActionOut>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AppActionOut {
+    pub id: String,
+    #[schema(value_type = Object)]
+    pub title: Value,
+}
+
+/// The issue actions that have a page to open.
+fn actions_of(m: &Manifest) -> Vec<AppActionOut> {
+    m.contributes
+        .iter()
+        .flat_map(|c| c.issue_actions.iter().flatten())
+        .filter(|a| a.entry.is_some())
+        .map(|a| AppActionOut {
+            id: a.id.clone(),
+            title: serde_json::to_value(&a.title).unwrap_or(Value::Null),
+        })
+        .collect()
 }
 
 fn pages_of(m: &Manifest, admin: bool) -> Vec<AppPageOut> {
@@ -200,7 +222,8 @@ async fn contributions(
             continue;
         }
         let pages = pages_of(&i.manifest, admin);
-        if pages.is_empty() {
+        let actions = actions_of(&i.manifest);
+        if pages.is_empty() && actions.is_empty() {
             continue;
         }
         out.push(ContributionOut {
@@ -210,6 +233,7 @@ async fn contributions(
             version: i.manifest.version.clone(),
             scopes: i.scopes,
             pages,
+            actions,
         });
     }
     Ok(Json(out))
@@ -217,7 +241,7 @@ async fn contributions(
 
 #[derive(Deserialize, ToSchema)]
 pub struct UiTokenIn {
-    /// `issuePanel`, `projectPage`, `adminPage` or `userPage`
+    /// `issuePanel`, `issueAction`, `projectPage`, `adminPage` or `userPage`
     pub kind: String,
     pub page_id: String,
 }
@@ -245,6 +269,23 @@ async fn ui_token(
     let i = enabled(&s, id).await?;
     i.need("ui:contribute")?;
     let c = i.manifest.contributes.as_ref().ok_or(ApiError::NotFound)?;
+    if input.kind == "issueAction" {
+        let action = c
+            .issue_actions
+            .iter()
+            .flatten()
+            .find(|a| a.id == input.page_id)
+            .ok_or(ApiError::NotFound)?;
+        let entry = action.entry.as_ref().ok_or(ApiError::NotFound)?;
+        let now = Utc::now();
+        let expires = now.timestamp() + pages::TOKEN_SECONDS;
+        let token = pages::mint(&s.config.jwt_secret, i.id, i.package_id, expires);
+        return Ok(Json(UiTokenOut {
+            src: format!("/api/v1/apps/{}/ui/{token}/{entry}", i.id),
+            expires_at: DateTime::from_timestamp(expires, 0).unwrap_or(now),
+            height: None,
+        }));
+    }
     let list = match input.kind.as_str() {
         "issuePanel" => &c.issue_panels,
         "projectPage" => &c.project_pages,
@@ -756,4 +797,25 @@ async fn app_api(
             .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
     };
     Ok(Json(AppApiOut { status, body }))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::services::extensions::testkit::manifest;
+
+    #[test]
+    fn only_actions_with_a_page_are_offered() {
+        let mut m = manifest("com.example.tool", "1.0.0");
+        m["contributes"]["issueActions"] = json!([
+            {"id": "log", "title": "Log time", "entry": "ui/p.html"},
+            {"id": "plain", "title": "No page"}
+        ]);
+        let m = Manifest::parse(m.to_string().as_bytes()).unwrap();
+        let a = actions_of(&m);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].id, "log");
+    }
 }
