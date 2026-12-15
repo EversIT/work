@@ -58,6 +58,9 @@ export const routes = {
   browse: (issueKey: string) => `/browse/${issueKey}`,
   /** All wiki spaces and the search. */
   /** The instance administration, or one of its sections. */
+  /** A page an installed app adds to the administration; the sidebar stays. */
+  adminApp: (installation: string, page: string) =>
+    `/admin/app?${new URLSearchParams({ i: installation, p: page })}`,
   admin: (section?: string) => (section ? `/admin/${section}` : '/admin'),
   wiki: () => '/wiki/spaces',
   /** Assets: the object schemas of the organisation. */

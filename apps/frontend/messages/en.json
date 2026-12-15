@@ -1601,6 +1601,7 @@
     }
   },
   "admin": {
+    "appPageMissing": "This page of the app does not exist any more.",
     "title": "Administration",
     "denied": "This page does not exist.",
     "tab": {

@@ -63,7 +63,7 @@ const wikiNumbers = () =>
 
 export const staticParams = {
   account: only(() => sections(ACCOUNT_SECTIONS)),
-  admin: only(() => sections(ADMIN_SECTIONS)),
+  admin: only(() => sections([...ADMIN_SECTIONS, 'app'])),
   wikiSettings: only(() => sections(WIKI_SECTIONS)),
   browse: only(() => keys().map((issueKey) => ({ issueKey }))),
   assetSchemas: only(() =>

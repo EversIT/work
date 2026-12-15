@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { AdminPage } from '../../../../components/admin/admin-page';
 import { staticParams } from '../../../../demo/static-params';
 
@@ -10,5 +11,9 @@ export default async function Page({
   params: Promise<{ section?: string[] }>;
 }) {
   const { section } = await params;
-  return <AdminPage segment={section?.[0]} />;
+  return (
+    <Suspense>
+      <AdminPage segment={section?.[0]} />
+    </Suspense>
+  );
 }
