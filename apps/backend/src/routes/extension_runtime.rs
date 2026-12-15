@@ -4,8 +4,11 @@
 
 use std::collections::BTreeMap;
 
+use std::net::SocketAddr;
+
 use axum::{
-    extract::{Path, State},
+    extract::{ConnectInfo, Path, State},
+    http::{header, HeaderMap},
     Json,
 };
 use serde::{Deserialize, Serialize};
@@ -22,8 +25,10 @@ use crate::{
     error::{ApiError, ApiResult},
     security::{auth::AuthUser, ssrf},
     services::extensions::{
+        host_api::Person,
         manifest::{Manifest, RuntimeType, Setting},
         runtime,
+        wasm::Caller,
     },
     state::AppState,
 };
@@ -398,6 +403,8 @@ pub struct AppCallOut {
 async fn app_call(
     State(s): State<AppState>,
     user: AuthUser,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(input): Json<AppCallIn>,
 ) -> ApiResult<Json<AppCallOut>> {
@@ -451,7 +458,21 @@ async fn app_call(
         // A module has no address to be called at: the path is part of what it is told.
         envelope["path"] = json!(input.path);
         let request = serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?;
-        return call_module(&s, &app, request).await;
+        // The module acts as the person: their own session, within the scopes the app was granted.
+        let caller = Caller {
+            state: s.clone(),
+            person: Person {
+                id: user.id,
+                authorization: headers.get(header::AUTHORIZATION).cloned(),
+                forwarded_for: headers.get_all("x-forwarded-for").iter().cloned().collect(),
+                peer,
+            },
+            ext_id: app.row.ext_id.clone(),
+            version: app.manifest.version.clone(),
+            granted: scopes.clone(),
+            handle: tokio::runtime::Handle::current(),
+        };
+        return call_module(&s, &app, request, caller).await;
     }
     let url = runtime::target(&app.manifest, &app.values(&s)?, &input.path, true)
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
@@ -479,7 +500,12 @@ async fn app_call(
 
 /// Runs the module of an app for one call. What went wrong stays in the log: the caller learns only
 /// that the app did not answer.
-async fn call_module(s: &AppState, app: &App, request: Vec<u8>) -> ApiResult<Json<AppCallOut>> {
+async fn call_module(
+    s: &AppState,
+    app: &App,
+    request: Vec<u8>,
+    caller: Caller,
+) -> ApiResult<Json<AppCallOut>> {
     use crate::services::extensions::wasm::{Limits, WasmError};
     let Some(w) = &app.manifest.runtime.wasm else {
         return Err(ApiError::NotFound);
@@ -518,7 +544,7 @@ async fn call_module(s: &AppState, app: &App, request: Vec<u8>) -> ApiResult<Jso
     };
     let answer = s
         .wasm
-        .call(component, request, limits)
+        .call(component, request, limits, Some(caller))
         .await
         .map_err(fail)?;
     Ok(Json(AppCallOut {

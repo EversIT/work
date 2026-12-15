@@ -10,6 +10,7 @@
 pub mod api_scopes;
 pub mod events;
 pub mod fetch;
+pub mod host_api;
 pub mod index;
 pub mod manifest;
 pub mod package;

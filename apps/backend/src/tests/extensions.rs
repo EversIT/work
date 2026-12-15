@@ -2355,6 +2355,12 @@ async fn an_endpoint_needs_its_scope_and_a_server(db: PgPool) {
 
 fn wasm_manifest(ext: &str, limits: Value) -> Value {
     let mut m = manifest(ext, "1.0.0");
+    // What the host calls of the tests need: reading and changing issues.
+    m["scopes"] = json!([
+        {"scope": "ui:contribute", "reason": "Shows a panel."},
+        {"scope": "read:issue", "reason": "Reads the issue."},
+        {"scope": "write:issue", "reason": "Changes the issue."}
+    ]);
     m["runtime"] =
         json!({"type": "wasm", "wasm": {"module": "app.wasm", "abi": 1, "limits": limits}});
     m
@@ -2495,4 +2501,163 @@ async fn a_broken_module_is_refused_when_the_app_is_prepared(db: PgPool) {
     // Nothing was installed on the way.
     let apps = c.ok("GET", "/admin/extensions/apps", &t, None).await;
     assert!(apps.as_array().unwrap().is_empty(), "{apps}");
+}
+
+/// An app whose module asks the host call `api` the same question `times` times; installed with the
+/// scopes of `wasm_manifest`. Returns the installation's id.
+async fn module_asking(c: &Client, t: &str, ext: &str, question: Value, times: u32) -> String {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let module = asks("api", &question.to_string(), times);
+    let (st, app) = install_wasm(c, t, ext, &module, json!({})).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    app["id"].as_str().unwrap().to_owned()
+}
+
+/// What the module was told by the host: `{status, body}` inside the answer of the call.
+async fn told_by_host(c: &Client, token: &str, id: &str) -> (u64, Value) {
+    let (st, out) = call_module(c, token, id, "/x").await;
+    assert_eq!(st, StatusCode::OK, "{out}");
+    assert_eq!(out["status"], 200, "{out}");
+    (
+        out["body"]["status"].as_u64().unwrap(),
+        out["body"]["body"].clone(),
+    )
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_reaches_the_api_as_the_person_within_the_scopes_it_was_granted(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (member, _, _) = c.register("member@example.test").await;
+    let (card, key) = a_card(&c, &t).await;
+    let id = module_asking(
+        &c,
+        &t,
+        "com.example.reader",
+        json!({"method": "GET", "path": format!("/issues/{key}")}),
+        1,
+    )
+    .await;
+
+    // The granted read works, and it is the person's own view.
+    let (status, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["key"], key.as_str());
+    // Somebody who may not see the issue is told what work tells them.
+    let (status, body) = told_by_host(&c, &member, &id).await;
+    assert!(status >= 400, "{body}");
+    assert_ne!(body["key"], key.as_str());
+
+    // Without the grant the module is told no, and nothing traps.
+    sqlx::query("UPDATE extension_installations SET granted_scopes = '[\"ui:contribute\"]'")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 403);
+    c.ok("GET", &format!("/cards/{card}"), &t, None).await;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn what_a_module_changes_is_written_down_with_the_person(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (card, _) = a_card(&c, &t).await;
+    let id = module_asking(
+        &c,
+        &t,
+        "com.example.writer",
+        json!({"method": "PATCH", "path": format!("/cards/{card}"), "body": {"data": {"title": "Changed by a module"}}}),
+        1,
+    )
+    .await;
+    let before = audit_count(&c).await;
+    let (status, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(
+        c.ok("GET", &format!("/cards/{card}"), &t, None).await["data"]["title"],
+        "Changed by a module"
+    );
+    assert_eq!(audit_count(&c).await, before + 1);
+    let (actor, target, detail): (uuid::Uuid, Option<String>, Value) = sqlx::query_as(
+        "SELECT actor, target, detail FROM admin_audit WHERE action = 'extension.api' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(target.as_deref(), Some("com.example.writer"));
+    assert_eq!(detail["via"], "module");
+    assert_eq!(detail["method"], "PATCH");
+    let me = c.ok("GET", "/me", &t, None).await;
+    assert_eq!(actor.to_string(), me["id"].as_str().unwrap());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_cannot_reach_what_is_not_offered_nor_call_apps(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let nobody = "00000000-0000-0000-0000-000000000000";
+    // Every scope there is, so only the table decides.
+    for (n, (m, p)) in [
+        ("GET", "/admin/users"),
+        ("GET", "/me/api-tokens"),
+        ("POST", &format!("/apps/{nobody}/call")),
+        ("POST", &format!("/apps/{nobody}/api")),
+        ("GET", "/issues/../admin/users"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = module_asking(
+            &c,
+            &t,
+            &format!("com.example.nosy{n}"),
+            json!({"method": m, "path": p}),
+            1,
+        )
+        .await;
+        sqlx::query("UPDATE extension_installations SET granted_scopes = '[\"ui:contribute\",\"read:issue\",\"write:issue\"]'")
+            .execute(&c.state.db)
+            .await
+            .unwrap();
+        let (status, _) = told_by_host(&c, &t, &id).await;
+        assert!(matches!(status, 400 | 403), "{m} {p}: {status}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_may_ask_only_so_often_in_one_call(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (_, key) = a_card(&c, &t).await;
+    let q = json!({"method": "GET", "path": format!("/issues/{key}")});
+    let few = module_asking(&c, &t, "com.example.few", q.clone(), 20).await;
+    assert_eq!(told_by_host(&c, &t, &few).await.0, 200);
+    let many = module_asking(&c, &t, "com.example.many", q, 21).await;
+    assert_eq!(told_by_host(&c, &t, &many).await.0, 429);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_that_imports_more_than_the_host_calls_is_refused(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let q = json!({"method": "GET", "path": "/issues/WORK-1"}).to_string();
+    for other in ["fetch", "wasi:cli/environment"] {
+        let (st, out) = prepare_wasm(
+            &c,
+            &t,
+            "com.example.greedy-imports",
+            &asks(other, &q, 1),
+            json!({}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{other}: {out}");
+    }
+    let (st, _) = prepare_wasm(&c, &t, "com.example.fine", &asks("api", &q, 1), json!({})).await;
+    assert_eq!(st, StatusCode::OK);
 }
