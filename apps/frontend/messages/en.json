@@ -1449,6 +1449,11 @@
     "missing": "This page is not part of the online demo, so you are back at the start."
   },
   "extensions": {
+    "frame": {
+      "loading": "Loading the app …",
+      "silent": "{name} did not respond.",
+      "ended": "The connection to {name} was ended because it sent invalid requests."
+    },
     "status": {
       "enabled": "On",
       "disabled": "Off",

@@ -27,23 +27,30 @@ const nextConfig: NextConfig = {
 };
 
 async function headers() {
+  const common = [
+    { key: 'X-Content-Type-Options', value: 'nosniff' },
+    { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+    {
+      key: 'Permissions-Policy',
+      value: 'camera=(), microphone=(), geolocation=()',
+    },
+    {
+      key: 'Strict-Transport-Security',
+      value: 'max-age=63072000; includeSubDomains',
+    },
+  ];
+  // The pages of apps (see the bridge): the back end serves them with their own policy, and work's
+  // own pages frame them. Everything else must not be framed.
+  const appPages = 'api/v1/apps/:installation/ui/:path*';
   return [
     {
       // The Content-Security-Policy is set per request in `src/proxy.ts` (it carries a nonce).
-      source: '/:path*',
-      headers: [
-        { key: 'X-Frame-Options', value: 'DENY' },
-        { key: 'X-Content-Type-Options', value: 'nosniff' },
-        { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-        {
-          key: 'Permissions-Policy',
-          value: 'camera=(), microphone=(), geolocation=()',
-        },
-        {
-          key: 'Strict-Transport-Security',
-          value: 'max-age=63072000; includeSubDomains',
-        },
-      ],
+      source: '/:path((?!api/v1/apps/[^/]+/ui/).*)',
+      headers: [{ key: 'X-Frame-Options', value: 'DENY' }, ...common],
+    },
+    {
+      source: `/${appPages}`,
+      headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }, ...common],
     },
   ];
 }
