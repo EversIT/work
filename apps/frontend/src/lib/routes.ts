@@ -31,6 +31,9 @@ export const routes = {
   /** A page an app contributes (`kind`: `user` or `admin`). */
   appPage: (installation: string, kind: 'user' | 'admin', page: string) =>
     `/apps?${new URLSearchParams({ i: installation, k: kind, p: page })}`,
+  /** A page an app adds to a project, shown inside it. */
+  projectApp: (key: string, installation: string, page: string) =>
+    `${project(key)}/apps?${new URLSearchParams({ i: installation, p: page })}`,
   /** A workspace (a Jira project): its boards and the issues assigned to you. */
   workspace: (key: string) => `${project(key)}/summary`,
   /** A board or list inside a workspace. */

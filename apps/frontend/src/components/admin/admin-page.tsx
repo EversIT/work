@@ -15,8 +15,11 @@ import {
   ShieldCheck,
   Users as UsersIcon,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { notFound } from 'next/navigation';
+import { useListAppContributions } from '../../api/generated/extensions/extensions';
+import { body } from '../../lib/api';
+import { pickText } from '../../lib/extensions';
 import { useCurrentUser } from '../../lib/hooks';
 import { routes } from '../../lib/routes';
 import { SettingsShell, type NavGroup } from '../settings/settings-shell';
@@ -61,8 +64,10 @@ export function AdminPage({ segment }: { segment?: string }) {
   const section = (segment ?? 'overview') as Section;
   if (!SECTIONS.includes(section)) notFound();
   const t = useTranslations('admin');
+  const locale = useLocale();
   const brand = useBranding();
   const me = useCurrentUser();
+  const apps = body(useListAppContributions().data);
   if (!me) return null;
   if (!me.is_instance_admin) {
     return (
@@ -90,7 +95,23 @@ export function AdminPage({ segment }: { segment?: string }) {
     { label: t('group.setup'), items: [item('appearance'), item('ai')] },
     {
       label: t('group.apps'),
-      items: [item('apps'), item('marketplace'), item('repositories')],
+      items: [
+        item('apps'),
+        item('marketplace'),
+        item('repositories'),
+        // The administration pages the installed apps bring.
+        ...(apps ?? []).flatMap((app) =>
+          app.pages
+            .filter((pg) => pg.kind === 'adminPage')
+            .map((pg) => ({
+              id: `app-${app.installation_id}-${pg.id}`,
+              href: routes.appPage(app.installation_id, 'admin', pg.id),
+              icon: Puzzle,
+              label: pickText(pg.title, locale),
+              testId: `admin-app-${app.ext_id}-${pg.id}`,
+            })),
+        ),
+      ],
     },
   ];
   return (

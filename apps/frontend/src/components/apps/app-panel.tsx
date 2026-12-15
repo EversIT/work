@@ -23,7 +23,8 @@ import { body } from '../../lib/api';
 import { useCurrentUser } from '../../lib/hooks';
 import { AppFrame } from './app-frame';
 
-export type PageKind = 'issuePanel' | 'projectPage' | 'userPage' | 'adminPage';
+export type PageKind =
+  'issuePanel' | 'issueAction' | 'projectPage' | 'userPage' | 'adminPage';
 
 /** What the page is shown on, besides who looks at it. Details count only with the matching scope. */
 export interface Place {
