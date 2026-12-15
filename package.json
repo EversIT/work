@@ -42,8 +42,8 @@
   },
   "dependencies": {
     "@ariakit/react": "^0.4.44",
-    "@heroui/react": "^3.2.9",
-    "@heroui/styles": "^3.2.6",
+    "@heroui/react": "^3.2.8",
+    "@heroui/styles": "^3.2.8",
     "@platejs/autoformat": "^53.0.0",
     "@platejs/basic-nodes": "^53.0.0",
     "@platejs/basic-styles": "^53.0.0",
