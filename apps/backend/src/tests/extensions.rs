@@ -2865,6 +2865,7 @@ async fn a_private_address_is_refused_when_the_instance_does_not_allow_it(db: Pg
         version: "1.0.0".into(),
         granted: vec!["network:egress".into()],
         egress,
+        secrets: Default::default(),
     };
     let req = || Req {
         method: reqwest::Method::GET,
@@ -3159,4 +3160,199 @@ async fn a_secret_setting_must_be_text_an_administrator_fills_in(db: PgPool) {
         let (st, out) = prepare_wasm_with(&c, &t, "com.example.badsecret", settings).await;
         assert_eq!(st, StatusCode::BAD_REQUEST, "{what}: {out}");
     }
+}
+
+// ---- settings and secrets a module can use ----------------------------------------------------------
+
+const SECRET: &str = "sk-test-not-a-real-key-0002";
+
+/// An app whose module sends `question` to the host call `import` (`fetch` or `setting`), with a plain
+/// setting `region` (default `eu`) and a secret `apikey` that is set to `SECRET`. Hosts in `hosts` are approved.
+async fn module_with_secret(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    import: &str,
+    hosts: &[&str],
+    question: &str,
+) -> String {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let module = asks(import, question, 1);
+    let mut m = wasm_manifest(ext, json!({}));
+    m["scopes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"scope": "network:egress", "reason": "Talks to a service."}));
+    m["egress"] = json!(hosts.iter().map(|h| approved(h)).collect::<Vec<_>>());
+    m["settings"] = json!([
+        {"key": "region", "label": "Region", "type": "string", "default": "eu"},
+        {"key": "apikey", "label": "API key", "type": "string", "secret": true}
+    ]);
+    let bytes = package_with(&m, |b| add(b, "./app.wasm", &module));
+    let (st, p) = prepare_package(c, t, ext, bytes).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, app) = install(c, t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/settings"),
+        t,
+        Some(json!({"values": {"apikey": SECRET}})),
+    )
+    .await;
+    id
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_reads_its_settings_but_never_a_secret(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    // The default is what a setting is until an administrator sets it.
+    let region = module_with_secret(&c, &t, "com.example.reader1", "setting", &[], "region").await;
+    let (status, body) = told_by_host(&c, &t, &region).await;
+    assert_eq!(
+        (status, body["value"].clone()),
+        (200, json!("eu")),
+        "{body}"
+    );
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{region}/settings"),
+        &t,
+        Some(json!({"values": {"region": "us"}})),
+    )
+    .await;
+    assert_eq!(told_by_host(&c, &t, &region).await.1["value"], "us");
+    // A secret is answered like a key that does not exist, and so is an unknown one.
+    for (n, key) in ["apikey", "nothing"].into_iter().enumerate() {
+        let id = module_with_secret(
+            &c,
+            &t,
+            &format!("com.example.reader2{n}"),
+            "setting",
+            &[],
+            key,
+        )
+        .await;
+        let (status, body) = told_by_host(&c, &t, &id).await;
+        assert_eq!(status, 404, "{key}");
+        assert!(!body.to_string().contains(SECRET));
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_secret_reaches_an_approved_host_in_a_header_and_never_the_module(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let question = json!({"url": format!("{host}/ok"), "headers": {"authorization": "Bearer {{secret.apikey}}"}}).to_string();
+    let id = module_with_secret(&c, &t, "com.example.keyed", "fetch", &[&host], &question).await;
+    let (status, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(status, 200, "{body}");
+    // The host got it ...
+    assert_eq!(
+        seen.lock().unwrap()[0].1["authorization"],
+        format!("Bearer {SECRET}")
+    );
+    // ... and the module got the answer, and nothing of the secret anywhere in what it was told.
+    let (_, out) = call_module(&c, &t, &id, "/x").await;
+    assert!(!out.to_string().contains(SECRET), "{out}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_secret_is_refused_anywhere_but_in_a_header_and_for_hosts_that_are_not_approved(
+    db: PgPool,
+) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let (other, other_seen) = egress_server().await;
+    let cases = [
+        (
+            "url",
+            json!({"url": format!("{host}/ok?k={{{{secret.apikey}}}}")}),
+        ),
+        (
+            "path",
+            json!({"url": format!("{host}/{{{{secret.apikey}}}}")}),
+        ),
+        (
+            "body",
+            json!({"method": "POST", "url": format!("{host}/ok"), "body": "k={{secret.apikey}}"}),
+        ),
+        (
+            "not a secret",
+            json!({"url": format!("{host}/ok"), "headers": {"x-region": "{{secret.region}}"}}),
+        ),
+        (
+            "missing",
+            json!({"url": format!("{host}/ok"), "headers": {"x-k": "{{secret.nothing}}"}}),
+        ),
+        (
+            "unclosed",
+            json!({"url": format!("{host}/ok"), "headers": {"x-k": "{{secret.apikey"}}),
+        ),
+    ];
+    for (n, (what, q)) in cases.into_iter().enumerate() {
+        let id = module_with_secret(
+            &c,
+            &t,
+            &format!("com.example.refuse{n}"),
+            "fetch",
+            &[&host],
+            &q.to_string(),
+        )
+        .await;
+        let (status, body) = told_by_host(&c, &t, &id).await;
+        assert_eq!(status, 400, "{what}: {body}");
+        assert!(!body.to_string().contains(SECRET), "{what}");
+    }
+    // A host that was not approved gets nothing, with or without a secret in the request.
+    let q = json!({"url": format!("{other}/ok"), "headers": {"authorization": "Bearer {{secret.apikey}}"}});
+    let id = module_with_secret(
+        &c,
+        &t,
+        "com.example.refuse9",
+        "fetch",
+        &[&host],
+        &q.to_string(),
+    )
+    .await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 403);
+    assert!(
+        seen.lock().unwrap().is_empty(),
+        "nothing was sent to the approved host"
+    );
+    assert!(
+        other_seen.lock().unwrap().is_empty(),
+        "nothing was sent to the other one"
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_secret_must_be_fit_for_a_header(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let id = module_with_secret(&c, &t, "com.example.fit", "setting", &[], "region").await;
+    let path = format!("/admin/extensions/apps/{id}/settings");
+    for bad in ["two\nlines", "tab\there", "caf\u{e9}", "\r\nx-injected: 1"] {
+        let (st, _) = c
+            .api("PUT", &path, &t, Some(json!({"values": {"apikey": bad}})))
+            .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{bad:?}");
+    }
+    let (st, _) = c
+        .api(
+            "PUT",
+            &path,
+            &t,
+            Some(json!({"values": {"apikey": "plain-text_Key.1"}})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
 }

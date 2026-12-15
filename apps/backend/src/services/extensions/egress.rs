@@ -10,7 +10,7 @@
 //! work sends only what the module put in the request. No `X-Work-*` header, no installation secret, no
 //! session of the person, no forwarded address.
 
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use reqwest::{Method, Url};
@@ -43,6 +43,9 @@ pub struct Asker {
     pub granted: Vec<String>,
     /// The origins the administrator approved (`https://host[:port]`).
     pub egress: Vec<String>,
+    /// The secret settings of the installation. A module never sees them: work puts one into a header
+    /// where the module wrote `{{secret.<key>}}`, when the request goes out.
+    pub secrets: BTreeMap<String, String>,
 }
 
 pub struct Req {
@@ -152,6 +155,12 @@ pub fn parse(v: &Value) -> Result<Req, &'static str> {
             raw
         }
     };
+    // A secret can be used in a header and nowhere else: not in the address (it would end up in logs
+    // of the host and of everything in between) and not in a body.
+    let placeholder = PLACEHOLDER.as_bytes();
+    if url.contains(PLACEHOLDER) || body.windows(placeholder.len()).any(|w| w == placeholder) {
+        return Err("secrets can only be used in header values");
+    }
     if !body.is_empty() && !matches!(method, Method::POST | Method::PUT | Method::PATCH) {
         return Err("only POST, PUT and PATCH carry a body");
     }
@@ -161,6 +170,29 @@ pub fn parse(v: &Value) -> Result<Req, &'static str> {
         headers,
         body,
     })
+}
+
+const PLACEHOLDER: &str = "{{secret.";
+
+/// `value` with every `{{secret.<key>}}` replaced by that secret. A key that is not a set secret is an
+/// error, and so is a placeholder that is not closed: nothing is sent with half a secret in it. The error
+/// never contains a value.
+pub fn substitute(value: &str, secrets: &BTreeMap<String, String>) -> Result<String, &'static str> {
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(i) = rest.find(PLACEHOLDER) {
+        out.push_str(&rest[..i]);
+        let inner = &rest[i + PLACEHOLDER.len()..];
+        let end = inner.find("}}").ok_or("a placeholder is not closed")?;
+        let secret = secrets.get(&inner[..end]).ok_or("no such secret")?;
+        out.push_str(secret);
+        rest = &inner[end + 2..];
+    }
+    out.push_str(rest);
+    if out.len() > MAX_HEADER_BYTES {
+        return Err("the headers are too large");
+    }
+    Ok(out)
 }
 
 fn answer(status: u16, body: Value) -> (u16, Value) {
@@ -182,6 +214,14 @@ pub async fn fetch(s: &AppState, who: &Asker, req: Req, left: Duration) -> (u16,
             403,
             json!({"error": "this host is not on the approved list"}),
         );
+    }
+    // Only now, for a host that is approved, do secrets go into the headers.
+    let mut req = req;
+    for (_, v) in req.headers.iter_mut() {
+        match substitute(v, &who.secrets) {
+            Ok(done) => *v = done,
+            Err(m) => return answer(400, json!({"error": m})),
+        }
     }
     // Many people's calls must not turn work into an amplifier against an approved host.
     if !s
@@ -305,6 +345,46 @@ mod tests {
         assert!(ok("http://127.0.0.1:8099/x", &b, true));
         assert!(!ok("http://127.0.0.1:8099/x", &b, false));
         assert!(!ok("http://127.0.0.1:8100/x", &b, true));
+    }
+
+    #[test]
+    fn a_secret_goes_into_a_header_and_nowhere_else() {
+        let mut secrets = BTreeMap::new();
+        secrets.insert("apikey".to_owned(), "sk-test-0001".to_owned());
+        let s = |v: &str| substitute(v, &secrets);
+        assert_eq!(
+            s("Bearer {{secret.apikey}}").unwrap(),
+            "Bearer sk-test-0001"
+        );
+        assert_eq!(
+            s("{{secret.apikey}}:{{secret.apikey}}").unwrap(),
+            "sk-test-0001:sk-test-0001"
+        );
+        assert_eq!(
+            s("no placeholder, {{ nor this }}").unwrap(),
+            "no placeholder, {{ nor this }}"
+        );
+        // What is not a set secret is an error, and the error does not carry a value.
+        for bad in [
+            "{{secret.missing}}",
+            "{{secret.apikey",
+            "{{secret.}}",
+            "{{secret.apikey }}",
+        ] {
+            let e = s(bad).unwrap_err();
+            assert!(!e.contains("sk-test"), "{e}");
+        }
+        // Not in the address, not in a body (in whatever encoding), only in a header.
+        let r = |v: Value| parse(&v).map(|_| ());
+        assert!(r(json!({"url": "https://a.test/?k={{secret.apikey}}"})).is_err());
+        assert!(r(json!({"url": "https://a.test/{{secret.apikey}}"})).is_err());
+        assert!(r(
+            json!({"method": "POST", "url": "https://a.test/", "body": "k={{secret.apikey}}"})
+        )
+        .is_err());
+        let b64 = B64.encode("x{{secret.apikey}}");
+        assert!(r(json!({"method": "POST", "url": "https://a.test/", "body": b64, "bodyEncoding": "base64"})).is_err());
+        assert!(r(json!({"url": "https://a.test/", "headers": {"authorization": "Bearer {{secret.apikey}}"}})).is_ok());
     }
 
     #[test]

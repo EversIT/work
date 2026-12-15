@@ -238,7 +238,14 @@ fn check_value(s: &AppState, f: &Setting, v: &Value) -> ApiResult<()> {
     let bad = || ApiError::BadRequest(format!("invalid: the value of `{}`", f.key));
     match f.kind.as_str() {
         "string" => match v.as_str() {
-            Some(t) if t.len() <= 2000 => Ok(()),
+            // A secret ends up in a header: plain printable text, nothing that could end the line.
+            Some(t)
+                if t.len() <= 2000
+                    && (!f.secret.unwrap_or(false)
+                        || t.bytes().all(|b| (0x20..0x7f).contains(&b))) =>
+            {
+                Ok(())
+            }
             _ => Err(bad()),
         },
         "url" => match v.as_str() {
@@ -484,6 +491,18 @@ async fn app_call(
         // A module has no address to be called at: the path is part of what it is told.
         envelope["path"] = json!(input.path);
         let request = serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?;
+        // What the module may read of its settings; the secrets stay on this side, for `fetch`.
+        let values = app.values(&s)?;
+        let (mut settings, mut secrets) = (BTreeMap::new(), BTreeMap::new());
+        for f in app.manifest.settings.iter().flatten() {
+            if f.secret.unwrap_or(false) {
+                if let Some(Value::String(v)) = values.get(&f.key) {
+                    secrets.insert(f.key.clone(), v.clone());
+                }
+            } else if let Some(v) = values.get(&f.key).or(f.default.as_ref()) {
+                settings.insert(f.key.clone(), v.clone());
+            }
+        }
         // The module acts as the person: their own session, within the scopes the app was granted.
         let caller = Caller {
             state: s.clone(),
@@ -498,6 +517,8 @@ async fn app_call(
             version: app.manifest.version.clone(),
             granted: scopes.clone(),
             egress: serde_json::from_value(app.row.granted_egress.clone()).unwrap_or_default(),
+            settings,
+            secrets,
             handle: tokio::runtime::Handle::current(),
         };
         return call_module(&s, &app, request, caller).await;
