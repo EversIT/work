@@ -13,6 +13,7 @@ pub mod manifest;
 pub mod package;
 pub mod repo;
 pub mod sign;
+pub mod updates;
 
 /// A package may be at most this large, packed.
 pub const MAX_PACKAGE_BYTES: usize = 50 * 1024 * 1024;

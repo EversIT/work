@@ -95,7 +95,7 @@ optional sprint. Issue keys are `PREFIX-n` per workspace.
 Started by `app::serve`: the live relay (every message the hub publishes also goes out through Postgres
 `LISTEN/NOTIFY` on `work_hub`, so readers connected to any instance get it), the event worker, the scheduler
 (`WORK_SCHEDULER`, safe on several instances at
-once through an advisory lock) and, with the shared rate limiter, a purge of old counters. One-off commands
+once through an advisory lock), the reading of app repositories' indices (`WORK_EXTENSIONS_REFRESH_MINUTES`, each repository claimed by one instance at a time) and, with the shared rate limiter, a purge of old counters. One-off commands
 (`migrate-upstream`, `make-admin`) never start the worker, so they send nothing and run no automations.
 
 ## Frontend (`apps/frontend/src`)

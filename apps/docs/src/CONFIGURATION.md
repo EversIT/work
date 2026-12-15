@@ -99,18 +99,19 @@ the SMTP settings above.
 
 ## Integrations and automations
 
-| Variable                                  | Default        | Meaning                                                                                                  |
-| ----------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
-| `WORK_SLACK_CLIENT_ID` / `_CLIENT_SECRET` | -              | Slack notifications (needs `WORK_ENCRYPTION_KEY`).                                                       |
-| `WORK_WEBHOOK_ALLOW_PRIVATE`              | `false`        | Let automations call internal addresses (SSRF protection off; local development only).                   |
-| `WORK_WEBHOOK_ALLOW_HTTP`                 | `false`        | Allow plain `http://` webhook targets.                                                                   |
-| `WORK_ALLOW_EXTERNAL_EMAIL`               | `false`        | Let automations mail addresses that are not project members.                                             |
-| `WORK_UPDATE_CHECK`                       | `true`         | Ask GitHub twice a day for the newest release and tell administrators. Sends nothing about the instance. |
-| `WORK_VERSION`                            | from the image | The release the image belongs to; set by the published images, not by you.                               |
-| `WORK_IMPORT_ALLOW_PRIVATE`               | `false`        | Let Jira/Confluence imports read from internal addresses (Data Center on your network).                  |
-| `WORK_IMPORT_ALLOW_HTTP`                  | `false`        | Let imports read from plain `http://` addresses.                                                         |
-| `WORK_EXTENSIONS_ALLOW_PRIVATE`           | `false`        | Let app repositories be on internal addresses (a repository on your intranet).                           |
-| `WORK_EXTENSIONS_ALLOW_HTTP`              | `false`        | Let app repositories use plain `http://`; for trying things out only.                                    |
+| Variable                                  | Default        | Meaning                                                                                                                                 |
+| ----------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `WORK_SLACK_CLIENT_ID` / `_CLIENT_SECRET` | -              | Slack notifications (needs `WORK_ENCRYPTION_KEY`).                                                                                      |
+| `WORK_WEBHOOK_ALLOW_PRIVATE`              | `false`        | Let automations call internal addresses (SSRF protection off; local development only).                                                  |
+| `WORK_WEBHOOK_ALLOW_HTTP`                 | `false`        | Allow plain `http://` webhook targets.                                                                                                  |
+| `WORK_ALLOW_EXTERNAL_EMAIL`               | `false`        | Let automations mail addresses that are not project members.                                                                            |
+| `WORK_UPDATE_CHECK`                       | `true`         | Ask GitHub twice a day for the newest release and tell administrators. Sends nothing about the instance.                                |
+| `WORK_VERSION`                            | from the image | The release the image belongs to; set by the published images, not by you.                                                              |
+| `WORK_IMPORT_ALLOW_PRIVATE`               | `false`        | Let Jira/Confluence imports read from internal addresses (Data Center on your network).                                                 |
+| `WORK_IMPORT_ALLOW_HTTP`                  | `false`        | Let imports read from plain `http://` addresses.                                                                                        |
+| `WORK_EXTENSIONS_ALLOW_PRIVATE`           | `false`        | Let app repositories be on internal addresses (a repository on your intranet).                                                          |
+| `WORK_EXTENSIONS_REFRESH_MINUTES`         | `60`           | How often the index of each app repository is read again (5 to 10080; `0` switches it off). A revocation takes effect at the next read. |
+| `WORK_EXTENSIONS_ALLOW_HTTP`              | `false`        | Let app repositories use plain `http://`; for trying things out only.                                                                   |
 
 ## Retention
 

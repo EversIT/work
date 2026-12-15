@@ -52,6 +52,10 @@ pub struct Config {
     pub extensions_allow_private: bool,
     /// Extension repositories may use plain `http://` (`WORK_EXTENSIONS_ALLOW_HTTP`); for trying things out.
     pub extensions_allow_http: bool,
+    /// How often the index of each app repository is read again, in minutes
+    /// (`WORK_EXTENSIONS_REFRESH_MINUTES`, 60; 0 switches the background job off). A revocation takes
+    /// effect on the next read.
+    pub extensions_refresh_minutes: u32,
     /// Allow automations to e-mail addresses that are not project members. Off by default (spam relay protection).
     pub allow_external_email: bool,
     /// The released version (`0.2.0`), set in the image from the release tag; `dev` otherwise.
@@ -395,6 +399,17 @@ impl Config {
             import_allow_http: flag("WORK_IMPORT_ALLOW_HTTP"),
             extensions_allow_private: flag("WORK_EXTENSIONS_ALLOW_PRIVATE"),
             extensions_allow_http: flag("WORK_EXTENSIONS_ALLOW_HTTP"),
+            extensions_refresh_minutes: match env::var("WORK_EXTENSIONS_REFRESH_MINUTES") {
+                Err(_) => 60,
+                Ok(v) => match v.trim().parse::<u32>() {
+                    Ok(m) if m == 0 || (5..=10_080).contains(&m) => m,
+                    _ => {
+                        return Err(ConfigError::Invalid(
+                            "WORK_EXTENSIONS_REFRESH_MINUTES must be 0 (off) or 5 to 10080".into(),
+                        ))
+                    }
+                },
+            },
             allow_external_email: flag("WORK_ALLOW_EXTERNAL_EMAIL"),
             version: version_from(env::var("WORK_VERSION").ok().as_deref()),
             update_check: !matches!(
@@ -458,6 +473,7 @@ impl Config {
             import_allow_http: true,
             extensions_allow_private: true,
             extensions_allow_http: true,
+            extensions_refresh_minutes: 60,
             allow_external_email: false,
             version: "dev".into(),
             update_check: false,
