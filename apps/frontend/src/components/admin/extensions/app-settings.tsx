@@ -1,0 +1,151 @@
+'use client';
+
+import { Button, Chip, Label, Switch, toast } from '@heroui/react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useLocale, useTranslations } from 'next-intl';
+import { useState } from 'react';
+import {
+  connectApp,
+  getGetAppSettingsQueryKey,
+  putAppSettings,
+  useGetAppSettings,
+} from '../../../api/generated/extensions/extensions';
+import type { AppOut } from '../../../api/generated/model';
+import { body, errorKind, serverMessage } from '../../../lib/api';
+import { pickText } from '../../../lib/extensions';
+import { FormDialog } from '../../ui/form-dialog';
+import { TextInput } from '../../ui/inputs';
+
+/**
+ * The settings of an app that runs its own server: where it is, its secrets (never shown again), and
+ * whether work may reach it on an internal address. "Connect" tells the app its signing secret.
+ */
+export function AppSettings({
+  app,
+  onClose,
+}: {
+  app: AppOut;
+  onClose: () => void;
+}) {
+  const t = useTranslations('extensions.settings');
+  const te = useTranslations('errors');
+  const locale = useLocale();
+  const qc = useQueryClient();
+  const settings = body(useGetAppSettings(app.id).data);
+  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [allowPrivate, setAllowPrivate] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!settings) return null;
+  const agreed = allowPrivate ?? settings.allow_private;
+  const refresh = () =>
+    qc.invalidateQueries({ queryKey: getGetAppSettingsQueryKey(app.id) });
+
+  const save = async () => {
+    const values: Record<string, unknown> = {};
+    for (const f of settings.fields) {
+      const v = edits[f.key];
+      if (v === undefined) continue;
+      if (v === '') {
+        // An empty secret leaves it as it is; an empty value of another kind removes it.
+        if (!f.secret) values[f.key] = null;
+      } else values[f.key] = f.type === 'number' ? Number(v) : v;
+    }
+    await putAppSettings(app.id, {
+      values,
+      allow_private: allowPrivate ?? undefined,
+    });
+    setEdits({});
+    setAllowPrivate(null);
+    await refresh();
+  };
+  const run = async (f: () => Promise<void>, done?: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await f();
+      if (done) toast.success(done);
+    } catch (e) {
+      setError(serverMessage(e) ?? te(errorKind(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormDialog
+      isOpen
+      onClose={onClose}
+      title={t('title', { name: app.name })}
+      submitLabel={t('save')}
+      isPending={busy}
+      error={error}
+      onSubmit={() => run(save, t('saved'))}
+    >
+      <div className="flex flex-col gap-4" data-testid="app-settings">
+        {settings.fields.map((f) => (
+          <div key={f.key} className="flex flex-col gap-1">
+            <TextInput
+              label={`${pickText(f.label, locale)}${f.required ? ' *' : ''}`}
+              name={f.key}
+              type={
+                f.secret ? 'password' : f.type === 'number' ? 'number' : 'text'
+              }
+              value={
+                edits[f.key] ??
+                (f.secret ? '' : f.value == null ? '' : String(f.value))
+              }
+              placeholder={f.secret && f.is_set ? t('secretSet') : undefined}
+              onChange={(v) => setEdits((e) => ({ ...e, [f.key]: v }))}
+            />
+            {f.help && Object.keys(f.help).length > 0 && (
+              <p className="text-xs text-muted">{pickText(f.help, locale)}</p>
+            )}
+          </div>
+        ))}
+        <Switch
+          className="flex flex-row items-start gap-2"
+          isSelected={agreed}
+          onChange={setAllowPrivate}
+          data-testid="app-allow-private"
+        >
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
+          <Switch.Content>
+            <Label>{t('allowPrivate')}</Label>
+            <p className="text-xs text-muted">{t('allowPrivateHelp')}</p>
+          </Switch.Content>
+        </Switch>
+        <div className="flex flex-wrap items-center gap-3 border-t border-separator pt-3">
+          <Chip
+            size="sm"
+            variant="soft"
+            color={settings.connected ? 'success' : 'default'}
+            data-testid="app-connected"
+          >
+            <Chip.Label>
+              {settings.connected ? t('connected') : t('notConnected')}
+            </Chip.Label>
+          </Chip>
+          <Button
+            size="sm"
+            variant="secondary"
+            isDisabled={busy || !settings.can_connect}
+            onPress={() =>
+              void run(async () => {
+                await save();
+                await connectApp(app.id);
+                await refresh();
+              }, t('connectedToast'))
+            }
+            data-testid="app-connect"
+          >
+            {t('connect')}
+          </Button>
+          <p className="basis-full text-xs text-muted">{t('connectHelp')}</p>
+        </div>
+      </div>
+    </FormDialog>
+  );
+}

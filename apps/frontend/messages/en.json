@@ -1504,7 +1504,21 @@
       "from": "From {source}",
       "enable": "Turn {name} on",
       "revoked": "Its repository withdrew this package, so it was switched off and cannot be turned on. Update it from the marketplace or remove it.",
-      "runtime": "Runs"
+      "runtime": "Runs",
+      "settings": "Settings"
+    },
+    "settings": {
+      "title": "Settings of {name}",
+      "save": "Save",
+      "saved": "Saved.",
+      "secretSet": "Set. Leave empty to keep it.",
+      "allowPrivate": "Allow a server on an internal address",
+      "allowPrivateHelp": "work then calls addresses inside your network on behalf of this app. Only agree if you trust the app and the server.",
+      "connected": "Connected",
+      "notConnected": "Not connected",
+      "connect": "Save and connect",
+      "connectedToast": "The app is connected.",
+      "connectHelp": "Connecting tells the app its secret, which signs every call work makes to it. Do it again if the address changed."
     },
     "repos": {
       "title": "Repositories",

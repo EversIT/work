@@ -17,8 +17,8 @@ use uuid::Uuid;
 use super::{
     fetch::{self, Rules},
     index::{Index, Release},
-    manifest::{compatible, Manifest, Scope},
-    package,
+    manifest::{compatible, Manifest, RuntimeType, Scope},
+    package, runtime,
     sign::{self, normalize_fingerprint, PublicKey},
     ExtError, MAX_INDEX_BYTES, MAX_PACKAGE_BYTES,
 };
@@ -618,6 +618,12 @@ pub async fn install(
         )));
     }
 
+    if manifest.runtime.kind == RuntimeType::Http && s.config.encryption_key.is_none() {
+        return Err(ApiError::BadRequest(
+            "apps with their own server need WORK_ENCRYPTION_KEY to be set".into(),
+        ));
+    }
+
     let previous = installed(s, &package.ext_id).await?;
     let previous_version = previous.as_ref().map(|(_, v)| v.clone());
     if let Some((row, have)) = &previous {
@@ -661,6 +667,22 @@ pub async fn install(
     let (row, _) = installed(s, &package.ext_id)
         .await?
         .ok_or(ApiError::NotFound)?;
+    // An app with its own server gets the secret that signs calls to it, sealed with the instance's
+    // key and bound to this installation. An update keeps the secret it has.
+    if manifest.runtime.kind == RuntimeType::Http {
+        let key = s.config.encryption_key.as_ref().ok_or_else(|| {
+            ApiError::BadRequest(
+                "apps with their own server need WORK_ENCRYPTION_KEY to be set".into(),
+            )
+        })?;
+        sqlx::query(
+            "UPDATE extension_installations SET secret_enc = $2 WHERE id = $1 AND secret_enc IS NULL",
+        )
+        .bind(row.id)
+        .bind(runtime::seal_secret(key, row.id, &runtime::new_secret()))
+        .execute(&s.db)
+        .await?;
+    }
     Ok((row, package, previous_version))
 }
 

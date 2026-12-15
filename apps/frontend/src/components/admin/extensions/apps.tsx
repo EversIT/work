@@ -2,7 +2,13 @@
 
 import { Button, Chip, Label, Switch, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronRight, Puzzle, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Puzzle,
+  Settings,
+  Trash2,
+} from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -20,6 +26,7 @@ import { formatDate } from '../../../lib/format';
 import { routes } from '../../../lib/routes';
 import { confirmAction } from '../../ui/confirm-bar';
 import { Panel } from '../../ui/settings';
+import { AppSettings } from './app-settings';
 import { ScopeList } from './scope-list';
 
 const STATUS_COLOR = {
@@ -67,6 +74,7 @@ function AppRow({ app }: { app: AppOut }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [configuring, setConfiguring] = useState(false);
   const revoked = app.status === 'revoked';
 
   const changed = async () => {
@@ -157,6 +165,18 @@ function AppRow({ app }: { app: AppOut }) {
             <Label>{t('apps.enabled')}</Label>
           </Switch.Content>
         </Switch>
+        {app.runtime === 'http' && (
+          <Button
+            size="sm"
+            variant="secondary"
+            isDisabled={busy}
+            onPress={() => setConfiguring(true)}
+            data-testid={`app-settings-${app.ext_id}`}
+          >
+            <Settings size={14} />
+            {t('apps.settings')}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="danger-soft"
@@ -168,6 +188,9 @@ function AppRow({ app }: { app: AppOut }) {
           {t('apps.remove')}
         </Button>
       </div>
+      {configuring && (
+        <AppSettings app={app} onClose={() => setConfiguring(false)} />
+      )}
       {revoked && (
         <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-foreground">
           {t('apps.revoked')}

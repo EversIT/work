@@ -154,6 +154,8 @@ pub struct ContributionOut {
     pub version: String,
     /// What the administrator granted, so a host can offer the app only what it may use.
     pub scopes: Vec<String>,
+    /// `ui`, `http` or `wasm`: whether the app has a server work can ask (`app.call`).
+    pub runtime: String,
     pub pages: Vec<AppPageOut>,
     /// Issue actions that open a page of the app in a dialog.
     pub actions: Vec<AppActionOut>,
@@ -232,6 +234,7 @@ async fn contributions(
             name: i.manifest.name.clone(),
             version: i.manifest.version.clone(),
             scopes: i.scopes,
+            runtime: format!("{:?}", i.manifest.runtime.kind).to_lowercase(),
             pages,
             actions,
         });

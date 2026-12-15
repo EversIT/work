@@ -141,3 +141,24 @@ export function apiRequestHandler(id: string, call: ApiCall): Handlers {
       }),
   };
 }
+
+/**
+ * `app.call` of the bridge: work asks the app's own server, signed, on behalf of the person. What
+ * the server answers, error statuses included, comes back as `{status, body}`.
+ */
+export function appCallHandler(id: string, call: ApiCall): Handlers {
+  return {
+    'app.call': (p) =>
+      run(async () => {
+        const r = (
+          await call(id, {
+            method: p.method,
+            path: p.path,
+            query: Object.keys(p.query).length > 0 ? p.query : undefined,
+            body: p.body,
+          })
+        ).data as { status: number; body: unknown };
+        return { status: r.status, body: r.body };
+      }),
+  };
+}

@@ -13,6 +13,7 @@ pub mod card_types;
 pub mod cards;
 pub mod checklists;
 pub mod extension_pages;
+pub mod extension_runtime;
 pub mod extensions;
 pub mod files;
 pub mod home;

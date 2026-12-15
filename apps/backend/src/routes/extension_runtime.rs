@@ -1,0 +1,456 @@
+//! Apps that run their own server: the administrator's settings for one, connecting it (the
+//! `installed` call hands it the secret that signs everything work sends it), and `app.call`, the
+//! bridge's way for a page to ask its own server something as the signed-in person.
+
+use std::collections::BTreeMap;
+
+use axum::{
+    extract::{Path, State},
+    Json,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use utoipa::ToSchema;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use uuid::Uuid;
+
+use super::{
+    admin::{audit, require_admin},
+    OkOut,
+};
+use crate::{
+    error::{ApiError, ApiResult},
+    security::{auth::AuthUser, ssrf},
+    services::extensions::{
+        manifest::{Manifest, RuntimeType, Setting},
+        runtime,
+    },
+    state::AppState,
+};
+
+pub fn router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(routes!(get_settings, put_settings))
+        .routes(routes!(connect_app))
+        .routes(routes!(app_call))
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: Uuid,
+    ext_id: String,
+    status: String,
+    manifest: Value,
+    granted_scopes: Value,
+    secret_enc: Option<Vec<u8>>,
+    settings: Value,
+    settings_enc: Option<Vec<u8>>,
+    allow_private: bool,
+    connected: bool,
+}
+
+const ROW: &str = "SELECT i.id, i.ext_id, i.status, p.manifest, i.granted_scopes, i.secret_enc, i.settings, i.settings_enc,
+    i.allow_private, i.connected_at IS NOT NULL AS connected
+    FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id WHERE i.id = $1";
+
+struct App {
+    row: Row,
+    manifest: Manifest,
+}
+
+async fn load(s: &AppState, id: Uuid) -> ApiResult<App> {
+    let row: Row = sqlx::query_as(ROW)
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let manifest = Manifest::parse(
+        &serde_json::to_vec(&row.manifest).map_err(|e| ApiError::Internal(Box::new(e)))?,
+    )
+    .map_err(|e| ApiError::Internal(Box::new(e)))?;
+    Ok(App { row, manifest })
+}
+
+fn key(s: &AppState) -> ApiResult<&[u8; 32]> {
+    s.config.encryption_key.as_ref().ok_or_else(|| {
+        ApiError::BadRequest("apps with their own server need WORK_ENCRYPTION_KEY".into())
+    })
+}
+
+impl App {
+    fn http(&self) -> ApiResult<()> {
+        if self.manifest.runtime.kind == RuntimeType::Http {
+            Ok(())
+        } else {
+            Err(ApiError::NotFound)
+        }
+    }
+
+    /// Plain and secret values together, for building a request. Never sent to a browser.
+    fn values(&self, s: &AppState) -> ApiResult<BTreeMap<String, Value>> {
+        let mut all: BTreeMap<String, Value> =
+            serde_json::from_value(self.row.settings.clone()).unwrap_or_default();
+        if let Some(sealed) = &self.row.settings_enc {
+            all.extend(runtime::open_settings(key(s)?, self.row.id, sealed));
+        }
+        Ok(all)
+    }
+
+    fn secret(&self, s: &AppState) -> ApiResult<String> {
+        let sealed = self.row.secret_enc.as_deref().ok_or(ApiError::NotFound)?;
+        runtime::open_secret(key(s)?, self.row.id, sealed)
+            .ok_or_else(|| ApiError::Internal(Box::new(std::io::Error::other("secret"))))
+    }
+
+    fn setting(&self, k: &str) -> Option<&Setting> {
+        self.manifest.settings.iter().flatten().find(|x| x.key == k)
+    }
+
+    /// The setting the server's address comes from, if it is a reference.
+    fn address_key(&self) -> Option<String> {
+        self.manifest
+            .runtime
+            .http
+            .as_ref()?
+            .base_url
+            .strip_prefix("{{settings.")?
+            .strip_suffix("}}")
+            .map(str::to_owned)
+    }
+}
+
+// ---- settings --------------------------------------------------------------------------------------
+
+#[derive(Serialize, ToSchema)]
+pub struct AppSettingFieldOut {
+    pub key: String,
+    #[schema(value_type = Object)]
+    pub label: Value,
+    #[schema(value_type = Object)]
+    pub help: Value,
+    /// `string`, `number`, `boolean`, `url` or `select`
+    pub r#type: String,
+    pub required: bool,
+    pub secret: bool,
+    pub options: Vec<String>,
+    /// The value; a secret is never returned, only whether it is set.
+    #[schema(value_type = Object)]
+    pub value: Value,
+    pub is_set: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AppSettingsOut {
+    pub fields: Vec<AppSettingFieldOut>,
+    /// The administrator agreed to a server on an internal address.
+    pub allow_private: bool,
+    /// The `installed` call reached the app: it has its secret.
+    pub connected: bool,
+    /// The app declares an `installed` call, so it can be connected.
+    pub can_connect: bool,
+}
+
+#[utoipa::path(get, operation_id = "getAppSettings", path = "/admin/extensions/apps/{id}/settings", tag = "extensions",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = AppSettingsOut), (status = 404)), security(("bearer" = [])))]
+async fn get_settings(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<AppSettingsOut>> {
+    require_admin(&s, &user).await?;
+    let app = load(&s, id).await?;
+    app.http()?;
+    let values = app.values(&s)?;
+    let fields = app
+        .manifest
+        .settings
+        .iter()
+        .flatten()
+        .map(|f| {
+            let secret = f.secret.unwrap_or(false);
+            let v = values.get(&f.key);
+            AppSettingFieldOut {
+                key: f.key.clone(),
+                label: serde_json::to_value(&f.label).unwrap_or(Value::Null),
+                help: serde_json::to_value(&f.help).unwrap_or(Value::Null),
+                r#type: f.kind.clone(),
+                required: f.required.unwrap_or(false),
+                secret,
+                options: f.options.clone().unwrap_or_default(),
+                value: if secret {
+                    Value::Null
+                } else {
+                    v.cloned()
+                        .or_else(|| f.default.clone())
+                        .unwrap_or(Value::Null)
+                },
+                is_set: v.is_some(),
+            }
+        })
+        .collect();
+    Ok(Json(AppSettingsOut {
+        fields,
+        allow_private: app.row.allow_private,
+        connected: app.row.connected,
+        can_connect: runtime::lifecycle_path(&app.manifest, "installed").is_some(),
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AppSettingsIn {
+    /// Only the keys that change. `null` removes a value; a key that is left out stays as it is.
+    #[schema(value_type = Object)]
+    pub values: BTreeMap<String, Value>,
+    /// Agree (or not) to a server on an internal address. This lets work reach the internal network
+    /// on behalf of this app.
+    pub allow_private: Option<bool>,
+}
+
+fn check_value(s: &AppState, f: &Setting, v: &Value) -> ApiResult<()> {
+    let bad = || ApiError::BadRequest(format!("invalid: the value of `{}`", f.key));
+    match f.kind.as_str() {
+        "string" => match v.as_str() {
+            Some(t) if t.len() <= 2000 => Ok(()),
+            _ => Err(bad()),
+        },
+        "url" => match v.as_str() {
+            Some(t) => ssrf::validate_url(t, s.config.extensions_allow_http)
+                .map(|_| ())
+                .map_err(|_| bad()),
+            None => Err(bad()),
+        },
+        "number" => v.is_number().then_some(()).ok_or_else(bad),
+        "boolean" => v.is_boolean().then_some(()).ok_or_else(bad),
+        "select" => match v.as_str() {
+            Some(t) if f.options.iter().flatten().any(|o| o == t) => Ok(()),
+            _ => Err(bad()),
+        },
+        _ => Err(bad()),
+    }
+}
+
+#[utoipa::path(put, operation_id = "putAppSettings", path = "/admin/extensions/apps/{id}/settings", tag = "extensions",
+    params(("id" = Uuid, Path)), request_body = AppSettingsIn,
+    responses((status = 200, body = OkOut), (status = 400), (status = 404)), security(("bearer" = [])))]
+async fn put_settings(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<AppSettingsIn>,
+) -> ApiResult<Json<OkOut>> {
+    require_admin(&s, &user).await?;
+    user.require_session()?;
+    let app = load(&s, id).await?;
+    app.http()?;
+    let enc = key(&s)?;
+    let mut plain: BTreeMap<String, Value> =
+        serde_json::from_value(app.row.settings.clone()).unwrap_or_default();
+    let mut secret: BTreeMap<String, Value> = app
+        .row
+        .settings_enc
+        .as_deref()
+        .map(|d| runtime::open_settings(enc, id, d))
+        .unwrap_or_default();
+    for (k, v) in &b.values {
+        let f = app
+            .setting(k)
+            .ok_or_else(|| ApiError::BadRequest(format!("invalid: no setting `{k}`")))?;
+        let target = if f.secret.unwrap_or(false) {
+            &mut secret
+        } else {
+            &mut plain
+        };
+        if v.is_null() {
+            target.remove(k);
+        } else {
+            check_value(&s, f, v)?;
+            target.insert(k.clone(), v.clone());
+        }
+    }
+    // A server at another address has not been told the secret: connect again.
+    let moved = app.address_key().is_some_and(|k| b.values.contains_key(&k));
+    sqlx::query(
+        "UPDATE extension_installations SET settings = $2, settings_enc = $3,
+             allow_private = COALESCE($4, allow_private),
+             connected_at = CASE WHEN $5 OR ($4 IS NOT NULL AND $4 <> allow_private) THEN NULL ELSE connected_at END,
+             updated_at = now() WHERE id = $1",
+    )
+    .bind(id)
+    .bind(json!(plain))
+    .bind(runtime::seal_settings(enc, id, &secret))
+    .bind(b.allow_private)
+    .bind(moved)
+    .execute(&s.db)
+    .await?;
+    // The keys and the choice are written down, never the values.
+    audit(
+        &s,
+        user.id,
+        "extension.settings",
+        Some(app.row.ext_id),
+        json!({"keys": b.values.keys().collect::<Vec<_>>(), "allowPrivate": b.allow_private}),
+    )
+    .await?;
+    Ok(Json(OkOut { ok: true }))
+}
+
+// ---- connecting ------------------------------------------------------------------------------------
+
+/// Calls the app's `installed` endpoint and hands it the secret. From then on work calls the app.
+#[utoipa::path(post, operation_id = "connectApp", path = "/admin/extensions/apps/{id}/connect", tag = "extensions",
+    params(("id" = Uuid, Path)),
+    responses((status = 200, body = OkOut), (status = 400), (status = 404)), security(("bearer" = [])))]
+async fn connect_app(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<OkOut>> {
+    require_admin(&s, &user).await?;
+    user.require_session()?;
+    let app = load(&s, id).await?;
+    app.http()?;
+    let path = runtime::lifecycle_path(&app.manifest, "installed")
+        .ok_or_else(|| ApiError::BadRequest("this app has no installed call".into()))?;
+    for f in app.manifest.settings.iter().flatten() {
+        if f.required.unwrap_or(false) && !app.values(&s)?.contains_key(&f.key) {
+            return Err(ApiError::BadRequest(format!(
+                "invalid: `{}` is not set",
+                f.key
+            )));
+        }
+    }
+    let url = runtime::target(&app.manifest, &app.values(&s)?, path, false)
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let secret = app.secret(&s)?;
+    let body = serde_json::to_vec(&json!({
+        "event": "installed",
+        "installation": id,
+        "app": app.row.ext_id,
+        "version": app.manifest.version,
+        "secret": secret,
+        "workUrl": s.config.frontend_url,
+    }))
+    .map_err(|e| ApiError::Internal(Box::new(e)))?;
+    let answer = runtime::post(&s, id, &secret, &url, body, app.row.allow_private)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    if !(200..300).contains(&answer.status) {
+        return Err(ApiError::BadRequest(format!(
+            "the app answered {} to the installed call",
+            answer.status
+        )));
+    }
+    sqlx::query("UPDATE extension_installations SET connected_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    audit(
+        &s,
+        user.id,
+        "extension.connect",
+        Some(app.row.ext_id),
+        json!({}),
+    )
+    .await?;
+    Ok(Json(OkOut { ok: true }))
+}
+
+// ---- app.call ----------------------------------------------------------------------------------------
+
+#[derive(Deserialize, ToSchema)]
+pub struct AppCallIn {
+    /// `GET`, `POST`, `PUT`, `PATCH` or `DELETE`: what the app's server is asked to do.
+    pub method: String,
+    /// Under the app's page prefix, for example `/report`.
+    pub path: String,
+    #[schema(value_type = Option<Object>)]
+    pub query: Option<BTreeMap<String, Value>>,
+    #[schema(value_type = Option<Object>)]
+    pub body: Option<Value>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AppCallOut {
+    /// What the app's server answered.
+    pub status: u16,
+    #[schema(value_type = Object)]
+    pub body: Value,
+}
+
+/// Asks the app's own server something on behalf of the signed-in person. work sends one signed POST
+/// to the server: the method, query and body of the call and the person are inside the signed body,
+/// so the server can trust who is asking. The server's answer is passed back, at most 1 MiB.
+#[utoipa::path(post, operation_id = "appCall", path = "/apps/{id}/call", tag = "extensions",
+    params(("id" = Uuid, Path)), request_body = AppCallIn,
+    responses((status = 200, body = AppCallOut), (status = 400), (status = 404), (status = 429), (status = 502)),
+    security(("bearer" = [])))]
+async fn app_call(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(input): Json<AppCallIn>,
+) -> ApiResult<Json<AppCallOut>> {
+    user.require_session()?;
+    let app = load(&s, id).await?;
+    if app.row.status != "enabled" {
+        return Err(ApiError::NotFound);
+    }
+    app.http()?;
+    if !app.row.connected {
+        return Err(ApiError::NotFound);
+    }
+    if !s.api_limiter.check(&format!("app-call:{}", user.id)).await {
+        return Err(ApiError::TooManyRequests);
+    }
+    let method = input.method.to_ascii_uppercase();
+    if !matches!(method.as_str(), "GET" | "POST" | "PUT" | "PATCH" | "DELETE") {
+        return Err(ApiError::BadRequest("invalid: the method".into()));
+    }
+    if !runtime::valid_call_path(&input.path) {
+        return Err(ApiError::BadRequest(
+            "invalid: the path is not allowed".into(),
+        ));
+    }
+    let url = runtime::target(&app.manifest, &app.values(&s)?, &input.path, true)
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    // What the server learns about the person depends on what it was granted.
+    let me: (String, String, String) =
+        sqlx::query_as("SELECT email::text, first_name, last_name FROM users WHERE id = $1")
+            .bind(user.id)
+            .fetch_one(&s.db)
+            .await?;
+    let mut who = json!({"id": user.id, "displayName": format!("{} {}", me.1, me.2).trim()});
+    let scopes: Vec<String> =
+        serde_json::from_value(app.row.granted_scopes.clone()).unwrap_or_default();
+    if scopes.iter().any(|g| g == "read:user") {
+        who["email"] = json!(me.0);
+    }
+    let envelope = json!({
+        "event": "call",
+        "method": method,
+        "query": input.query.unwrap_or_default(),
+        "body": input.body,
+        "user": who,
+    });
+    let answer = runtime::post(
+        &s,
+        id,
+        &app.secret(&s)?,
+        &url,
+        serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?,
+        app.row.allow_private,
+    )
+    .await
+    .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let body = if answer.body.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&answer.body)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&answer.body).into_owned()))
+    };
+    Ok(Json(AppCallOut {
+        status: answer.status,
+        body,
+    }))
+}

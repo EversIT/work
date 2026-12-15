@@ -9,6 +9,7 @@ import {
   createAppPageAddress,
   deleteAppStorage,
   appApiRequest,
+  appCall,
   getAppStorage,
   listAppStorage,
   setAppStorage,
@@ -16,6 +17,7 @@ import {
 import type { ContributionOut } from '../../api/generated/model';
 import {
   apiRequestHandler,
+  appCallHandler,
   storageHandlers,
 } from '../../lib/bridge/storage-handlers';
 import type { HostContext } from '../../lib/bridge/host';
@@ -92,8 +94,14 @@ export function AppPanel({
       ...apiRequestHandler(app.installation_id, (id, input) =>
         appApiRequest(id, input as never),
       ),
+      // Only an app that runs its own server has something to call.
+      ...(app.runtime === 'http'
+        ? appCallHandler(app.installation_id, (id, input) =>
+            appCall(id, input as never),
+          )
+        : {}),
     }),
-    [app.installation_id],
+    [app.installation_id, app.runtime],
   );
 
   const src = address.data?.src;
