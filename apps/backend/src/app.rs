@@ -76,7 +76,10 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(services::integrations::router())
         .merge(identity::oauth::router())
         .split_for_parts();
-    (router, with_response_descriptions(spec))
+    let mut spec = with_response_descriptions(spec);
+    // What apps may call is decided by one table; the description shows it.
+    services::extensions::api_scopes::annotate(&mut spec);
+    (router, spec)
 }
 
 /// OpenAPI requires a description on every response; utoipa leaves it out when the route gives
@@ -138,6 +141,9 @@ pub fn app(state: AppState) -> Router {
     };
     let (api_routes, spec) = api(state.config.max_upload_bytes);
     let spec = Arc::new(spec);
+    // The calls apps make for a person run through the API's routes, without the layers around them
+    // (compression, headers): they need the answer as it is.
+    let _ = state.api_router.set(api_routes.clone());
 
     // Same-origin through the proxy, so there is deliberately no CORS layer:
     // browsers from other origins get no cross-origin access.

@@ -8,12 +8,16 @@ import { useMemo, useSyncExternalStore } from 'react';
 import {
   createAppPageAddress,
   deleteAppStorage,
+  appApiRequest,
   getAppStorage,
   listAppStorage,
   setAppStorage,
 } from '../../api/generated/extensions/extensions';
 import type { ContributionOut } from '../../api/generated/model';
-import { storageHandlers } from '../../lib/bridge/storage-handlers';
+import {
+  apiRequestHandler,
+  storageHandlers,
+} from '../../lib/bridge/storage-handlers';
 import type { HostContext } from '../../lib/bridge/host';
 import { body } from '../../lib/api';
 import { useCurrentUser } from '../../lib/hooks';
@@ -77,13 +81,17 @@ export function AppPanel({
     refetchOnWindowFocus: false,
   });
   const handlers = useMemo(
-    () =>
-      storageHandlers(app.installation_id, {
+    () => ({
+      ...storageHandlers(app.installation_id, {
         get: (id, input) => getAppStorage(id, input as never),
         set: (id, input) => setAppStorage(id, input as never),
         remove: (id, input) => deleteAppStorage(id, input as never),
         list: (id, input) => listAppStorage(id, input as never),
       }),
+      ...apiRequestHandler(app.installation_id, (id, input) =>
+        appApiRequest(id, input as never),
+      ),
+    }),
     [app.installation_id],
   );
 
