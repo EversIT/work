@@ -203,6 +203,7 @@ export function extensionRoutes(on: On) {
         description: i.release.summary,
         version: i.version,
         runtime: i.release.runtime,
+        has_settings: i.release.runtime === 'http',
         status: i.enabled ? 'enabled' : 'disabled',
         scopes: scopesOut(i.release),
         egress: i.release.egress,

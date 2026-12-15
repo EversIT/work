@@ -86,11 +86,25 @@ async fn load(s: &AppState, id: Uuid) -> ApiResult<App> {
 
 fn key(s: &AppState) -> ApiResult<&[u8; 32]> {
     s.config.encryption_key.as_ref().ok_or_else(|| {
-        ApiError::BadRequest("apps with their own server need WORK_ENCRYPTION_KEY".into())
+        ApiError::BadRequest(
+            "apps with their own server or with secret settings need WORK_ENCRYPTION_KEY".into(),
+        )
     })
 }
 
 impl App {
+    /// Settings belong to apps with their own server and to apps that run in the instance.
+    fn has_settings(&self) -> ApiResult<()> {
+        if matches!(
+            self.manifest.runtime.kind,
+            RuntimeType::Http | RuntimeType::Wasm
+        ) {
+            Ok(())
+        } else {
+            Err(ApiError::NotFound)
+        }
+    }
+
     fn http(&self) -> ApiResult<()> {
         if self.manifest.runtime.kind == RuntimeType::Http {
             Ok(())
@@ -173,7 +187,7 @@ async fn get_settings(
 ) -> ApiResult<Json<AppSettingsOut>> {
     require_admin(&s, &user).await?;
     let app = load(&s, id).await?;
-    app.http()?;
+    app.has_settings()?;
     let values = app.values(&s)?;
     let fields = app
         .manifest
@@ -255,21 +269,29 @@ async fn put_settings(
     require_admin(&s, &user).await?;
     user.require_session()?;
     let app = load(&s, id).await?;
-    app.http()?;
-    let enc = key(&s)?;
+    app.has_settings()?;
+    if b.allow_private.is_some() && app.http().is_err() {
+        return Err(ApiError::BadRequest(
+            "invalid: only an app with its own server can be allowed internal addresses".into(),
+        ));
+    }
+    let enc = s.config.encryption_key.as_ref();
     let mut plain: BTreeMap<String, Value> =
         serde_json::from_value(app.row.settings.clone()).unwrap_or_default();
     let mut secret: BTreeMap<String, Value> = app
         .row
         .settings_enc
         .as_deref()
-        .map(|d| runtime::open_settings(enc, id, d))
+        .zip(enc)
+        .map(|(d, k)| runtime::open_settings(k, id, d))
         .unwrap_or_default();
     for (k, v) in &b.values {
         let f = app
             .setting(k)
             .ok_or_else(|| ApiError::BadRequest(format!("invalid: no setting `{k}`")))?;
         let target = if f.secret.unwrap_or(false) {
+            // Only with the key can a secret be kept; refuse before anything is written.
+            key(&s)?;
             &mut secret
         } else {
             &mut plain
@@ -291,7 +313,10 @@ async fn put_settings(
     )
     .bind(id)
     .bind(json!(plain))
-    .bind(runtime::seal_settings(enc, id, &secret))
+    .bind(match (enc, secret.is_empty()) {
+        (Some(k), false) => Some(runtime::seal_settings(k, id, &secret)),
+        _ => None,
+    })
     .bind(b.allow_private)
     .bind(moved)
     .execute(&s.db)

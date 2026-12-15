@@ -625,9 +625,18 @@ pub async fn install(
         )));
     }
 
-    if manifest.runtime.kind == RuntimeType::Http && s.config.encryption_key.is_none() {
+    // Secrets are kept sealed with the instance's key, and so is the secret that signs calls to a server.
+    let has_secret = manifest
+        .settings
+        .iter()
+        .flatten()
+        .any(|f| f.secret.unwrap_or(false));
+    if (manifest.runtime.kind == RuntimeType::Http || has_secret)
+        && s.config.encryption_key.is_none()
+    {
         return Err(ApiError::BadRequest(
-            "apps with their own server need WORK_ENCRYPTION_KEY to be set".into(),
+            "apps with their own server or with secret settings need WORK_ENCRYPTION_KEY to be set"
+                .into(),
         ));
     }
 

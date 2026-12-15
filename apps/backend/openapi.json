@@ -19256,6 +19256,7 @@
           "status",
           "source",
           "runtime",
+          "has_settings",
           "scopes",
           "egress",
           "installed_at"
@@ -19272,6 +19273,10 @@
           },
           "ext_id": {
             "type": "string"
+          },
+          "has_settings": {
+            "type": "boolean",
+            "description": "The app declares settings an administrator can fill in (secrets among them)."
           },
           "id": {
             "type": "string",

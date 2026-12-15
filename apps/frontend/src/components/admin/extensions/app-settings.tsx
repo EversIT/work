@@ -17,8 +17,9 @@ import { FormDialog } from '../../ui/form-dialog';
 import { TextInput } from '../../ui/inputs';
 
 /**
- * The settings of an app that runs its own server: where it is, its secrets (never shown again), and
- * whether work may reach it on an internal address. "Connect" tells the app its signing secret.
+ * The settings of an app: for one with its own server where it is, its secrets (never shown again), and
+ * whether work may reach it on an internal address ("Connect" tells the app its signing secret); for an
+ * app that runs in the instance only its values and secrets.
  */
 export function AppSettings({
   app,
@@ -37,6 +38,7 @@ export function AppSettings({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!settings) return null;
+  const server = app.runtime === 'http';
   const agreed = allowPrivate ?? settings.allow_private;
   const refresh = () =>
     qc.invalidateQueries({ queryKey: getGetAppSettingsQueryKey(app.id) });
@@ -53,7 +55,7 @@ export function AppSettings({
     }
     await putAppSettings(app.id, {
       values,
-      allow_private: allowPrivate ?? undefined,
+      allow_private: server ? (allowPrivate ?? undefined) : undefined,
     });
     setEdits({});
     setAllowPrivate(null);
@@ -103,48 +105,53 @@ export function AppSettings({
             )}
           </div>
         ))}
-        <Switch
-          className="flex flex-row items-start gap-2"
-          isSelected={agreed}
-          onChange={setAllowPrivate}
-          data-testid="app-allow-private"
-        >
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
-          <Switch.Content>
-            <Label>{t('allowPrivate')}</Label>
-            <p className="text-xs text-muted">{t('allowPrivateHelp')}</p>
-          </Switch.Content>
-        </Switch>
-        <div className="flex flex-wrap items-center gap-3 border-t border-separator pt-3">
-          <Chip
-            size="sm"
-            variant="soft"
-            color={settings.connected ? 'success' : 'default'}
-            data-testid="app-connected"
+        {/* Internal addresses and connecting are about the server of an app; a module has none. */}
+        {server && (
+          <Switch
+            className="flex flex-row items-start gap-2"
+            isSelected={agreed}
+            onChange={setAllowPrivate}
+            data-testid="app-allow-private"
           >
-            <Chip.Label>
-              {settings.connected ? t('connected') : t('notConnected')}
-            </Chip.Label>
-          </Chip>
-          <Button
-            size="sm"
-            variant="secondary"
-            isDisabled={busy || !settings.can_connect}
-            onPress={() =>
-              void run(async () => {
-                await save();
-                await connectApp(app.id);
-                await refresh();
-              }, t('connectedToast'))
-            }
-            data-testid="app-connect"
-          >
-            {t('connect')}
-          </Button>
-          <p className="basis-full text-xs text-muted">{t('connectHelp')}</p>
-        </div>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
+            <Switch.Content>
+              <Label>{t('allowPrivate')}</Label>
+              <p className="text-xs text-muted">{t('allowPrivateHelp')}</p>
+            </Switch.Content>
+          </Switch>
+        )}
+        {server && (
+          <div className="flex flex-wrap items-center gap-3 border-t border-separator pt-3">
+            <Chip
+              size="sm"
+              variant="soft"
+              color={settings.connected ? 'success' : 'default'}
+              data-testid="app-connected"
+            >
+              <Chip.Label>
+                {settings.connected ? t('connected') : t('notConnected')}
+              </Chip.Label>
+            </Chip>
+            <Button
+              size="sm"
+              variant="secondary"
+              isDisabled={busy || !settings.can_connect}
+              onPress={() =>
+                void run(async () => {
+                  await save();
+                  await connectApp(app.id);
+                  await refresh();
+                }, t('connectedToast'))
+              }
+              data-testid="app-connect"
+            >
+              {t('connect')}
+            </Button>
+            <p className="basis-full text-xs text-muted">{t('connectHelp')}</p>
+          </div>
+        )}
       </div>
     </FormDialog>
   );

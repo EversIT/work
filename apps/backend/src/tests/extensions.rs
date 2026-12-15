@@ -2951,3 +2951,212 @@ async fn what_a_module_sends_out_is_written_down_with_the_host_and_not_the_path(
     let me = c.ok("GET", "/me", &t, None).await;
     assert_eq!(actor.to_string(), me["id"].as_str().unwrap());
 }
+
+// ---- settings of apps that run in the instance ------------------------------------------------------
+
+fn wasm_settings() -> Value {
+    json!([
+        {"key": "region", "label": "Region", "type": "string"},
+        {"key": "apikey", "label": "API key", "type": "string", "secret": true}
+    ])
+}
+
+/// Prepares an echo module with the given `settings` in its manifest.
+async fn prepare_wasm_with(c: &Client, t: &str, ext: &str, settings: Value) -> (StatusCode, Value) {
+    use crate::services::extensions::wasm::test_modules::echo;
+    let mut m = wasm_manifest(ext, json!({}));
+    m["settings"] = settings;
+    let bytes = package_with(&m, |b| add(b, "./app.wasm", &echo()));
+    prepare_package(c, t, ext, bytes).await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_with_secret_settings_needs_the_encryption_key(db: PgPool) {
+    // Without the key a secret cannot be kept: refused before anything is written.
+    let c = Client::new(db.clone());
+    let t = admin(&c).await;
+    let (st, p) = prepare_wasm_with(&c, &t, "com.example.keyless", wasm_settings()).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, r) = install(&c, &t, &p).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{r}");
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM extension_installations")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+    // Settings that are not secret need no key.
+    let plain = json!([{"key": "region", "label": "Region", "type": "string"}]);
+    let (_, p) = prepare_wasm_with(&c, &t, "com.example.plain", plain).await;
+    let (st, app) = install(&c, &t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap();
+    let path = format!("/admin/extensions/apps/{id}/settings");
+    c.ok("PUT", &path, &t, Some(json!({"values": {"region": "eu"}})))
+        .await;
+    let got = c.ok("GET", &path, &t, None).await;
+    assert_eq!(got["fields"][0]["value"], "eu");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_app_keeps_its_settings_and_its_secrets_are_write_only(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (member, _, _) = c.register("member@example.test").await;
+    let (_, p) = prepare_wasm_with(&c, &t, "com.example.keeper", wasm_settings()).await;
+    let (st, app) = install(&c, &t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    assert_eq!(app["has_settings"], true);
+    let path = format!("/admin/extensions/apps/{id}/settings");
+
+    // Settings are the administrator's.
+    assert_eq!(
+        c.api("GET", &path, &member, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        c.api(
+            "PUT",
+            &path,
+            &member,
+            Some(json!({"values": {"region": "x"}}))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    let secret = "sk-test-not-a-real-key-0001";
+    c.ok(
+        "PUT",
+        &path,
+        &t,
+        Some(json!({"values": {"region": "eu", "apikey": secret}})),
+    )
+    .await;
+    let got = c.ok("GET", &path, &t, None).await;
+    let field = |k: &str| {
+        got["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["key"] == k)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(field("region")["value"], "eu");
+    // A secret is never given back, only whether it is set.
+    assert!(field("apikey")["value"].is_null());
+    assert_eq!(field("apikey")["is_set"], true);
+    assert!(!got.to_string().contains(secret));
+
+    // Not in the audit log either: keys only. And not in the database in the clear.
+    let detail: Value = sqlx::query_scalar(
+        "SELECT detail FROM admin_audit WHERE action = 'extension.settings' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert!(!detail.to_string().contains(secret), "{detail}");
+    let (plain, sealed): (Value, Option<Vec<u8>>) = sqlx::query_as(
+        "SELECT settings, settings_enc FROM extension_installations WHERE id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert!(!plain.to_string().contains(secret));
+    let sealed = sealed.expect("the secret is kept sealed");
+    assert!(!sealed.windows(secret.len()).any(|w| w == secret.as_bytes()));
+
+    // What an app with a server can be agreed to does not apply to a module.
+    let (st, _) = c
+        .api(
+            "PUT",
+            &path,
+            &t,
+            Some(json!({"values": {}, "allow_private": true})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    // A module has no server to connect to.
+    assert_eq!(
+        c.api(
+            "POST",
+            &format!("/admin/extensions/apps/{id}/connect"),
+            &t,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    // An app of neither kind has no settings.
+    let (st, ui) = install_manifest(
+        &c,
+        &t,
+        "com.example.plainui",
+        manifest("com.example.plainui", "1.0.0"),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{ui}");
+    assert_eq!(ui["has_settings"], false);
+    assert_eq!(
+        c.api(
+            "GET",
+            &format!(
+                "/admin/extensions/apps/{}/settings",
+                ui["id"].as_str().unwrap()
+            ),
+            &t,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Uninstalling takes them with it; a new installation starts empty.
+    c.ok("DELETE", &format!("/admin/extensions/apps/{id}"), &t, None)
+        .await;
+    let (st, again) = install(&c, &t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{again}");
+    let got = c
+        .ok(
+            "GET",
+            &format!(
+                "/admin/extensions/apps/{}/settings",
+                again["id"].as_str().unwrap()
+            ),
+            &t,
+            None,
+        )
+        .await;
+    assert!(got["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|f| f["is_set"] == false));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_secret_setting_must_be_text_an_administrator_fills_in(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    for (what, settings) in [
+        (
+            "a number",
+            json!([{"key": "n", "label": "N", "type": "number", "secret": true}]),
+        ),
+        (
+            "a default",
+            json!([{"key": "k", "label": "K", "type": "string", "secret": true, "default": "hunter2"}]),
+        ),
+    ] {
+        let (st, out) = prepare_wasm_with(&c, &t, "com.example.badsecret", settings).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{what}: {out}");
+    }
+}
