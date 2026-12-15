@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Label, Switch } from '@heroui/react';
+import { Button, Checkbox, Label, Switch } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import {
@@ -16,6 +16,19 @@ import {
 import { body } from '../../lib/api';
 import { SimpleSelect } from '../ui/inputs';
 import { Panel } from '../ui/settings';
+
+/** Kinds of notification that can come by e-mail; mentions and assignments are on by default. */
+const EMAIL_KINDS = [
+  'mention',
+  'assigned',
+  'unassigned',
+  'comment',
+  'stage_updated',
+  'automation',
+  'subscription',
+  'system_announcement',
+] as const;
+const DEFAULT_EMAIL_KINDS: string[] = ['mention', 'assigned'];
 
 /** How you hear about changes: in the app, by e-mail and, if connected, in Slack. */
 export function AccountNotifications() {
@@ -48,6 +61,9 @@ function NotificationSettings() {
     });
     await qc.invalidateQueries();
   };
+  const configured = (get('email')?.config as { kinds?: string[] } | undefined)
+    ?.kinds;
+  const chosen = configured ?? DEFAULT_EMAIL_KINDS;
   return (
     <Panel>
       <Panel.Header>
@@ -70,6 +86,35 @@ function NotificationSettings() {
             </Switch.Content>
           </Switch>
         ))}
+        {get('email')?.enabled && (
+          <fieldset
+            className="flex flex-col gap-2 border-t border-border pt-3"
+            data-testid="email-kinds"
+          >
+            <legend className="text-sm font-medium">{t('emailKinds')}</legend>
+            <p className="text-xs text-muted">{t('emailKindsHelp')}</p>
+            {EMAIL_KINDS.map((k) => (
+              <Checkbox
+                key={k}
+                isSelected={chosen.includes(k)}
+                onChange={(on) =>
+                  set('email', true, {
+                    ...(get('email')?.config as object),
+                    kinds: on ? [...chosen, k] : chosen.filter((x) => x !== k),
+                  })
+                }
+                data-testid={`email-kind-${k}`}
+              >
+                <Checkbox.Control>
+                  <Checkbox.Indicator />
+                </Checkbox.Control>
+                <Checkbox.Content>
+                  <Label>{t(`kind.${k}`)}</Label>
+                </Checkbox.Content>
+              </Checkbox>
+            ))}
+          </fieldset>
+        )}
       </Panel.Content>
     </Panel>
   );

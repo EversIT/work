@@ -33,6 +33,42 @@ async fn channel_enabled(
     Ok(row.map(|r| r.0).unwrap_or(default))
 }
 
+/// The kinds of notification that are also sent by e-mail unless the person chose otherwise.
+pub const DEFAULT_EMAIL_KINDS: &[&str] = &["mention", "assigned"];
+
+/// Every kind a person can choose for e-mail.
+pub const EMAIL_KINDS: &[&str] = &[
+    "mention",
+    "assigned",
+    "unassigned",
+    "comment",
+    "stage_updated",
+    "automation",
+    "subscription",
+    "system_announcement",
+];
+
+/// Whether the e-mail channel is on for this person and kind: the channel must be switched on, and
+/// the kind must be among the chosen ones (`config.kinds`), by default mentions and assignments.
+pub(crate) async fn wants_email(s: &AppState, user: Uuid, kind: &str) -> Result<bool, sqlx::Error> {
+    let row: Option<(bool, sqlx::types::Json<Value>)> = sqlx::query_as(
+        "SELECT enabled, config FROM notification_preferences WHERE user_id = $1 AND channel = 'email'",
+    )
+    .bind(user)
+    .fetch_optional(&s.db)
+    .await?;
+    let Some((enabled, config)) = row else {
+        return Ok(false);
+    };
+    if !enabled {
+        return Ok(false);
+    }
+    Ok(match config.0.get("kinds").and_then(Value::as_array) {
+        Some(kinds) => kinds.iter().any(|k| k.as_str() == Some(kind)),
+        None => DEFAULT_EMAIL_KINDS.contains(&kind),
+    })
+}
+
 pub fn card_url(s: &AppState, workspace_id: Uuid, card_id: Uuid) -> String {
     format!(
         "{}/workspaces/{}/cards/{}",
@@ -58,27 +94,25 @@ pub async fn create(s: &AppState, n: NewNotification) -> Result<(), sqlx::Error>
             .to_string(),
         );
     }
-    if mailer::enabled(s)
-        && matches!(n.kind, "mention" | "assigned")
-        && channel_enabled(s, n.recipient, "email", false).await?
-    {
-        if let Some(card) = n.card_id {
-            let to: Option<(String, String)> = sqlx::query_as(
-                "SELECT email::text, first_name FROM users WHERE id = $1 AND deleted_at IS NULL",
-            )
-            .bind(n.recipient)
-            .fetch_optional(&s.db)
-            .await?;
-            if let Some((email, first)) = to {
-                let url = card_url(s, n.workspace_id, card);
-                let html = format!(
-                    "<p>Hello {},</p><p>{}</p><p><a href=\"{}\">Open in work</a></p>",
-                    mailer::escape_html(&first),
-                    mailer::escape_html(&n.message),
-                    mailer::escape_html(&url)
-                );
-                mailer::send(s, email, "work notification".into(), html);
-            }
+    if mailer::enabled(s) && wants_email(s, n.recipient, n.kind).await? {
+        let to: Option<(String, String)> = sqlx::query_as(
+            "SELECT email::text, first_name FROM users WHERE id = $1 AND deleted_at IS NULL",
+        )
+        .bind(n.recipient)
+        .fetch_optional(&s.db)
+        .await?;
+        if let Some((email, first)) = to {
+            let url = match n.card_id {
+                Some(card) => card_url(s, n.workspace_id, card),
+                None => s.config.frontend_url.to_string(),
+            };
+            let html = format!(
+                "<p>Hello {},</p><p>{}</p><p><a href=\"{}\">Open in work</a></p>",
+                mailer::escape_html(&first),
+                mailer::escape_html(&n.message),
+                mailer::escape_html(&url)
+            );
+            mailer::send(s, email, "work notification".into(), html);
         }
     }
     if matches!(n.kind, "mention" | "assigned" | "comment" | "stage_updated") {

@@ -579,6 +579,18 @@
       "in_app": "In-App-Benachrichtigungen",
       "email": "E-Mail-Benachrichtigungen"
     },
+    "emailKinds": "Per E-Mail senden bei",
+    "emailKindsHelp": "Nur was du hier ankreuzt, kommt per E-Mail. In der App bekommst du alles.",
+    "kind": {
+      "mention": "Erwähnungen",
+      "assigned": "Mir zugewiesen",
+      "unassigned": "Mir entzogen",
+      "comment": "Kommentare",
+      "stage_updated": "Statuswechsel",
+      "automation": "Automatisierungen",
+      "subscription": "Vorgänge, denen ich folge",
+      "system_announcement": "Ankündigungen"
+    },
     "completes": "Schließt ab",
     "confirmDeleteCardType": "Diesen Issue-Typ löschen?",
     "confirmDeleteField": "Dieses Feld löschen? Vorhandene Kartendaten bleiben erhalten, werden aber ausgeblendet.",
@@ -729,7 +741,7 @@
     "moveLeft": "Nach links",
     "moveRight": "Nach rechts",
     "deleteColumn": "Spalte löschen",
-    "oldIssues": "{count, plural, one {# alter Vorgang} other {# alte Vorgänge}}",
+    "oldIssues": "Ältere laden ({count})",
     "add": "Hinzufügen",
     "addCard": "Karte hinzufügen",
     "addFilter": "Filter hinzufügen",

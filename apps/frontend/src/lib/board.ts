@@ -1,7 +1,10 @@
 import type { CardOut, StageOut } from '../api/generated/model';
 
-/** Issues done for longer than this fold away under "Old issues" in a done column. */
-export const OLD_AFTER_DAYS = 14;
+/**
+ * Issues that came into a done or canceled column longer ago than this (a week and a half) fold
+ * away under "Load older" in that column.
+ */
+export const OLD_AFTER_DAYS = 10.5;
 const DAY = 24 * 60 * 60 * 1000;
 
 /**

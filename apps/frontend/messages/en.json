@@ -579,6 +579,18 @@
       "in_app": "In-app notifications",
       "email": "Email notifications"
     },
+    "emailKinds": "Send by email for",
+    "emailKindsHelp": "Only what you tick here arrives by email. In the app you get all of it.",
+    "kind": {
+      "mention": "Mentions",
+      "assigned": "Assigned to me",
+      "unassigned": "Removed from me",
+      "comment": "Comments",
+      "stage_updated": "Status changes",
+      "automation": "Automations",
+      "subscription": "Issues I follow",
+      "system_announcement": "Announcements"
+    },
     "completes": "Completes",
     "confirmDeleteCardType": "Delete this issue type?",
     "confirmDeleteField": "Delete this field? Existing card data stays but is hidden.",
@@ -729,7 +741,7 @@
     "moveLeft": "Move left",
     "moveRight": "Move right",
     "deleteColumn": "Delete column",
-    "oldIssues": "{count, plural, one {# old issue} other {# old issues}}",
+    "oldIssues": "Load older ({count})",
     "add": "Add",
     "addCard": "Add card",
     "addFilter": "Add filter",
