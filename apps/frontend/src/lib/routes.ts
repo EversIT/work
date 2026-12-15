@@ -28,6 +28,9 @@ export const routes = {
   home: () => '/',
   /** One's tasks: own to-do lists and the checklist items given to one. */
   tasks: () => '/tasks',
+  /** A page an app contributes (`kind`: `user` or `admin`). */
+  appPage: (installation: string, kind: 'user' | 'admin', page: string) =>
+    `/apps?${new URLSearchParams({ i: installation, k: kind, p: page })}`,
   /** A workspace (a Jira project): its boards and the issues assigned to you. */
   workspace: (key: string) => `${project(key)}/summary`,
   /** A board or list inside a workspace. */
