@@ -26,14 +26,18 @@ use std::{
     time::Duration,
 };
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::sync::Semaphore;
 use wasmtime::{
     component::{Component, Linker},
-    Config, Engine, Store, StoreLimits, StoreLimitsBuilder, Trap,
+    Config, Engine, Store, StoreContextMut, StoreLimits, StoreLimitsBuilder, Trap,
 };
 
-use super::manifest::WasmLimits;
+use super::{
+    host_api::{self, Asker, Person, Question, Via},
+    manifest::WasmLimits,
+};
+use crate::{error::ApiError, state::AppState};
 
 /// A request or an answer may be this large.
 pub const MAX_IO_BYTES: usize = 1024 * 1024;
@@ -45,6 +49,8 @@ const TICK: Duration = Duration::from_millis(10);
 const WAIT_FOR_SLOT: Duration = Duration::from_secs(5);
 /// Compiled modules kept in memory.
 const KEEP_COMPILED: usize = 32;
+/// How often one call of a module may use the host call `api`.
+const MAX_HOST_CALLS: u32 = 20;
 
 /// What a call may use. The manifest asks; this instance caps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,8 +109,99 @@ pub enum WasmError {
     BadAnswer,
 }
 
+/// What a module may reach while it runs for a person: the API, as that person, within the scopes the
+/// installation was granted. Without it (when a module is only being checked) every host call is refused.
+pub struct Caller {
+    pub state: AppState,
+    pub person: Person,
+    pub ext_id: String,
+    pub version: String,
+    pub granted: Vec<String>,
+    /// The runtime the call was made on; host calls are asked on it from the module's own thread.
+    pub handle: tokio::runtime::Handle,
+}
+
 struct Ctx {
     limits: StoreLimits,
+    caller: Option<Caller>,
+    host_calls: u32,
+    started: std::time::Instant,
+    timeout: Duration,
+}
+
+/// `{status, body}` as a module is told it.
+fn told(status: u16, body: Value) -> (String,) {
+    (json!({"status": status, "body": body}).to_string(),)
+}
+
+/// The host call `api(request) -> answer`: the same as `bridge.api(...)` is for a page. The request is
+/// `{method, path, query?, body?}`. A refusal is an answer (403, 429, ...) the module can handle; it
+/// never traps the module.
+fn host_api_call(
+    mut cx: StoreContextMut<'_, Ctx>,
+    (request,): (String,),
+) -> wasmtime::Result<(String,)> {
+    let ctx = cx.data_mut();
+    let Some(caller) = ctx.caller.as_ref() else {
+        return Ok(told(403, Value::Null));
+    };
+    if ctx.host_calls >= MAX_HOST_CALLS {
+        return Ok(told(429, json!({"error": "too many calls in one call"})));
+    }
+    ctx.host_calls += 1;
+    let Some(left) = ctx.timeout.checked_sub(ctx.started.elapsed()) else {
+        return Ok(told(504, Value::Null));
+    };
+    let Ok(q) = serde_json::from_str::<Value>(&request) else {
+        return Ok(told(400, json!({"error": "the request is not JSON"})));
+    };
+    let (Some(method), Some(path)) = (
+        q.get("method").and_then(Value::as_str),
+        q.get("path").and_then(Value::as_str),
+    ) else {
+        return Ok(told(400, json!({"error": "method and path are needed"})));
+    };
+    let question = Question {
+        method: method.to_owned(),
+        path: path.to_owned(),
+        query: q
+            .get("query")
+            .and_then(|v| serde_json::from_value(v.clone()).ok()),
+        body: q.get("body").filter(|b| !b.is_null()).cloned(),
+    };
+    let handle = caller.handle.clone();
+    let work = async {
+        // The same allowance as for a page: a module cannot ask more often than the person's own panels.
+        if !caller
+            .state
+            .api_limiter
+            .check(&format!("app-api:{}", caller.person.id))
+            .await
+        {
+            return Err(ApiError::TooManyRequests);
+        }
+        let asker = Asker {
+            ext_id: &caller.ext_id,
+            version: &caller.version,
+            granted: &caller.granted,
+        };
+        host_api::dispatch(&caller.state, &asker, &caller.person, question, Via::Module).await
+    };
+    // This runs on a thread made for blocking work, so waiting for the answer here is allowed. The module's
+    // time limit includes the time spent here: what is left is all a host call may take.
+    let answer = handle.block_on(tokio::time::timeout(left, work));
+    Ok(match answer {
+        Err(_) => told(504, Value::Null),
+        Ok(Ok((status, body))) => told(status, body),
+        Ok(Err(ApiError::Forbidden)) => told(403, Value::Null),
+        Ok(Err(ApiError::NotFound)) => told(404, Value::Null),
+        Ok(Err(ApiError::TooManyRequests)) => told(429, Value::Null),
+        Ok(Err(ApiError::BadRequest(m))) => told(400, json!({"error": m})),
+        Ok(Err(e)) => {
+            tracing::warn!("host call of a module failed: {e}");
+            told(500, Value::Null)
+        }
+    })
 }
 
 pub struct WasmHost {
@@ -209,8 +306,8 @@ impl WasmHost {
         let c = Component::new(&self.engine, module)
             .map_err(|e| WasmError::Invalid(format!("the module is not a valid component: {e}")))?;
         // Whatever the manifest asks for, the check has what an instance allows at most.
-        let mut store = self.store(Limits::of(None))?;
-        let linker = Linker::<Ctx>::new(&self.engine);
+        let mut store = self.store(Limits::of(None), None)?;
+        let linker = self.linker()?;
         let instance = linker.instantiate(&mut store, &c).map_err(|e| {
             WasmError::Invalid(format!(
                 "the module cannot be started (does it import anything? it may not): {e}"
@@ -226,7 +323,17 @@ impl WasmHost {
         Ok(c)
     }
 
-    fn store(&self, limits: Limits) -> Result<Store<Ctx>, WasmError> {
+    /// What a module may import: the host call `api`, and nothing else.
+    fn linker(&self) -> Result<Linker<Ctx>, WasmError> {
+        let mut linker = Linker::<Ctx>::new(&self.engine);
+        linker
+            .root()
+            .func_wrap("api", host_api_call)
+            .map_err(|e| WasmError::Trap(e.to_string()))?;
+        Ok(linker)
+    }
+
+    fn store(&self, limits: Limits, caller: Option<Caller>) -> Result<Store<Ctx>, WasmError> {
         let mut store = Store::new(
             &self.engine,
             Ctx {
@@ -235,10 +342,14 @@ impl WasmHost {
                     .memories(1)
                     .tables(4)
                     .table_elements(100_000)
-                    .instances(1)
+                    .instances(16)
                     // Growing past the limit ends the call instead of telling the module "no".
                     .trap_on_grow_failure(true)
                     .build(),
+                caller,
+                host_calls: 0,
+                started: std::time::Instant::now(),
+                timeout: limits.timeout,
             },
         );
         store.limiter(|c| &mut c.limits);
@@ -256,6 +367,7 @@ impl WasmHost {
         component: Component,
         request: Vec<u8>,
         limits: Limits,
+        caller: Option<Caller>,
     ) -> Result<Value, WasmError> {
         if request.len() > MAX_IO_BYTES {
             return Err(WasmError::TooLarge);
@@ -268,7 +380,7 @@ impl WasmHost {
         let me = self.clone();
         let answer = tokio::task::spawn_blocking(move || {
             let _slot = permit;
-            me.run(&component, request, limits)
+            me.run(&component, request, limits, caller)
         })
         .await
         .map_err(|e| WasmError::Trap(e.to_string()))??;
@@ -286,9 +398,15 @@ impl WasmHost {
         Ok(v)
     }
 
-    fn run(&self, c: &Component, request: String, limits: Limits) -> Result<String, WasmError> {
-        let mut store = self.store(limits)?;
-        let linker = Linker::<Ctx>::new(&self.engine);
+    fn run(
+        &self,
+        c: &Component,
+        request: String,
+        limits: Limits,
+        caller: Option<Caller>,
+    ) -> Result<String, WasmError> {
+        let mut store = self.store(limits, caller)?;
+        let linker = self.linker()?;
         let blame = |e: wasmtime::Error| match e.downcast_ref::<Trap>() {
             Some(Trap::OutOfFuel) => WasmError::Fuel,
             Some(Trap::Interrupt) => WasmError::Timeout,
@@ -393,6 +511,58 @@ pub mod test_modules {
         ))
     }
 
+    /// Asks the host call `api` the fixed `question` `times` times and answers with the last answer of
+    /// the host as the body: `{"status":200,"body":<what the host said>}`. Two core modules, because the
+    /// import is lowered against the memory of the first and the second needs the lowered function.
+    pub fn asks(import: &str, question: &str, times: u32) -> Vec<u8> {
+        let escaped: String = question
+            .chars()
+            .flat_map(|c| match c {
+                '"' => vec!['\\', '"'],
+                '\\' => vec!['\\', '\\'],
+                c => vec![c],
+            })
+            .collect();
+        let n = question.len();
+        wasm(&format!(
+            r#"(component
+  (core module $a
+    (memory (export "memory") 16)
+    (global $bump (mut i32) (i32.const 524288))
+    (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32)
+      (local $p i32)
+      (local.set $p (global.get $bump))
+      (global.set $bump (i32.add (global.get $bump) (local.get 3)))
+      (local.get $p)))
+  (core instance $a (instantiate $a))
+  (import "{import}" (func $api (param "request" string) (result string)))
+  (core func $lowered (canon lower (func $api) (memory (core memory $a "memory")) (realloc (core func $a "cabi_realloc"))))
+  (core instance $host (export "api" (func $lowered)))
+  (core module $b
+    (import "a" "memory" (memory 16))
+    (import "host" "api" (func $api (param i32 i32 i32)))
+    (data (i32.const 0) "{escaped}")
+    (data (i32.const 1024) "{{\"status\":200,\"body\":")
+    (func (export "handle") (param $ptr i32) (param $len i32) (result i32)
+      (local $i i32) (local $p i32) (local $l i32)
+      (loop $again
+        (call $api (i32.const 0) (i32.const {n}) (i32.const 4096))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $again (i32.lt_u (local.get $i) (i32.const {times}))))
+      (local.set $p (i32.load (i32.const 4096)))
+      (local.set $l (i32.load (i32.const 4100)))
+      (memory.copy (i32.const 8192) (i32.const 1024) (i32.const 21))
+      (memory.copy (i32.const 8213) (local.get $p) (local.get $l))
+      (i32.store8 (i32.add (i32.const 8213) (local.get $l)) (i32.const 125))
+      (i32.store (i32.const 4096) (i32.const 8192))
+      (i32.store (i32.const 4100) (i32.add (local.get $l) (i32.const 22)))
+      (i32.const 4096)))
+  (core instance $b (instantiate $b (with "a" (instance $a)) (with "host" (instance $host))))
+  (func (export "handle") (param "request" string) (result string)
+    (canon lift (core func $b "handle") (memory (core memory $a "memory")) (realloc (core func $a "cabi_realloc")))))"#
+        ))
+    }
+
     /// A valid component without `handle`.
     pub fn no_handle() -> Vec<u8> {
         wasm("(component)")
@@ -419,7 +589,7 @@ mod tests {
         req: &str,
     ) -> Result<Value, WasmError> {
         let c = h.compile(module)?;
-        h.call(c, req.as_bytes().to_vec(), l).await
+        h.call(c, req.as_bytes().to_vec(), l, None).await
     }
 
     #[tokio::test]
@@ -437,7 +607,10 @@ mod tests {
         let h = Arc::new(host());
         let c = h.compile(&counter()).unwrap();
         for _ in 0..3 {
-            let a = h.call(c.clone(), b"{}".to_vec(), limits()).await.unwrap();
+            let a = h
+                .call(c.clone(), b"{}".to_vec(), limits(), None)
+                .await
+                .unwrap();
             assert_eq!(a["body"], 1, "a fresh instance counts from zero every time");
         }
     }
@@ -506,10 +679,37 @@ mod tests {
         assert!(matches!(e, WasmError::BadAnswer), "{e}");
         let c = h.compile(&echo()).unwrap();
         let e = h
-            .call(c, vec![b' '; MAX_IO_BYTES + 1], limits())
+            .call(c, vec![b' '; MAX_IO_BYTES + 1], limits(), None)
             .await
             .unwrap_err();
         assert!(matches!(e, WasmError::TooLarge), "{e}");
+    }
+
+    #[test]
+    fn a_module_may_import_the_api_call_and_nothing_else() {
+        let h = host();
+        let q = r#"{"method":"GET","path":"/issues/WORK-1"}"#;
+        h.compile(&asks("api", q, 1))
+            .expect("the host call api is offered");
+        for other in ["fetch", "wasi:cli/environment", "work:app/other"] {
+            let e = h.compile(&asks(other, q, 1));
+            assert!(matches!(e, Err(WasmError::Invalid(_))), "{other}");
+        }
+    }
+
+    #[tokio::test]
+    async fn without_a_person_the_host_call_is_refused_not_trapped() {
+        // As when a module is only being checked: nobody to act for, so the module is told no.
+        let h = Arc::new(host());
+        let a = run(
+            &h,
+            &asks("api", r#"{"method":"GET","path":"/x"}"#, 1),
+            limits(),
+            "{}",
+        )
+        .await
+        .unwrap();
+        assert_eq!(a["body"]["status"], 403);
     }
 
     #[test]
