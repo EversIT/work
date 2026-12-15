@@ -1,0 +1,70 @@
+{
+  "$schema": "https://eversit.github.io/work-extension-sdk/schemas/repository.schema.json",
+  "schemaVersion": 1,
+  "id": "example",
+  "name": "Example repository",
+  "description": "A repository to copy. The key below is a throwaway demo key whose private half was discarded; make your own.",
+  "homepage": "https://example.com/work-apps",
+  "maintainer": {
+    "name": "Example",
+    "contact": "security@example.com"
+  },
+  "updated": "2026-12-15T08:41:28.443Z",
+  "keys": [
+    {
+      "id": "example-demo-2026",
+      "alg": "ed25519",
+      "publicKey": "/cnr4XCKe6+C+RBtmCmlCpTA6uVwDihJlVPcs2RXu6E=",
+      "status": "active"
+    }
+  ],
+  "extensions": [
+    {
+      "id": "com.example.hello-panel",
+      "name": "Hello panel",
+      "summary": "Shows a greeting and the issue key on every issue.",
+      "icon": "apps/hello-panel/icon.svg",
+      "categories": ["developer-tools"],
+      "releases": [
+        {
+          "version": "1.0.0",
+          "channel": "stable",
+          "url": "releases/com.example.hello-panel-1.0.0.workext",
+          "sha256": "074e4cb71aec666786970a1963e513fd9dc3fca8c2506923ebd0edbbb0f59843",
+          "size": 3673,
+          "signature": {
+            "keyId": "example-demo-2026",
+            "value": "PIoLxxirz3zp7eKTFs1yZszA8sT6MC02xauDRCUGj0RTmxVsTfV7t3xplOjBF+T0A10zEotTzkwjPXRffz/CBg=="
+          },
+          "published": "2026-12-15T08:41:28.418Z",
+          "compatibility": ">=0.1.0",
+          "scopes": ["ui:contribute", "read:issue", "storage:own"]
+        }
+      ]
+    },
+    {
+      "id": "com.example.issue-echo",
+      "name": "Issue echo",
+      "summary": "Receives issue events and posts them to your own endpoint. Example of an HTTP app.",
+      "icon": "apps/issue-echo/icon.svg",
+      "categories": ["integration"],
+      "releases": [
+        {
+          "version": "1.0.0",
+          "channel": "stable",
+          "url": "releases/com.example.issue-echo-1.0.0.workext",
+          "sha256": "f4169d7694c405cd98ae53c4f95dd26ee210cf4ae89de2426411bd863599c933",
+          "size": 1633,
+          "signature": {
+            "keyId": "example-demo-2026",
+            "value": "i3ALcrigEBo1AVnAhHrEFe4PtTnAqbB9HwZaUKiojalcIq0W6pmbjoXlWLAt3q1exJddWU2sQabpdBUppcUOCQ=="
+          },
+          "published": "2026-12-15T08:41:28.443Z",
+          "compatibility": ">=0.1.0",
+          "scopes": ["events:receive", "read:issue"]
+        }
+      ]
+    }
+  ],
+  "revoked": []
+}

@@ -876,6 +876,545 @@
         ]
       }
     },
+    "/admin/extensions/apps": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "listExtensionApps",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/apps/install": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "installExtensionApp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/apps/prepare": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "prepareExtensionApp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrepareIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/apps/{id}": {
+      "delete": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "uninstallExtensionApp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/apps/{id}/enabled": {
+      "put": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "setExtensionAppEnabled",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnabledIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/catalog": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "What the repositories offer, from the indices read last. Nothing is fetched.",
+        "operationId": "extensionCatalog",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CatalogItem"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/repositories": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "listExtensionRepositories",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RepositoryOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "addExtensionRepository",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddRepositoryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/repositories/preview": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Reads a repository without keeping anything.",
+        "operationId": "previewExtensionRepository",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/repositories/{id}": {
+      "delete": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "deleteExtensionRepository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/repositories/{id}/enabled": {
+      "put": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "setExtensionRepositoryEnabled",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnabledIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/repositories/{id}/keys": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "confirmExtensionRepositoryKeys",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmKeysIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/repositories/{id}/refresh": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "refreshExtensionRepository",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/imports": {
       "get": {
         "tags": [
@@ -17265,6 +17804,25 @@
           }
         }
       },
+      "AddRepositoryIn": {
+        "type": "object",
+        "required": [
+          "url",
+          "confirmed_fingerprints"
+        ],
+        "properties": {
+          "confirmed_fingerprints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fingerprints of **all** keys the preview showed, as the administrator confirmed them."
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "AdminProject": {
         "type": "object",
         "required": [
@@ -17881,6 +18439,75 @@
           "token_prefix": {
             "type": "string",
             "description": "First characters of the token, to recognise it. The full token is shown only once."
+          }
+        }
+      },
+      "AppOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "ext_id",
+          "name",
+          "description",
+          "version",
+          "status",
+          "source",
+          "runtime",
+          "scopes",
+          "egress",
+          "installed_at"
+        ],
+        "properties": {
+          "description": {
+            "type": "object"
+          },
+          "egress": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ext_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The installation."
+          },
+          "installed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "repository_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeOut"
+            }
+          },
+          "source": {
+            "type": "string",
+            "description": "The repository it came from, by name."
+          },
+          "status": {
+            "type": "string",
+            "description": "`enabled`, `disabled` or `revoked` (its repository withdrew the package)"
+          },
+          "version": {
+            "type": "string"
           }
         }
       },
@@ -19269,6 +19896,64 @@
           }
         }
       },
+      "CatalogItem": {
+        "type": "object",
+        "required": [
+          "repository_id",
+          "repository_name",
+          "id",
+          "name",
+          "summary",
+          "categories",
+          "update_available",
+          "installed_elsewhere"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "installed_elsewhere": {
+            "type": "boolean",
+            "description": "Installed, but from another source: it cannot be installed from here."
+          },
+          "installed_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "repository_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "repository_name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "update_available": {
+            "type": "boolean",
+            "description": "Installed from this repository and a newer release is on offer."
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The release that would be installed: the newest stable one that fits this version of work."
+          }
+        }
+      },
       "CatchUp": {
         "type": "object",
         "required": [
@@ -19622,6 +20307,21 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "ConfirmKeysIn": {
+        "type": "object",
+        "required": [
+          "fingerprints"
+        ],
+        "properties": {
+          "fingerprints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The fingerprints of every key listed under `pending_keys`."
           }
         }
       },
@@ -20240,6 +20940,17 @@
           "expires_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "EnabledIn": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
           }
         }
       },
@@ -21653,6 +22364,32 @@
           }
         }
       },
+      "InstallIn": {
+        "type": "object",
+        "required": [
+          "sha256",
+          "approved_scopes",
+          "approved_egress"
+        ],
+        "properties": {
+          "approved_egress": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approved_scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every scope the package asks for, exactly as `prepare` listed them."
+          },
+          "sha256": {
+            "type": "string"
+          }
+        }
+      },
       "IntakeAction": {
         "type": "object",
         "properties": {
@@ -22077,6 +22814,22 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "KeyOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "fingerprint"
+        ],
+        "properties": {
+          "fingerprint": {
+            "type": "string",
+            "description": "Compare this with what the repository's maintainer publishes elsewhere."
+          },
+          "id": {
+            "type": "string"
           }
         }
       },
@@ -24134,6 +24887,107 @@
           }
         }
       },
+      "PrepareIn": {
+        "type": "object",
+        "required": [
+          "repository_id",
+          "ext_id"
+        ],
+        "properties": {
+          "ext_id": {
+            "type": "string"
+          },
+          "repository_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Default: the newest stable release that fits."
+          }
+        }
+      },
+      "PreparedOut": {
+        "type": "object",
+        "required": [
+          "sha256",
+          "ext_id",
+          "name",
+          "description",
+          "version",
+          "author",
+          "license",
+          "runtime",
+          "size_bytes",
+          "source",
+          "scopes",
+          "new_scopes",
+          "egress"
+        ],
+        "properties": {
+          "author": {
+            "type": "object"
+          },
+          "description": {
+            "type": "object"
+          },
+          "egress": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "ext_id": {
+            "type": "string"
+          },
+          "installed_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "license": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "new_scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Scopes the installed version does not have yet; all of them on a first install."
+          },
+          "runtime": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeOut"
+            }
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Name this package in `install`; the server installs exactly these bytes."
+          },
+          "size_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string",
+            "description": "The repository it comes from, and whether this instance's operator reviewed it: never. A\nrepository is trusted by its keys, not reviewed."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "PresenceBody": {
         "type": "object",
         "required": [
@@ -24160,6 +25014,79 @@
           "hello": {
             "type": "boolean",
             "description": "Just joined: the others answer with their own presence."
+          }
+        }
+      },
+      "PreviewApp": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "PreviewIn": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The address of `repository.json`, or of the folder that holds it."
+          }
+        }
+      },
+      "PreviewOut": {
+        "type": "object",
+        "required": [
+          "url",
+          "name",
+          "description",
+          "maintainer",
+          "keys",
+          "apps",
+          "already_added"
+        ],
+        "properties": {
+          "already_added": {
+            "type": "boolean"
+          },
+          "apps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PreviewApp"
+            }
+          },
+          "description": {
+            "type": "string"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyOut"
+            },
+            "description": "What you would trust by adding it. Show these to the person who adds the repository."
+          },
+          "maintainer": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -24723,6 +25650,75 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "RepositoryOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "name",
+          "description",
+          "maintainer",
+          "keys",
+          "pending_keys",
+          "status",
+          "fetched_at",
+          "enabled",
+          "app_count"
+        ],
+        "properties": {
+          "app_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "fetched_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyOut"
+            },
+            "description": "Keys an administrator confirmed; releases are checked against these."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "maintainer": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pending_keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyOut"
+            },
+            "description": "Keys the repository offers now that wait for confirmation. While there are any, nothing is\ninstalled from this repository."
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok`, `key_changed` or `error`"
+          },
+          "url": {
+            "type": "string"
           }
         }
       },
@@ -25335,6 +26331,22 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "ScopeOut": {
+        "type": "object",
+        "required": [
+          "scope",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "object",
+            "description": "The reason the app gives: a text, or texts by language."
+          },
+          "scope": {
+            "type": "string"
           }
         }
       },

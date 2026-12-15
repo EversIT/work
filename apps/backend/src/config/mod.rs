@@ -48,6 +48,10 @@ pub struct Config {
     pub import_allow_private: bool,
     /// Imports may read from plain `http://` addresses.
     pub import_allow_http: bool,
+    /// Extension repositories may be on internal addresses (`WORK_EXTENSIONS_ALLOW_PRIVATE`); for a repository on the intranet.
+    pub extensions_allow_private: bool,
+    /// Extension repositories may use plain `http://` (`WORK_EXTENSIONS_ALLOW_HTTP`); for trying things out.
+    pub extensions_allow_http: bool,
     /// Allow automations to e-mail addresses that are not project members. Off by default (spam relay protection).
     pub allow_external_email: bool,
     /// The released version (`0.2.0`), set in the image from the release tag; `dev` otherwise.
@@ -389,6 +393,8 @@ impl Config {
             webhook_allow_http: flag("WORK_WEBHOOK_ALLOW_HTTP"),
             import_allow_private: flag("WORK_IMPORT_ALLOW_PRIVATE"),
             import_allow_http: flag("WORK_IMPORT_ALLOW_HTTP"),
+            extensions_allow_private: flag("WORK_EXTENSIONS_ALLOW_PRIVATE"),
+            extensions_allow_http: flag("WORK_EXTENSIONS_ALLOW_HTTP"),
             allow_external_email: flag("WORK_ALLOW_EXTERNAL_EMAIL"),
             version: version_from(env::var("WORK_VERSION").ok().as_deref()),
             update_check: !matches!(
@@ -450,6 +456,8 @@ impl Config {
             webhook_allow_http: true,
             import_allow_private: true,
             import_allow_http: true,
+            extensions_allow_private: true,
+            extensions_allow_http: true,
             allow_external_email: false,
             version: "dev".into(),
             update_check: false,
