@@ -1,0 +1,37 @@
+/**
+ * Helpers for apps (extensions). Texts of an app come in two shapes: a string, or an object of
+ * language tag to string with at least `en` (`{ "en": "...", "de": "..." }`).
+ */
+
+/** The text in the reader's language, else English, else the first one there is. */
+export function pickText(text: unknown, locale: string): string {
+  if (typeof text === 'string') return text;
+  if (text && typeof text === 'object') {
+    const m = text as Record<string, unknown>;
+    const pick = (k: string) =>
+      typeof m[k] === 'string' ? (m[k] as string) : '';
+    return (
+      pick(locale) ||
+      pick(locale.slice(0, 2)) ||
+      pick('en') ||
+      Object.values(m).find((v): v is string => typeof v === 'string') ||
+      ''
+    );
+  }
+  return '';
+}
+
+/** `read:issue` is `read_issue` in the message files: a colon would read as part of a key path. */
+export const scopeKey = (scope: string) => scope.replace(/[^a-z]/g, '_');
+
+/** A scope that lets the app change something or reach outside work (shown with more weight). */
+export function isSensitiveScope(scope: string): boolean {
+  return scope.startsWith('write:') || scope === 'network:egress';
+}
+
+/** 1536 -> "1.5 KB". */
+export function packageSize(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}

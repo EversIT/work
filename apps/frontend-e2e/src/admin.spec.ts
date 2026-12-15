@@ -153,6 +153,21 @@ test('the administrator sees the instance and changes its name, colour and favic
   await expect(page.getByTestId('admin-audit')).toContainText('ai.set');
   await expect(page.getByTestId('admin-audit')).toContainText(u.email);
 
+  // Apps: nothing is installed and no repository is known; a repository that cannot be read is refused.
+  await page.getByTestId('admin-tab-apps').click();
+  await expect(page.getByTestId('apps-empty')).toBeVisible();
+  await page.getByTestId('admin-tab-marketplace').click();
+  await expect(page.getByTestId('marketplace-no-repos')).toBeVisible();
+  await page.getByTestId('admin-tab-repositories').click();
+  await page.getByTestId('repo-add').click();
+  const repoDialog = page.getByRole('dialog');
+  await repoDialog
+    .getByLabel('Address of the repository')
+    .fill('https://127.0.0.1:1/apps');
+  await repoDialog.getByRole('button', { name: 'Read repository' }).click();
+  await expect(repoDialog).toContainText('Something went wrong');
+  await page.keyboard.press('Escape');
+
   // Put the defaults back for the tests that follow.
   await page.getByTestId('admin-tab-appearance').click();
   await form.getByLabel('Name of this instance').fill('work');

@@ -24,6 +24,9 @@ export const ADMIN_SECTIONS = [
   'system',
   'backups',
   'audit',
+  'apps',
+  'marketplace',
+  'repositories',
 ] as const;
 
 export const WORKSPACE_SECTIONS = [

@@ -1448,6 +1448,121 @@
     "banner": "Demo mit erfundenen Daten: nichts wird gespeichert, ein Neuladen beginnt von vorn.",
     "missing": "Diese Seite gehört nicht zur Online-Demo, deshalb bist du wieder am Anfang."
   },
+  "extensions": {
+    "status": {
+      "enabled": "An",
+      "disabled": "Aus",
+      "revoked": "Zurückgezogen"
+    },
+    "runtime": {
+      "ui": "Nur Seiten",
+      "http": "Läuft auf eigenem Server",
+      "wasm": "Läuft in einer Sandbox"
+    },
+    "scope": {
+      "read_project": "Projekte sehen",
+      "read_issue": "Vorgänge lesen, die Sie öffnen können",
+      "write_issue": "Vorgänge anlegen und ändern",
+      "read_comment": "Kommentare lesen",
+      "write_comment": "Kommentare schreiben",
+      "read_user": "Personen sehen, auch E-Mail-Adressen",
+      "read_workspace": "Arbeitsbereiche sehen",
+      "read_wiki": "Wiki-Seiten lesen",
+      "write_wiki": "Wiki-Seiten anlegen und ändern",
+      "read_asset": "Assets lesen",
+      "write_asset": "Assets anlegen und ändern",
+      "storage_own": "Eigene Daten speichern",
+      "events_receive": "Über Änderungen informiert werden",
+      "automation_action": "Automationen Aktionen anbieten",
+      "ui_contribute": "Seiten und Panels anzeigen",
+      "network_egress": "Die unten genannten Internetadressen aufrufen"
+    },
+    "scopes": {
+      "none": "Diese App fragt keine Berechtigungen an.",
+      "new": "Neu",
+      "egress": "Darf diese Adressen aufrufen"
+    },
+    "apps": {
+      "enabled": "Aktiv",
+      "none": "Es sind noch keine Apps installiert.",
+      "browse": "Marketplace durchsuchen",
+      "confirmRemove": "{name} entfernen? Seine Berechtigungen enden damit.",
+      "remove": "Entfernen",
+      "removed": "{name} wurde entfernt.",
+      "details": "Details zu {name}",
+      "from": "Von {source}",
+      "enable": "{name} einschalten",
+      "revoked": "Das Repository hat dieses Paket zurückgezogen, deshalb wurde es abgeschaltet und lässt sich nicht einschalten. Aktualisieren Sie es im Marketplace oder entfernen Sie es.",
+      "runtime": "Läuft"
+    },
+    "repos": {
+      "title": "Repositories",
+      "help": "Woher Apps kommen. Eine App wird nur installiert, wenn ihr Paket mit einem Schlüssel signiert ist, den Sie hier bestätigt haben.",
+      "add": "Repository hinzufügen",
+      "none": "Noch kein Repository. Fügen Sie eines hinzu, um seine Apps im Marketplace zu sehen.",
+      "by": "von {name}",
+      "apps": "{count, plural, one {# App} other {# Apps}}",
+      "read": "gelesen {when}",
+      "status": {
+        "ok": "Funktioniert",
+        "key_changed": "Neue Schlüssel",
+        "error": "Nicht erreichbar"
+      },
+      "use": "Verwenden",
+      "enable": "{name} verwenden",
+      "refresh": "{name} neu lesen",
+      "keys": "Schlüssel",
+      "removeNamed": "{name} entfernen",
+      "remove": "Entfernen",
+      "confirmRemove": "{name} entfernen? Daraus installierte Apps laufen weiter, werden aber nicht mehr aktualisiert.",
+      "error": "Der letzte Versuch ist fehlgeschlagen: {message}",
+      "keyChange": {
+        "title": "Dieses Repository bietet jetzt andere Schlüssel an",
+        "body": "Bis Sie bestätigen, wird nichts daraus installiert. Vergleichen Sie die Fingerabdrücke mit dem, was die Betreiber an anderer Stelle veröffentlichen; wenn Sie das nicht können, vertrauen Sie ihnen nicht.",
+        "trust": "Diesen Schlüsseln vertrauen",
+        "done": "Die Schlüssel wurden bestätigt."
+      },
+      "pinned": "Die Schlüssel, die Sie bestätigt haben:",
+      "url": "Adresse des Repositorys",
+      "addHelp": "Geben Sie die Adresse der repository.json ein oder die des Ordners, in dem sie liegt.",
+      "readIt": "Repository lesen",
+      "review": "Dieses Repository hinzufügen?",
+      "trustAdd": "Vertrauen und hinzufügen",
+      "alreadyAdded": "Dieses Repository ist schon hinzugefügt.",
+      "mustConfirm": "Bestätigen Sie, dass Sie die Schlüssel verglichen haben.",
+      "added": "{name} wurde hinzugefügt.",
+      "notReviewed": "Dieses Repository wird nicht von EversIT geprüft. Seine Apps können nur tun, was Sie ihnen erlauben, aber Sie entscheiden, ob Sie den Betreibern vertrauen.",
+      "offers": "{count, plural, one {Es bietet # App an} other {Es bietet # Apps an}}",
+      "keysToTrust": "Schlüssel, denen Sie vertrauen würden",
+      "compare": "Vergleichen Sie diese Fingerabdrücke mit dem, was die Betreiber an anderer Stelle veröffentlichen (ihre Website, ihre README).",
+      "confirmKeys": "Ich habe die Fingerabdrücke verglichen und vertraue diesem Repository"
+    },
+    "market": {
+      "noRepos": "Fügen Sie zuerst ein Repository hinzu: Apps kommen aus den Repositories, denen Sie vertrauen.",
+      "addRepo": "Repository hinzufügen",
+      "search": "Apps suchen",
+      "none": "Keine App passt.",
+      "elsewhere": "Aus anderer Quelle installiert",
+      "update": "Auf {version} aktualisieren",
+      "installed": "Installiert",
+      "install": "Installieren",
+      "noRelease": "Kein Release passt zu dieser Version von work"
+    },
+    "install": {
+      "title": "{name} installieren",
+      "titleUpdate": "{name} aktualisieren",
+      "confirm": "Installieren",
+      "confirmUpdate": "Aktualisieren",
+      "checking": "Paket wird heruntergeladen und geprüft …",
+      "failed": "Das Paket konnte nicht installiert werden.",
+      "mustAgree": "Bestätigen Sie, dass Sie diesen Berechtigungen zustimmen.",
+      "done": "{name} ist installiert.",
+      "from": "von {version}",
+      "notReviewed": "Das Paket ist mit dem Schlüssel des Repositorys signiert; das sagt, wer es veröffentlicht hat, nicht dass es harmlos ist. Diese Instanz schützt die Liste der Berechtigungen unten.",
+      "asks": "Diese App möchte Folgendes dürfen:",
+      "agree": "Ich stimme diesen Berechtigungen zu"
+    }
+  },
   "admin": {
     "title": "Administration",
     "denied": "Diese Seite existiert nicht.",
@@ -1460,7 +1575,10 @@
       "ai": "KI",
       "permissions": "Berechtigungen",
       "system": "System & Deployment",
-      "backups": "Backups"
+      "backups": "Backups",
+      "apps": "Apps",
+      "marketplace": "Marketplace",
+      "repositories": "Repositories"
     },
     "on": "An",
     "off": "Aus",
@@ -1645,7 +1763,8 @@
     "group": {
       "instance": "Instanz",
       "people": "Personen & Zugriff",
-      "setup": "Einrichtung"
+      "setup": "Einrichtung",
+      "apps": "Apps"
     },
     "intro": {
       "overview": "Wie es der Instanz geht: Aktivität der letzten 30 Tage, Dienste, aktive Workspaces und letzte Änderungen.",
@@ -1656,7 +1775,10 @@
       "appearance": "Name, Beschreibung, Akzentfarbe und Logo der Instanz.",
       "system": "Was gerade läuft: Versionen, Laufzeit, Datenbank, Migrationen und eingerichtete Dienste.",
       "backups": "Vollständige Backups der Instanz: Zeitplan, Ziele und Wiederherstellung.",
-      "audit": "Was Administratoren geändert haben, neueste zuerst."
+      "audit": "Was Administratoren geändert haben, neueste zuerst.",
+      "apps": "Installierte Apps: was sie dürfen, ausschalten, entfernen.",
+      "marketplace": "Apps aus Ihren Repositories finden und installieren.",
+      "repositories": "Woher Apps kommen und welchen Schlüsseln Sie vertrauen."
     },
     "insights": {
       "title": "Aktivität",

@@ -1448,6 +1448,121 @@
     "banner": "Demo with made-up data: nothing is saved, and a reload starts over.",
     "missing": "This page is not part of the online demo, so you are back at the start."
   },
+  "extensions": {
+    "status": {
+      "enabled": "On",
+      "disabled": "Off",
+      "revoked": "Withdrawn"
+    },
+    "runtime": {
+      "ui": "Pages only",
+      "http": "Runs on its own server",
+      "wasm": "Runs in a sandbox"
+    },
+    "scope": {
+      "read_project": "See projects",
+      "read_issue": "Read issues you can open",
+      "write_issue": "Create and change issues",
+      "read_comment": "Read comments",
+      "write_comment": "Write comments",
+      "read_user": "See people, including e-mail addresses",
+      "read_workspace": "See workspaces",
+      "read_wiki": "Read wiki pages",
+      "write_wiki": "Create and change wiki pages",
+      "read_asset": "Read assets",
+      "write_asset": "Create and change assets",
+      "storage_own": "Keep its own data",
+      "events_receive": "Be told about changes",
+      "automation_action": "Offer actions to automations",
+      "ui_contribute": "Show pages and panels",
+      "network_egress": "Call the internet addresses listed below"
+    },
+    "scopes": {
+      "none": "This app asks for no permissions.",
+      "new": "New",
+      "egress": "May call these addresses"
+    },
+    "apps": {
+      "enabled": "Enabled",
+      "none": "No apps are installed yet.",
+      "browse": "Browse the marketplace",
+      "confirmRemove": "Remove {name}? Its permissions end with it.",
+      "remove": "Remove",
+      "removed": "{name} was removed.",
+      "details": "Details of {name}",
+      "from": "From {source}",
+      "enable": "Turn {name} on",
+      "revoked": "Its repository withdrew this package, so it was switched off and cannot be turned on. Update it from the marketplace or remove it.",
+      "runtime": "Runs"
+    },
+    "repos": {
+      "title": "Repositories",
+      "help": "Where apps come from. An app is only installed if its package is signed with a key you confirmed here.",
+      "add": "Add repository",
+      "none": "No repository yet. Add one to see its apps in the marketplace.",
+      "by": "by {name}",
+      "apps": "{count, plural, one {# app} other {# apps}}",
+      "read": "read {when}",
+      "status": {
+        "ok": "Working",
+        "key_changed": "New keys",
+        "error": "Not reachable"
+      },
+      "use": "Use",
+      "enable": "Use {name}",
+      "refresh": "Read {name} again",
+      "keys": "Keys",
+      "removeNamed": "Remove {name}",
+      "remove": "Remove",
+      "confirmRemove": "Remove {name}? Apps installed from it keep running, but are no longer updated.",
+      "error": "The last attempt failed: {message}",
+      "keyChange": {
+        "title": "This repository now offers other keys",
+        "body": "Nothing is installed from it until you confirm. Compare the fingerprints with what its maintainer publishes elsewhere; if you cannot, do not trust them.",
+        "trust": "Trust these keys",
+        "done": "The keys were confirmed."
+      },
+      "pinned": "The keys you confirmed:",
+      "url": "Address of the repository",
+      "addHelp": "Enter the address of its repository.json, or of the folder that holds it.",
+      "readIt": "Read repository",
+      "review": "Add this repository?",
+      "trustAdd": "Trust and add",
+      "alreadyAdded": "This repository is already added.",
+      "mustConfirm": "Confirm that you compared the keys.",
+      "added": "{name} was added.",
+      "notReviewed": "This repository is not reviewed by EversIT. Its apps can do only what you allow them to, but you decide whether to trust whoever runs it.",
+      "offers": "{count, plural, one {It offers # app} other {It offers # apps}}",
+      "keysToTrust": "Keys you would trust",
+      "compare": "Compare these fingerprints with what the maintainer publishes elsewhere (their website, their README).",
+      "confirmKeys": "I compared the fingerprints and trust this repository"
+    },
+    "market": {
+      "noRepos": "Add a repository first: apps come from the repositories you trust.",
+      "addRepo": "Add a repository",
+      "search": "Search apps",
+      "none": "No app matches.",
+      "elsewhere": "Installed from another source",
+      "update": "Update to {version}",
+      "installed": "Installed",
+      "install": "Install",
+      "noRelease": "No release fits this version of work"
+    },
+    "install": {
+      "title": "Install {name}",
+      "titleUpdate": "Update {name}",
+      "confirm": "Install",
+      "confirmUpdate": "Update",
+      "checking": "Downloading and checking the package…",
+      "failed": "The package could not be installed.",
+      "mustAgree": "Confirm that you agree to these permissions.",
+      "done": "{name} is installed.",
+      "from": "from {version}",
+      "notReviewed": "The package is signed by the repository's key, which says who published it, not that it is harmless. What protects this instance is the list of permissions below.",
+      "asks": "This app asks to be allowed to:",
+      "agree": "I agree to these permissions"
+    }
+  },
   "admin": {
     "title": "Administration",
     "denied": "This page does not exist.",
@@ -1460,7 +1575,10 @@
       "ai": "AI",
       "permissions": "Permissions",
       "system": "System & deployment",
-      "backups": "Backups"
+      "backups": "Backups",
+      "apps": "Apps",
+      "marketplace": "Marketplace",
+      "repositories": "Repositories"
     },
     "on": "On",
     "off": "Off",
@@ -1645,7 +1763,8 @@
     "group": {
       "instance": "Instance",
       "people": "People & access",
-      "setup": "Setup"
+      "setup": "Setup",
+      "apps": "Apps"
     },
     "intro": {
       "overview": "How the instance is doing: activity over 30 days, services, the busiest workspaces and the latest changes.",
@@ -1656,7 +1775,10 @@
       "appearance": "Name, description, accent colour and logo of the instance.",
       "system": "What is running: versions, uptime, database, migrations and the services set up.",
       "backups": "Complete backups of the instance: schedule, targets and restore.",
-      "audit": "What administrators changed, newest first."
+      "audit": "What administrators changed, newest first.",
+      "apps": "Installed apps: what they may do, switch off, remove.",
+      "marketplace": "Find and install apps from your repositories.",
+      "repositories": "Where apps come from, and the keys you trust."
     },
     "insights": {
       "title": "Activity",
