@@ -633,6 +633,7 @@ function PageEditor({ page }: { page: PageOut }) {
             qc.setQueryData(getGetWikiPageQueryKey(page.id), {
               status: 200,
               data: saved,
+              headers: new Headers(),
             });
         }}
       />

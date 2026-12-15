@@ -66,6 +66,7 @@ export function TemplatePicker({
         qc.setQueryData(getGetWikiPageQueryKey(page.id), {
           status: 200,
           data: saved,
+          headers: new Headers(),
         });
       onDone();
     } catch (e) {
