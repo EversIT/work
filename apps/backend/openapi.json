@@ -2876,7 +2876,7 @@
         "tags": [
           "extensions"
         ],
-        "summary": "Asks the app's own server something on behalf of the signed-in person. work sends one signed POST\nto the server: the method, query and body of the call and the person are inside the signed body,\nso the server can trust who is asking. The server's answer is passed back, at most 1 MiB.",
+        "summary": "Asks the app's own server something on behalf of the signed-in person. work sends one signed POST\nto the server: the method, query and body of the call and the person are inside the signed body,\nso the server can trust who is asking. The server's answer is passed back, at most 1 MiB.\nAn app of runtime `wasm` has no server: its module is run for the call instead (a fresh instance,\nthe same envelope with the `path` in it) and answers `{status, body}` the same way. 502 if the\nmodule failed or did not answer in time, 503 if all slots for modules are busy.",
         "operationId": "appCall",
         "parameters": [
           {
@@ -2921,6 +2921,9 @@
           },
           "502": {
             "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         },
         "security": [
@@ -19210,7 +19213,7 @@
           },
           "method": {
             "type": "string",
-            "description": "`GET`, `POST`, `PUT`, `PATCH` or `DELETE`: what the app's server is asked to do."
+            "description": "`GET`, `POST`, `PUT`, `PATCH` or `DELETE`: what the app's server (or module) is asked to do."
           },
           "path": {
             "type": "string",

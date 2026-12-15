@@ -52,10 +52,12 @@ struct Row {
     settings_enc: Option<Vec<u8>>,
     allow_private: bool,
     connected: bool,
+    sha256: String,
+    storage_key: String,
 }
 
 const ROW: &str = "SELECT i.id, i.ext_id, i.status, p.manifest, i.granted_scopes, i.secret_enc, i.settings, i.settings_enc,
-    i.allow_private, i.connected_at IS NOT NULL AS connected
+    i.allow_private, i.connected_at IS NOT NULL AS connected, p.sha256, p.storage_key
     FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id WHERE i.id = $1";
 
 struct App {
@@ -365,7 +367,7 @@ async fn connect_app(
 
 #[derive(Deserialize, ToSchema)]
 pub struct AppCallIn {
-    /// `GET`, `POST`, `PUT`, `PATCH` or `DELETE`: what the app's server is asked to do.
+    /// `GET`, `POST`, `PUT`, `PATCH` or `DELETE`: what the app's server (or module) is asked to do.
     pub method: String,
     /// Under the app's page prefix, for example `/report`.
     pub path: String,
@@ -386,9 +388,12 @@ pub struct AppCallOut {
 /// Asks the app's own server something on behalf of the signed-in person. work sends one signed POST
 /// to the server: the method, query and body of the call and the person are inside the signed body,
 /// so the server can trust who is asking. The server's answer is passed back, at most 1 MiB.
+/// An app of runtime `wasm` has no server: its module is run for the call instead (a fresh instance,
+/// the same envelope with the `path` in it) and answers `{status, body}` the same way. 502 if the
+/// module failed or did not answer in time, 503 if all slots for modules are busy.
 #[utoipa::path(post, operation_id = "appCall", path = "/apps/{id}/call", tag = "extensions",
     params(("id" = Uuid, Path)), request_body = AppCallIn,
-    responses((status = 200, body = AppCallOut), (status = 400), (status = 404), (status = 429), (status = 502)),
+    responses((status = 200, body = AppCallOut), (status = 400), (status = 404), (status = 429), (status = 502), (status = 503)),
     security(("bearer" = [])))]
 async fn app_call(
     State(s): State<AppState>,
@@ -401,10 +406,16 @@ async fn app_call(
     if app.row.status != "enabled" {
         return Err(ApiError::NotFound);
     }
-    app.http()?;
-    if !app.row.connected {
-        return Err(ApiError::NotFound);
-    }
+    let wasm = match app.manifest.runtime.kind {
+        RuntimeType::Http => {
+            if !app.row.connected {
+                return Err(ApiError::NotFound);
+            }
+            false
+        }
+        RuntimeType::Wasm => true,
+        RuntimeType::Ui => return Err(ApiError::NotFound),
+    };
     if !s.api_limiter.check(&format!("app-call:{}", user.id)).await {
         return Err(ApiError::TooManyRequests);
     }
@@ -417,8 +428,6 @@ async fn app_call(
             "invalid: the path is not allowed".into(),
         ));
     }
-    let url = runtime::target(&app.manifest, &app.values(&s)?, &input.path, true)
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
     // What the server learns about the person depends on what it was granted.
     let me: (String, String, String) =
         sqlx::query_as("SELECT email::text, first_name, last_name FROM users WHERE id = $1")
@@ -431,13 +440,21 @@ async fn app_call(
     if scopes.iter().any(|g| g == "read:user") {
         who["email"] = json!(me.0);
     }
-    let envelope = json!({
+    let mut envelope = json!({
         "event": "call",
         "method": method,
         "query": input.query.unwrap_or_default(),
         "body": input.body,
         "user": who,
     });
+    if wasm {
+        // A module has no address to be called at: the path is part of what it is told.
+        envelope["path"] = json!(input.path);
+        let request = serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?;
+        return call_module(&s, &app, request).await;
+    }
+    let url = runtime::target(&app.manifest, &app.values(&s)?, &input.path, true)
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
     let answer = runtime::post(
         &s,
         id,
@@ -457,6 +474,56 @@ async fn app_call(
     Ok(Json(AppCallOut {
         status: answer.status,
         body,
+    }))
+}
+
+/// Runs the module of an app for one call. What went wrong stays in the log: the caller learns only
+/// that the app did not answer.
+async fn call_module(s: &AppState, app: &App, request: Vec<u8>) -> ApiResult<Json<AppCallOut>> {
+    use crate::services::extensions::wasm::{Limits, WasmError};
+    let Some(w) = &app.manifest.runtime.wasm else {
+        return Err(ApiError::NotFound);
+    };
+    let limits = Limits::of(w.limits.as_ref());
+    let fail = |e: WasmError| {
+        tracing::warn!(app = %app.row.id, ext = %app.row.ext_id, "app module: {e}");
+        match e {
+            WasmError::Busy => ApiError::Unavailable("the app is busy, try again"),
+            _ => ApiError::BadGateway("the app did not answer"),
+        }
+    };
+    let component = {
+        // The bytes come from file storage; they must be the package the hash names.
+        let sha = app.row.sha256.clone();
+        match s.wasm.component_if_ready(&sha) {
+            Some(c) => c,
+            None => {
+                let key = app
+                    .row
+                    .storage_key
+                    .parse::<Uuid>()
+                    .map_err(|e| ApiError::Internal(Box::new(e)))?;
+                let bytes = s.storage.get(key).await?;
+                if crate::services::extensions::sign::sha256_hex(&bytes) != sha {
+                    return Err(ApiError::Internal(Box::new(std::io::Error::other(
+                        "a stored package does not match its hash",
+                    ))));
+                }
+                s.wasm
+                    .component(&sha, bytes, &w.module)
+                    .await
+                    .map_err(fail)?
+            }
+        }
+    };
+    let answer = s
+        .wasm
+        .call(component, request, limits)
+        .await
+        .map_err(fail)?;
+    Ok(Json(AppCallOut {
+        status: answer["status"].as_u64().unwrap_or(502) as u16,
+        body: answer.get("body").cloned().unwrap_or(Value::Null),
     }))
 }
 

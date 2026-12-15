@@ -467,6 +467,13 @@ pub async fn prepare(
             "the manifest does not match what the index says the package is".into(),
         ));
     }
+    if let Some(w) = &m.runtime.wasm {
+        // A broken module is refused here, not on its first call.
+        s.wasm
+            .component(&hash, Bytes::from(bytes.clone()), &w.module)
+            .await
+            .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    }
     if !compatible(&m.compatibility.work, running).map_err(api_error)? {
         return Err(ApiError::BadRequest(format!(
             "this app needs work {}",

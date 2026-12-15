@@ -1505,9 +1505,13 @@ async fn install_manifest(c: &Client, t: &str, ext: &str, m: Value) -> (StatusCo
 
 /// Publishes the app in a repository made for the test and asks to install it (the dialog's data).
 async fn prepare_manifest(c: &Client, t: &str, ext: &str, m: Value) -> (StatusCode, Value) {
+    prepare_package(c, t, ext, package(&m)).await
+}
+
+/// The same for a package that is already built (for an app that brings a module).
+async fn prepare_package(c: &Client, t: &str, ext: &str, bytes: Vec<u8>) -> (StatusCode, Value) {
     let site = Site::start().await;
     let key = signing_key();
-    let bytes = package(&m);
     let rel = release(&key, "key-1", ext, "1.0.0", &bytes);
     site.put_json(
         "/repo-r/repository.json",
@@ -2345,4 +2349,150 @@ async fn an_endpoint_needs_its_scope_and_a_server(db: PgPool) {
     ui["contributes"]["endpoints"] = json!([{"name": "a", "path": "/x"}]);
     let (st, _) = prepare_manifest(&c, &t, "com.example.hooks", ui).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+// ---- apps that run inside the instance (wasm) ---------------------------------------------------------
+
+fn wasm_manifest(ext: &str, limits: Value) -> Value {
+    let mut m = manifest(ext, "1.0.0");
+    m["runtime"] =
+        json!({"type": "wasm", "wasm": {"module": "app.wasm", "abi": 1, "limits": limits}});
+    m
+}
+
+/// Prepares and installs an app whose module is `module`.
+async fn install_wasm(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    module: &[u8],
+    limits: Value,
+) -> (StatusCode, Value) {
+    let (st, p) = prepare_wasm(c, t, ext, module, limits).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    install(c, t, &p).await
+}
+
+async fn prepare_wasm(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    module: &[u8],
+    limits: Value,
+) -> (StatusCode, Value) {
+    let m = wasm_manifest(ext, limits);
+    let bytes = package_with(&m, |b| add(b, "./app.wasm", module));
+    prepare_package(c, t, ext, bytes).await
+}
+
+async fn call_module(c: &Client, t: &str, id: &str, path: &str) -> (StatusCode, Value) {
+    c.api(
+        "POST",
+        &format!("/apps/{id}/call"),
+        t,
+        Some(json!({"method": "POST", "path": path, "query": {"week": 3}, "body": {"hours": 2}})),
+    )
+    .await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_that_runs_in_the_instance_answers_calls_as_the_person(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::echo;
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (st, app) = install_wasm(&c, &t, "com.example.wasm", &echo(), json!({})).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+
+    // No connecting, no settings, no encryption key: a module has no server to reach.
+    let (st, out) = call_module(&c, &t, &id, "/report").await;
+    assert_eq!(st, StatusCode::OK, "{out}");
+    assert_eq!(out["status"], 200);
+    // What the module was told: the same envelope a server gets, with the path in it.
+    let told = &out["body"];
+    assert_eq!(told["event"], "call");
+    assert_eq!(told["method"], "POST");
+    assert_eq!(told["path"], "/report");
+    assert_eq!(told["query"]["week"], 3);
+    assert_eq!(told["body"]["hours"], 2);
+    assert!(told["user"]["id"].is_string());
+    assert!(told["user"].get("email").is_none(), "email needs read:user");
+
+    // Paths are checked like for a server.
+    let (st, _) = call_module(&c, &t, &id, "/../admin").await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Off or gone, the app does not exist for a call.
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    assert_eq!(
+        call_module(&c, &t, &id, "/report").await.0,
+        StatusCode::NOT_FOUND
+    );
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": true})),
+    )
+    .await;
+    assert_eq!(call_module(&c, &t, &id, "/report").await.0, StatusCode::OK);
+    c.ok("DELETE", &format!("/admin/extensions/apps/{id}"), &t, None)
+        .await;
+    assert_eq!(
+        call_module(&c, &t, &id, "/report").await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_that_misbehaves_costs_the_caller_nothing_but_an_error(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::{bloated, forever, greedy, mute};
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let small = json!({"fuel": 100_000, "memoryMib": 1, "timeoutMs": 200});
+    for (ext, module, limits) in [
+        ("com.example.forever", forever(), small.clone()),
+        ("com.example.greedy", greedy(), small.clone()),
+        ("com.example.bloated", bloated(), json!({"memoryMib": 8})),
+        ("com.example.mute", mute(), small.clone()),
+    ] {
+        let (st, app) = install_wasm(&c, &t, ext, &module, limits).await;
+        assert_eq!(st, StatusCode::OK, "{app}");
+        let id = app["id"].as_str().unwrap();
+        let (st, out) = call_module(&c, &t, id, "/x").await;
+        assert_eq!(st, StatusCode::BAD_GATEWAY, "{ext}: {out}");
+        // The caller learns that the app did not answer, not why.
+        let text = out.to_string();
+        assert!(
+            !text.contains("fuel") && !text.contains("trap") && !text.contains("memory"),
+            "{text}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_broken_module_is_refused_when_the_app_is_prepared(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::no_handle;
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    for (what, module) in [
+        ("no handle", no_handle()),
+        ("text", b"(component)".to_vec()),
+        ("garbage", b"\0asm\x01\0\0\0nonsense".to_vec()),
+    ] {
+        let (st, out) = prepare_wasm(&c, &t, "com.example.broken", &module, json!({})).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{what}: {out}");
+    }
+    // Nothing was installed on the way.
+    let apps = c.ok("GET", "/admin/extensions/apps", &t, None).await;
+    assert!(apps.as_array().unwrap().is_empty(), "{apps}");
 }

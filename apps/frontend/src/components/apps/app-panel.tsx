@@ -95,7 +95,7 @@ export function AppPanel({
         appApiRequest(id, input as never),
       ),
       // Only an app that runs its own server has something to call.
-      ...(app.runtime === 'http'
+      ...(app.runtime === 'http' || app.runtime === 'wasm'
         ? appCallHandler(app.installation_id, (id, input) =>
             appCall(id, input as never),
           )

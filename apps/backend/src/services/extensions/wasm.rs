@@ -1,0 +1,529 @@
+//! Apps that run inside the instance (`runtime: wasm`).
+//!
+//! The module is a WebAssembly **component** with one export, `handle: func(request: string) -> string`
+//! (work-extension-sdk, `wit/work-app.wit`). Both strings are JSON: the request is the envelope an app
+//! with its own server gets for `app.call` (`{event, method, path, query, body, user}`) and the answer is
+//! `{status, body}`, so pages and the bridge cannot tell the two kinds of app apart.
+//!
+//! What keeps a module in its place:
+//!
+//! * every call gets a **fresh instance**; nothing survives from one call to the next;
+//! * the module is given **nothing to call**: no WASI, no files, no clock, no network. Host calls the
+//!   scopes allow are added later, one by one, and a module that imports anything else is refused when
+//!   it is installed;
+//! * memory, fuel (instructions) and time are limited per call, by what the manifest asks for but never
+//!   above what this instance allows;
+//! * only a few modules run at once (one per core), so a busy app cannot take every core.
+//!
+//! A module is compiled when it is prepared for installation, so a broken one is refused there, and the
+//! compiled form is kept in memory by the hash of the package.
+
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    time::Duration,
+};
+
+use serde_json::Value;
+use tokio::sync::Semaphore;
+use wasmtime::{
+    component::{Component, Linker},
+    Config, Engine, Store, StoreLimits, StoreLimitsBuilder, Trap,
+};
+
+use super::manifest::WasmLimits;
+
+/// A request or an answer may be this large.
+pub const MAX_IO_BYTES: usize = 1024 * 1024;
+/// The module itself (the compiled code is much larger than this in memory; keep the input modest).
+const MAX_MODULE_BYTES: u64 = 16 * 1024 * 1024;
+/// One epoch is this long; the time limit is counted in epochs.
+const TICK: Duration = Duration::from_millis(10);
+/// How long a call waits for a free slot before it gives up.
+const WAIT_FOR_SLOT: Duration = Duration::from_secs(5);
+/// Compiled modules kept in memory.
+const KEEP_COMPILED: usize = 32;
+
+/// What a call may use. The manifest asks; this instance caps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    pub memory_bytes: usize,
+    pub timeout: Duration,
+    pub fuel: u64,
+}
+
+impl Limits {
+    const DEFAULT_MEMORY_MIB: u32 = 32;
+    const DEFAULT_TIMEOUT_MS: u32 = 2_000;
+    const DEFAULT_FUEL: u64 = 1_000_000_000;
+    const MAX_MEMORY_MIB: u32 = 64;
+    const MAX_TIMEOUT_MS: u32 = 5_000;
+    const MAX_FUEL: u64 = 2_000_000_000;
+
+    pub fn of(asked: Option<&WasmLimits>) -> Limits {
+        let mib = asked
+            .and_then(|l| l.memory_mib)
+            .unwrap_or(Self::DEFAULT_MEMORY_MIB)
+            .min(Self::MAX_MEMORY_MIB);
+        let ms = asked
+            .and_then(|l| l.timeout_ms)
+            .unwrap_or(Self::DEFAULT_TIMEOUT_MS)
+            .min(Self::MAX_TIMEOUT_MS);
+        let fuel = asked
+            .and_then(|l| l.fuel)
+            .unwrap_or(Self::DEFAULT_FUEL)
+            .min(Self::MAX_FUEL);
+        Limits {
+            memory_bytes: mib as usize * 1024 * 1024,
+            timeout: Duration::from_millis(u64::from(ms)),
+            fuel,
+        }
+    }
+}
+
+/// Why a call did not give an answer. None of the texts reaches the caller of the API; they are for the log.
+#[derive(Debug, thiserror::Error)]
+pub enum WasmError {
+    /// The module is not acceptable (when preparing it).
+    #[error("{0}")]
+    Invalid(String),
+    #[error("the request or the answer is larger than 1 MiB")]
+    TooLarge,
+    #[error("no free slot to run the module")]
+    Busy,
+    #[error("the module ran out of time")]
+    Timeout,
+    #[error("the module ran out of fuel")]
+    Fuel,
+    #[error("the module failed: {0}")]
+    Trap(String),
+    #[error("the module did not answer with {{status, body}}")]
+    BadAnswer,
+}
+
+struct Ctx {
+    limits: StoreLimits,
+}
+
+pub struct WasmHost {
+    engine: Engine,
+    slots: Arc<Semaphore>,
+    compiled: Mutex<Vec<(String, Component)>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Drop for WasmHost {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+impl WasmHost {
+    pub fn new() -> Result<WasmHost, String> {
+        let mut c = Config::new();
+        c.wasm_component_model(true);
+        c.consume_fuel(true);
+        c.epoch_interruption(true);
+        // A deep recursion traps instead of using the thread's stack.
+        c.max_wasm_stack(512 * 1024);
+        let engine = Engine::new(&c).map_err(|e| e.to_string())?;
+        let stop = Arc::new(AtomicBool::new(false));
+        // One clock for all calls: it only moves the epoch on, which is what ends a call that runs too long.
+        let (e, s) = (engine.clone(), stop.clone());
+        std::thread::Builder::new()
+            .name("wasm-epoch".into())
+            .spawn(move || {
+                while !s.load(Ordering::Relaxed) {
+                    std::thread::sleep(TICK);
+                    e.increment_epoch();
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        let cores = std::thread::available_parallelism().map_or(2, usize::from);
+        Ok(WasmHost {
+            engine,
+            slots: Arc::new(Semaphore::new(cores)),
+            compiled: Mutex::new(Vec::new()),
+            stop,
+        })
+    }
+
+    pub fn component_if_ready(&self, sha: &str) -> Option<Component> {
+        self.cached(sha)
+    }
+
+    fn cached(&self, sha: &str) -> Option<Component> {
+        self.compiled
+            .lock()
+            .ok()?
+            .iter()
+            .find(|(k, _)| k == sha)
+            .map(|(_, c)| c.clone())
+    }
+
+    fn remember(&self, sha: &str, c: Component) {
+        if let Ok(mut all) = self.compiled.lock() {
+            all.retain(|(k, _)| k != sha);
+            all.push((sha.to_owned(), c));
+            while all.len() > KEEP_COMPILED {
+                all.remove(0);
+            }
+        }
+    }
+
+    /// Compiles the module of a package, or takes it from memory. The package bytes must be the ones
+    /// `sha` names. Compiling takes a while, so it runs off the async threads.
+    pub async fn component(
+        self: &Arc<Self>,
+        sha: &str,
+        package: bytes::Bytes,
+        module_path: &str,
+    ) -> Result<Component, WasmError> {
+        if let Some(c) = self.cached(sha) {
+            return Ok(c);
+        }
+        let (me, sha, path) = (self.clone(), sha.to_owned(), module_path.to_owned());
+        tokio::task::spawn_blocking(move || {
+            let module = super::package::read_file(&package, &path, MAX_MODULE_BYTES)
+                .map_err(|e| WasmError::Invalid(e.to_string()))?
+                .ok_or_else(|| WasmError::Invalid(format!("`{path}` is not in the package")))?;
+            let c = me.compile(&module)?;
+            me.remember(&sha, c.clone());
+            Ok(c)
+        })
+        .await
+        .map_err(|e| WasmError::Trap(e.to_string()))?
+    }
+
+    /// Compiles `module` and tries it: it must be a component that exports `handle(string) -> string`
+    /// and needs nothing from the host. Starting it once runs under the same limits as a call.
+    fn compile(&self, module: &[u8]) -> Result<Component, WasmError> {
+        // Text is never taken: a package carries a binary.
+        if !module.starts_with(b"\0asm") {
+            return Err(WasmError::Invalid(
+                "the module is not a WebAssembly binary".into(),
+            ));
+        }
+        let c = Component::new(&self.engine, module)
+            .map_err(|e| WasmError::Invalid(format!("the module is not a valid component: {e}")))?;
+        // Whatever the manifest asks for, the check has what an instance allows at most.
+        let mut store = self.store(Limits::of(None))?;
+        let linker = Linker::<Ctx>::new(&self.engine);
+        let instance = linker.instantiate(&mut store, &c).map_err(|e| {
+            WasmError::Invalid(format!(
+                "the module cannot be started (does it import anything? it may not): {e}"
+            ))
+        })?;
+        instance
+            .get_typed_func::<(String,), (String,)>(&mut store, "handle")
+            .map_err(|e| {
+                WasmError::Invalid(format!(
+                    "the module must export `handle: func(string) -> string`: {e}"
+                ))
+            })?;
+        Ok(c)
+    }
+
+    fn store(&self, limits: Limits) -> Result<Store<Ctx>, WasmError> {
+        let mut store = Store::new(
+            &self.engine,
+            Ctx {
+                limits: StoreLimitsBuilder::new()
+                    .memory_size(limits.memory_bytes)
+                    .memories(1)
+                    .tables(4)
+                    .table_elements(100_000)
+                    .instances(1)
+                    // Growing past the limit ends the call instead of telling the module "no".
+                    .trap_on_grow_failure(true)
+                    .build(),
+            },
+        );
+        store.limiter(|c| &mut c.limits);
+        store
+            .set_fuel(limits.fuel)
+            .map_err(|e| WasmError::Trap(e.to_string()))?;
+        let ticks = limits.timeout.as_millis() as u64 / TICK.as_millis() as u64 + 1;
+        store.set_epoch_deadline(ticks);
+        Ok(store)
+    }
+
+    /// One call: a new instance, the request in, the answer out.
+    pub async fn call(
+        self: &Arc<Self>,
+        component: Component,
+        request: Vec<u8>,
+        limits: Limits,
+    ) -> Result<Value, WasmError> {
+        if request.len() > MAX_IO_BYTES {
+            return Err(WasmError::TooLarge);
+        }
+        let request = String::from_utf8(request).map_err(|_| WasmError::BadAnswer)?;
+        let permit = tokio::time::timeout(WAIT_FOR_SLOT, self.slots.clone().acquire_owned())
+            .await
+            .map_err(|_| WasmError::Busy)?
+            .map_err(|_| WasmError::Busy)?;
+        let me = self.clone();
+        let answer = tokio::task::spawn_blocking(move || {
+            let _slot = permit;
+            me.run(&component, request, limits)
+        })
+        .await
+        .map_err(|e| WasmError::Trap(e.to_string()))??;
+        if answer.len() > MAX_IO_BYTES {
+            return Err(WasmError::TooLarge);
+        }
+        let v: Value = serde_json::from_str(&answer).map_err(|_| WasmError::BadAnswer)?;
+        let ok = v
+            .get("status")
+            .and_then(Value::as_u64)
+            .is_some_and(|s| (100..600).contains(&s));
+        if !ok {
+            return Err(WasmError::BadAnswer);
+        }
+        Ok(v)
+    }
+
+    fn run(&self, c: &Component, request: String, limits: Limits) -> Result<String, WasmError> {
+        let mut store = self.store(limits)?;
+        let linker = Linker::<Ctx>::new(&self.engine);
+        let blame = |e: wasmtime::Error| match e.downcast_ref::<Trap>() {
+            Some(Trap::OutOfFuel) => WasmError::Fuel,
+            Some(Trap::Interrupt) => WasmError::Timeout,
+            _ => WasmError::Trap(format!("{e:#}")),
+        };
+        let instance = linker.instantiate(&mut store, c).map_err(blame)?;
+        let handle = instance
+            .get_typed_func::<(String,), (String,)>(&mut store, "handle")
+            .map_err(blame)?;
+        let (answer,) = handle.call(&mut store, (request,)).map_err(blame)?;
+        Ok(answer)
+    }
+}
+
+/// Components for the tests, written as text and turned into binaries while the test runs.
+#[cfg(test)]
+pub mod test_modules {
+    /// The shell every module shares: a bump allocator for what the host passes in, and `handle` as the
+    /// canonical ABI wants it (arguments `ptr len`, the answer as a pointer to `ptr len` in memory).
+    fn component(extra: &str, handle_body: &str, memory_pages: u32) -> String {
+        format!(
+            r#"(component
+  (core module $m
+    (memory (export "memory") {memory_pages})
+    (global $bump (mut i32) (i32.const 8192))
+    (global $calls (mut i32) (i32.const 0))
+    (data (i32.const 0) "{{\"status\":200,\"body\":0}}")
+    {extra}
+    (func (export "cabi_realloc") (param i32 i32 i32 i32) (result i32)
+      (local $p i32)
+      (local.set $p (global.get $bump))
+      (global.set $bump (i32.add (global.get $bump) (local.get 3)))
+      (local.get $p))
+    (func (export "handle") (param $ptr i32) (param $len i32) (result i32)
+      {handle_body}))
+  (core instance $i (instantiate $m))
+  (func (export "handle") (param "request" string) (result string)
+    (canon lift (core func $i "handle") (memory (core memory $i "memory")) (realloc (core func $i "cabi_realloc")))))"#
+        )
+    }
+
+    pub fn wasm(text: &str) -> Vec<u8> {
+        wat::parse_str(text).expect("the test component is valid")
+    }
+
+    /// Answers `{"status":200,"body":<the request>}`: the request comes back as the body.
+    pub fn echo() -> Vec<u8> {
+        wasm(&component(
+            r#"(data (i32.const 64) "{\"status\":200,\"body\":")"#,
+            r#"(memory.copy (i32.const 64) (i32.const 64) (i32.const 0))
+      (memory.copy (i32.add (i32.const 64) (i32.const 21)) (local.get $ptr) (local.get $len))
+      (i32.store8 (i32.add (i32.const 85) (local.get $len)) (i32.const 125))
+      (i32.store (i32.const 32) (i32.const 64))
+      (i32.store (i32.const 36) (i32.add (local.get $len) (i32.const 22)))
+      (i32.const 32)"#,
+            2,
+        ))
+    }
+
+    /// Counts its calls in a global and answers with the count as one digit.
+    pub fn counter() -> Vec<u8> {
+        wasm(&component(
+            "",
+            r#"(global.set $calls (i32.add (global.get $calls) (i32.const 1)))
+      (i32.store8 (i32.const 21) (i32.add (i32.const 48) (global.get $calls)))
+      (i32.store (i32.const 32) (i32.const 0))
+      (i32.store (i32.const 36) (i32.const 23))
+      (i32.const 32)"#,
+            1,
+        ))
+    }
+
+    /// Never returns.
+    pub fn forever() -> Vec<u8> {
+        wasm(&component("", "(loop $l (br $l))\n      (i32.const 0)", 1))
+    }
+
+    /// Asks for 64 MiB more memory.
+    pub fn greedy() -> Vec<u8> {
+        wasm(&component(
+            "",
+            "(drop (memory.grow (i32.const 1024)))\n      (i32.const 0)",
+            1,
+        ))
+    }
+
+    /// Answers with 1.1 MiB of zeros.
+    pub fn bloated() -> Vec<u8> {
+        wasm(&component(
+            "",
+            "(i32.store (i32.const 32) (i32.const 64))\n      (i32.store (i32.const 36) (i32.const 1153434))\n      (i32.const 32)",
+            20,
+        ))
+    }
+
+    /// Answers with something that is not `{status, body}`.
+    pub fn mute() -> Vec<u8> {
+        wasm(&component(
+            "",
+            "(i32.store (i32.const 32) (i32.const 8))\n      (i32.store (i32.const 36) (i32.const 3))\n      (i32.const 32)",
+            1,
+        ))
+    }
+
+    /// A valid component without `handle`.
+    pub fn no_handle() -> Vec<u8> {
+        wasm("(component)")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_modules::*;
+    use super::*;
+
+    fn host() -> WasmHost {
+        WasmHost::new().expect("the engine starts")
+    }
+
+    fn limits() -> Limits {
+        Limits::of(None)
+    }
+
+    async fn run(
+        h: &Arc<WasmHost>,
+        module: &[u8],
+        l: Limits,
+        req: &str,
+    ) -> Result<Value, WasmError> {
+        let c = h.compile(module)?;
+        h.call(c, req.as_bytes().to_vec(), l).await
+    }
+
+    #[tokio::test]
+    async fn a_module_answers_the_request_it_was_given() {
+        let h = Arc::new(host());
+        let req = r#"{"event":"call","path":"/x","user":{"id":"u1"}}"#;
+        let a = run(&h, &echo(), limits(), req).await.unwrap();
+        assert_eq!(a["status"], 200);
+        assert_eq!(a["body"]["path"], "/x");
+        assert_eq!(a["body"]["user"]["id"], "u1");
+    }
+
+    #[tokio::test]
+    async fn nothing_is_kept_from_one_call_to_the_next() {
+        let h = Arc::new(host());
+        let c = h.compile(&counter()).unwrap();
+        for _ in 0..3 {
+            let a = h.call(c.clone(), b"{}".to_vec(), limits()).await.unwrap();
+            assert_eq!(a["body"], 1, "a fresh instance counts from zero every time");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_module_that_runs_out_of_fuel_is_stopped() {
+        let h = Arc::new(host());
+        let l = Limits::of(Some(&WasmLimits {
+            memory_mib: None,
+            timeout_ms: None,
+            fuel: Some(10_000),
+        }));
+        let e = run(&h, &forever(), l, "{}").await.unwrap_err();
+        assert!(matches!(e, WasmError::Fuel), "{e}");
+    }
+
+    #[tokio::test]
+    async fn a_module_that_runs_too_long_is_stopped_by_the_clock() {
+        let h = Arc::new(host());
+        let l = Limits::of(Some(&WasmLimits {
+            memory_mib: None,
+            timeout_ms: Some(100),
+            fuel: Some(2_000_000_000),
+        }));
+        let t = std::time::Instant::now();
+        let e = run(&h, &forever(), l, "{}").await.unwrap_err();
+        assert!(matches!(e, WasmError::Timeout), "{e}");
+        assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+    }
+
+    #[tokio::test]
+    async fn a_module_cannot_take_more_memory_than_it_may() {
+        let h = Arc::new(host());
+        let l = Limits::of(Some(&WasmLimits {
+            memory_mib: Some(1),
+            timeout_ms: None,
+            fuel: None,
+        }));
+        let e = run(&h, &greedy(), l, "{}").await.unwrap_err();
+        assert!(matches!(e, WasmError::Trap(_)), "{e}");
+    }
+
+    #[tokio::test]
+    async fn the_instance_caps_what_a_manifest_asks_for() {
+        let l = Limits::of(Some(&WasmLimits {
+            memory_mib: Some(256),
+            timeout_ms: Some(10_000),
+            fuel: Some(10_000_000_000),
+        }));
+        assert_eq!(l.memory_bytes, 64 * 1024 * 1024);
+        assert_eq!(l.timeout, Duration::from_secs(5));
+        assert_eq!(l.fuel, 2_000_000_000);
+    }
+
+    #[tokio::test]
+    async fn answers_that_are_too_large_or_not_answers_are_refused() {
+        let h = Arc::new(host());
+        let big = Limits::of(Some(&WasmLimits {
+            memory_mib: Some(8),
+            timeout_ms: None,
+            fuel: None,
+        }));
+        let e = run(&h, &bloated(), big, "{}").await.unwrap_err();
+        assert!(matches!(e, WasmError::TooLarge), "{e}");
+        let e = run(&h, &mute(), limits(), "{}").await.unwrap_err();
+        assert!(matches!(e, WasmError::BadAnswer), "{e}");
+        let c = h.compile(&echo()).unwrap();
+        let e = h
+            .call(c, vec![b' '; MAX_IO_BYTES + 1], limits())
+            .await
+            .unwrap_err();
+        assert!(matches!(e, WasmError::TooLarge), "{e}");
+    }
+
+    #[test]
+    fn a_module_that_is_not_what_it_must_be_is_refused() {
+        let h = host();
+        for (what, bytes) in [
+            ("no handle", no_handle()),
+            ("text", b"(component)".to_vec()),
+            ("garbage", b"\0asm\x01\0\0\0nonsense".to_vec()),
+            // A plain module, not a component.
+            ("core module", wat::parse_str("(module)").unwrap()),
+        ] {
+            let e = h.compile(&bytes);
+            assert!(matches!(e, Err(WasmError::Invalid(_))), "{what}");
+        }
+    }
+}
