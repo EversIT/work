@@ -48,6 +48,8 @@ pub struct AppState {
     /// when the application is built. It is held without a state, otherwise the state and the router
     /// would hold each other for ever.
     pub api_router: Arc<std::sync::OnceLock<axum::Router<AppState>>>,
+    /// Runs the apps of runtime `wasm`.
+    pub wasm: Arc<crate::services::extensions::wasm::WasmHost>,
 }
 
 /// How long a loaded model setting is trusted before the database is asked again, so a change an
@@ -144,6 +146,9 @@ impl AppState {
             hub: Arc::new(Hub::default()),
             storage,
             api_router: Arc::default(),
+            wasm: Arc::new(
+                crate::services::extensions::wasm::WasmHost::new().expect("the WebAssembly engine"),
+            ),
         };
         Ok((state, receiver))
     }
@@ -171,6 +176,9 @@ impl AppState {
             hub: Arc::new(Hub::default()),
             storage,
             api_router: Arc::default(),
+            wasm: Arc::new(
+                crate::services::extensions::wasm::WasmHost::new().expect("the WebAssembly engine"),
+            ),
         };
         (state, receiver)
     }

@@ -18,6 +18,7 @@ pub mod repo;
 pub mod runtime;
 pub mod sign;
 pub mod updates;
+pub mod wasm;
 
 /// A package may be at most this large, packed.
 pub const MAX_PACKAGE_BYTES: usize = 50 * 1024 * 1024;

@@ -183,3 +183,40 @@ pub fn ui_files(bytes: &[u8]) -> Result<BTreeMap<String, (&'static str, bytes::B
     }
     Ok(out)
 }
+
+/// One file of a package, read the same careful way as `inspect`: nothing is unpacked, links and odd
+/// paths are refused. `None` if the package has no such file; an error if it is larger than `max`.
+pub fn read_file(bytes: &[u8], wanted: &str, max: u64) -> Result<Option<Vec<u8>>, ExtError> {
+    let gz = GzDecoder::new(bytes).take(MAX_UNPACKED + 1);
+    let mut archive = Archive::new(gz);
+    let broken = |e: std::io::Error| invalid(format!("the package is not a valid archive: {e}"));
+    for (count, entry) in archive.entries().map_err(broken)?.enumerate() {
+        let mut entry = entry.map_err(broken)?;
+        if count >= MAX_ENTRIES {
+            return Err(invalid("the package has more than 5000 entries"));
+        }
+        match entry.header().entry_type() {
+            EntryType::XHeader | EntryType::XGlobalHeader | EntryType::Directory => continue,
+            EntryType::Regular => {}
+            _ => {
+                return Err(invalid(
+                    "the package contains something that is not a plain file or folder",
+                ))
+            }
+        }
+        let Some(path) = normalise(&entry.path_bytes())? else {
+            continue;
+        };
+        if path != wanted {
+            continue;
+        }
+        let size = entry.header().size().map_err(broken)?;
+        if size > max {
+            return Err(invalid(format!("`{path}` is larger than {max} bytes")));
+        }
+        let mut buf = Vec::with_capacity(size as usize);
+        entry.read_to_end(&mut buf).map_err(broken)?;
+        return Ok(Some(buf));
+    }
+    Ok(None)
+}
