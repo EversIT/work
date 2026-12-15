@@ -18,6 +18,7 @@ import {
   type Handlers,
   type HostContext,
   type NavigateTarget,
+  type PortLike,
 } from '../../lib/bridge/host';
 import { routes } from '../../lib/routes';
 
@@ -121,7 +122,8 @@ export function AppFrame({
       const m = event.data as { work?: unknown } | null;
       if (!m || typeof m !== 'object' || m.work !== 'load') return;
       const channel = new MessageChannel();
-      host.connect(channel.port1);
+      // A MessagePort has what the host uses; its event type is wider than the host needs.
+      host.connect(channel.port1 as unknown as PortLike);
       setState('loading');
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(
