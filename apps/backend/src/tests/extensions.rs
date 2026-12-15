@@ -1498,6 +1498,13 @@ async fn install_http(c: &Client, t: &str, ext: &str) -> (StatusCode, Value) {
 }
 
 async fn install_manifest(c: &Client, t: &str, ext: &str, m: Value) -> (StatusCode, Value) {
+    let (st, p) = prepare_manifest(c, t, ext, m).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    install(c, t, &p).await
+}
+
+/// Publishes the app in a repository made for the test and asks to install it (the dialog's data).
+async fn prepare_manifest(c: &Client, t: &str, ext: &str, m: Value) -> (StatusCode, Value) {
     let site = Site::start().await;
     let key = signing_key();
     let bytes = package(&m);
@@ -1514,9 +1521,7 @@ async fn install_manifest(c: &Client, t: &str, ext: &str, m: Value) -> (StatusCo
     );
     site.put(&format!("/repo-r/releases/{ext}-1.0.0.workext"), bytes);
     let repo = add_repo(c, t, &site.index_url("repo-r")).await;
-    let (st, p) = prepare(c, t, &repo, ext).await;
-    assert_eq!(st, StatusCode::OK, "{p}");
-    install(c, t, &p).await
+    prepare(c, t, &repo, ext).await
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -2101,4 +2106,243 @@ async fn a_card_again(c: &Client, t: &str) -> Value {
         Some(json!({"data": {"title": "Again"}})),
     )
     .await
+}
+
+// ---- endpoints of apps -------------------------------------------------------------------------------
+
+fn endpoints_manifest(ext: &str) -> Value {
+    let mut m = http_manifest(ext);
+    m["scopes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"scope": "network:inbound", "reason": "Takes webhooks from GitHub."}));
+    m["contributes"]["endpoints"] = json!([{"name": "github", "path": "/hooks/github"}]);
+    m
+}
+
+/// A call from outside: no sign-in, any headers, any body.
+async fn hook(
+    c: &Client,
+    method: &str,
+    id: &str,
+    name: &str,
+    headers: &[(&str, &str)],
+    body: Vec<u8>,
+) -> (StatusCode, Value) {
+    use tower::ServiceExt;
+    let mut req = axum::http::Request::builder()
+        .method(method)
+        .uri(format!("/api/v1/apps/{id}/hooks/{name}?x=1"));
+    for (k, v) in headers {
+        req = req.header(*k, *v);
+    }
+    let mut req = req.body(axum::body::Body::from(body)).unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        "127.0.0.1:9999".parse::<std::net::SocketAddr>().unwrap(),
+    ));
+    let resp = c.app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_outside_call_is_passed_to_the_app_signed_and_nothing_else_of_it(db: PgPool) {
+    use crate::services::extensions::runtime::sign;
+    use std::sync::atomic::Ordering;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (st, app) = install_manifest(
+        &c,
+        &t,
+        "com.example.hooks",
+        endpoints_manifest("com.example.hooks"),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    let (base, seen, fail) = app_server_failing().await;
+    let json_type = [("content-type", "application/json")];
+
+    // Not connected yet: it does not exist.
+    assert_eq!(
+        hook(&c, "POST", &id, "github", &json_type, b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let secret = connect_to(&c, &t, &id, &base, &seen).await;
+
+    // The body goes through as it is, the sender's signature header with it, and nothing that
+    // identifies a person or a session.
+    let payload = br#"{"action":"opened","n":1}"#.to_vec();
+    let (st, r) = hook(
+        &c,
+        "POST",
+        &id,
+        "github",
+        &[
+            ("content-type", "application/json"),
+            ("x-hub-signature-256", "sha256=abc"),
+            ("x-github-event", "issues"),
+            ("cookie", "refresh=secret"),
+            ("authorization", "Bearer nope"),
+            ("x-forwarded-for", "203.0.113.9"),
+        ],
+        payload.clone(),
+    )
+    .await;
+    assert_eq!((st, r.clone()), (StatusCode::OK, json!({"ok": true})));
+    let (path, headers, body) = seen.lock().unwrap().remove(0);
+    assert_eq!(path, "/hooks/github");
+    let ts: i64 = headers["x-work-timestamp"].parse().unwrap();
+    assert_eq!(headers["x-work-signature"], sign(&secret, ts, &body));
+    assert_eq!(headers["x-work-event"], "hook");
+    let env: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(env["endpoint"], "github");
+    assert_eq!(env["body"].as_str().unwrap().as_bytes(), payload.as_slice());
+    assert_eq!(env["bodyEncoding"], "utf8");
+    assert_eq!(env["query"], "x=1");
+    assert_eq!(env["headers"]["x-hub-signature-256"], "sha256=abc");
+    assert_eq!(env["headers"]["x-github-event"], "issues");
+    for h in ["cookie", "authorization", "x-forwarded-for"] {
+        assert!(env["headers"].get(h).is_none(), "{h} must not be passed on");
+    }
+    assert!(!body.windows(6).any(|w| w == b"secret"));
+
+    // A body that is not text goes through as base64.
+    let (st, _) = hook(
+        &c,
+        "POST",
+        &id,
+        "github",
+        &json_type,
+        vec![0xff, 0xfe, 0x00],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let env: Value = serde_json::from_slice(&seen.lock().unwrap().remove(0).2).unwrap();
+    assert_eq!(
+        (env["bodyEncoding"].clone(), env["body"].clone()),
+        (json!("base64"), json!("//4A"))
+    );
+
+    // What is not declared, too big, or the wrong verb never reaches the app.
+    assert_eq!(
+        hook(&c, "POST", &id, "nope", &json_type, b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        hook(
+            &c,
+            "POST",
+            &uuid::Uuid::new_v4().to_string(),
+            "github",
+            &json_type,
+            b"{}".to_vec()
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        hook(&c, "GET", &id, "github", &[], vec![]).await.0,
+        StatusCode::METHOD_NOT_ALLOWED
+    );
+    assert_eq!(
+        hook(
+            &c,
+            "POST",
+            &id,
+            "github",
+            &json_type,
+            vec![b'a'; 300 * 1024]
+        )
+        .await
+        .0,
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    assert!(seen.lock().unwrap().is_empty());
+
+    // A server that fails is a bad gateway; what it said is not passed on.
+    fail.store(true, Ordering::SeqCst);
+    let (st, r) = hook(&c, "POST", &id, "github", &json_type, b"{}".to_vec()).await;
+    assert_eq!((st, r), (StatusCode::BAD_GATEWAY, json!({"ok": false})));
+    fail.store(false, Ordering::SeqCst);
+    seen.lock().unwrap().clear();
+
+    // Without the scope, or when off, it is gone.
+    sqlx::query(
+        "UPDATE extension_installations SET granted_scopes = granted_scopes - 'network:inbound'",
+    )
+    .execute(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        hook(&c, "POST", &id, "github", &json_type, b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    sqlx::query("UPDATE extension_installations SET granted_scopes = granted_scopes || '\"network:inbound\"'::jsonb")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        hook(&c, "POST", &id, "github", &json_type, b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::OK
+    );
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    assert_eq!(
+        hook(&c, "POST", &id, "github", &json_type, b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_endpoint_needs_its_scope_and_a_server(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    // The scope is required by the manifest, so the consent dialog shows it.
+    let mut m = endpoints_manifest("com.example.hooks");
+    m["scopes"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|s| s["scope"] != "network:inbound");
+    let (st, r) = prepare_manifest(&c, &t, "com.example.hooks", m).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{r}");
+    // Endpoints need an app that runs its own server, plain names and paths that stay inside.
+    for (name, path) in [("Up", "/x"), ("a", "x"), ("a", "/../x"), ("a", "/x?y")] {
+        let mut m = endpoints_manifest("com.example.hooks");
+        m["contributes"]["endpoints"] = json!([{"name": name, "path": path}]);
+        let (st, _) = prepare_manifest(&c, &t, "com.example.hooks", m).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{name} {path}");
+    }
+    let mut ui = manifest("com.example.hooks", "1.0.0");
+    ui["scopes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"scope": "network:inbound", "reason": "x"}));
+    ui["contributes"]["endpoints"] = json!([{"name": "a", "path": "/x"}]);
+    let (st, _) = prepare_manifest(&c, &t, "com.example.hooks", ui).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
 }

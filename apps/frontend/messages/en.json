@@ -1498,7 +1498,8 @@
       "events_receive": "Be told about changes",
       "automation_action": "Offer actions to automations",
       "ui_contribute": "Show pages and panels",
-      "network_egress": "Call the internet addresses listed below"
+      "network_egress": "Call the internet addresses listed below",
+      "network_inbound": "Take calls from outside services at addresses on this server and pass them on to the app"
     },
     "scopes": {
       "none": "This app asks for no permissions.",

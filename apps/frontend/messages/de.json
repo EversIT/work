@@ -1498,7 +1498,8 @@
       "events_receive": "Über Änderungen informiert werden",
       "automation_action": "Automationen Aktionen anbieten",
       "ui_contribute": "Seiten und Panels anzeigen",
-      "network_egress": "Die unten genannten Internetadressen aufrufen"
+      "network_egress": "Die unten genannten Internetadressen aufrufen",
+      "network_inbound": "Aufrufe von Diensten außerhalb unter Adressen dieses Servers annehmen und an die App weitergeben"
     },
     "scopes": {
       "none": "Diese App fragt keine Berechtigungen an.",
