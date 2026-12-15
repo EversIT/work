@@ -641,6 +641,21 @@ impl Manifest {
                 return Err(invalid(format!("setting `{}` has an unknown type", s.key)));
             }
             s.label.check("a setting label")?;
+            if s.secret.unwrap_or(false) {
+                // A secret is text an administrator pastes in; a value shipped in the package is no secret.
+                if s.kind != "string" {
+                    return Err(invalid(format!(
+                        "setting `{}` is secret, so its type must be string",
+                        s.key
+                    )));
+                }
+                if s.default.is_some() {
+                    return Err(invalid(format!(
+                        "setting `{}` is secret and cannot have a default",
+                        s.key
+                    )));
+                }
+            }
         }
         if self.settings.as_ref().is_some_and(|s| s.len() > 20) {
             return Err(invalid("at most 20 settings"));

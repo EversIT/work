@@ -403,6 +403,8 @@ pub struct AppOut {
     /// The repository it came from, by name.
     pub source: String,
     pub runtime: String,
+    /// The app declares settings an administrator can fill in (secrets among them).
+    pub has_settings: bool,
     pub scopes: Vec<ScopeOut>,
     pub egress: Vec<String>,
     pub installed_at: DateTime<Utc>,
@@ -439,6 +441,7 @@ fn app_out(r: AppRow) -> ApiResult<AppOut> {
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned))
             .unwrap_or_default(),
+        has_settings: m.settings.as_ref().is_some_and(|s| !s.is_empty()),
         scopes: m
             .scopes
             .iter()

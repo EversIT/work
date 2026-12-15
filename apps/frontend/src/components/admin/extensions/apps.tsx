@@ -165,7 +165,8 @@ function AppRow({ app }: { app: AppOut }) {
             <Label>{t('apps.enabled')}</Label>
           </Switch.Content>
         </Switch>
-        {app.runtime === 'http' && (
+        {(app.runtime === 'http' ||
+          (app.runtime === 'wasm' && app.has_settings)) && (
           <Button
             size="sm"
             variant="secondary"
