@@ -8,11 +8,13 @@
 //! This module only does the checking and the bookkeeping: nothing here runs an app.
 
 pub mod api_scopes;
+pub mod egress;
 pub mod events;
 pub mod fetch;
 pub mod host_api;
 pub mod index;
 pub mod manifest;
+pub mod outbound;
 pub mod package;
 pub mod pages;
 pub mod repo;

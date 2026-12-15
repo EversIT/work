@@ -33,6 +33,8 @@ pub struct AppState {
     pub hook_limiter: Arc<RateLimiter>,
     /// Calls from outside to an app's endpoints, per app.
     pub app_hook_limiter: Arc<RateLimiter>,
+    /// Requests a module sends to the network, per installation.
+    pub app_egress_limiter: Arc<RateLimiter>,
     /// Outgoing automation e-mails, per automation.
     pub email_limiter: Arc<RateLimiter>,
     /// Password-reset e-mails, per address.
@@ -126,6 +128,7 @@ impl AppState {
             limiter("ai", 20, 60),
         );
         let app_hook_limiter = limiter("apphook", 60, 60);
+        let app_egress_limiter = limiter("appegress", 60, 60);
         let ai = AiSlot::from_env(&config).map_err(|e| format!("AI client: {e}"))?;
         let dummy_hash = hash_password(&random_token()).map_err(|e| e.to_string())?;
         let storage = Storage::from_config(&config).map_err(|e| format!("file storage: {e}"))?;
@@ -138,6 +141,7 @@ impl AppState {
             api_limiter,
             hook_limiter,
             app_hook_limiter,
+            app_egress_limiter,
             email_limiter,
             reset_limiter,
             ai_limiter,
@@ -168,6 +172,7 @@ impl AppState {
             api_limiter: big(100_000, 60),
             hook_limiter: big(100_000, 60),
             app_hook_limiter: big(100_000, 60),
+            app_egress_limiter: big(100_000, 60),
             email_limiter: big(100_000, 3600),
             reset_limiter: big(100_000, 3600),
             ai_limiter: big(100_000, 60),

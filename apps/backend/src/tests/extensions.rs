@@ -2647,7 +2647,7 @@ async fn a_module_that_imports_more_than_the_host_calls_is_refused(db: PgPool) {
     let c = Client::new(db);
     let t = admin(&c).await;
     let q = json!({"method": "GET", "path": "/issues/WORK-1"}).to_string();
-    for other in ["fetch", "wasi:cli/environment"] {
+    for other in ["socket", "wasi:cli/environment"] {
         let (st, out) = prepare_wasm(
             &c,
             &t,
@@ -2658,6 +2658,296 @@ async fn a_module_that_imports_more_than_the_host_calls_is_refused(db: PgPool) {
         .await;
         assert_eq!(st, StatusCode::BAD_REQUEST, "{other}: {out}");
     }
-    let (st, _) = prepare_wasm(&c, &t, "com.example.fine", &asks("api", &q, 1), json!({})).await;
-    assert_eq!(st, StatusCode::OK);
+    for host_call in ["api", "fetch"] {
+        let (st, _) = prepare_wasm(
+            &c,
+            &t,
+            "com.example.fine",
+            &asks(host_call, &q, 1),
+            json!({}),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{host_call}");
+    }
+}
+
+// ---- what a module may fetch (network:egress) -------------------------------------------------------
+
+/// A host a module may be allowed to reach. It records what it is sent and answers by path:
+/// `/ok` text, `/redirect?to=URL` a 302, `/slow` after three seconds, `/big` 1.2 MiB, anything else echoes 200.
+async fn egress_server() -> (String, Seen) {
+    use axum::extract::Query;
+    let seen: Seen = Arc::default();
+    async fn handle(
+        State(seen): State<Seen>,
+        uri: Uri,
+        headers: axum::http::HeaderMap,
+        body: axum::body::Bytes,
+    ) -> axum::response::Response {
+        let h = headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_owned()))
+            .collect();
+        seen.lock()
+            .unwrap()
+            .push((uri.path().to_owned(), h, body.to_vec()));
+        match uri.path() {
+            "/ok" => ([("content-type", "text/plain")], "hello").into_response(),
+            "/redirect" => {
+                let to = Query::<HashMap<String, String>>::try_from_uri(&uri)
+                    .map(|q| q.0.get("to").cloned().unwrap_or_default())
+                    .unwrap_or_default();
+                (StatusCode::FOUND, [("location", to)]).into_response()
+            }
+            "/slow" => {
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                "late".into_response()
+            }
+            "/big" => vec![b'a'; 1_200_000].into_response(),
+            _ => "echo".into_response(),
+        }
+    }
+    let router = Router::new().fallback(handle).with_state(seen.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (base, seen)
+}
+
+/// The origin an administrator approves for a test host: manifests only take https, and the instance
+/// that tries things out lets http match the same host and port.
+fn approved(base: &str) -> String {
+    base.replacen("http://", "https://", 1)
+}
+
+/// An app whose module sends `request` to the host call `fetch`. Approved hosts are `hosts`.
+async fn module_fetching(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    hosts: &[&str],
+    limits: Value,
+    request: Value,
+) -> String {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let module = asks("fetch", &request.to_string(), 1);
+    let mut m = wasm_manifest(ext, limits);
+    m["scopes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"scope": "network:egress", "reason": "Talks to a service."}));
+    m["egress"] = json!(hosts.iter().map(|h| approved(h)).collect::<Vec<_>>());
+    let bytes = package_with(&m, |b| add(b, "./app.wasm", &module));
+    let (st, p) = prepare_package(c, t, ext, bytes).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, app) = install(c, t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    app["id"].as_str().unwrap().to_owned()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_reaches_the_host_it_was_approved_for_and_sends_nothing_of_work(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let id = module_fetching(
+        &c,
+        &t,
+        "com.example.net",
+        &[&host],
+        json!({}),
+        json!({"url": format!("{host}/ok?x=1"), "headers": {"X-Custom": "yes", "Accept": "text/plain"}}),
+    )
+    .await;
+    let (status, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["body"], "hello");
+    assert_eq!(body["headers"]["content-type"], "text/plain");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    let h = &seen[0].1;
+    assert_eq!(h["x-custom"], "yes");
+    assert_eq!(h["user-agent"], "work-app/1");
+    for name in h.keys() {
+        assert!(
+            !name.starts_with("x-work-")
+                && !name.starts_with("x-forwarded")
+                && !matches!(name.as_str(), "authorization" | "cookie"),
+            "{name} must not reach the host"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_cannot_reach_a_host_that_was_not_approved_or_without_the_scope(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let (other, other_seen) = egress_server().await;
+    let id = module_fetching(
+        &c,
+        &t,
+        "com.example.net2",
+        &[&host],
+        json!({}),
+        json!({"url": format!("{other}/ok")}),
+    )
+    .await;
+    // Another host (another port is another origin), and nothing arrived there.
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 403);
+    assert!(other_seen.lock().unwrap().is_empty());
+
+    // The approved host, but the list the administrator approved was emptied: the manifest does not count.
+    let ok = module_fetching(
+        &c,
+        &t,
+        "com.example.net3",
+        &[&host],
+        json!({}),
+        json!({"url": format!("{host}/ok")}),
+    )
+    .await;
+    assert_eq!(told_by_host(&c, &t, &ok).await.0, 200);
+    sqlx::query("UPDATE extension_installations SET granted_egress = '[]' WHERE id = $1::uuid")
+        .bind(&ok)
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let before = seen.lock().unwrap().len();
+    assert_eq!(told_by_host(&c, &t, &ok).await.0, 403);
+    // Without the scope the module is told no, too.
+    sqlx::query("UPDATE extension_installations SET granted_egress = $2, granted_scopes = '[\"ui:contribute\"]' WHERE id = $1::uuid")
+        .bind(&ok)
+        .bind(json!([approved(&host)]))
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(told_by_host(&c, &t, &ok).await.0, 403);
+    assert_eq!(seen.lock().unwrap().len(), before, "nothing was sent");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_redirect_goes_back_to_the_module_and_is_not_followed(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (host, _) = egress_server().await;
+    let (elsewhere, elsewhere_seen) = egress_server().await;
+    // Even if the target were approved too, it would not be visited: the module is told and decides.
+    let id = module_fetching(
+        &c,
+        &t,
+        "com.example.net4",
+        &[&host, &elsewhere],
+        json!({}),
+        json!({"url": format!("{host}/redirect?to={elsewhere}/ok")}),
+    )
+    .await;
+    let (status, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(status, 302, "{body}");
+    assert_eq!(body["headers"]["location"], format!("{elsewhere}/ok"));
+    assert!(elsewhere_seen.lock().unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_private_address_is_refused_when_the_instance_does_not_allow_it(db: PgPool) {
+    use crate::services::extensions::egress::{self, Asker, Req};
+    // The instance does not allow internal addresses. (The app is not installed: the guard is what is tried.)
+    let c = Client::new_with(db, |c| c.extensions_allow_private = false);
+    let (host, seen) = egress_server().await;
+    let who = |egress: Vec<String>| Asker {
+        installation: uuid::Uuid::new_v4(),
+        person: uuid::Uuid::new_v4(),
+        ext_id: "com.example.net5".into(),
+        version: "1.0.0".into(),
+        granted: vec!["network:egress".into()],
+        egress,
+    };
+    let req = || Req {
+        method: reqwest::Method::GET,
+        url: format!("{host}/ok"),
+        headers: vec![],
+        body: vec![],
+    };
+    let left = std::time::Duration::from_secs(5);
+    // Approved, but it is a private address: refused, and nothing arrived.
+    let (status, _) = egress::fetch(&c.state, &who(vec![approved(&host)]), req(), left).await;
+    assert_eq!(status, 403);
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_slow_or_huge_answer_ends_in_a_status_not_a_hang_or_a_trap(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (host, _) = egress_server().await;
+    let big = module_fetching(
+        &c,
+        &t,
+        "com.example.net6",
+        &[&host],
+        json!({"memoryMib": 16}),
+        json!({"url": format!("{host}/big")}),
+    )
+    .await;
+    // The answer is over the cap: the module is told the host did not answer, and goes on.
+    assert_eq!(told_by_host(&c, &t, &big).await.0, 502);
+
+    let slow = module_fetching(
+        &c,
+        &t,
+        "com.example.net7",
+        &[&host],
+        json!({"timeoutMs": 300}),
+        json!({"url": format!("{host}/slow")}),
+    )
+    .await;
+    let started = std::time::Instant::now();
+    let (st, out) = call_module(&c, &t, &slow, "/x").await;
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+    // Either the module was told 504 and finished, or it ran out of time right after: never a 200 with data.
+    assert!(
+        st == StatusCode::BAD_GATEWAY || out["body"]["status"] == 504,
+        "{st} {out}"
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn what_a_module_sends_out_is_written_down_with_the_host_and_not_the_path(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let id = module_fetching(
+        &c,
+        &t,
+        "com.example.net8",
+        &[&host],
+        json!({}),
+        json!({"method": "POST", "url": format!("{host}/hook?token=secret"), "body": "{\"a\":1}", "headers": {"content-type": "application/json"}}),
+    )
+    .await;
+    let (status, _) = told_by_host(&c, &t, &id).await;
+    assert_eq!(status, 200);
+    assert_eq!(seen.lock().unwrap()[0].2, b"{\"a\":1}");
+    let (actor, target, detail): (uuid::Uuid, Option<String>, Value) = sqlx::query_as(
+        "SELECT actor, target, detail FROM admin_audit WHERE action = 'extension.egress' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(target.as_deref(), Some("com.example.net8"));
+    assert_eq!(detail["method"], "POST");
+    assert!(detail["host"].is_string());
+    assert!(!detail.to_string().contains("secret") && !detail.to_string().contains("/hook"));
+    let me = c.ok("GET", "/me", &t, None).await;
+    assert_eq!(actor.to_string(), me["id"].as_str().unwrap());
 }

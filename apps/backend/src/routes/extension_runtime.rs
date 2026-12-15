@@ -57,12 +57,13 @@ struct Row {
     settings_enc: Option<Vec<u8>>,
     allow_private: bool,
     connected: bool,
+    granted_egress: Value,
     sha256: String,
     storage_key: String,
 }
 
 const ROW: &str = "SELECT i.id, i.ext_id, i.status, p.manifest, i.granted_scopes, i.secret_enc, i.settings, i.settings_enc,
-    i.allow_private, i.connected_at IS NOT NULL AS connected, p.sha256, p.storage_key
+    i.allow_private, i.connected_at IS NOT NULL AS connected, i.granted_egress, p.sha256, p.storage_key
     FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id WHERE i.id = $1";
 
 struct App {
@@ -467,9 +468,11 @@ async fn app_call(
                 forwarded_for: headers.get_all("x-forwarded-for").iter().cloned().collect(),
                 peer,
             },
+            installation: app.row.id,
             ext_id: app.row.ext_id.clone(),
             version: app.manifest.version.clone(),
             granted: scopes.clone(),
+            egress: serde_json::from_value(app.row.granted_egress.clone()).unwrap_or_default(),
             handle: tokio::runtime::Handle::current(),
         };
         return call_module(&s, &app, request, caller).await;

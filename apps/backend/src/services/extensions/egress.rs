@@ -1,0 +1,347 @@
+//! What a module may fetch from the network (`network:egress`): the hosts the administrator agreed to
+//! when the app was installed, and nothing else.
+//!
+//! The gates, in the order they are tried (each answers with a status; none of them traps the module):
+//! the scope is granted, the address is a plain https address, its origin is on the list the
+//! administrator approved (`granted_egress`, never the manifest), the app is within its rate limit.
+//! Then the request goes out through `outbound`, which checks the address again for what it points at
+//! (no private ranges), connects to the checked address and never follows a redirect.
+//!
+//! work sends only what the module put in the request. No `X-Work-*` header, no installation secret, no
+//! session of the person, no forwarded address.
+
+use std::time::Duration;
+
+use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use reqwest::{Method, Url};
+use serde_json::{json, Value};
+use uuid::Uuid;
+
+use super::outbound::{self, Outgoing, SendError};
+use crate::{routes::admin::audit, security::ssrf, state::AppState};
+
+/// What a request may carry and what an answer may be.
+pub const MAX_BODY: usize = 1024 * 1024;
+const MAX_HEADERS: usize = 20;
+const MAX_HEADER_BYTES: usize = 8 * 1024;
+const LONGEST: Duration = Duration::from_secs(10);
+/// The headers of an answer a module gets to see.
+const SHOWN: &[&str] = &[
+    "content-type",
+    "location",
+    "retry-after",
+    "etag",
+    "last-modified",
+];
+
+/// Who is asking: the installation as it was consented to.
+pub struct Asker {
+    pub installation: Uuid,
+    pub person: Uuid,
+    pub ext_id: String,
+    pub version: String,
+    pub granted: Vec<String>,
+    /// The origins the administrator approved (`https://host[:port]`).
+    pub egress: Vec<String>,
+}
+
+pub struct Req {
+    pub method: Method,
+    pub url: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// Is `url` on one of the approved origins? Scheme, host and port must be the same; nothing is matched
+/// loosely (a subdomain, another port or a trailing dot is another origin). Both sides are parsed, so
+/// spellings the URL parser treats as the same host (upper case, odd IPv4 forms) are the same.
+/// `allow_http` is the instance's own switch for trying things out: it lets `http` match an approved
+/// `https` origin of the same host and port.
+pub fn origin_allowed(url: &Url, approved: &[String], allow_http: bool) -> bool {
+    approved.iter().filter_map(|o| Url::parse(o).ok()).any(|a| {
+        a.host().is_some()
+            && a.host() == url.host()
+            && a.port_or_known_default() == url.port_or_known_default()
+            && (a.scheme() == url.scheme() || (allow_http && url.scheme() == "http"))
+    })
+}
+
+/// Headers a module may not set: the ones that are about the connection, that name the target or the
+/// body, that carry the browser's session, or that speak for work.
+fn forbidden(name: &str) -> bool {
+    matches!(
+        name,
+        "host"
+            | "content-length"
+            | "transfer-encoding"
+            | "connection"
+            | "upgrade"
+            | "te"
+            | "trailer"
+            | "keep-alive"
+            | "expect"
+            | "cookie"
+            | "set-cookie"
+            | "forwarded"
+            | "via"
+            | "user-agent"
+    ) || name.starts_with("proxy-")
+        || name.starts_with("sec-")
+        || name.starts_with("x-forwarded-")
+        || name.starts_with("x-work-")
+}
+
+fn header_name_ok(n: &str) -> bool {
+    !n.is_empty()
+        && n.len() <= 100
+        && n.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// The request a module made, as far as it is well formed. The error is for the module's eyes.
+pub fn parse(v: &Value) -> Result<Req, &'static str> {
+    let method = v.get("method").and_then(Value::as_str).unwrap_or("GET");
+    let method = match method.to_ascii_uppercase().as_str() {
+        "GET" => Method::GET,
+        "POST" => Method::POST,
+        "PUT" => Method::PUT,
+        "PATCH" => Method::PATCH,
+        "DELETE" => Method::DELETE,
+        _ => return Err("the method is not allowed"),
+    };
+    let url = v
+        .get("url")
+        .and_then(Value::as_str)
+        .ok_or("a url is needed")?
+        .to_owned();
+    let mut headers = Vec::new();
+    let mut total = 0;
+    if let Some(h) = v.get("headers") {
+        let h = h.as_object().ok_or("headers must be an object")?;
+        if h.len() > MAX_HEADERS {
+            return Err("too many headers");
+        }
+        for (k, val) in h {
+            let k = k.to_ascii_lowercase();
+            let val = val.as_str().ok_or("a header value must be text")?;
+            if !header_name_ok(&k) || forbidden(&k) {
+                return Err("a header is not allowed");
+            }
+            if val.bytes().any(|b| b.is_ascii_control() && b != b'\t') || !val.is_ascii() {
+                return Err("a header value is not allowed");
+            }
+            total += k.len() + val.len();
+            if total > MAX_HEADER_BYTES {
+                return Err("the headers are too large");
+            }
+            headers.push((k, val.to_owned()));
+        }
+    }
+    let body = match v.get("body").filter(|b| !b.is_null()) {
+        None => Vec::new(),
+        Some(b) => {
+            let text = b.as_str().ok_or("the body must be text")?;
+            let raw = match v.get("bodyEncoding").and_then(Value::as_str) {
+                None | Some("utf8") => text.as_bytes().to_vec(),
+                Some("base64") => B64.decode(text).map_err(|_| "the body is not base64")?,
+                Some(_) => return Err("bodyEncoding is utf8 or base64"),
+            };
+            if raw.len() > MAX_BODY {
+                return Err("the body is larger than 1 MiB");
+            }
+            raw
+        }
+    };
+    if !body.is_empty() && !matches!(method, Method::POST | Method::PUT | Method::PATCH) {
+        return Err("only POST, PUT and PATCH carry a body");
+    }
+    Ok(Req {
+        method,
+        url,
+        headers,
+        body,
+    })
+}
+
+fn answer(status: u16, body: Value) -> (u16, Value) {
+    (status, body)
+}
+
+/// Does what the module asked, if it may. `left` is what remains of the module's time. The result is the
+/// status and body the module is told.
+pub async fn fetch(s: &AppState, who: &Asker, req: Req, left: Duration) -> (u16, Value) {
+    if !who.granted.iter().any(|g| g == "network:egress") {
+        return answer(403, Value::Null);
+    }
+    let url = match ssrf::validate_url(&req.url, s.config.extensions_allow_http) {
+        Ok(u) => u,
+        Err(_) => return answer(400, json!({"error": "the url is not allowed"})),
+    };
+    if !origin_allowed(&url, &who.egress, s.config.extensions_allow_http) {
+        return answer(
+            403,
+            json!({"error": "this host is not on the approved list"}),
+        );
+    }
+    // Many people's calls must not turn work into an amplifier against an approved host.
+    if !s
+        .app_egress_limiter
+        .check(&format!("egress:{}", who.installation))
+        .await
+    {
+        return answer(429, json!({"error": "too many requests for this app"}));
+    }
+    // Changes are written down, with the host but not the path or query (they may carry secrets).
+    if !matches!(req.method, Method::GET) {
+        let _ = audit(
+            s,
+            who.person,
+            "extension.egress",
+            Some(who.ext_id.clone()),
+            json!({"app": who.ext_id, "version": who.version, "method": req.method.as_str(), "host": url.host_str()}),
+        )
+        .await;
+    }
+    let sent = outbound::send(Outgoing {
+        method: req.method,
+        url: url.as_str(),
+        headers: req.headers,
+        body: req.body,
+        allow_http: s.config.extensions_allow_http,
+        // The instance's own switch, never a choice of the app.
+        allow_private: s.config.extensions_allow_private,
+        timeout: left.min(LONGEST),
+        max_answer: MAX_BODY,
+        user_agent: "work-app/1",
+        keep_headers: SHOWN,
+    })
+    .await;
+    match sent {
+        Ok(r) => {
+            let (body, encoding) = match String::from_utf8(r.body) {
+                Ok(t) => (t, "utf8"),
+                Err(e) => (B64.encode(e.into_bytes()), "base64"),
+            };
+            let headers: serde_json::Map<String, Value> = r
+                .headers
+                .into_iter()
+                .map(|(k, v)| (k, Value::String(v)))
+                .collect();
+            answer(
+                r.status,
+                json!({"headers": headers, "body": body, "bodyEncoding": encoding}),
+            )
+        }
+        Err(SendError::TimedOut) => answer(504, Value::Null),
+        Err(SendError::Refused(_)) => answer(403, json!({"error": "the address is not allowed"})),
+        Err(SendError::Failed(m)) => {
+            tracing::warn!(app = %who.ext_id, "egress failed: {m}");
+            answer(502, json!({"error": "the host did not answer"}))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ok(url: &str, approved: &[&str], http: bool) -> bool {
+        let approved: Vec<String> = approved.iter().map(|s| (*s).to_owned()).collect();
+        origin_allowed(&Url::parse(url).unwrap(), &approved, http)
+    }
+
+    #[test]
+    fn only_the_approved_origin_matches() {
+        let a = ["https://api.example.com"];
+        assert!(ok("https://api.example.com/v1/x?y=1", &a, false));
+        assert!(
+            ok("https://API.EXAMPLE.COM/", &a, false),
+            "case is not a difference"
+        );
+        assert!(
+            ok("https://api.example.com:443/", &a, false),
+            "the default port is the port"
+        );
+        for refused in [
+            "https://example.com/",
+            "https://evil.api.example.com/",
+            "https://api.example.com.evil.test/",
+            "https://api.example.com./",
+            "https://api.example.com:8443/",
+            "http://api.example.com/",
+            "https://api.example.net/",
+            "https://api.example.com@evil.test/",
+        ] {
+            assert!(!ok(refused, &a, false), "{refused}");
+        }
+        assert!(!ok("https://api.example.com/", &[], false));
+    }
+
+    #[test]
+    fn a_port_is_part_of_the_origin() {
+        let a = ["https://api.example.com:8443"];
+        assert!(ok("https://api.example.com:8443/x", &a, false));
+        assert!(!ok("https://api.example.com/x", &a, false));
+        assert!(!ok("https://api.example.com:9443/x", &a, false));
+    }
+
+    #[test]
+    fn ip_addresses_are_compared_as_addresses_not_as_spellings() {
+        let a = ["https://203.0.113.7"];
+        assert!(ok("https://203.0.113.7/", &a, false));
+        // The parser reads these as the same address, so they are the same origin, and no other is.
+        assert!(ok("https://0xcb.0.113.7/", &a, false));
+        assert!(!ok("https://203.0.113.8/", &a, false));
+        assert!(!ok("https://203.0.113.7.evil.test/", &a, false));
+    }
+
+    #[test]
+    fn http_matches_only_where_the_instance_allows_it() {
+        let a = ["https://api.example.com"];
+        assert!(!ok("http://api.example.com/", &a, false));
+        // Same host and port as approved, so `http` on port 443 would be the only match: the default
+        // ports differ, which is why an instance that tries things out approves the port it uses.
+        let b = ["https://127.0.0.1:8099"];
+        assert!(ok("http://127.0.0.1:8099/x", &b, true));
+        assert!(!ok("http://127.0.0.1:8099/x", &b, false));
+        assert!(!ok("http://127.0.0.1:8100/x", &b, true));
+    }
+
+    #[test]
+    fn requests_are_checked_before_they_go_anywhere() {
+        let r = |v: Value| parse(&v).map(|_| ());
+        assert!(r(json!({"url": "https://a.test/"})).is_ok());
+        assert!(r(json!({"method": "post", "url": "https://a.test/", "body": "x", "headers": {"Content-Type": "text/plain", "Authorization": "t"}})).is_ok());
+        assert!(r(json!({"method": "CONNECT", "url": "https://a.test/"})).is_err());
+        assert!(r(json!({"method": "GET", "url": "https://a.test/", "body": "x"})).is_err());
+        assert!(r(json!({"method": "POST", "url": "https://a.test/", "body": "!!", "bodyEncoding": "base64"})).is_err());
+        assert!(
+            r(json!({"url": "https://a.test/", "headers": {"x-work-signature": "x"}})).is_err()
+        );
+        for h in [
+            "Host",
+            "Cookie",
+            "Content-Length",
+            "Transfer-Encoding",
+            "Proxy-Authorization",
+            "X-Forwarded-For",
+            "Sec-Fetch-Site",
+            "User-Agent",
+        ] {
+            assert!(
+                r(json!({"url": "https://a.test/", "headers": {h: "x"}})).is_err(),
+                "{h}"
+            );
+        }
+        assert!(r(json!({"url": "https://a.test/", "headers": {"x": "a\nb"}})).is_err());
+        assert!(r(json!({"url": "https://a.test/", "headers": {"bad name": "x"}})).is_err());
+        let many: serde_json::Map<String, Value> =
+            (0..21).map(|i| (format!("x-{i}"), json!("v"))).collect();
+        assert!(r(json!({"url": "https://a.test/", "headers": many})).is_err());
+        assert!(r(
+            json!({"method": "POST", "url": "https://a.test/", "body": "x".repeat(MAX_BODY + 1)})
+        )
+        .is_err());
+        assert!(r(json!({})).is_err());
+    }
+}
