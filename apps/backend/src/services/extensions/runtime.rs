@@ -13,17 +13,16 @@
 use std::{collections::BTreeMap, time::Duration};
 
 use hmac::{Hmac, KeyInit, Mac};
-use reqwest::{redirect::Policy, Url};
 use serde_json::Value;
 use sha2::Sha256;
 use uuid::Uuid;
 
 use super::{
     manifest::{Manifest, RuntimeType},
-    ExtError,
+    outbound, ExtError,
 };
 use crate::{
-    security::{auth::os_random, ssrf},
+    security::auth::os_random,
     services::integrations::{decrypt, encrypt},
     state::AppState,
 };
@@ -162,47 +161,39 @@ pub async fn post_event(
     if body.len() > MAX_REQUEST {
         return Err(fail("the request is too large"));
     }
-    let url: Url = ssrf::validate_url(url, s.config.extensions_allow_http)
-        .map_err(|e| ExtError::Fetch(e.to_string()))?;
-    let addr = ssrf::resolve_checked(&url, allow_private)
-        .await
-        .map_err(|e| ExtError::Fetch(e.to_string()))?;
-    let mut builder = reqwest::Client::builder()
-        .redirect(Policy::none())
-        .timeout(TIMEOUT)
-        .user_agent("work-extensions/1");
-    if let Some(url::Host::Domain(host)) = url.host() {
-        builder = builder.resolve(host, addr);
-    }
-    let client = builder
-        .build()
-        .map_err(|_| fail("could not set up the request"))?;
     let ts = chrono::Utc::now().timestamp();
-    let mut request = client.post(url).header("content-type", "application/json");
+    let mut headers = vec![
+        ("content-type".to_owned(), "application/json".to_owned()),
+        ("x-work-install".to_owned(), installation.to_string()),
+        ("x-work-timestamp".to_owned(), ts.to_string()),
+        ("x-work-signature".to_owned(), sign(secret, ts, &body)),
+    ];
     if !event.is_empty() {
-        request = request.header("x-work-event", event);
+        headers.push(("x-work-event".to_owned(), event.to_owned()));
     }
-    let mut resp = request
-        .header("x-work-install", installation.to_string())
-        .header("x-work-timestamp", ts.to_string())
-        .header("x-work-signature", sign(secret, ts, &body))
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| ExtError::Fetch(format!("the app did not answer: {}", e.without_url())))?;
-    let status = resp.status().as_u16();
-    let mut out = Vec::new();
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| ExtError::Fetch(format!("reading the answer failed: {}", e.without_url())))?
-    {
-        if out.len() + chunk.len() > MAX_ANSWER {
-            return Err(fail("the answer is larger than allowed"));
+    let reply = outbound::send(outbound::Outgoing {
+        method: reqwest::Method::POST,
+        url,
+        headers,
+        body,
+        allow_http: s.config.extensions_allow_http,
+        allow_private,
+        timeout: TIMEOUT,
+        max_answer: MAX_ANSWER,
+        user_agent: "work-extensions/1",
+        keep_headers: &[],
+    })
+    .await
+    .map_err(|e| match e {
+        outbound::SendError::Refused(m) | outbound::SendError::Failed(m) => {
+            ExtError::Fetch(format!("the app did not answer: {m}"))
         }
-        out.extend_from_slice(&chunk);
-    }
-    Ok(Answer { status, body: out })
+        outbound::SendError::TimedOut => ExtError::Fetch("the app did not answer in time".into()),
+    })?;
+    Ok(Answer {
+        status: reply.status,
+        body: reply.body,
+    })
 }
 
 /// A path an app is called under: relative, plain segments, nothing that climbs or escapes.

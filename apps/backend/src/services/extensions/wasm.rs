@@ -34,6 +34,7 @@ use wasmtime::{
 };
 
 use super::{
+    egress,
     host_api::{self, Asker, Person, Question, Via},
     manifest::WasmLimits,
 };
@@ -114,9 +115,12 @@ pub enum WasmError {
 pub struct Caller {
     pub state: AppState,
     pub person: Person,
+    pub installation: uuid::Uuid,
     pub ext_id: String,
     pub version: String,
     pub granted: Vec<String>,
+    /// The origins the administrator approved for network access.
+    pub egress: Vec<String>,
     /// The runtime the call was made on; host calls are asked on it from the module's own thread.
     pub handle: tokio::runtime::Handle,
 }
@@ -134,6 +138,21 @@ fn told(status: u16, body: Value) -> (String,) {
     (json!({"status": status, "body": body}).to_string(),)
 }
 
+/// What every host call starts with: somebody to act for, a share of the budget of calls, and time left.
+/// Otherwise the answer the module is told instead.
+fn admit(ctx: &mut Ctx) -> Result<Duration, (String,)> {
+    if ctx.caller.is_none() {
+        return Err(told(403, Value::Null));
+    }
+    if ctx.host_calls >= MAX_HOST_CALLS {
+        return Err(told(429, json!({"error": "too many calls in one call"})));
+    }
+    ctx.host_calls += 1;
+    ctx.timeout
+        .checked_sub(ctx.started.elapsed())
+        .ok_or_else(|| told(504, Value::Null))
+}
+
 /// The host call `api(request) -> answer`: the same as `bridge.api(...)` is for a page. The request is
 /// `{method, path, query?, body?}`. A refusal is an answer (403, 429, ...) the module can handle; it
 /// never traps the module.
@@ -142,15 +161,12 @@ fn host_api_call(
     (request,): (String,),
 ) -> wasmtime::Result<(String,)> {
     let ctx = cx.data_mut();
+    let left = match admit(ctx) {
+        Ok(l) => l,
+        Err(refusal) => return Ok(refusal),
+    };
     let Some(caller) = ctx.caller.as_ref() else {
         return Ok(told(403, Value::Null));
-    };
-    if ctx.host_calls >= MAX_HOST_CALLS {
-        return Ok(told(429, json!({"error": "too many calls in one call"})));
-    }
-    ctx.host_calls += 1;
-    let Some(left) = ctx.timeout.checked_sub(ctx.started.elapsed()) else {
-        return Ok(told(504, Value::Null));
     };
     let Ok(q) = serde_json::from_str::<Value>(&request) else {
         return Ok(told(400, json!({"error": "the request is not JSON"})));
@@ -201,6 +217,50 @@ fn host_api_call(
             tracing::warn!("host call of a module failed: {e}");
             told(500, Value::Null)
         }
+    })
+}
+
+/// The host call `fetch(request) -> answer` (`network:egress`): a request to a host the administrator
+/// approved for this app. See `egress`. Same budget of calls and same time limit as `api`.
+fn host_fetch_call(
+    mut cx: StoreContextMut<'_, Ctx>,
+    (request,): (String,),
+) -> wasmtime::Result<(String,)> {
+    let ctx = cx.data_mut();
+    let left = match admit(ctx) {
+        Ok(l) => l,
+        Err(refusal) => return Ok(refusal),
+    };
+    let Some(caller) = ctx.caller.as_ref() else {
+        return Ok(told(403, Value::Null));
+    };
+    // Gates in order: the scope first, so a module without it learns nothing about what is approved.
+    if !caller.granted.iter().any(|g| g == "network:egress") {
+        return Ok(told(403, Value::Null));
+    }
+    let req = match serde_json::from_str::<Value>(&request)
+        .map_err(|_| "the request is not JSON")
+        .and_then(|v| egress::parse(&v))
+    {
+        Ok(r) => r,
+        Err(m) => return Ok(told(400, json!({"error": m}))),
+    };
+    let who = egress::Asker {
+        installation: caller.installation,
+        person: caller.person.id,
+        ext_id: caller.ext_id.clone(),
+        version: caller.version.clone(),
+        granted: caller.granted.clone(),
+        egress: caller.egress.clone(),
+    };
+    let (state, handle) = (caller.state.clone(), caller.handle.clone());
+    let answer = handle.block_on(tokio::time::timeout(
+        left,
+        egress::fetch(&state, &who, req, left),
+    ));
+    Ok(match answer {
+        Err(_) => told(504, Value::Null),
+        Ok((status, body)) => told(status, body),
     })
 }
 
@@ -329,6 +389,10 @@ impl WasmHost {
         linker
             .root()
             .func_wrap("api", host_api_call)
+            .map_err(|e| WasmError::Trap(e.to_string()))?;
+        linker
+            .root()
+            .func_wrap("fetch", host_fetch_call)
             .map_err(|e| WasmError::Trap(e.to_string()))?;
         Ok(linker)
     }
@@ -686,12 +750,14 @@ mod tests {
     }
 
     #[test]
-    fn a_module_may_import_the_api_call_and_nothing_else() {
+    fn a_module_may_import_the_host_calls_and_nothing_else() {
         let h = host();
         let q = r#"{"method":"GET","path":"/issues/WORK-1"}"#;
-        h.compile(&asks("api", q, 1))
-            .expect("the host call api is offered");
-        for other in ["fetch", "wasi:cli/environment", "work:app/other"] {
+        for host_call in ["api", "fetch"] {
+            h.compile(&asks(host_call, q, 1))
+                .unwrap_or_else(|e| panic!("{host_call} is offered: {e}"));
+        }
+        for other in ["socket", "wasi:cli/environment", "work:app/other"] {
             let e = h.compile(&asks(other, q, 1));
             assert!(matches!(e, Err(WasmError::Invalid(_))), "{other}");
         }
