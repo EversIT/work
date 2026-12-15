@@ -11,13 +11,15 @@ import {
 import { routes } from '../../lib/routes';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bell, ChevronDown, Menu, Plus, Search, Settings } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { useLogout } from '../../api/generated/auth/auth';
 import { useListNotifications } from '../../api/generated/notifications/notifications';
+import { useListAppContributions } from '../../api/generated/extensions/extensions';
 import { body } from '../../lib/api';
+import { pickText } from '../../lib/extensions';
 import { useServerEvents } from '../../lib/events';
 import { appPath } from '../../lib/ops-links';
 import { fullName } from '../../lib/format';
@@ -33,6 +35,51 @@ import { useOptionalWorkspaceCtx } from './workspace-context';
 import { useAccess } from './use-access';
 import { readRecentProjects } from '../../lib/recent';
 import { prefetchList } from '../../lib/query';
+
+/** The pages that apps contribute for everybody (and for administrators, theirs). */
+function AppsMenu({ className }: { className: string }) {
+  const t = useTranslations('nav');
+  const locale = useLocale();
+  const router = useRouter();
+  const apps = body(useListAppContributions().data) ?? [];
+  const items = apps.flatMap((a) =>
+    a.pages
+      .filter((p) => p.kind === 'userPage' || p.kind === 'adminPage')
+      .map((p) => ({
+        id: routes.appPage(
+          a.installation_id,
+          p.kind === 'adminPage' ? 'admin' : 'user',
+          p.id,
+        ),
+        label: pickText(p.title, locale),
+        app: a.name,
+      })),
+  );
+  if (!items.length) return null;
+  return (
+    <Dropdown>
+      <Dropdown.Trigger className={className} data-testid="apps-menu">
+        {t('apps')}
+        <ChevronDown size={14} />
+      </Dropdown.Trigger>
+      <Dropdown.Popover>
+        <Dropdown.Menu
+          aria-label={t('apps')}
+          onAction={(key) => router.push(String(key))}
+        >
+          {items.map((i) => (
+            <Dropdown.Item key={i.id} id={i.id} textValue={i.label}>
+              <span className="flex flex-col">
+                <span>{i.label}</span>
+                <span className="text-xs text-muted">{i.app}</span>
+              </span>
+            </Dropdown.Item>
+          ))}
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
+  );
+}
 
 type ListLink = { slug: string; name: string; spaceName: string };
 
@@ -204,6 +251,7 @@ export function TopNav({
               {t('filters')}
             </Link>
           )}
+          <AppsMenu className={navLink(false)} />
           {ctx && (
             <Dropdown>
               <Dropdown.Trigger

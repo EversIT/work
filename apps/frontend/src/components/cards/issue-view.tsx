@@ -60,6 +60,7 @@ import { InlineSuggestion, SuggestFieldsButton } from './ai-details';
 import { CrmHeader } from './crm-header';
 import { CollabField } from '../rich/lazy';
 import { FieldEditor } from './field-editor';
+import { IssueAppPanels } from '../apps/issue-app-panels';
 import { IssueActivity } from './issue-activity';
 import { IssueChecklists } from '../checklists/issue-checklists';
 import { hasFiles, IssueAttachments, useIssueUpload } from './issue-files';
@@ -529,6 +530,7 @@ export function IssueView({
               date: formatDate(card.updated_at, locale, true),
             })}
           </p>
+          <IssueAppPanels card={card} />
         </aside>
       </div>
     );

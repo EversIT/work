@@ -1204,6 +1204,7 @@
     "noTransitions": "Von hier geht es laut Workflow nicht weiter."
   },
   "nav": {
+    "apps": "Apps",
     "tasks": "Aufgaben",
     "servicePortal": "Serviceportal",
     "open": "Öffnen",
@@ -1449,6 +1450,11 @@
     "missing": "Diese Seite gehört nicht zur Online-Demo, deshalb bist du wieder am Anfang."
   },
   "extensions": {
+    "panel": {
+      "loading": "App wird geladen …",
+      "failed": "{name} konnte nicht angezeigt werden.",
+      "missing": "Diese Seite einer App gibt es nicht, oder die App wurde ausgeschaltet."
+    },
     "frame": {
       "loading": "App wird geladen …",
       "silent": "{name} antwortet nicht.",

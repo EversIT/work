@@ -133,6 +133,8 @@ const scopesOut = (r: Release) =>
   r.scopes.map((s) => ({ scope: s.scope, reason: s.reason }));
 
 export function extensionRoutes(on: On) {
+  // The pages of apps need the server that serves their files; the demo has none, so it offers none.
+  on('GET', '/apps/contributions', () => ok([]));
   on('GET', '/admin/extensions/repositories', () =>
     ok(repoPresent ? [repository()] : []),
   );

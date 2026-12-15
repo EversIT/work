@@ -1204,6 +1204,7 @@
     "noTransitions": "The workflow allows no move from here."
   },
   "nav": {
+    "apps": "Apps",
     "tasks": "Tasks",
     "servicePortal": "Service portal",
     "open": "Open",
@@ -1449,6 +1450,11 @@
     "missing": "This page is not part of the online demo, so you are back at the start."
   },
   "extensions": {
+    "panel": {
+      "loading": "Loading the app …",
+      "failed": "{name} could not be shown.",
+      "missing": "This page of an app does not exist, or the app was switched off."
+    },
     "frame": {
       "loading": "Loading the app …",
       "silent": "{name} did not respond.",
