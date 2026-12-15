@@ -627,3 +627,94 @@ async fn a_package_prepared_again_after_days_is_not_thrown_away(db: PgPool) {
     .unwrap();
     assert_eq!(left.0, 0);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_background_job_reads_due_repositories_and_applies_revocations(db: PgPool) {
+    use crate::services::extensions::updates;
+    let c = Client::new(db.clone());
+    let t = admin(&c).await;
+    let site = Site::start().await;
+    let b = Built::new();
+    let bytes = b.publish(&site, "repo-r", "com.example.tool", "1.0.0", vec![]);
+    let repo = add_repo(&c, &t, &site.index_url("repo-r")).await;
+    let (_, p) = prepare(&c, &t, &repo, "com.example.tool").await;
+    assert_eq!(install(&c, &t, &p).await.0, StatusCode::OK);
+
+    // Reading it on the administrator's behalf moved the next read an interval ahead: nothing is due.
+    assert_eq!(updates::tick(&c.state).await.unwrap(), 0);
+
+    // The repository revokes the package. Once the repository is due, the job switches the app off.
+    let revoked = json!([{"sha256": crate::services::extensions::sign::sha256_hex(&bytes), "reason": "bad", "since": "2026-12-16T00:00:00Z"}]);
+    b.publish(
+        &site,
+        "repo-r",
+        "com.example.tool",
+        "1.0.0",
+        revoked.as_array().unwrap().clone(),
+    );
+    sqlx::query("UPDATE extension_repositories SET next_check_at = now() - interval '1 minute'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(updates::tick(&c.state).await.unwrap(), 1);
+    assert_eq!(
+        c.ok("GET", "/admin/extensions/apps", &t, None).await[0]["status"],
+        "revoked"
+    );
+    let audit = c.ok("GET", "/admin/audit", &t, None).await;
+    assert!(audit
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a["action"] == "extension.revoked" && a["target"] == "com.example.tool"));
+
+    // Claimed: a second pass right away finds nothing due, so two instances never read it twice.
+    assert_eq!(updates::tick(&c.state).await.unwrap(), 0);
+
+    // A switched-off repository is left alone.
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/repositories/{repo}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    sqlx::query("UPDATE extension_repositories SET next_check_at = now() - interval '1 minute'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(updates::tick(&c.state).await.unwrap(), 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_unreachable_repository_is_marked_and_tried_again_later(db: PgPool) {
+    use crate::services::extensions::updates;
+    let c = Client::new(db.clone());
+    let t = admin(&c).await;
+    let site = Site::start().await;
+    Built::new().publish(&site, "repo-r", "com.example.tool", "1.0.0", vec![]);
+    let repo = add_repo(&c, &t, &site.index_url("repo-r")).await;
+    // The index disappears.
+    site.files.lock().unwrap().remove("/repo-r/repository.json");
+    sqlx::query("UPDATE extension_repositories SET next_check_at = now() - interval '1 minute'")
+        .execute(&db)
+        .await
+        .unwrap();
+    assert_eq!(updates::tick(&c.state).await.unwrap(), 1);
+    let repos = c
+        .ok("GET", "/admin/extensions/repositories", &t, None)
+        .await;
+    assert_eq!(repos[0]["status"], "error");
+    // What was trusted stays: the catalog is empty while it is in error, but nothing was thrown away.
+    let still: (i64,) =
+        sqlx::query_as("SELECT count(*) FROM extension_repositories WHERE id = $1::uuid")
+            .bind(&repo)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(still.0, 1);
+    // It is not retried every minute.
+    assert_eq!(updates::tick(&c.state).await.unwrap(), 0);
+}

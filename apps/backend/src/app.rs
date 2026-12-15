@@ -190,6 +190,8 @@ pub async fn serve(state: AppState, events: EventReceiver) {
         tokio::spawn(services::ops::run(state.clone()));
         // The nightly backup, when switched on.
         tokio::spawn(services::backup::run(state.clone()));
+        // Reads the indices of the app repositories now and then, so a revocation takes effect.
+        tokio::spawn(services::extensions::updates::run(state.clone()));
     }
     if state.config.shared_rate_limit {
         let db = state.db.clone();
