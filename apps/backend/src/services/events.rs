@@ -94,6 +94,9 @@ async fn handle(state: &AppState, event: &Event) {
     if let Err(e) = crate::domain::automations::handle_event(state, event).await {
         tracing::warn!(error = %e, "automation handler failed");
     }
+    if let Err(e) = crate::services::extensions::events::handle_event(state, event).await {
+        tracing::warn!(error = %e, "app event handler failed");
+    }
     if let Err(e) = crate::services::service_desk::handle_event(state, event).await {
         tracing::warn!(error = %e, "service desk handler failed");
     }

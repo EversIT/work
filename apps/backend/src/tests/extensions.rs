@@ -1435,9 +1435,17 @@ type Seen = Arc<std::sync::Mutex<Vec<(String, HashMap<String, String>, Vec<u8>)>
 
 /// The server of an app: records what work sends and answers with JSON.
 async fn app_server() -> (String, Seen) {
+    let (base, seen, _) = app_server_failing().await;
+    (base, seen)
+}
+
+/// The same, with a switch that makes it answer 500 to everything.
+async fn app_server_failing() -> (String, Seen, Arc<std::sync::atomic::AtomicBool>) {
+    use std::sync::atomic::{AtomicBool, Ordering};
     let seen: Seen = Arc::default();
+    let fail = Arc::new(AtomicBool::new(false));
     async fn handle(
-        State(seen): State<Seen>,
+        State((seen, fail)): State<(Seen, Arc<AtomicBool>)>,
         uri: Uri,
         headers: axum::http::HeaderMap,
         body: axum::body::Bytes,
@@ -1449,16 +1457,18 @@ async fn app_server() -> (String, Seen) {
         seen.lock()
             .unwrap()
             .push((uri.path().to_owned(), h, body.to_vec()));
-        if uri.path() == "/api/refuse" {
+        if uri.path() == "/api/refuse" || fail.load(Ordering::SeqCst) {
             return (StatusCode::INTERNAL_SERVER_ERROR, "no").into_response();
         }
         (StatusCode::OK, axum::Json(json!({"hello": "from the app"}))).into_response()
     }
-    let router = Router::new().fallback(handle).with_state(seen.clone());
+    let router = Router::new()
+        .fallback(handle)
+        .with_state((seen.clone(), fail.clone()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
-    (base, seen)
+    (base, seen, fail)
 }
 
 fn http_manifest(ext: &str) -> Value {
@@ -1484,9 +1494,13 @@ async fn client_with_key(db: PgPool) -> Client {
 }
 
 async fn install_http(c: &Client, t: &str, ext: &str) -> (StatusCode, Value) {
+    install_manifest(c, t, ext, http_manifest(ext)).await
+}
+
+async fn install_manifest(c: &Client, t: &str, ext: &str, m: Value) -> (StatusCode, Value) {
     let site = Site::start().await;
     let key = signing_key();
-    let bytes = package(&http_manifest(ext));
+    let bytes = package(&m);
     let rel = release(&key, "key-1", ext, "1.0.0", &bytes);
     site.put_json(
         "/repo-r/repository.json",
@@ -1834,4 +1848,257 @@ async fn an_issue_action_opens_its_page_from_a_signed_address(db: PgPool) {
     assert!(String::from_utf8_lossy(&body).contains("hi"));
     assert_eq!(token("plain").await.0, StatusCode::NOT_FOUND);
     assert_eq!(token("missing").await.0, StatusCode::NOT_FOUND);
+}
+
+fn events_manifest(ext: &str, scopes: &[&str]) -> Value {
+    let mut m = http_manifest(ext);
+    m["runtime"]["http"]["eventsPath"] = json!("/work/events");
+    for sc in scopes {
+        m["scopes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"scope": sc, "reason": "Needed."}));
+    }
+    m["contributes"]["events"] = json!(["issue.created", "comment.created"]);
+    m
+}
+
+/// Points the app at `base`, agrees to the local address and connects it. Returns the secret.
+async fn connect_to(c: &Client, t: &str, id: &str, base: &str, seen: &Seen) -> String {
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/settings"),
+        t,
+        Some(json!({"values": {"url": base}, "allow_private": true})),
+    )
+    .await;
+    c.ok(
+        "POST",
+        &format!("/admin/extensions/apps/{id}/connect"),
+        t,
+        None,
+    )
+    .await;
+    let (_, _, body) = seen.lock().unwrap().remove(0);
+    serde_json::from_slice::<Value>(&body).unwrap()["secret"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn outbox(c: &Client) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM extension_events")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap()
+}
+
+/// The event worker runs on a channel; wait until it has written (or not) what it was going to.
+async fn settle_events(c: &Client) {
+    tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    let _ = c;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn events_reach_the_server_of_an_app_signed_and_only_with_the_scopes(db: PgPool) {
+    use crate::services::extensions::{events::deliver_due, runtime::sign};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (st, app) = install_manifest(
+        &c,
+        &t,
+        "com.example.events",
+        events_manifest("com.example.events", &["events:receive", "read:issue"]),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    let (base, seen) = app_server().await;
+
+    // Not connected: nothing is kept for it.
+    let (card, key) = a_card(&c, &t).await;
+    settle_events(&c).await;
+    assert_eq!(outbox(&c).await, 0);
+
+    let secret = connect_to(&c, &t, &id, &base, &seen).await;
+    let project = c.first_project(&t).await;
+    let ws: Value = c
+        .ok("GET", &format!("/projects/{project}/workspaces"), &t, None)
+        .await;
+    let list = c
+        .ok(
+            "GET",
+            &format!("/workspaces/{}/tree", ws[0]["id"].as_str().unwrap()),
+            &t,
+            None,
+        )
+        .await;
+    let list_id = list["spaces"][0]["lists"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let new = c
+        .ok(
+            "POST",
+            &format!("/lists/{list_id}/cards"),
+            &t,
+            Some(json!({"data": {"title": "Fresh news"}})),
+        )
+        .await;
+    settle_events(&c).await;
+    assert_eq!(outbox(&c).await, 1);
+
+    // It is delivered signed, naming the event, with the key and title of the issue.
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    assert_eq!(outbox(&c).await, 0);
+    let (path, headers, body) = seen.lock().unwrap().remove(0);
+    assert_eq!(path, "/work/events");
+    assert_eq!(headers["x-work-event"], "issue.created");
+    let ts: i64 = headers["x-work-timestamp"].parse().unwrap();
+    assert_eq!(headers["x-work-signature"], sign(&secret, ts, &body));
+    let ev: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(ev["event"], "issue.created");
+    assert_eq!(ev["issue"]["id"], new["id"]);
+    assert_eq!(ev["issue"]["key"], new["key"]);
+    assert_eq!(ev["issue"]["title"], "Fresh news");
+    let _ = (card, key);
+
+    // A comment needs read:comment, which was not granted: nothing is kept, and nothing the app did
+    // not ask for (issue.updated) either.
+    c.ok(
+        "POST",
+        &format!("/cards/{}/activities", new["id"].as_str().unwrap()),
+        &t,
+        Some(json!({"type": "comment", "content": {"content": "hello"}})),
+    )
+    .await;
+    c.ok(
+        "PATCH",
+        &format!("/cards/{}", new["id"].as_str().unwrap()),
+        &t,
+        Some(json!({"data": {"title": "Changed"}})),
+    )
+    .await;
+    settle_events(&c).await;
+    assert_eq!(outbox(&c).await, 0);
+
+    // A switched-off app is sent nothing.
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    c.ok(
+        "POST",
+        &format!("/lists/{list_id}/cards"),
+        &t,
+        Some(json!({"data": {"title": "More"}})),
+    )
+    .await;
+    settle_events(&c).await;
+    assert_eq!(outbox(&c).await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_server_that_fails_is_tried_again_and_in_the_end_switched_off(db: PgPool) {
+    use crate::services::extensions::events::deliver_due;
+    use std::sync::atomic::Ordering;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (st, app) = install_manifest(
+        &c,
+        &t,
+        "com.example.events",
+        events_manifest("com.example.events", &["events:receive", "read:issue"]),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    let (base, seen, fail) = app_server_failing().await;
+    connect_to(&c, &t, &id, &base, &seen).await;
+    let (_, _) = a_card(&c, &t).await;
+    settle_events(&c).await;
+    assert_eq!(outbox(&c).await, 1);
+
+    // The server fails: the event stays, later, with the reason.
+    fail.store(true, Ordering::SeqCst);
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    let (attempts, err, later): (i32, Option<String>, bool) = sqlx::query_as(
+        "SELECT attempts, last_error, next_at > now() + interval '20 seconds' FROM extension_events",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(attempts, 1);
+    assert!(err.unwrap().contains("500"));
+    assert!(later);
+    // Not due yet: nothing is sent again at once.
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 0);
+
+    // When it is due and the server is back, it arrives and the failures are forgotten.
+    fail.store(false, Ordering::SeqCst);
+    sqlx::query("UPDATE extension_events SET next_at = now()")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    assert_eq!(outbox(&c).await, 0);
+    let failures: i32 = sqlx::query_scalar("SELECT event_failures FROM extension_installations")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(failures, 0);
+
+    // A server that never answers for long is switched off, and the audit log says so.
+    fail.store(true, Ordering::SeqCst);
+    sqlx::query("UPDATE extension_installations SET event_failures = 29")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let _ = a_card_again(&c, &t).await;
+    settle_events(&c).await;
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    let status: String = sqlx::query_scalar("SELECT status FROM extension_installations")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(status, "disabled");
+    let n: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM admin_audit WHERE action = 'extension.events_stopped'",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(n, 1);
+}
+
+/// Another issue in the first list there is.
+async fn a_card_again(c: &Client, t: &str) -> Value {
+    let project = c.first_project(t).await;
+    let ws = c
+        .ok("GET", &format!("/projects/{project}/workspaces"), t, None)
+        .await;
+    let tree = c
+        .ok(
+            "GET",
+            &format!("/workspaces/{}/tree", ws[0]["id"].as_str().unwrap()),
+            t,
+            None,
+        )
+        .await;
+    let list = tree["spaces"][0]["lists"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    c.ok(
+        "POST",
+        &format!("/lists/{list}/cards"),
+        t,
+        Some(json!({"data": {"title": "Again"}})),
+    )
+    .await
 }

@@ -146,6 +146,19 @@ pub async fn post(
     body: Vec<u8>,
     allow_private: bool,
 ) -> Result<Answer, ExtError> {
+    post_event(s, installation, secret, url, "", body, allow_private).await
+}
+
+/// Like `post`, naming the event in `X-Work-Event` (not part of what is signed: the body names it too).
+pub async fn post_event(
+    s: &AppState,
+    installation: Uuid,
+    secret: &str,
+    url: &str,
+    event: &str,
+    body: Vec<u8>,
+    allow_private: bool,
+) -> Result<Answer, ExtError> {
     if body.len() > MAX_REQUEST {
         return Err(fail("the request is too large"));
     }
@@ -165,9 +178,11 @@ pub async fn post(
         .build()
         .map_err(|_| fail("could not set up the request"))?;
     let ts = chrono::Utc::now().timestamp();
-    let mut resp = client
-        .post(url)
-        .header("content-type", "application/json")
+    let mut request = client.post(url).header("content-type", "application/json");
+    if !event.is_empty() {
+        request = request.header("x-work-event", event);
+    }
+    let mut resp = request
         .header("x-work-install", installation.to_string())
         .header("x-work-timestamp", ts.to_string())
         .header("x-work-signature", sign(secret, ts, &body))
