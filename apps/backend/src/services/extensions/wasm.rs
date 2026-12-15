@@ -19,6 +19,7 @@
 //! compiled form is kept in memory by the hash of the package.
 
 use std::{
+    collections::BTreeMap,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -121,6 +122,10 @@ pub struct Caller {
     pub granted: Vec<String>,
     /// The origins the administrator approved for network access.
     pub egress: Vec<String>,
+    /// The settings that are not secret, with their defaults: what the host call `setting` gives.
+    pub settings: BTreeMap<String, Value>,
+    /// The secret settings. Never handed to the module; see `egress::substitute`.
+    pub secrets: BTreeMap<String, String>,
     /// The runtime the call was made on; host calls are asked on it from the module's own thread.
     pub handle: tokio::runtime::Handle,
 }
@@ -220,6 +225,26 @@ fn host_api_call(
     })
 }
 
+/// The host call `setting(key) -> answer`: a setting that is not secret, as `{"value": …}`, or 404.
+/// A secret is not offered under this call at all (it answers 404 like for a key that does not exist):
+/// secrets can only be used in the headers of `fetch`.
+fn host_setting_call(
+    mut cx: StoreContextMut<'_, Ctx>,
+    (key,): (String,),
+) -> wasmtime::Result<(String,)> {
+    let ctx = cx.data_mut();
+    if let Err(refusal) = admit(ctx) {
+        return Ok(refusal);
+    }
+    let Some(caller) = ctx.caller.as_ref() else {
+        return Ok(told(403, Value::Null));
+    };
+    Ok(match caller.settings.get(&key) {
+        Some(v) => told(200, json!({"value": v})),
+        None => told(404, Value::Null),
+    })
+}
+
 /// The host call `fetch(request) -> answer` (`network:egress`): a request to a host the administrator
 /// approved for this app. See `egress`. Same budget of calls and same time limit as `api`.
 fn host_fetch_call(
@@ -252,6 +277,7 @@ fn host_fetch_call(
         version: caller.version.clone(),
         granted: caller.granted.clone(),
         egress: caller.egress.clone(),
+        secrets: caller.secrets.clone(),
     };
     let (state, handle) = (caller.state.clone(), caller.handle.clone());
     let answer = handle.block_on(tokio::time::timeout(
@@ -393,6 +419,10 @@ impl WasmHost {
         linker
             .root()
             .func_wrap("fetch", host_fetch_call)
+            .map_err(|e| WasmError::Trap(e.to_string()))?;
+        linker
+            .root()
+            .func_wrap("setting", host_setting_call)
             .map_err(|e| WasmError::Trap(e.to_string()))?;
         Ok(linker)
     }
@@ -753,7 +783,7 @@ mod tests {
     fn a_module_may_import_the_host_calls_and_nothing_else() {
         let h = host();
         let q = r#"{"method":"GET","path":"/issues/WORK-1"}"#;
-        for host_call in ["api", "fetch"] {
+        for host_call in ["api", "fetch", "setting"] {
             h.compile(&asks(host_call, q, 1))
                 .unwrap_or_else(|e| panic!("{host_call} is offered: {e}"));
         }
