@@ -42,6 +42,10 @@ pub struct AppState {
     pub events: EventSender,
     pub hub: Arc<Hub>,
     pub storage: Storage,
+    /// The API's own router, for the calls apps make on behalf of a person (`api.request`). Set once
+    /// when the application is built. It is held without a state, otherwise the state and the router
+    /// would hold each other for ever.
+    pub api_router: Arc<std::sync::OnceLock<axum::Router<AppState>>>,
 }
 
 /// How long a loaded model setting is trusted before the database is asked again, so a change an
@@ -135,6 +139,7 @@ impl AppState {
             events,
             hub: Arc::new(Hub::default()),
             storage,
+            api_router: Arc::default(),
         };
         Ok((state, receiver))
     }
@@ -160,6 +165,7 @@ impl AppState {
             events,
             hub: Arc::new(Hub::default()),
             storage,
+            api_router: Arc::default(),
         };
         (state, receiver)
     }

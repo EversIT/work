@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/fetcher';
 import { BridgeHostError } from './host';
 import {
+  apiRequestHandler,
   bridgeError,
   storageHandlers,
+  type ApiCall,
   type StorageApi,
 } from './storage-handlers';
 
@@ -106,5 +108,35 @@ describe('bridgeError', () => {
   it('keeps a bridge error as it is', () => {
     const e = new BridgeHostError('conflict', 'x');
     expect(bridgeError(e)).toBe(e);
+  });
+});
+
+describe('api.request handler', () => {
+  it('sends the call and returns status and body', async () => {
+    const call = vi
+      .fn<ApiCall>()
+      .mockReturnValue(ok({ status: 200, body: { key: 'W-1' } }));
+    const h = apiRequestHandler('i1', call);
+    const r = await h['api.request']!(
+      { method: 'GET', path: '/issues/W-1', query: {} },
+      new Set(),
+    );
+    expect(r).toEqual({ status: 200, body: { key: 'W-1' } });
+    expect(call).toHaveBeenCalledWith('i1', {
+      method: 'GET',
+      path: '/issues/W-1',
+      query: undefined,
+      body: undefined,
+    });
+  });
+
+  it('turns a refusal into a bridge error', async () => {
+    const h = apiRequestHandler(
+      'i1',
+      vi.fn<ApiCall>().mockRejectedValue(new ApiError(403, {})),
+    );
+    await expect(
+      h['api.request']!({ method: 'GET', path: '/x', query: {} }, new Set()),
+    ).rejects.toMatchObject({ code: 'forbidden' });
   });
 });

@@ -5,24 +5,31 @@
 //! An app acts for the signed-in person and only within the scopes an administrator granted: every
 //! route here reads the grant from the database, never from the request.
 
+use std::{collections::BTreeMap, net::SocketAddr};
+
 use axum::{
     body::Body,
-    extract::{Path, State},
-    http::{header, HeaderValue, Response, StatusCode},
+    extract::{ConnectInfo, Path, State},
+    http::{header, HeaderMap, HeaderValue, Request, Response, StatusCode},
     Json,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{json, Value};
+use tower::ServiceExt;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
-use super::{admin::require_admin, OkOut};
+use super::{
+    admin::{audit, require_admin},
+    OkOut,
+};
 use crate::{
     error::{ApiError, ApiResult},
     security::auth::AuthUser,
     services::extensions::{
+        api_scopes::{self, Refused},
         manifest::{valid_path, Manifest, Page},
         pages,
     },
@@ -49,6 +56,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(storage_set))
         .routes(routes!(storage_delete))
         .routes(routes!(storage_list))
+        .routes(routes!(app_api))
         // The files are not part of the API description: they are what a frame loads.
         .route(
             "/apps/{id}/ui/{token}/{*path}",
@@ -607,4 +615,145 @@ async fn storage_list(
         keys: keys.into_iter().map(|k| k.0).collect(),
         cursor,
     }))
+}
+
+// ---- calls to work's own API, for a person ---------------------------------------------------------
+
+/// What one call may carry and what its answer may be.
+const API_BODY_BYTES: usize = 1024 * 1024;
+
+#[derive(Deserialize, ToSchema)]
+pub struct AppApiIn {
+    /// `GET`, `POST`, `PUT` or `PATCH`
+    pub method: String,
+    /// Relative to `/api/v1`, for example `/issues/WORK-12`. Only the operations that carry
+    /// `x-work-scope` in the API description are reachable.
+    pub path: String,
+    #[schema(value_type = Object)]
+    pub query: Option<BTreeMap<String, Value>>,
+    #[schema(value_type = Object)]
+    pub body: Option<Value>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AppApiOut {
+    /// What work answered; an error of work arrives here as well, not as an error of this route.
+    pub status: u16,
+    #[schema(value_type = Object)]
+    pub body: Value,
+}
+
+/// Calls work's API as the signed-in person, narrowed to what the administrator granted the app. The
+/// operation must be listed (`x-work-scope`) and the app must hold every scope listed for it; the
+/// operation itself then still applies the person's own rights.
+#[utoipa::path(post, operation_id = "appApiRequest", path = "/apps/{id}/api", tag = "extensions",
+    params(("id" = Uuid, Path)), request_body = AppApiIn,
+    responses((status = 200, body = AppApiOut), (status = 400), (status = 403), (status = 404), (status = 429)),
+    security(("bearer" = [])))]
+async fn app_api(
+    State(s): State<AppState>,
+    user: AuthUser,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+    Json(input): Json<AppApiIn>,
+) -> ApiResult<Json<AppApiOut>> {
+    // Only a signed-in browser session: a long-lived token must not be lent to an app.
+    user.require_session()?;
+    let i = enabled(&s, id).await?;
+    if !s.api_limiter.check(&format!("app-api:{}", user.id)).await {
+        return Err(ApiError::TooManyRequests);
+    }
+    let method = input.method.to_ascii_uppercase();
+    let entry = api_scopes::find(&method, &input.path).map_err(|r| match r {
+        Refused::BadPath => ApiError::BadRequest("invalid: the path is not allowed".into()),
+        Refused::NotOffered => ApiError::Forbidden,
+    })?;
+    // The grant is read from the database; the app holds all of them or the call is refused.
+    if entry.scopes.iter().any(|sc| !i.granted(sc)) {
+        return Err(ApiError::Forbidden);
+    }
+    if input.body.is_some() && method == "GET" {
+        return Err(ApiError::BadRequest("invalid: a GET has no body".into()));
+    }
+
+    let mut uri = input.path.clone();
+    if let Some(q) = &input.query {
+        let mut ser = url::form_urlencoded::Serializer::new(String::new());
+        for (k, v) in q {
+            if k.is_empty() || k.len() > 100 {
+                return Err(ApiError::BadRequest("invalid: a query name".into()));
+            }
+            match v {
+                Value::String(t) if t.len() <= 2000 => ser.append_pair(k, t),
+                Value::Number(n) => ser.append_pair(k, &n.to_string()),
+                Value::Bool(b) => ser.append_pair(k, &b.to_string()),
+                _ => return Err(ApiError::BadRequest("invalid: a query value".into())),
+            };
+        }
+        let q = ser.finish();
+        if !q.is_empty() {
+            uri = format!("{uri}?{q}");
+        }
+    }
+    let payload = match &input.body {
+        Some(b) => {
+            let bytes = serde_json::to_vec(b).map_err(|e| ApiError::BadRequest(e.to_string()))?;
+            if bytes.len() > API_BODY_BYTES {
+                return Err(ApiError::BadRequest(
+                    "too_large: a body is at most 1 MiB".into(),
+                ));
+            }
+            bytes
+        }
+        None => Vec::new(),
+    };
+
+    // Changes are written down before they happen: which app, for which person, doing what. Questions
+    // are not, or a polling panel would fill the log.
+    if !api_scopes::only_asks(entry) {
+        audit(
+            &s,
+            user.id,
+            "extension.api",
+            Some(i.ext_id.clone()),
+            json!({"app": i.ext_id, "version": i.manifest.version, "method": method, "path": input.path}),
+        )
+        .await?;
+    }
+
+    let router = s
+        .api_router
+        .get()
+        .cloned()
+        .ok_or_else(|| ApiError::Internal(Box::new(std::io::Error::other("no router"))))?
+        .with_state(s.clone());
+    let mut req = Request::builder().method(method.as_str()).uri(&uri);
+    // The person's own session, nothing else of the incoming request.
+    if let Some(a) = headers.get(header::AUTHORIZATION) {
+        req = req.header(header::AUTHORIZATION, a);
+    }
+    for v in headers.get_all("x-forwarded-for") {
+        req = req.header("x-forwarded-for", v);
+    }
+    if input.body.is_some() {
+        req = req.header(header::CONTENT_TYPE, "application/json");
+    }
+    let mut req = req
+        .body(Body::from(payload))
+        .map_err(|e| ApiError::Internal(Box::new(e)))?;
+    req.extensions_mut().insert(ConnectInfo(peer));
+    // The router cannot fail: its errors are answers.
+    let resp = router.oneshot(req).await.unwrap_or_else(|e| match e {});
+    let status = resp.status().as_u16();
+    let bytes = axum::body::to_bytes(resp.into_body(), API_BODY_BYTES)
+        .await
+        .map_err(|_| ApiError::BadRequest("too_large: the answer is over 1 MiB".into()))?;
+    let body = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&bytes).into_owned()))
+    };
+    Ok(Json(AppApiOut { status, body }))
 }

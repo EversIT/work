@@ -109,3 +109,35 @@ export function storageHandlers(id: string, api: StorageApi): Handlers {
       }),
   };
 }
+
+/** What `api.request` needs from the API: the one route that makes the call for the person. */
+export type ApiCall = (
+  id: string,
+  input: {
+    method: string;
+    path: string;
+    query?: Record<string, string | number | boolean>;
+    body?: unknown;
+  },
+) => Promise<{ data: unknown }>;
+
+/**
+ * `api.request` of the bridge: the call goes through work's own route, which checks the path, the
+ * app's scopes and the person's rights. A refusal by work's API arrives as `{status, body}`.
+ */
+export function apiRequestHandler(id: string, call: ApiCall): Handlers {
+  return {
+    'api.request': (p) =>
+      run(async () => {
+        const r = (
+          await call(id, {
+            method: p.method,
+            path: p.path,
+            query: Object.keys(p.query).length > 0 ? p.query : undefined,
+            body: p.body,
+          })
+        ).data as { status: number; body: unknown };
+        return { status: r.status, body: r.body };
+      }),
+  };
+}

@@ -107,6 +107,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:comment",
+          "write:comment"
         ]
       }
     },
@@ -2676,6 +2680,65 @@
         ]
       }
     },
+    "/apps/{id}/api": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Calls work's API as the signed-in person, narrowed to what the administrator granted the app. The\noperation must be listed (`x-work-scope`) and the app must hold every scope listed for it; the\noperation itself then still applies the person's own rights.",
+        "operationId": "appApiRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppApiIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppApiOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/apps/{id}/storage/delete": {
       "post": {
         "tags": [
@@ -3059,6 +3122,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       },
       "delete": {
@@ -3152,6 +3218,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset",
+          "write:asset"
         ]
       }
     },
@@ -3233,6 +3303,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       },
       "delete": {
@@ -3532,6 +3605,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       },
       "post": {
@@ -3734,6 +3810,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       },
       "post": {
@@ -3848,6 +3927,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset",
+          "write:asset"
         ]
       }
     },
@@ -4765,6 +4848,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       },
       "delete": {
@@ -4858,6 +4944,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue",
+          "write:issue"
         ]
       }
     },
@@ -4908,6 +4998,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue",
+          "read:comment"
         ]
       },
       "post": {
@@ -4961,6 +5055,11 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue",
+          "read:comment",
+          "write:comment"
         ]
       }
     },
@@ -5348,6 +5447,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       },
       "post": {
@@ -5495,6 +5597,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       },
       "post": {
@@ -5590,6 +5695,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       }
     },
@@ -5804,6 +5912,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       },
       "post": {
@@ -5860,6 +5971,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue",
+          "write:issue"
         ]
       }
     },
@@ -5975,6 +6090,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue",
+          "write:issue"
         ]
       },
       "delete": {
@@ -7171,6 +7290,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       }
     },
@@ -7210,6 +7332,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:workspace"
         ]
       },
       "delete": {
@@ -7533,6 +7658,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue",
+          "write:issue"
         ]
       }
     },
@@ -11846,6 +11975,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki"
         ]
       },
       "delete": {
@@ -11944,6 +12076,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki",
+          "write:wiki"
         ]
       }
     },
@@ -12282,6 +12418,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki"
         ]
       },
       "post": {
@@ -12338,6 +12477,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki",
+          "write:wiki"
         ]
       }
     },
@@ -13079,6 +13222,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:project"
         ]
       },
       "post": {
@@ -13154,6 +13300,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:project"
         ]
       },
       "delete": {
@@ -13241,6 +13390,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       }
     },
@@ -13293,6 +13445,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       }
     },
@@ -13332,6 +13487,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       }
     },
@@ -13381,6 +13539,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       }
     },
@@ -13423,6 +13584,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       },
       "post": {
@@ -13526,6 +13690,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:asset"
         ]
       }
     },
@@ -13842,6 +14009,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       }
     },
@@ -13881,6 +14051,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       }
     },
@@ -13930,6 +14103,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       }
     },
@@ -13972,6 +14148,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:project",
+          "read:user"
         ]
       }
     },
@@ -14125,6 +14305,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:workspace"
         ]
       },
       "post": {
@@ -15360,6 +15543,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki"
         ]
       },
       "delete": {
@@ -15720,6 +15906,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki"
         ]
       },
       "post": {
@@ -15773,6 +15962,10 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki",
+          "write:wiki"
         ]
       }
     },
@@ -15822,6 +16015,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki"
         ]
       }
     },
@@ -16057,6 +16253,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:workspace"
         ]
       }
     },
@@ -16096,6 +16295,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:workspace"
         ]
       },
       "delete": {
@@ -16481,6 +16683,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:workspace"
         ]
       },
       "post": {
@@ -16579,6 +16784,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       }
     },
@@ -16638,6 +16846,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       }
     },
@@ -16689,6 +16900,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:workspace"
         ]
       },
       "post": {
@@ -16793,6 +17007,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:issue"
         ]
       }
     },
@@ -16840,6 +17057,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:workspace"
         ]
       }
     },
@@ -17729,6 +17949,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:workspace"
         ]
       }
     },
@@ -17803,6 +18026,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki"
         ]
       }
     },
@@ -17846,6 +18072,9 @@
           {
             "bearer": []
           }
+        ],
+        "x-work-scope": [
+          "read:wiki"
         ]
       },
       "post": {
@@ -18714,6 +18943,49 @@
           "token_prefix": {
             "type": "string",
             "description": "First characters of the token, to recognise it. The full token is shown only once."
+          }
+        }
+      },
+      "AppApiIn": {
+        "type": "object",
+        "required": [
+          "method",
+          "path",
+          "query",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "object"
+          },
+          "method": {
+            "type": "string",
+            "description": "`GET`, `POST`, `PUT` or `PATCH`"
+          },
+          "path": {
+            "type": "string",
+            "description": "Relative to `/api/v1`, for example `/issues/WORK-12`. Only the operations that carry\n`x-work-scope` in the API description are reachable."
+          },
+          "query": {
+            "type": "object"
+          }
+        }
+      },
+      "AppApiOut": {
+        "type": "object",
+        "required": [
+          "status",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "object"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What work answered; an error of work arrives here as well, not as an error of this route.",
+            "minimum": 0
           }
         }
       },

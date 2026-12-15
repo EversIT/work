@@ -1186,3 +1186,245 @@ async fn storage_needs_the_scope_the_session_and_an_enabled_app(db: PgPool) {
         .await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
+
+// ---- api.request ---------------------------------------------------------------------------------
+
+/// A card in a workspace of the administrator; returns its id and key.
+async fn a_card(c: &Client, t: &str) -> (String, String) {
+    let project = c.first_project(t).await;
+    let ws = c
+        .ok(
+            "POST",
+            &format!("/projects/{project}/workspaces"),
+            t,
+            Some(json!({"name": "Main"})),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let space = c
+        .ok(
+            "POST",
+            &format!("/workspaces/{ws}/spaces"),
+            t,
+            Some(json!({"name": "Team"})),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let list = c
+        .ok(
+            "POST",
+            &format!("/spaces/{space}/lists"),
+            t,
+            Some(json!({"name": "Backlog"})),
+        )
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let card = c
+        .ok(
+            "POST",
+            &format!("/lists/{list}/cards"),
+            t,
+            Some(json!({"data": {"title": "Panel me"}})),
+        )
+        .await;
+    (
+        card["id"].as_str().unwrap().to_owned(),
+        card["key"].as_str().unwrap().to_owned(),
+    )
+}
+
+async fn app_call(c: &Client, token: &str, id: &str, call: Value) -> (StatusCode, Value) {
+    c.api("POST", &format!("/apps/{id}/api"), token, Some(call))
+        .await
+}
+
+async fn audit_count(c: &Client) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM admin_audit WHERE action = 'extension.api'")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_calls_the_api_as_the_person_within_the_scopes_it_was_granted(db: PgPool) {
+    let c = Client::new(db);
+    let (t, member, id) = hello_installed(&c).await;
+    let (card, key) = a_card(&c, &t).await;
+
+    // The granted read works, and it is the person's own view.
+    let (st, r) = app_call(
+        &c,
+        &t,
+        &id,
+        json!({"method": "GET", "path": format!("/issues/{key}")}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(r["status"], 200);
+    assert_eq!(r["body"]["key"], key.as_str());
+    let (st, r) = app_call(
+        &c,
+        &t,
+        &id,
+        json!({"method": "GET", "path": "/workspaces/by-key/NOPE", "query": {"x": "a b&c=d"}}),
+    )
+    .await;
+    // The scope read:workspace was not granted.
+    assert_eq!(
+        (st, r["status"].clone()),
+        (StatusCode::FORBIDDEN, Value::Null),
+        "{r}"
+    );
+
+    // Someone who may not see the issue gets work's own refusal, as a result.
+    let (st, r) = app_call(
+        &c,
+        &member,
+        &id,
+        json!({"method": "GET", "path": format!("/issues/{key}")}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(r["status"].as_u64().unwrap() >= 400, "{r}");
+    assert_ne!(r["body"]["key"], key.as_str());
+
+    // A change needs write:issue, which was not granted: refused before it reaches the API.
+    let patch = json!({"method": "PATCH", "path": format!("/cards/{card}"), "body": {"data": {"title": "Changed"}}});
+    let (st, _) = app_call(&c, &t, &id, patch.clone()).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    assert_eq!(
+        c.ok("GET", &format!("/cards/{card}"), &t, None).await["data"]["title"],
+        "Panel me"
+    );
+
+    // Questions are not written to the audit log, changes are.
+    let before = audit_count(&c).await;
+    app_call(
+        &c,
+        &t,
+        &id,
+        json!({"method": "GET", "path": format!("/cards/{card}")}),
+    )
+    .await;
+    assert_eq!(audit_count(&c).await, before);
+    sqlx::query("UPDATE extension_installations SET granted_scopes = '[\"ui:contribute\",\"read:issue\",\"write:issue\"]'")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let (st, r) = app_call(&c, &t, &id, patch).await;
+    assert_eq!(
+        (st, r["status"].clone()),
+        (StatusCode::OK, json!(200)),
+        "{r}"
+    );
+    assert_eq!(
+        c.ok("GET", &format!("/cards/{card}"), &t, None).await["data"]["title"],
+        "Changed"
+    );
+    let (actor, target, detail): (uuid::Uuid, Option<String>, Value) = sqlx::query_as(
+        "SELECT actor, target, detail FROM admin_audit WHERE action = 'extension.api' ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(target.as_deref(), Some("com.example.hello-panel"));
+    assert_eq!(detail["method"], "PATCH");
+    assert_eq!(detail["app"], "com.example.hello-panel");
+    let me = c.ok("GET", "/me", &t, None).await;
+    assert_eq!(actor.to_string(), me["id"].as_str().unwrap());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_cannot_reach_what_is_not_offered_not_even_for_an_administrator(db: PgPool) {
+    let c = Client::new(db);
+    let (t, member, id) = hello_installed(&c).await;
+    let (card, _) = a_card(&c, &t).await;
+    // Every scope there is, so only the table decides.
+    sqlx::query("UPDATE extension_installations SET granted_scopes = '[\"ui:contribute\",\"read:project\",\"read:workspace\",\"read:issue\",\"write:issue\",\"read:comment\",\"write:comment\",\"read:user\",\"read:wiki\",\"write:wiki\",\"read:asset\",\"write:asset\",\"storage:own\"]'")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    for (m, p) in [
+        ("GET", "/admin/users"),
+        ("GET", "/admin/extensions/apps"),
+        ("POST", "/admin/extensions/apps/install"),
+        ("GET", "/me"),
+        ("GET", "/me/api-tokens"),
+        ("POST", "/me/api-tokens"),
+        ("GET", "/auth/sessions"),
+        ("DELETE", "/cards/x"),
+        ("DELETE", &format!("/cards/{card}")),
+        ("POST", &format!("/apps/{id}/api")),
+        ("POST", &format!("/apps/{id}/storage/get")),
+        ("GET", "/apps/contributions"),
+        ("GET", &format!("/cards/{card}/activities/events")),
+        ("PUT", "/lists/x/grants/y"),
+        ("TRACE", "/cards/x"),
+        ("GET", "/mcp"),
+    ] {
+        let (st, _) = app_call(&c, &t, &id, json!({"method": m, "path": p})).await;
+        assert_eq!(st, StatusCode::FORBIDDEN, "{m} {p}");
+    }
+    // Paths that try to get out never get that far.
+    for p in [
+        "/../admin/users",
+        "/cards/../admin/users",
+        "/cards/%2e%2e/admin",
+        "//evil.example/x",
+        "https://evil.example/x",
+        "/cards/abc?x=1",
+        "/cards/abc/",
+        "cards/abc",
+        "/cards/a\\b",
+        "",
+    ] {
+        let (st, _) = app_call(&c, &t, &id, json!({"method": "GET", "path": p})).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{p:?}");
+    }
+    // Bad shapes.
+    for call in [
+        json!({"method": "GET", "path": "/cards/x", "body": {"a": 1}}),
+        json!({"method": "GET", "path": "/cards/x", "query": {"a": {"b": 1}}}),
+        json!({"method": "GET", "path": "/cards/x", "query": {"a": [1]}}),
+    ] {
+        let (st, _) = app_call(&c, &t, &id, call).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+    // Only a signed-in session: an API token is refused, and so is nobody.
+    let tok = c
+        .ok(
+            "POST",
+            "/me/api-tokens",
+            &t,
+            Some(json!({"name": "ci", "scope": "write"})),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let call = json!({"method": "GET", "path": format!("/cards/{card}")});
+    let (st, _) = app_call(&c, &tok, &id, call.clone()).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = app_call(&c, "", &id, call.clone()).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    // A switched-off app, or one that does not exist, looks like nothing.
+    let (st, _) = app_call(&c, &member, &uuid::Uuid::new_v4().to_string(), call.clone()).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    let (st, _) = app_call(&c, &t, &id, call).await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}
