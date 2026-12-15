@@ -126,7 +126,7 @@ export function AdminPage({ segment }: { segment?: string }) {
     },
   ];
   return (
-    <div data-testid="admin-page">
+    <div className="h-full" data-testid="admin-page">
       <SettingsShell
         back={{ href: routes.home(), label: t('back'), testId: 'admin-back' }}
         identity={{
