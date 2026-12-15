@@ -4417,3 +4417,43 @@ async fn files_are_attached_to_issues(db: PgPool) {
     c.ok("DELETE", &format!("{uri}/{fid}"), &member, None).await;
     assert_eq!(c.ok("GET", &uri, &w.owner, None).await, json!([]));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn email_goes_out_only_for_the_kinds_a_person_chose(db: PgPool) {
+    use crate::services::notify::wants_email;
+    let c = Client::new(db);
+    let (t, _, _) = c.register("mails@example.test").await;
+    let me: uuid::Uuid = c.ok("GET", "/me", &t, None).await["id"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let s = &c.state;
+    let put = |body: Value| c.ok("PUT", "/notification-preferences/email", &t, Some(body));
+    // Nothing set: no mail.
+    assert!(!wants_email(s, me, "mention").await.unwrap());
+    // Switched on without a choice: mentions and assignments, as before.
+    put(json!({"enabled": true})).await;
+    assert!(wants_email(s, me, "mention").await.unwrap());
+    assert!(wants_email(s, me, "assigned").await.unwrap());
+    assert!(!wants_email(s, me, "comment").await.unwrap());
+    // A choice replaces the default.
+    put(json!({"enabled": true, "config": {"kinds": ["comment", "stage_updated"]}})).await;
+    assert!(wants_email(s, me, "comment").await.unwrap());
+    assert!(wants_email(s, me, "stage_updated").await.unwrap());
+    assert!(!wants_email(s, me, "mention").await.unwrap());
+    // Off is off, whatever was chosen.
+    put(json!({"enabled": false, "config": {"kinds": ["comment"]}})).await;
+    assert!(!wants_email(s, me, "comment").await.unwrap());
+    // Unknown kinds are refused.
+    let (st, _) = c
+        .api(
+            "PUT",
+            "/notification-preferences/email",
+            &t,
+            Some(json!({"enabled": true, "config": {"kinds": ["nonsense"]}})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+}

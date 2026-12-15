@@ -46,7 +46,7 @@ import type { ViewProps } from './types';
 /**
  * Jira board: one column per status, issue cards with type, key, priority, points and assignee.
  * Project admins add, rename, move and delete columns right here. In done columns, issues done
- * for more than two weeks fold away under "Old issues".
+ * for more than a week and a half fold away under "Load older".
  */
 export function BoardView({
   list,

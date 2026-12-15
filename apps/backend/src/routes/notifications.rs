@@ -149,6 +149,19 @@ async fn put_preference(
     if !cfg.is_object() || cfg.to_string().len() > 2048 {
         return Err(ApiError::BadRequest("config must be a small object".into()));
     }
+    if channel == "email" {
+        if let Some(kinds) = cfg.get("kinds") {
+            let ok = kinds.as_array().is_some_and(|a| {
+                a.iter().all(|k| {
+                    k.as_str()
+                        .is_some_and(|k| crate::services::notify::EMAIL_KINDS.contains(&k))
+                })
+            });
+            if !ok {
+                return Err(ApiError::BadRequest("unknown notification kind".into()));
+            }
+        }
+    }
     let row = sqlx::query_as(
         "INSERT INTO notification_preferences (user_id, channel, enabled, config) VALUES ($1,$2,$3,$4)
          ON CONFLICT (user_id, channel) DO UPDATE SET enabled = EXCLUDED.enabled, config = EXCLUDED.config

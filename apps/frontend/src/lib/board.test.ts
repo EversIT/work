@@ -21,7 +21,7 @@ const stage = (id: string, done = false) =>
   ({ id, name: id, is_completed: done }) as unknown as StageOut;
 
 describe('board helpers', () => {
-  it('folds away issues done for more than two weeks, only in done columns', () => {
+  it('folds away issues done for more than a week and a half, only in done columns', () => {
     const cards = [
       card('fresh', '2026-12-10T00:00:00Z'),
       card('old', '2026-11-01T00:00:00Z'),
