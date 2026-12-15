@@ -115,3 +115,71 @@ pub fn inspect(bytes: &[u8]) -> Result<Inspected, ExtError> {
         manifest_json,
     })
 }
+
+/// The kinds of file an app's page may load, by extension. Anything else in a package (the manifest,
+/// WASM modules, source files) is never served.
+pub fn content_type(path: &str) -> Option<&'static str> {
+    let ext = path.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "png" => "image/png",
+        "svg" => "image/svg+xml",
+        "woff2" => "font/woff2",
+        _ => return None,
+    })
+}
+
+const MAX_UI_FILE: u64 = 5 * 1024 * 1024;
+const MAX_UI_TOTAL: u64 = 25 * 1024 * 1024;
+
+/// The files of a package that a page may load, by path. Read the same careful way as `inspect`
+/// (nothing is unpacked, links and odd paths are refused), keeping only the servable kinds and
+/// refusing a package whose pages would be larger than 25 MiB.
+pub fn ui_files(bytes: &[u8]) -> Result<BTreeMap<String, (&'static str, bytes::Bytes)>, ExtError> {
+    let gz = GzDecoder::new(bytes).take(MAX_UNPACKED + 1);
+    let mut archive = Archive::new(gz);
+    let broken = |e: std::io::Error| invalid(format!("the package is not a valid archive: {e}"));
+    let mut out = BTreeMap::new();
+    let mut kept = 0u64;
+    let mut total = 0u64;
+    for (count, entry) in archive.entries().map_err(broken)?.enumerate() {
+        let mut entry = entry.map_err(broken)?;
+        if count >= MAX_ENTRIES {
+            return Err(invalid("the package has more than 5000 entries"));
+        }
+        match entry.header().entry_type() {
+            EntryType::XHeader | EntryType::XGlobalHeader | EntryType::Directory => continue,
+            EntryType::Regular => {}
+            _ => {
+                return Err(invalid(
+                    "the package contains something that is not a plain file or folder",
+                ))
+            }
+        }
+        let Some(path) = normalise(&entry.path_bytes())? else {
+            continue;
+        };
+        let size = entry.header().size().map_err(broken)?;
+        total += size;
+        if total > MAX_UNPACKED {
+            return Err(invalid("the package is larger than 200 MiB unpacked"));
+        }
+        let Some(kind) = content_type(&path) else {
+            continue;
+        };
+        if path == "manifest.json" || size > MAX_UI_FILE {
+            continue;
+        }
+        kept += size;
+        if kept > MAX_UI_TOTAL {
+            return Err(invalid("the pages of the package are larger than 25 MiB"));
+        }
+        let mut buf = Vec::with_capacity(size as usize);
+        entry.read_to_end(&mut buf).map_err(broken)?;
+        out.insert(path, (kind, bytes::Bytes::from(buf)));
+    }
+    Ok(out)
+}

@@ -34,6 +34,7 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(crate::routes::admin::router())
         .merge(crate::routes::backups::router())
         .merge(crate::routes::extensions::router())
+        .merge(crate::routes::extension_pages::router())
         .merge(crate::routes::version::router())
         .merge(crate::routes::imports::router())
         .merge(crate::routes::ai::router())
@@ -112,6 +113,19 @@ fn with_response_descriptions(mut spec: utoipa::openapi::OpenApi) -> utoipa::ope
     spec
 }
 
+/// `DENY` for every response, `SAMEORIGIN` for one that marked itself as an app page.
+async fn frame_options(mut resp: axum::response::Response) -> axum::response::Response {
+    let framed = resp
+        .extensions_mut()
+        .remove::<crate::routes::extension_pages::AllowFraming>()
+        .is_some();
+    resp.headers_mut().insert(
+        HeaderName::from_static("x-frame-options"),
+        HeaderValue::from_static(if framed { "SAMEORIGIN" } else { "DENY" }),
+    );
+    resp
+}
+
 /// Request bodies larger than this are refused, except where a route sets its own limit.
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
@@ -142,7 +156,8 @@ pub fn app(state: AppState) -> Router {
         )
         .with_state(state)
         .layer(sec("x-content-type-options", "nosniff"))
-        .layer(sec("x-frame-options", "DENY"))
+        // Never framed, except the pages of apps, which work's own pages frame (they say so themselves).
+        .layer(axum::middleware::map_response(frame_options))
         .layer(sec("referrer-policy", "no-referrer"))
         .layer(SetResponseHeaderLayer::if_not_present(
             HeaderName::from_static("cache-control"),

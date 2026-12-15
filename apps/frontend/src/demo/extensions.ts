@@ -19,7 +19,7 @@ const REPO = uid(9000);
 const KEY = {
   id: 'example-demo-2026',
   fingerprint:
-    'bfdf 6cc0 517d c8f6 8d96 cd03 c8c4 61e9 26a7 6075 e9f5 14bf baca 835b 73ec e464',
+    'ed0b eab3 ff70 c75d ead2 70a3 3920 0a0d 79b2 d82f e753 4abb c036 e585 d319 2bdd',
 };
 
 type Scope = { scope: string; reason: string };
