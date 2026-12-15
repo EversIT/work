@@ -743,10 +743,8 @@ async fn app_api(
         .body(Body::from(payload))
         .map_err(|e| ApiError::Internal(Box::new(e)))?;
     req.extensions_mut().insert(ConnectInfo(peer));
-    let resp = router
-        .oneshot(req)
-        .await
-        .map_err(|e| ApiError::Internal(Box::new(std::io::Error::other(e.to_string()))))?;
+    // The router cannot fail: its errors are answers.
+    let resp = router.oneshot(req).await.unwrap_or_else(|e| match e {});
     let status = resp.status().as_u16();
     let bytes = axum::body::to_bytes(resp.into_body(), API_BODY_BYTES)
         .await
