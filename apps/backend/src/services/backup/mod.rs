@@ -147,10 +147,12 @@ pub async fn create_archive(s: &AppState, path: &FsPath) -> Result<Summary, Stri
 
         let mut summary = Summary::default();
         // Files first: a restore writes them back before it touches the database.
-        let keys: Vec<(String,)> = sqlx::query_as("SELECT storage_key FROM files")
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(|e| err(&e))?;
+        let keys: Vec<(String,)> = sqlx::query_as(
+            "SELECT storage_key FROM files UNION SELECT storage_key FROM extension_packages",
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(|e| err(&e))?;
         for (key,) in keys {
             let Ok(id) = Uuid::parse_str(&key) else {
                 continue;

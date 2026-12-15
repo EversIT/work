@@ -59,6 +59,9 @@ webpki-roots = "1"
 # Backups: gzip-compressed archives.
 flate2 = "1"
 saml = { version = "0.1.0-alpha.1", default-features = false, features = ["rsa-sha", "ecdsa-sha", "xmlenc", "slo", "metadata-emit", "xsd-validate"] }
+ed25519-dalek = "3"
+semver = "1"
+tar = { version = "0.4", default-features = false }
 
 [dev-dependencies]
 rcgen = "0.14"

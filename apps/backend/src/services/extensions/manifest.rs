@@ -1,0 +1,650 @@
+//! `manifest.json` of a package (work-extension-sdk, schemas/manifest.schema.json, schema version 1).
+//!
+//! Parsed into closed types: an unknown field is an error, so a typo or a field of a newer schema is
+//! never ignored silently. The rules the JSON Schema expresses with patterns are checked by hand here,
+//! because the schema uses look-ahead that the `regex` crate does not do.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::{invalid, ExtError};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Text {
+    Plain(String),
+    Localized(BTreeMap<String, String>),
+}
+
+impl Text {
+    fn check(&self, what: &str) -> Result<(), ExtError> {
+        match self {
+            Text::Plain(s) => check_len(s, 1, 500, what),
+            Text::Localized(m) => {
+                if !m.contains_key("en") {
+                    return Err(invalid(format!("{what} needs an English text")));
+                }
+                for (lang, s) in m {
+                    if !valid_lang(lang) {
+                        return Err(invalid(format!("{what}: `{lang}` is not a language tag")));
+                    }
+                    check_len(s, 1, 500, what)?;
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Author {
+    pub name: String,
+    pub url: Option<String>,
+    pub email: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Compatibility {
+    pub work: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "lowercase")]
+pub enum RuntimeType {
+    Ui,
+    Http,
+    Wasm,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct HttpRuntime {
+    pub base_url: String,
+    pub lifecycle: Option<BTreeMap<String, String>>,
+    pub events_path: Option<String>,
+    pub health_path: Option<String>,
+    pub ui_path_prefix: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct WasmRuntime {
+    pub module: String,
+    pub abi: Option<u32>,
+    pub limits: Option<WasmLimits>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct WasmLimits {
+    pub memory_mib: Option<u32>,
+    pub timeout_ms: Option<u32>,
+    pub fuel: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Runtime {
+    #[serde(rename = "type")]
+    pub kind: RuntimeType,
+    pub http: Option<HttpRuntime>,
+    pub wasm: Option<WasmRuntime>,
+    pub ui: Option<BTreeMap<String, Value>>,
+}
+
+/// What an app may be allowed to do. The names are the ones in the manifest.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Scope {
+    #[serde(rename = "read:project")]
+    ReadProject,
+    #[serde(rename = "read:issue")]
+    ReadIssue,
+    #[serde(rename = "write:issue")]
+    WriteIssue,
+    #[serde(rename = "read:comment")]
+    ReadComment,
+    #[serde(rename = "write:comment")]
+    WriteComment,
+    #[serde(rename = "read:user")]
+    ReadUser,
+    #[serde(rename = "read:workspace")]
+    ReadWorkspace,
+    #[serde(rename = "read:wiki")]
+    ReadWiki,
+    #[serde(rename = "write:wiki")]
+    WriteWiki,
+    #[serde(rename = "read:asset")]
+    ReadAsset,
+    #[serde(rename = "write:asset")]
+    WriteAsset,
+    #[serde(rename = "storage:own")]
+    StorageOwn,
+    #[serde(rename = "events:receive")]
+    EventsReceive,
+    #[serde(rename = "automation:action")]
+    AutomationAction,
+    #[serde(rename = "ui:contribute")]
+    UiContribute,
+    #[serde(rename = "network:egress")]
+    NetworkEgress,
+}
+
+impl Scope {
+    pub fn as_str(self) -> String {
+        serde_json::to_value(self)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScopeGrant {
+    pub scope: Scope,
+    pub reason: Text,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Page {
+    pub id: String,
+    pub title: Text,
+    pub icon: Option<String>,
+    pub entry: String,
+    pub height: Option<u32>,
+    pub when: Option<When>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct When {
+    pub issue_types: Option<Vec<String>>,
+    pub project_kinds: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+    pub id: String,
+    pub title: Text,
+    pub entry: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutomationInput {
+    pub key: String,
+    pub label: Text,
+    #[serde(rename = "type")]
+    pub kind: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AutomationAction {
+    pub id: String,
+    pub title: Text,
+    pub inputs: Option<Vec<AutomationInput>>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Contributes {
+    pub issue_panels: Option<Vec<Page>>,
+    pub issue_actions: Option<Vec<Action>>,
+    pub project_pages: Option<Vec<Page>>,
+    pub admin_pages: Option<Vec<Page>>,
+    pub user_pages: Option<Vec<Page>>,
+    pub automation_actions: Option<Vec<AutomationAction>>,
+    pub events: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Setting {
+    pub key: String,
+    pub label: Text,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub required: Option<bool>,
+    pub secret: Option<bool>,
+    pub default: Option<Value>,
+    pub options: Option<Vec<String>>,
+    pub help: Option<Text>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct StorageNeed {
+    pub quota_ki_b: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Manifest {
+    #[serde(rename = "$schema")]
+    pub schema: Option<String>,
+    pub schema_version: u32,
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub description: Text,
+    pub author: Author,
+    pub license: String,
+    pub homepage: Option<String>,
+    pub source: Option<String>,
+    pub icon: Option<String>,
+    pub categories: Option<Vec<String>>,
+    pub compatibility: Compatibility,
+    pub runtime: Runtime,
+    pub scopes: Option<Vec<ScopeGrant>>,
+    pub egress: Option<Vec<String>>,
+    pub contributes: Option<Contributes>,
+    pub settings: Option<Vec<Setting>>,
+    pub storage: Option<StorageNeed>,
+    pub data_on_uninstall: Option<String>,
+    pub i18n: Option<BTreeMap<String, String>>,
+}
+
+// ---- checks ------------------------------------------------------------------------------------
+
+fn check_len(s: &str, min: usize, max: usize, what: &str) -> Result<(), ExtError> {
+    let n = s.chars().count();
+    if n < min || n > max {
+        return Err(invalid(format!("{what} must be {min} to {max} characters")));
+    }
+    Ok(())
+}
+
+fn valid_lang(s: &str) -> bool {
+    let b = s.as_bytes();
+    match b.len() {
+        2 => b.iter().all(u8::is_ascii_lowercase),
+        5 => {
+            b[..2].iter().all(u8::is_ascii_lowercase)
+                && b[2] == b'-'
+                && b[3..].iter().all(u8::is_ascii_uppercase)
+        }
+        _ => false,
+    }
+}
+
+/// `com.example.hello-panel`: at least three dot-separated parts, lower case, at most 100 characters.
+pub fn valid_id(id: &str) -> bool {
+    if id.len() > 100 {
+        return false;
+    }
+    let parts: Vec<&str> = id.split('.').collect();
+    parts.len() >= 3
+        && parts.iter().enumerate().all(|(i, p)| {
+            let mut c = p.chars();
+            c.next().is_some_and(|f| f.is_ascii_lowercase())
+                && c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || (i > 0 && x == '-'))
+        })
+}
+
+/// A path inside a package: relative, no `..`, only `A-Za-z0-9._/-`, at most 200 characters.
+pub fn valid_path(p: &str) -> bool {
+    !p.is_empty()
+        && p.len() <= 200
+        && !p.starts_with('/')
+        && p.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '/' | '-'))
+        && !p.split('/').any(|s| s == ".." || s.is_empty())
+}
+
+fn simple_id(s: &str) -> bool {
+    let mut c = s.chars();
+    s.len() <= 40
+        && c.next().is_some_and(|f| f.is_ascii_lowercase())
+        && c.all(|x| x.is_ascii_lowercase() || x.is_ascii_digit() || x == '-')
+}
+
+fn https_url(s: &str) -> bool {
+    url::Url::parse(s).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some())
+}
+
+/// The semver range of work versions, written as npm does: comparators separated by spaces
+/// (`>=0.1.0 <0.3.0`), each without a space inside. The `semver` crate wants commas.
+pub fn parse_range(range: &str) -> Result<semver::VersionReq, ExtError> {
+    let tokens: Vec<&str> = range.split_whitespace().collect();
+    if tokens.is_empty() || tokens.len() > 6 || range.len() > 60 {
+        return Err(invalid("compatibility.work is not a version range"));
+    }
+    semver::VersionReq::parse(&tokens.join(", ")).map_err(|_| {
+        invalid(format!(
+            "`{range}` is not a version range (write `>=0.1.0 <0.3.0`)"
+        ))
+    })
+}
+
+/// Does the running version satisfy `range`? Builds that are not releases (`dev`) satisfy everything,
+/// so development setups can try any app.
+pub fn compatible(range: &str, running: &str) -> Result<bool, ExtError> {
+    let req = parse_range(range)?;
+    let v = running.strip_prefix('v').unwrap_or(running);
+    match semver::Version::parse(v) {
+        // A pre-release of the running version is compared as the release it leads to.
+        Ok(mut ver) => {
+            ver.pre = semver::Prerelease::EMPTY;
+            ver.build = semver::BuildMetadata::EMPTY;
+            Ok(req.matches(&ver))
+        }
+        Err(_) => Ok(true),
+    }
+}
+
+impl Manifest {
+    pub fn parse(bytes: &[u8]) -> Result<Self, ExtError> {
+        if bytes.len() > 256 * 1024 {
+            return Err(invalid("manifest.json is larger than 256 KiB"));
+        }
+        let m: Manifest =
+            serde_json::from_slice(bytes).map_err(|e| invalid(format!("manifest.json: {e}")))?;
+        m.validate()?;
+        Ok(m)
+    }
+
+    /// What the administrator is asked to approve, in a stable order.
+    pub fn scope_set(&self) -> BTreeSet<Scope> {
+        self.scopes.iter().flatten().map(|g| g.scope).collect()
+    }
+
+    pub fn egress_set(&self) -> BTreeSet<String> {
+        self.egress.iter().flatten().cloned().collect()
+    }
+
+    /// Every package path the manifest refers to.
+    pub fn referenced_paths(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = Vec::new();
+        out.extend(self.icon.as_deref());
+        if let Some(w) = &self.runtime.wasm {
+            out.push(&w.module);
+        }
+        out.extend(self.i18n.iter().flatten().map(|(_, p)| p.as_str()));
+        if let Some(c) = &self.contributes {
+            for pages in [
+                &c.issue_panels,
+                &c.project_pages,
+                &c.admin_pages,
+                &c.user_pages,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                for p in pages {
+                    out.push(&p.entry);
+                    out.extend(p.icon.as_deref());
+                }
+            }
+            for a in c.issue_actions.iter().flatten() {
+                out.extend(a.entry.as_deref());
+            }
+        }
+        out
+    }
+
+    fn validate(&self) -> Result<(), ExtError> {
+        if self.schema_version != 1 {
+            return Err(invalid(format!(
+                "schemaVersion {} is not supported",
+                self.schema_version
+            )));
+        }
+        if !valid_id(&self.id) {
+            return Err(invalid(
+                "id must be reverse DNS in lower case, such as com.example.tracker",
+            ));
+        }
+        check_len(&self.name, 1, 80, "name")?;
+        semver::Version::parse(&self.version)
+            .map_err(|_| invalid("version is not a semantic version"))?;
+        self.description.check("description")?;
+        check_len(&self.author.name, 1, 80, "author.name")?;
+        for (what, u) in [
+            ("author.url", &self.author.url),
+            ("homepage", &self.homepage),
+            ("source", &self.source),
+        ] {
+            if u.as_deref().is_some_and(|u| !https_url(u)) {
+                return Err(invalid(format!("{what} must be an https address")));
+            }
+        }
+        check_len(&self.license, 1, 60, "license")?;
+        parse_range(&self.compatibility.work)?;
+        if self.categories.as_ref().is_some_and(|c| c.len() > 5) {
+            return Err(invalid("at most 5 categories"));
+        }
+
+        // Exactly one runtime block, the one named by `type`.
+        let r = &self.runtime;
+        let present = [r.http.is_some(), r.wasm.is_some(), r.ui.is_some()];
+        let wanted = match r.kind {
+            RuntimeType::Http => [true, false, false],
+            RuntimeType::Wasm => [false, true, false],
+            RuntimeType::Ui => [false, false, true],
+        };
+        if present != wanted {
+            return Err(invalid(
+                "runtime must carry exactly the block named by its type",
+            ));
+        }
+        if let Some(h) = &r.http {
+            let ok = h.base_url.starts_with("https://")
+                || (h.base_url.starts_with("{{settings.")
+                    && h.base_url.ends_with("}}")
+                    && h.base_url[11..h.base_url.len() - 2]
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric()));
+            if !ok {
+                return Err(invalid(
+                    "runtime.http.baseUrl must be https or a {{settings.key}} reference",
+                ));
+            }
+            let paths = h
+                .lifecycle
+                .iter()
+                .flat_map(|m| m.iter())
+                .map(|(k, p)| {
+                    if !matches!(k.as_str(), "installed" | "uninstalled" | "enabled") {
+                        Err(invalid(format!("unknown lifecycle call `{k}`")))
+                    } else {
+                        Ok(p.as_str())
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            for p in paths.into_iter().chain(
+                [&h.events_path, &h.health_path, &h.ui_path_prefix]
+                    .into_iter()
+                    .flatten()
+                    .map(String::as_str),
+            ) {
+                if !p.starts_with('/') || p.len() > 200 || p.contains("..") {
+                    return Err(invalid(
+                        "paths of the http runtime must start with / and stay inside the app",
+                    ));
+                }
+            }
+        }
+        if let Some(w) = &r.wasm {
+            if w.abi.is_some_and(|a| a != 1) {
+                return Err(invalid("runtime.wasm.abi must be 1"));
+            }
+            if let Some(l) = &w.limits {
+                if l.memory_mib.is_some_and(|m| !(1..=256).contains(&m))
+                    || l.timeout_ms.is_some_and(|t| !(10..=10_000).contains(&t))
+                    || l.fuel
+                        .is_some_and(|f| !(1000..=10_000_000_000).contains(&f))
+                {
+                    return Err(invalid("runtime.wasm.limits are out of range"));
+                }
+            }
+        }
+
+        let scopes = self.scopes.as_deref().unwrap_or_default();
+        if scopes.len() > 40 {
+            return Err(invalid("at most 40 scopes"));
+        }
+        let mut seen = BTreeSet::new();
+        for g in scopes {
+            g.reason.check("a scope's reason")?;
+            if !seen.insert(g.scope) {
+                return Err(invalid(format!(
+                    "scope {} is listed twice",
+                    g.scope.as_str()
+                )));
+            }
+        }
+        let egress = self.egress.as_deref().unwrap_or_default();
+        if egress.len() > 10 || egress.iter().any(|e| !https_origin(e)) {
+            return Err(invalid(
+                "egress takes at most 10 https hosts without a path",
+            ));
+        }
+        // A capability is only usable with the scope that grants it.
+        let has = |s: Scope| seen.contains(&s);
+        if !egress.is_empty() && !has(Scope::NetworkEgress) {
+            return Err(invalid("egress needs the scope network:egress"));
+        }
+
+        if let Some(c) = &self.contributes {
+            let pages = [
+                &c.issue_panels,
+                &c.project_pages,
+                &c.admin_pages,
+                &c.user_pages,
+            ];
+            let mut any_page = false;
+            for list in pages.into_iter().flatten() {
+                let mut ids = BTreeSet::new();
+                for p in list {
+                    any_page = true;
+                    if !simple_id(&p.id) || !ids.insert(&p.id) {
+                        return Err(invalid(format!(
+                            "page id `{}` is invalid or repeated",
+                            p.id
+                        )));
+                    }
+                    p.title.check("a page title")?;
+                    if p.height.is_some_and(|h| !(80..=1200).contains(&h)) {
+                        return Err(invalid("a page's height must be 80 to 1200"));
+                    }
+                }
+                if list.len() > 10 {
+                    return Err(invalid("at most 10 pages of a kind"));
+                }
+            }
+            for a in c.issue_actions.iter().flatten() {
+                if !simple_id(&a.id) {
+                    return Err(invalid(format!("action id `{}` is invalid", a.id)));
+                }
+                a.title.check("an action title")?;
+                any_page |= a.entry.is_some();
+            }
+            for a in c.automation_actions.iter().flatten() {
+                if !simple_id(&a.id) {
+                    return Err(invalid(format!(
+                        "automation action id `{}` is invalid",
+                        a.id
+                    )));
+                }
+                a.title.check("an automation action title")?;
+                if !has(Scope::AutomationAction) {
+                    return Err(invalid(
+                        "automation actions need the scope automation:action",
+                    ));
+                }
+            }
+            if any_page && !has(Scope::UiContribute) {
+                return Err(invalid("pages and panels need the scope ui:contribute"));
+            }
+            if let Some(ev) = &c.events {
+                for e in ev {
+                    if !matches!(
+                        e.as_str(),
+                        "issue.created"
+                            | "issue.updated"
+                            | "issue.stage_changed"
+                            | "comment.created"
+                            | "app.installed"
+                            | "app.uninstalled"
+                    ) {
+                        return Err(invalid(format!("unknown event `{e}`")));
+                    }
+                }
+                if !ev.is_empty() && !has(Scope::EventsReceive) {
+                    return Err(invalid("receiving events needs the scope events:receive"));
+                }
+            }
+        }
+
+        for s in self.settings.iter().flatten() {
+            let mut c = s.key.chars();
+            if s.key.len() > 40
+                || !c.next().is_some_and(|f| f.is_ascii_lowercase())
+                || !c.all(|x| x.is_ascii_alphanumeric())
+            {
+                return Err(invalid(format!("setting key `{}` is invalid", s.key)));
+            }
+            if !matches!(
+                s.kind.as_str(),
+                "string" | "number" | "boolean" | "url" | "select"
+            ) {
+                return Err(invalid(format!("setting `{}` has an unknown type", s.key)));
+            }
+            s.label.check("a setting label")?;
+        }
+        if self.settings.as_ref().is_some_and(|s| s.len() > 20) {
+            return Err(invalid("at most 20 settings"));
+        }
+        if self
+            .storage
+            .as_ref()
+            .and_then(|s| s.quota_ki_b)
+            .is_some_and(|q| q > 102_400)
+        {
+            return Err(invalid("storage.quotaKiB is above 100 MiB"));
+        }
+        if self
+            .storage
+            .as_ref()
+            .is_some_and(|s| s.quota_ki_b.unwrap_or(0) > 0)
+            && !has(Scope::StorageOwn)
+        {
+            return Err(invalid("storage needs the scope storage:own"));
+        }
+        if let Some(d) = &self.data_on_uninstall {
+            if !matches!(d.as_str(), "ask" | "delete" | "keep") {
+                return Err(invalid("dataOnUninstall is ask, delete or keep"));
+            }
+        }
+        for (lang, _) in self.i18n.iter().flatten() {
+            if !valid_lang(lang) {
+                return Err(invalid(format!("i18n: `{lang}` is not a language tag")));
+            }
+        }
+        for p in self.referenced_paths() {
+            if !valid_path(p) {
+                return Err(invalid(format!(
+                    "`{p}` is not a valid path inside the package"
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn https_origin(s: &str) -> bool {
+    url::Url::parse(s).is_ok_and(|u| {
+        u.scheme() == "https"
+            && u.host_str().is_some()
+            && u.path() == "/"
+            && !s.ends_with('/')
+            && u.query().is_none()
+    })
+}

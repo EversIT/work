@@ -109,6 +109,8 @@ the SMTP settings above.
 | `WORK_VERSION`                            | from the image | The release the image belongs to; set by the published images, not by you.                               |
 | `WORK_IMPORT_ALLOW_PRIVATE`               | `false`        | Let Jira/Confluence imports read from internal addresses (Data Center on your network).                  |
 | `WORK_IMPORT_ALLOW_HTTP`                  | `false`        | Let imports read from plain `http://` addresses.                                                         |
+| `WORK_EXTENSIONS_ALLOW_PRIVATE`           | `false`        | Let app repositories be on internal addresses (a repository on your intranet).                           |
+| `WORK_EXTENSIONS_ALLOW_HTTP`              | `false`        | Let app repositories use plain `http://`; for trying things out only.                                    |
 
 ## Retention
 

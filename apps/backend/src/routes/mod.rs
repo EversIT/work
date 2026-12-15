@@ -12,6 +12,7 @@ pub mod card_files;
 pub mod card_types;
 pub mod cards;
 pub mod checklists;
+pub mod extensions;
 pub mod files;
 pub mod home;
 pub mod imports;

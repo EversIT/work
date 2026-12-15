@@ -6,6 +6,7 @@ pub mod assets;
 pub mod backup;
 pub mod collab;
 pub mod events;
+pub mod extensions;
 pub mod history;
 pub mod hub;
 pub mod import;

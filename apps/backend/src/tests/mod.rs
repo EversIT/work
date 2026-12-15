@@ -8,6 +8,7 @@ mod assets;
 mod backups;
 mod collab;
 mod domain;
+mod extensions;
 mod harness;
 mod home;
 mod hooks;

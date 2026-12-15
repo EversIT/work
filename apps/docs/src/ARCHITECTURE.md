@@ -64,6 +64,7 @@ services/      infrastructure and background work
   scheduler.rs   date-based automation triggers
   storage.rs     uploaded files: local disk, S3, Azure Blob
   mailer.rs      outgoing mail      integrations.rs   Slack
+  extensions/    apps: repositories, signed packages, the installer (manifest, index, signature, package, fetch, repo)
   migrate/       the one-off import from an upstream database
 tests/         end-to-end tests against a real Postgres (see DEVELOPMENT.md)
 migrations/    SQL migrations, applied at startup
