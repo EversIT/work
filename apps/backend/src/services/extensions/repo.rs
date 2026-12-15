@@ -152,6 +152,7 @@ pub async fn add(
     .execute(&s.db)
     .await?;
     store_revoked(s, id, &p.index).await?;
+    postpone(s, id).await?;
     load(s, id).await
 }
 
@@ -163,7 +164,9 @@ pub async fn load(s: &AppState, id: Uuid) -> Result<RepoRow, ApiError> {
         .ok_or(ApiError::NotFound)
 }
 
-async fn store_revoked(s: &AppState, repo: Uuid, index: &Index) -> Result<(), ApiError> {
+/// Stores the repository's revoked list and switches off what was installed from it and is on it.
+/// Returns the ids of the apps that were switched off now.
+async fn store_revoked(s: &AppState, repo: Uuid, index: &Index) -> Result<Vec<String>, ApiError> {
     let mut tx = s.db.begin().await?;
     sqlx::query("DELETE FROM extension_revoked WHERE repository_id = $1")
         .bind(repo)
@@ -184,22 +187,28 @@ async fn store_revoked(s: &AppState, repo: Uuid, index: &Index) -> Result<(), Ap
         .await?;
     }
     // What was installed from this repository and is now revoked stops running.
-    sqlx::query(
+    let switched_off: Vec<(String,)> = sqlx::query_as(
         "UPDATE extension_installations i SET status = 'revoked', updated_at = now()
            FROM extension_packages p
           WHERE p.id = i.package_id AND i.repository_id = $1 AND i.status <> 'revoked'
-            AND EXISTS (SELECT 1 FROM extension_revoked r WHERE r.repository_id = $1 AND r.sha256 = p.sha256)",
+            AND EXISTS (SELECT 1 FROM extension_revoked r WHERE r.repository_id = $1 AND r.sha256 = p.sha256)
+        RETURNING i.ext_id",
     )
     .bind(repo)
-    .execute(&mut *tx)
+    .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(())
+    Ok(switched_off.into_iter().map(|(id,)| id).collect())
 }
 
 /// Reads the index again. An index whose keys are not all pinned is **not** adopted: its keys wait for
 /// an administrator, and the last index that was trusted stays in use.
 pub async fn refresh(s: &AppState, id: Uuid) -> Result<RepoRow, ApiError> {
+    Ok(refresh_reporting(s, id).await?.0)
+}
+
+/// Like `refresh`, and also says which installed apps this read switched off.
+pub async fn refresh_reporting(s: &AppState, id: Uuid) -> Result<(RepoRow, Vec<String>), ApiError> {
     let row = load(s, id).await?;
     let url = Url::parse(&row.url).map_err(|e| ApiError::Internal(Box::new(e)))?;
     let index = match fetch_index(s, &url).await {
@@ -215,7 +224,8 @@ pub async fn refresh(s: &AppState, id: Uuid) -> Result<RepoRow, ApiError> {
             .bind(msg)
             .execute(&s.db)
             .await?;
-            return load(s, id).await;
+            postpone(s, id).await?;
+            return Ok((load(s, id).await?, Vec::new()));
         }
     };
     let offered = pin(&index.keys()).map_err(api_error)?;
@@ -231,7 +241,8 @@ pub async fn refresh(s: &AppState, id: Uuid) -> Result<RepoRow, ApiError> {
         .bind(Json(&offered))
         .execute(&s.db)
         .await?;
-        return load(s, id).await;
+        postpone(s, id).await?;
+        return Ok((load(s, id).await?, Vec::new()));
     }
     let maintainer =
         serde_json::to_value(&index.maintainer).map_err(|e| ApiError::Internal(Box::new(e)))?;
@@ -247,8 +258,21 @@ pub async fn refresh(s: &AppState, id: Uuid) -> Result<RepoRow, ApiError> {
     .bind(Json(&index))
     .execute(&s.db)
     .await?;
-    store_revoked(s, id, &index).await?;
-    load(s, id).await
+    let switched_off = store_revoked(s, id, &index).await?;
+    postpone(s, id).await?;
+    Ok((load(s, id).await?, switched_off))
+}
+
+/// The next scheduled read is one interval from now; a read by an administrator counts too.
+async fn postpone(s: &AppState, id: Uuid) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE extension_repositories SET next_check_at = now() + make_interval(mins => $2) WHERE id = $1",
+    )
+    .bind(id)
+    .bind(s.config.extensions_refresh_minutes.max(5) as i32)
+    .execute(&s.db)
+    .await?;
+    Ok(())
 }
 
 /// Pins the keys the repository offers now, after an administrator compared the fingerprints.
