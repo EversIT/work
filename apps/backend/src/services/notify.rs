@@ -166,7 +166,7 @@ pub async fn create_for_page(
     Ok(())
 }
 
-async fn card_title(s: &AppState, card_id: Uuid) -> Result<String, sqlx::Error> {
+pub(crate) async fn card_title(s: &AppState, card_id: Uuid) -> Result<String, sqlx::Error> {
     let t: Option<(Option<String>,)> = sqlx::query_as(
         "SELECT c.data ->> f.slug FROM cards c JOIN fields f ON (f.card_type_id = c.card_type_id OR f.card_type_id IS NULL) AND f.is_title AND f.deleted_at IS NULL WHERE c.id = $1 LIMIT 1")
         .bind(card_id).fetch_optional(&s.db).await?;
