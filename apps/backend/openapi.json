@@ -1035,6 +1035,49 @@
         ]
       }
     },
+    "/admin/extensions/apps/{id}/connect": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Calls the app's `installed` endpoint and hands it the secret. From then on work calls the app.",
+        "operationId": "connectApp",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/extensions/apps/{id}/enabled": {
       "put": {
         "tags": [
@@ -1057,6 +1100,95 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/EnabledIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/apps/{id}/settings": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "getAppSettings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettingsOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "putAppSettings",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppSettingsIn"
               }
             }
           },
@@ -2730,6 +2862,65 @@
           },
           "429": {
             "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/apps/{id}/call": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Asks the app's own server something on behalf of the signed-in person. work sends one signed POST\nto the server: the method, query and body of the call and the person are inside the signed body,\nso the server can trust who is asking. The server's answer is passed back, at most 1 MiB.",
+        "operationId": "appCall",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppCallIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppCallOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "description": "Bad Gateway"
           }
         },
         "security": [
@@ -19004,6 +19195,53 @@
           }
         }
       },
+      "AppCallIn": {
+        "type": "object",
+        "required": [
+          "method",
+          "path"
+        ],
+        "properties": {
+          "body": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "description": "`GET`, `POST`, `PUT`, `PATCH` or `DELETE`: what the app's server is asked to do."
+          },
+          "path": {
+            "type": "string",
+            "description": "Under the app's page prefix, for example `/report`."
+          },
+          "query": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      },
+      "AppCallOut": {
+        "type": "object",
+        "required": [
+          "status",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "object"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "What the app's server answered.",
+            "minimum": 0
+          }
+        }
+      },
       "AppOut": {
         "type": "object",
         "required": [
@@ -19109,6 +19347,102 @@
           },
           "when": {
             "type": "object"
+          }
+        }
+      },
+      "AppSettingFieldOut": {
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "help",
+          "type",
+          "required",
+          "secret",
+          "options",
+          "value",
+          "is_set"
+        ],
+        "properties": {
+          "help": {
+            "type": "object"
+          },
+          "is_set": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "object"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string",
+            "description": "`string`, `number`, `boolean`, `url` or `select`"
+          },
+          "value": {
+            "type": "object",
+            "description": "The value; a secret is never returned, only whether it is set."
+          }
+        }
+      },
+      "AppSettingsIn": {
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "allow_private": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Agree (or not) to a server on an internal address. This lets work reach the internal network\non behalf of this app."
+          },
+          "values": {
+            "type": "object",
+            "description": "Only the keys that change. `null` removes a value; a key that is left out stays as it is."
+          }
+        }
+      },
+      "AppSettingsOut": {
+        "type": "object",
+        "required": [
+          "fields",
+          "allow_private",
+          "connected",
+          "can_connect"
+        ],
+        "properties": {
+          "allow_private": {
+            "type": "boolean",
+            "description": "The administrator agreed to a server on an internal address."
+          },
+          "can_connect": {
+            "type": "boolean",
+            "description": "The app declares an `installed` call, so it can be connected."
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "The `installed` call reached the app: it has its secret."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppSettingFieldOut"
+            }
           }
         }
       },
@@ -20963,6 +21297,7 @@
           "name",
           "version",
           "scopes",
+          "runtime",
           "pages",
           "actions"
         ],
@@ -20989,6 +21324,10 @@
             "items": {
               "$ref": "#/components/schemas/AppPageOut"
             }
+          },
+          "runtime": {
+            "type": "string",
+            "description": "`ui`, `http` or `wasm`: whether the app has a server work can ask (`app.call`)."
           },
           "scopes": {
             "type": "array",

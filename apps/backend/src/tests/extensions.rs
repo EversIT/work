@@ -1428,3 +1428,410 @@ async fn an_app_cannot_reach_what_is_not_offered_not_even_for_an_administrator(d
     let (st, _) = app_call(&c, &t, &id, call).await;
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
+
+// ---- apps with their own server ----------------------------------------------------------------
+
+type Seen = Arc<std::sync::Mutex<Vec<(String, HashMap<String, String>, Vec<u8>)>>>;
+
+/// The server of an app: records what work sends and answers with JSON.
+async fn app_server() -> (String, Seen) {
+    let seen: Seen = Arc::default();
+    async fn handle(
+        State(seen): State<Seen>,
+        uri: Uri,
+        headers: axum::http::HeaderMap,
+        body: axum::body::Bytes,
+    ) -> impl IntoResponse {
+        let h = headers
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_owned()))
+            .collect();
+        seen.lock()
+            .unwrap()
+            .push((uri.path().to_owned(), h, body.to_vec()));
+        if uri.path() == "/api/refuse" {
+            return (StatusCode::INTERNAL_SERVER_ERROR, "no").into_response();
+        }
+        (StatusCode::OK, axum::Json(json!({"hello": "from the app"}))).into_response()
+    }
+    let router = Router::new().fallback(handle).with_state(seen.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (base, seen)
+}
+
+fn http_manifest(ext: &str) -> Value {
+    let mut m = manifest(ext, "1.0.0");
+    m["runtime"] = json!({"type": "http", "http": {
+        "baseUrl": "{{settings.url}}",
+        "uiPathPrefix": "/api",
+        "lifecycle": {"installed": "/work/installed"}
+    }});
+    m["settings"] = json!([
+        {"key": "url", "label": "Address", "type": "url", "required": true},
+        {"key": "token", "label": "Token", "type": "string", "secret": true}
+    ]);
+    m
+}
+
+async fn client_with_key(db: PgPool) -> Client {
+    Client::new_with(db, |c| {
+        let mut k = [0u8; 32];
+        crate::security::auth::os_random(&mut k);
+        c.encryption_key = Some(k);
+    })
+}
+
+async fn install_http(c: &Client, t: &str, ext: &str) -> (StatusCode, Value) {
+    let site = Site::start().await;
+    let key = signing_key();
+    let bytes = package(&http_manifest(ext));
+    let rel = release(&key, "key-1", ext, "1.0.0", &bytes);
+    site.put_json(
+        "/repo-r/repository.json",
+        &index(
+            "repo-r",
+            &key,
+            "key-1",
+            vec![extension(ext, vec![rel])],
+            vec![],
+        ),
+    );
+    site.put(&format!("/repo-r/releases/{ext}-1.0.0.workext"), bytes);
+    let repo = add_repo(c, t, &site.index_url("repo-r")).await;
+    let (st, p) = prepare(c, t, &repo, ext).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    install(c, t, &p).await
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_with_its_own_server_is_connected_and_called_as_the_person(db: PgPool) {
+    use crate::services::extensions::runtime::sign;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (member, _, _) = c.register("member@example.test").await;
+    let (st, app) = install_http(&c, &t, "com.example.server").await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    let (base, seen) = app_server().await;
+    let call = json!({"method": "GET", "path": "/report", "query": {"week": 3}});
+
+    // Not connected: the app does not exist for a call.
+    let (st, _) = c
+        .api("POST", &format!("/apps/{id}/call"), &t, Some(call.clone()))
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+
+    // Settings are the administrator's.
+    let (st, _) = c
+        .api(
+            "GET",
+            &format!("/admin/extensions/apps/{id}/settings"),
+            &member,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let s = c
+        .ok(
+            "GET",
+            &format!("/admin/extensions/apps/{id}/settings"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(s["connected"], false);
+    assert_eq!(s["can_connect"], true);
+    assert_eq!(s["fields"].as_array().unwrap().len(), 2);
+
+    // A server on an internal address is refused until the administrator agrees to it.
+    let settings_url = format!("/admin/extensions/apps/{id}/settings");
+    let put = |v: Value| c.api("PUT", &settings_url, &t, Some(v));
+    let (st, _) = put(json!({"values": {"url": "ftp://x"}})).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let (st, _) = put(json!({"values": {"nope": "x"}})).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let secret_value = format!("tok-{}", crate::services::extensions::runtime::new_secret());
+    let (st, r) = put(json!({"values": {"url": base, "token": secret_value}})).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/admin/extensions/apps/{id}/connect"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "internal address without agreement"
+    );
+    assert!(seen.lock().unwrap().is_empty());
+
+    // A secret is never returned, only that it is set; and it is not in the database as it is.
+    let s = c
+        .ok(
+            "GET",
+            &format!("/admin/extensions/apps/{id}/settings"),
+            &t,
+            None,
+        )
+        .await;
+    let token = s["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["key"] == "token")
+        .unwrap();
+    assert_eq!(
+        (token["value"].clone(), token["is_set"].clone()),
+        (Value::Null, json!(true))
+    );
+    assert!(!s.to_string().contains(&secret_value));
+    let (plain, sealed): (String, Option<Vec<u8>>) =
+        sqlx::query_as("SELECT settings::text, settings_enc FROM extension_installations")
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    assert!(!plain.contains(&secret_value));
+    let sealed = sealed.unwrap();
+    assert!(!sealed
+        .windows(secret_value.len())
+        .any(|w| w == secret_value.as_bytes()));
+
+    // Agree, connect: the app learns the secret, signed with it.
+    let (st, _) = put(json!({"values": {}, "allow_private": true})).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, r) = c
+        .api(
+            "POST",
+            &format!("/admin/extensions/apps/{id}/connect"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    let (path, headers, body) = seen.lock().unwrap().remove(0);
+    assert_eq!(path, "/work/installed");
+    let hello: Value = serde_json::from_slice(&body).unwrap();
+    let secret = hello["secret"].as_str().unwrap().to_owned();
+    assert_eq!(headers["x-work-install"], id);
+    let ts: i64 = headers["x-work-timestamp"].parse().unwrap();
+    assert_eq!(headers["x-work-signature"], sign(&secret, ts, &body));
+    assert!((chrono::Utc::now().timestamp() - ts).abs() < 60);
+
+    // A call: signed, with the person inside the signed body, under the prefix of the app.
+    let (st, r) = c
+        .api(
+            "POST",
+            &format!("/apps/{id}/call"),
+            &member,
+            Some(call.clone()),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(
+        (r["status"].clone(), r["body"]["hello"].clone()),
+        (json!(200), json!("from the app"))
+    );
+    let (path, headers, body) = seen.lock().unwrap().remove(0);
+    assert_eq!(path, "/api/report");
+    let ts: i64 = headers["x-work-timestamp"].parse().unwrap();
+    assert_eq!(headers["x-work-signature"], sign(&secret, ts, &body));
+    let env: Value = serde_json::from_slice(&body).unwrap();
+    let me = c.ok("GET", "/me", &member, None).await;
+    assert_eq!(env["user"]["id"], me["id"]);
+    assert!(
+        env["user"].get("email").is_none(),
+        "read:user was not granted"
+    );
+    assert_eq!(
+        (env["method"].clone(), env["query"]["week"].clone()),
+        (json!("GET"), json!(3))
+    );
+
+    // Hostile paths and shapes never leave work.
+    for p in [
+        "",
+        "/../x",
+        "//evil/x",
+        "/a?b",
+        "/a%2e%2e",
+        "http://evil/x",
+        "/a\\b",
+    ] {
+        let (st, _) = c
+            .api(
+                "POST",
+                &format!("/apps/{id}/call"),
+                &member,
+                Some(json!({"method": "GET", "path": p})),
+            )
+            .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{p:?}");
+    }
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/apps/{id}/call"),
+            &member,
+            Some(json!({"method": "TRACE", "path": "/x"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    // A server that fails is a result of the call, not of work.
+    let (st, r) = c
+        .api(
+            "POST",
+            &format!("/apps/{id}/call"),
+            &member,
+            Some(json!({"method": "POST", "path": "/refuse"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        (r["status"].clone(), r["body"].clone()),
+        (json!(500), json!("no"))
+    );
+    // No token of a script, no stranger, nothing once it is off.
+    let tok = c
+        .ok(
+            "POST",
+            "/me/api-tokens",
+            &member,
+            Some(json!({"name": "ci", "scope": "write"})),
+        )
+        .await["token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/apps/{id}/call"),
+            &tok,
+            Some(call.clone()),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let (st, _) = c
+        .api("POST", &format!("/apps/{id}/call"), "", Some(call.clone()))
+        .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // A new address needs a new connection; the secret is not written to the audit log.
+    let (st, _) = put(json!({"values": {"url": base.clone() + "/"}})).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/apps/{id}/call"),
+            &member,
+            Some(call.clone()),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    let log: String =
+        sqlx::query_scalar("SELECT coalesce(string_agg(detail::text, ' '), '') FROM admin_audit")
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    assert!(!log.contains(&secret) && !log.contains(&secret_value));
+    c.ok(
+        "POST",
+        &format!("/admin/extensions/apps/{id}/connect"),
+        &t,
+        None,
+    )
+    .await;
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    let (st, _) = c
+        .api("POST", &format!("/apps/{id}/call"), &member, Some(call))
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_with_its_own_server_needs_the_encryption_key(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (st, r) = install_http(&c, &t, "com.example.server").await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{r}");
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM extension_installations")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_issue_action_opens_its_page_from_a_signed_address(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let (member, _, _) = c.register("member@example.test").await;
+    let site = Site::start().await;
+    let key = signing_key();
+    let mut m = manifest("com.example.action", "1.0.0");
+    m["contributes"]["issueActions"] = json!([
+        {"id": "log", "title": "Log time", "entry": "ui/p.html"},
+        {"id": "plain", "title": "Nothing to open"}
+    ]);
+    let bytes = package(&m);
+    let rel = release(&key, "key-1", "com.example.action", "1.0.0", &bytes);
+    site.put_json(
+        "/repo-r/repository.json",
+        &index(
+            "repo-r",
+            &key,
+            "key-1",
+            vec![extension("com.example.action", vec![rel])],
+            vec![],
+        ),
+    );
+    site.put("/repo-r/releases/com.example.action-1.0.0.workext", bytes);
+    let repo = add_repo(&c, &t, &site.index_url("repo-r")).await;
+    let (_, p) = prepare(&c, &t, &repo, "com.example.action").await;
+    let (st, app) = install(&c, &t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap();
+
+    // Only the action that has a page is offered.
+    let contrib = c.ok("GET", "/apps/contributions", &member, None).await;
+    let actions = contrib[0]["actions"].as_array().unwrap();
+    assert_eq!(actions.len(), 1);
+    assert_eq!(actions[0]["id"], "log");
+
+    // Its page is served from an address the server signed; an action without a page is not.
+    let token_url = format!("/apps/{id}/ui-token");
+    let token = |action: &str| {
+        c.api(
+            "POST",
+            &token_url,
+            &member,
+            Some(json!({"kind": "issueAction", "page_id": action})),
+        )
+    };
+    let (st, r) = token("log").await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    let src = r["src"].as_str().unwrap();
+    assert!(src.starts_with(&format!("/api/v1/apps/{id}/ui/")) && src.ends_with("/ui/p.html"));
+    let r = c
+        .raw("GET", &src["/api/v1".len()..], "", "text/plain", vec![])
+        .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+    assert!(String::from_utf8_lossy(&body).contains("hi"));
+    assert_eq!(token("plain").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(token("missing").await.0, StatusCode::NOT_FOUND);
+}

@@ -14,6 +14,7 @@ pub mod manifest;
 pub mod package;
 pub mod pages;
 pub mod repo;
+pub mod runtime;
 pub mod sign;
 pub mod updates;
 
