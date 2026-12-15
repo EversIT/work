@@ -41,6 +41,7 @@ import {
 import { demoAttachment, demoStoreFile } from './files';
 import { wikiFeed, wikiRoutes } from './wiki';
 import { assetRoutes, demoObjectNames } from './assets';
+import { extensionRoutes } from './extensions';
 import { parseDemo, runDemo, unknownField, type Getter } from './query';
 import type { QueryCatalogOut, SavedFilterOut } from '../api/generated/model';
 
@@ -1360,6 +1361,7 @@ on('POST', '/pages/{id}/collab/sync', ({ p, b }) =>
   collabSync(`page/${p[0]}`, b),
 );
 wikiRoutes(on);
+extensionRoutes(on);
 
 // ---- queries, saved filters and assets ----------------------------------------------------
 

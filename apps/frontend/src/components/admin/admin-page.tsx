@@ -6,6 +6,9 @@ import {
   Bot,
   Building2,
   LayoutDashboard,
+  Library,
+  Puzzle,
+  Store,
   Palette,
   ScrollText,
   Server,
@@ -22,6 +25,9 @@ import { AiSettings } from './ai-settings';
 import { Appearance } from './appearance';
 import { AuditLog } from './audit-log';
 import { Backups } from './backups';
+import { Apps } from './extensions/apps';
+import { Marketplace } from './extensions/marketplace';
+import { Repositories } from './extensions/repositories';
 import { Overview } from './overview';
 import { Permissions } from './permissions';
 import { Projects } from './projects';
@@ -41,6 +47,9 @@ const ICON = {
   system: Server,
   backups: ArchiveRestore,
   audit: ScrollText,
+  apps: Puzzle,
+  marketplace: Store,
+  repositories: Library,
 } as const;
 
 /**
@@ -79,6 +88,10 @@ export function AdminPage({ segment }: { segment?: string }) {
       items: [item('users'), item('permissions'), item('projects')],
     },
     { label: t('group.setup'), items: [item('appearance'), item('ai')] },
+    {
+      label: t('group.apps'),
+      items: [item('apps'), item('marketplace'), item('repositories')],
+    },
   ];
   return (
     <div data-testid="admin-page">
@@ -107,6 +120,9 @@ export function AdminPage({ segment }: { segment?: string }) {
         {section === 'system' && <System />}
         {section === 'backups' && <Backups />}
         {section === 'audit' && <AuditLog />}
+        {section === 'apps' && <Apps />}
+        {section === 'marketplace' && <Marketplace />}
+        {section === 'repositories' && <Repositories />}
       </SettingsShell>
     </div>
   );
