@@ -69,10 +69,12 @@ export function PageLabels({ page }: { page: PageOut }) {
     setError(null);
     try {
       const saved = body(await putWikiPageLabels(page.id, { labels: next }));
-      qc.setQueryData(getGetWikiPageLabelsQueryKey(page.id), {
-        status: 200,
-        data: saved,
-      });
+      if (saved)
+        qc.setQueryData(getGetWikiPageLabelsQueryKey(page.id), {
+          status: 200,
+          data: saved,
+          headers: new Headers(),
+        });
     } catch (e) {
       setError(serverMessage(e) ?? t('failed'));
     }
