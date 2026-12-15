@@ -26,7 +26,11 @@ export const scopeKey = (scope: string) => scope.replace(/[^a-z]/g, '_');
 
 /** A scope that lets the app change something or reach outside work (shown with more weight). */
 export function isSensitiveScope(scope: string): boolean {
-  return scope.startsWith('write:') || scope === 'network:egress';
+  return (
+    scope.startsWith('write:') ||
+    scope === 'network:egress' ||
+    scope === 'network:inbound'
+  );
 }
 
 /** 1536 -> "1.5 KB". */

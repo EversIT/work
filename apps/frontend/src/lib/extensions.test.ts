@@ -32,6 +32,7 @@ describe('scopes', () => {
   it('marks scopes that change things or reach out', () => {
     expect(isSensitiveScope('write:issue')).toBe(true);
     expect(isSensitiveScope('network:egress')).toBe(true);
+    expect(isSensitiveScope('network:inbound')).toBe(true);
     expect(isSensitiveScope('read:issue')).toBe(false);
     expect(isSensitiveScope('ui:contribute')).toBe(false);
   });

@@ -131,6 +131,9 @@ pub enum Scope {
     UiContribute,
     #[serde(rename = "network:egress")]
     NetworkEgress,
+    /// Receive calls from outside work, forwarded to the app's server (`contributes.endpoints`).
+    #[serde(rename = "network:inbound")]
+    NetworkInbound,
 }
 
 impl Scope {
@@ -192,6 +195,15 @@ pub struct AutomationAction {
     pub inputs: Option<Vec<AutomationInput>>,
 }
 
+/// An address on work that is forwarded to the app's server: `POST /api/v1/apps/<installation>/hooks/<name>`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Endpoint {
+    pub name: String,
+    /// Where on the app's server (`runtime.http.baseUrl`) it is forwarded to.
+    pub path: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Contributes {
@@ -202,6 +214,7 @@ pub struct Contributes {
     pub user_pages: Option<Vec<Page>>,
     pub automation_actions: Option<Vec<AutomationAction>>,
     pub events: Option<Vec<String>>,
+    pub endpoints: Option<Vec<Endpoint>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -562,6 +575,36 @@ impl Manifest {
             }
             if any_page && !has(Scope::UiContribute) {
                 return Err(invalid("pages and panels need the scope ui:contribute"));
+            }
+            if let Some(list) = &c.endpoints {
+                if list.len() > 10 {
+                    return Err(invalid("at most 10 endpoints"));
+                }
+                if !list.is_empty() {
+                    if self.runtime.kind != RuntimeType::Http {
+                        return Err(invalid("endpoints need an app that runs its own server"));
+                    }
+                    if !has(Scope::NetworkInbound) {
+                        return Err(invalid("endpoints need the scope network:inbound"));
+                    }
+                }
+                let mut seen = BTreeSet::new();
+                for e in list {
+                    let ok = !e.name.is_empty()
+                        && e.name.len() <= 40
+                        && e.name
+                            .chars()
+                            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+                    if !ok || !seen.insert(&e.name) {
+                        return Err(invalid(format!(
+                            "endpoint name `{}` is invalid or repeated",
+                            e.name
+                        )));
+                    }
+                    if !super::runtime::valid_call_path(&e.path) {
+                        return Err(invalid(format!("endpoint path `{}` is invalid", e.path)));
+                    }
+                }
             }
             if let Some(ev) = &c.events {
                 for e in ev {

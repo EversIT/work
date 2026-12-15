@@ -33,6 +33,11 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(get_settings, put_settings))
         .routes(routes!(connect_app))
         .routes(routes!(app_call))
+        // Not part of the API description: it has no sign-in, and what it takes is the app's business.
+        .route(
+            "/apps/{id}/hooks/{name}",
+            axum::routing::post(hook).layer(axum::extract::DefaultBodyLimit::max(HOOK_BYTES)),
+        )
 }
 
 #[derive(sqlx::FromRow)]
@@ -453,4 +458,119 @@ async fn app_call(
         status: answer.status,
         body,
     }))
+}
+
+// ---- calls from outside to an app --------------------------------------------------------------------
+
+/// What an outside caller may send: a webhook is small.
+const HOOK_BYTES: usize = 256 * 1024;
+
+/// The headers of the caller that are passed on: what webhook senders sign or name their event with.
+/// Never cookies, authorization or anything else.
+const HOOK_HEADERS: &[&str] = &[
+    "content-type",
+    "user-agent",
+    "x-request-id",
+    "x-hub-signature",
+    "x-hub-signature-256",
+    "x-github-event",
+    "x-github-delivery",
+    "x-gitlab-token",
+    "x-gitlab-event",
+    "stripe-signature",
+    "x-slack-signature",
+    "x-slack-request-timestamp",
+    "x-signature",
+    "x-webhook-signature",
+    "x-webhook-id",
+    "x-webhook-timestamp",
+];
+
+/// `POST /api/v1/apps/{id}/hooks/{name}`, with no sign-in: an outside service calls an endpoint an app
+/// declared (`contributes.endpoints`, scope `network:inbound`). work checks nothing about who calls: it
+/// only limits size and rate and passes the call on to the app's server, signed as every call is, with
+/// the original body (so the app can verify the sender's own signature) and a fixed set of headers. The
+/// app decides what to trust. The caller learns only whether it worked.
+async fn hook(
+    State(s): State<AppState>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    headers: axum::http::HeaderMap,
+    Path((id, name)): Path<(Uuid, String)>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+    body: axum::body::Bytes,
+) -> ApiResult<(axum::http::StatusCode, Json<Value>)> {
+    use axum::http::StatusCode;
+    let ip = crate::security::client_ip::client_ip(&s.config, &headers, peer);
+    if !s.hook_limiter.check(&format!("ip:{ip}")).await
+        || !s.app_hook_limiter.check(&format!("app:{id}")).await
+    {
+        return Err(ApiError::TooManyRequests);
+    }
+    // An app that is off, not connected, without the scope or the endpoint looks like nothing.
+    let app = load(&s, id).await?;
+    let scopes: Vec<String> =
+        serde_json::from_value(app.row.granted_scopes.clone()).unwrap_or_default();
+    let endpoint = app
+        .manifest
+        .contributes
+        .as_ref()
+        .and_then(|c| c.endpoints.as_ref())
+        .and_then(|l| l.iter().find(|e| e.name == name));
+    let (Some(endpoint), true) = (endpoint, app.row.status == "enabled" && app.row.connected)
+    else {
+        return Err(ApiError::NotFound);
+    };
+    if app.http().is_err() || !scopes.iter().any(|g| g == "network:inbound") {
+        return Err(ApiError::NotFound);
+    }
+    if query.as_deref().is_some_and(|q| q.len() > 2000) {
+        return Err(ApiError::NotFound);
+    }
+
+    let mut passed = serde_json::Map::new();
+    for h in HOOK_HEADERS {
+        if let Some(v) = headers.get(*h).and_then(|v| v.to_str().ok()) {
+            passed.insert(
+                (*h).to_owned(),
+                Value::String(v.chars().take(500).collect()),
+            );
+        }
+    }
+    let (text, encoding) = match std::str::from_utf8(&body) {
+        Ok(t) => (t.to_owned(), "utf8"),
+        Err(_) => (
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &body),
+            "base64",
+        ),
+    };
+    let envelope = json!({
+        "event": "hook",
+        "endpoint": name,
+        "method": "POST",
+        "query": query.unwrap_or_default(),
+        "headers": passed,
+        "body": text,
+        "bodyEncoding": encoding,
+    });
+    let url = runtime::target(&app.manifest, &app.values(&s)?, &endpoint.path, false)
+        .map_err(|_| ApiError::NotFound)?;
+    let answer = runtime::post_event(
+        &s,
+        id,
+        &app.secret(&s)?,
+        &url,
+        "hook",
+        serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?,
+        app.row.allow_private,
+    )
+    .await;
+    // What the app said stays with the app: the caller learns whether it worked.
+    Ok(match answer {
+        Ok(a) if (200..300).contains(&a.status) => (StatusCode::OK, Json(json!({"ok": true}))),
+        Ok(a) if (400..500).contains(&a.status) => (
+            StatusCode::from_u16(a.status).unwrap_or(StatusCode::BAD_REQUEST),
+            Json(json!({"ok": false})),
+        ),
+        _ => (StatusCode::BAD_GATEWAY, Json(json!({"ok": false}))),
+    })
 }
