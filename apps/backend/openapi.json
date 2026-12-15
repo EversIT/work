@@ -2647,6 +2647,281 @@
         ]
       }
     },
+    "/apps/contributions": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Every enabled app's pages, for the places that show them. Administration pages only for administrators.",
+        "operationId": "listAppContributions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ContributionOut"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/apps/{id}/storage/delete": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "deleteAppStorage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageDeleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/apps/{id}/storage/get": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "getAppStorage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageGetOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/apps/{id}/storage/list": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "listAppStorage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageListIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageListOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/apps/{id}/storage/set": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "operationId": "setAppStorage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageSetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageSetOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/apps/{id}/ui-token": {
+      "post": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "The address a page is framed from. The page is named by kind and id and found in the manifest:\nnothing the caller sends becomes a path.",
+        "operationId": "createAppPageAddress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UiTokenIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiTokenOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/assets/attributes/{id}": {
       "delete": {
         "tags": [
@@ -18511,6 +18786,45 @@
           }
         }
       },
+      "AppPageOut": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "when"
+        ],
+        "properties": {
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The most height the page may ask for, in pixels.",
+            "minimum": 0
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`issuePanel`, `projectPage`, `adminPage` or `userPage`"
+          },
+          "title": {
+            "type": "object"
+          },
+          "when": {
+            "type": "object"
+          }
+        }
+      },
       "AppVersionOut": {
         "type": "object",
         "required": [
@@ -20350,6 +20664,45 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ContributionOut": {
+        "type": "object",
+        "required": [
+          "installation_id",
+          "ext_id",
+          "name",
+          "version",
+          "scopes",
+          "pages"
+        ],
+        "properties": {
+          "ext_id": {
+            "type": "string"
+          },
+          "installation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppPageOut"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the administrator granted, so a host can offer the app only what it may use."
+          },
+          "version": {
             "type": "string"
           }
         }
@@ -27177,6 +27530,158 @@
           }
         }
       },
+      "StorageDeleteIn": {
+        "type": "object",
+        "required": [
+          "key",
+          "scope"
+        ],
+        "properties": {
+          "if_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "key": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "description": "`user` or `app`"
+          }
+        }
+      },
+      "StorageGetOut": {
+        "type": "object",
+        "required": [
+          "found",
+          "value",
+          "version"
+        ],
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "object"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StorageKeyIn": {
+        "type": "object",
+        "required": [
+          "key",
+          "scope"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "description": "`user` or `app`"
+          }
+        }
+      },
+      "StorageListIn": {
+        "type": "object",
+        "required": [
+          "scope"
+        ],
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the last answer returned as `cursor`."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "At most 100."
+          },
+          "prefix": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "description": "`user` or `app`"
+          }
+        }
+      },
+      "StorageListOut": {
+        "type": "object",
+        "required": [
+          "keys"
+        ],
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "StorageSetIn": {
+        "type": "object",
+        "required": [
+          "key",
+          "scope",
+          "value"
+        ],
+        "properties": {
+          "if_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only write if the stored version is this (0: only if there is none yet)."
+          },
+          "key": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "description": "`user` or `app`"
+          },
+          "value": {
+            "type": "object"
+          }
+        }
+      },
+      "StorageSetOut": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "StoredBackup": {
         "type": "object",
         "required": [
@@ -27717,6 +28222,47 @@
             "items": {
               "$ref": "#/components/schemas/SpaceTree"
             }
+          }
+        }
+      },
+      "UiTokenIn": {
+        "type": "object",
+        "required": [
+          "kind",
+          "page_id"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "`issuePanel`, `projectPage`, `adminPage` or `userPage`"
+          },
+          "page_id": {
+            "type": "string"
+          }
+        }
+      },
+      "UiTokenOut": {
+        "type": "object",
+        "required": [
+          "src",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "src": {
+            "type": "string",
+            "description": "Where to frame the page from, on this server."
           }
         }
       },

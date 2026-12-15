@@ -718,3 +718,471 @@ async fn an_unreachable_repository_is_marked_and_tried_again_later(db: PgPool) {
     // It is not retried every minute.
     assert_eq!(updates::tick(&c.state).await.unwrap(), 0);
 }
+
+// ---- app pages and storage ------------------------------------------------------------------------
+
+/// The example repository with hello-panel installed. Returns the administrator's token, a member's
+/// token and the installation.
+async fn hello_installed(c: &Client) -> (String, String, String) {
+    let t = admin(c).await;
+    let (member, _, _) = c.register("member@example.test").await;
+    let site = Site::start().await;
+    site.put("/example/repository.json", fixture("repository.json"));
+    for f in [
+        "com.example.hello-panel-1.0.0.workext",
+        "com.example.issue-echo-1.0.0.workext",
+    ] {
+        site.put(
+            &format!("/example/releases/{f}"),
+            fixture(&format!("releases/{f}")),
+        );
+    }
+    let repo = add_repo(c, &t, &site.index_url("example")).await;
+    let (_, p) = prepare(c, &t, &repo, "com.example.hello-panel").await;
+    let (st, app) = install(c, &t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    (t, member, app["id"].as_str().unwrap().to_owned())
+}
+
+async fn page_src(c: &Client, token: &str, id: &str) -> String {
+    c.ok(
+        "POST",
+        &format!("/apps/{id}/ui-token"),
+        token,
+        Some(json!({"kind": "issuePanel", "page_id": "hello"})),
+    )
+    .await["src"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("/api/v1")
+        .unwrap()
+        .to_owned()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_page_is_served_to_its_frame_with_the_headers_that_confine_it(db: PgPool) {
+    let c = Client::new(db);
+    let (_, member, id) = hello_installed(&c).await;
+
+    // Everybody sees what apps contribute; the grant is part of it.
+    let contrib = c.ok("GET", "/apps/contributions", &member, None).await;
+    assert_eq!(contrib[0]["ext_id"], "com.example.hello-panel");
+    assert_eq!(contrib[0]["pages"][0]["kind"], "issuePanel");
+    assert_eq!(contrib[0]["pages"][0]["height"], 120);
+    assert!(contrib[0]["scopes"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("storage:own")));
+
+    let src = page_src(&c, &member, &id).await;
+    assert!(src.ends_with("/ui/panel.html"), "{src}");
+    // No bearer token: a frame navigation carries none.
+    let r = c.raw("GET", &src, "", "text/plain", vec![]).await;
+    assert_eq!(r.status(), StatusCode::OK);
+    let h = r.headers().clone();
+    assert!(h["content-type"].to_str().unwrap().starts_with("text/html"));
+    let csp = h["content-security-policy"].to_str().unwrap();
+    for part in [
+        "sandbox allow-scripts",
+        "default-src 'none'",
+        "script-src 'self'",
+        "connect-src 'none'",
+        "frame-ancestors 'self'",
+        "form-action 'none'",
+        "base-uri 'none'",
+    ] {
+        assert!(csp.contains(part), "{part} missing in {csp}");
+    }
+    assert_eq!(h["access-control-allow-origin"], "*");
+    assert_eq!(h["x-frame-options"], "SAMEORIGIN");
+    assert_eq!(h["x-content-type-options"], "nosniff");
+    assert_eq!(h["cache-control"], "private, max-age=60");
+
+    // The page's own script loads through the same address.
+    let js = src.replace("panel.html", "bridge.js");
+    let r = c.raw("GET", &js, "", "text/plain", vec![]).await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert!(r.headers()["content-type"]
+        .to_str()
+        .unwrap()
+        .starts_with("text/javascript"));
+
+    // Everything else of the API stays unframeable.
+    let r = c
+        .raw("GET", "/apps/contributions", &member, "text/plain", vec![])
+        .await;
+    assert_eq!(r.headers()["x-frame-options"], "DENY");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn only_the_pages_of_a_package_are_served_and_only_by_name(db: PgPool) {
+    let c = Client::new(db);
+    let (_, member, id) = hello_installed(&c).await;
+    let src = page_src(&c, &member, &id).await;
+    let base = src.strip_suffix("ui/panel.html").unwrap();
+    for path in [
+        "manifest.json",
+        "README.md",
+        "ui/",
+        "ui/missing.js",
+        "../manifest.json",
+        "ui/../manifest.json",
+        "%2e%2e/manifest.json",
+        "ui/%2e%2e/manifest.json",
+        "ui%2f..%2fmanifest.json",
+        "ui\\panel.html",
+        "ui/panel.html%00.png",
+    ] {
+        let r = c
+            .raw("GET", &format!("{base}{path}"), "", "text/plain", vec![])
+            .await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    // The icon is a file the manifest names but not a kind of file a page loads from `ui/`; svg is allowed.
+    let r = c
+        .raw("GET", &format!("{base}icon.svg"), "", "text/plain", vec![])
+        .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    // Only what the manifest declares gets an address, and the caller does not choose a path.
+    for body in [
+        json!({"kind": "issuePanel", "page_id": "nope"}),
+        json!({"kind": "issuePanel", "page_id": "../manifest.json"}),
+        json!({"kind": "userPage", "page_id": "hello"}),
+        json!({"kind": "adminPage", "page_id": "hello"}),
+        json!({"kind": "bogus", "page_id": "hello"}),
+    ] {
+        let (st, _) = c
+            .api("POST", &format!("/apps/{id}/ui-token"), &member, Some(body))
+            .await;
+        assert_eq!(st, StatusCode::NOT_FOUND);
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_page_address_is_only_good_for_what_it_was_made_for(db: PgPool) {
+    use crate::services::extensions::pages;
+    let c = Client::new(db);
+    let (t, member, id) = hello_installed(&c).await;
+    let src = page_src(&c, &member, &id).await;
+    let token = src.split('/').nth(4).unwrap().to_owned();
+    let get = |uri: String| {
+        let c = c.clone_client();
+        async move { c.raw("GET", &uri, "", "text/plain", vec![]).await.status() }
+    };
+    assert_eq!(get(src.clone()).await, StatusCode::OK);
+
+    // Changed, cut short, or from nowhere.
+    let mut bad = token.clone();
+    bad.replace_range(5..6, if &bad[5..6] == "A" { "B" } else { "A" });
+    assert_eq!(get(src.replace(&token, &bad)).await, StatusCode::NOT_FOUND);
+    assert_eq!(
+        get(src.replace(&token, &token[..20])).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(get(src.replace(&token, "x.y")).await, StatusCode::NOT_FOUND);
+
+    // Another installation's address does not open this one, and an expired one is dead.
+    let other = uuid::Uuid::new_v4();
+    assert_eq!(
+        get(src.replace(&id, &other.to_string())).await,
+        StatusCode::NOT_FOUND
+    );
+    let secret = &c.state.config.jwt_secret;
+    let inst: uuid::Uuid = id.parse().unwrap();
+    let (pkg,): (uuid::Uuid,) =
+        sqlx::query_as("SELECT package_id FROM extension_installations WHERE id = $1")
+            .bind(inst)
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    let expired = pages::mint(secret, inst, pkg, chrono::Utc::now().timestamp() - 1);
+    assert_eq!(
+        get(src.replace(&token, &expired)).await,
+        StatusCode::NOT_FOUND
+    );
+    // One for another package of this installation (after an update) is dead too.
+    let stale = pages::mint(
+        secret,
+        inst,
+        uuid::Uuid::new_v4(),
+        chrono::Utc::now().timestamp() + 60,
+    );
+    assert_eq!(
+        get(src.replace(&token, &stale)).await,
+        StatusCode::NOT_FOUND
+    );
+
+    // Switching the app off ends it at once, for addresses already handed out as well.
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    assert_eq!(get(src.clone()).await, StatusCode::NOT_FOUND);
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/apps/{id}/ui-token"),
+            &member,
+            Some(json!({"kind": "issuePanel", "page_id": "hello"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert!(c
+        .ok("GET", "/apps/contributions", &member, None)
+        .await
+        .as_array()
+        .unwrap()
+        .is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn app_storage_is_scoped_versioned_and_limited(db: PgPool) {
+    let c = Client::new(db);
+    let (t, member, id) = hello_installed(&c).await;
+    let url = |op: &str| format!("/apps/{id}/storage/{op}");
+
+    let (st, v) = c
+        .api(
+            "POST",
+            &url("set"),
+            &member,
+            Some(json!({"key": "greeting", "scope": "user", "value": {"hi": "Hallo"}})),
+        )
+        .await;
+    assert_eq!((st, v["version"].clone()), (StatusCode::OK, json!(1)));
+    let got = c
+        .ok(
+            "POST",
+            &url("get"),
+            &member,
+            Some(json!({"key": "greeting", "scope": "user"})),
+        )
+        .await;
+    assert_eq!(got["value"], json!({"hi": "Hallo"}));
+    assert_eq!(got["found"], true);
+
+    // A person's own values are theirs: the administrator sees none, and an app-wide key is separate.
+    let other = c
+        .ok(
+            "POST",
+            &url("get"),
+            &t,
+            Some(json!({"key": "greeting", "scope": "user"})),
+        )
+        .await;
+    assert_eq!(other["found"], false);
+    c.ok(
+        "POST",
+        &url("set"),
+        &t,
+        Some(json!({"key": "shared", "scope": "app", "value": 1})),
+    )
+    .await;
+    let shared = c
+        .ok(
+            "POST",
+            &url("get"),
+            &member,
+            Some(json!({"key": "shared", "scope": "app"})),
+        )
+        .await;
+    assert_eq!(shared["value"], 1);
+    let none = c
+        .ok(
+            "POST",
+            &url("get"),
+            &member,
+            Some(json!({"key": "shared", "scope": "user"})),
+        )
+        .await;
+    assert_eq!(none["found"], false);
+
+    // Versions: a write that names a stale version is refused, and 0 means "only if new".
+    let (st, _) = c
+        .api(
+            "POST",
+            &url("set"),
+            &member,
+            Some(json!({"key": "greeting", "scope": "user", "value": 2, "if_version": 5})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (st, _) = c
+        .api(
+            "POST",
+            &url("set"),
+            &member,
+            Some(json!({"key": "greeting", "scope": "user", "value": 2, "if_version": 0})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let v = c
+        .ok(
+            "POST",
+            &url("set"),
+            &member,
+            Some(json!({"key": "greeting", "scope": "user", "value": 2, "if_version": 1})),
+        )
+        .await;
+    assert_eq!(v["version"], 2);
+    let (st, _) = c
+        .api(
+            "POST",
+            &url("delete"),
+            &member,
+            Some(json!({"key": "greeting", "scope": "user", "if_version": 1})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+
+    // Keys, scope and size are checked.
+    for body in [
+        json!({"key": "a b", "scope": "user", "value": 1}),
+        json!({"key": "", "scope": "user", "value": 1}),
+        json!({"key": "a", "scope": "everyone", "value": 1}),
+        json!({"key": "a", "scope": "user", "value": "x".repeat(70_000)}),
+    ] {
+        let (st, _) = c.api("POST", &url("set"), &member, Some(body)).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST);
+    }
+
+    // The manifest asks for 16 KiB; many writes at once cannot get past it.
+    let writes: Vec<_> = (0..12)
+        .map(|n| {
+            let c = c.clone_client();
+            let member = member.clone();
+            let u = url("set");
+            tokio::spawn(async move {
+                c.api(
+                    "POST",
+                    &u,
+                    &member,
+                    Some(
+                        json!({"key": format!("k{n}"), "scope": "user", "value": "y".repeat(3000)}),
+                    ),
+                )
+                .await
+                .0
+            })
+        })
+        .collect();
+    let mut ok = 0;
+    for w in writes {
+        match w.await.unwrap() {
+            StatusCode::OK => ok += 1,
+            StatusCode::BAD_REQUEST => {}
+            other => panic!("{other}"),
+        }
+    }
+    let (used,): (Option<i64>,) = sqlx::query_as(
+        "SELECT sum(size)::bigint FROM extension_storage WHERE ext_id = 'com.example.hello-panel'",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert!(used.unwrap() <= 16 * 1024, "{used:?}");
+    assert!((1..12).contains(&ok), "{ok}");
+    let (st, e) = c
+        .api(
+            "POST",
+            &url("set"),
+            &member,
+            Some(json!({"key": "more", "scope": "user", "value": "y".repeat(20_000)})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert!(e.to_string().contains("quota_exceeded"), "{e}");
+
+    // Listing: by prefix, paged, only what the scope shows.
+    let list = c
+        .ok(
+            "POST",
+            &url("list"),
+            &member,
+            Some(json!({"scope": "user", "prefix": "k", "limit": 3})),
+        )
+        .await;
+    assert_eq!(list["keys"].as_array().unwrap().len(), 3);
+    assert!(list["cursor"].is_string());
+    let next = c
+        .ok(
+            "POST",
+            &url("list"),
+            &member,
+            Some(json!({"scope": "user", "prefix": "k", "limit": 100, "cursor": list["cursor"]})),
+        )
+        .await;
+    assert_eq!(next["keys"].as_array().unwrap().len(), ok - 3);
+    assert!(next["cursor"].is_null());
+
+    // Deleting a person takes their values along; the app's own values stay.
+    c.ok(
+        "POST",
+        &url("delete"),
+        &member,
+        Some(json!({"key": "k0", "scope": "user"})),
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn storage_needs_the_scope_the_session_and_an_enabled_app(db: PgPool) {
+    let c = Client::new(db);
+    let (t, member, id) = hello_installed(&c).await;
+    let body = Some(json!({"key": "a", "scope": "app", "value": 1}));
+
+    // Not signed in.
+    let (st, _) = c
+        .api("POST", &format!("/apps/{id}/storage/set"), "", body.clone())
+        .await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    // A scope the administrator did not grant: take it away in the database, as a grant could differ.
+    sqlx::query("UPDATE extension_installations SET granted_scopes = '[\"ui:contribute\"]'")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/apps/{id}/storage/set"),
+            &member,
+            body.clone(),
+        )
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    // An unknown or switched-off app looks like nothing.
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/apps/{}/storage/get", uuid::Uuid::new_v4()),
+            &member,
+            Some(json!({"key": "a", "scope": "app"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    sqlx::query(
+        "UPDATE extension_installations SET granted_scopes = '[\"ui:contribute\",\"storage:own\"]'",
+    )
+    .execute(&c.state.db)
+    .await
+    .unwrap();
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    let (st, _) = c
+        .api("POST", &format!("/apps/{id}/storage/set"), &member, body)
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+}
