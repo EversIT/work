@@ -1449,6 +1449,11 @@
     "missing": "Diese Seite gehört nicht zur Online-Demo, deshalb bist du wieder am Anfang."
   },
   "extensions": {
+    "frame": {
+      "loading": "App wird geladen …",
+      "silent": "{name} antwortet nicht.",
+      "ended": "Die Verbindung zu {name} wurde beendet, weil die App ungültige Anfragen geschickt hat."
+    },
     "status": {
       "enabled": "An",
       "disabled": "Aus",
