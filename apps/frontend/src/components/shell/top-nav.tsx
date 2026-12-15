@@ -46,11 +46,11 @@ function AppsMenu({ className }: { className: string }) {
     a.pages
       .filter((p) => p.kind === 'userPage' || p.kind === 'adminPage')
       .map((p) => ({
-        id: routes.appPage(
-          a.installation_id,
-          p.kind === 'adminPage' ? 'admin' : 'user',
-          p.id,
-        ),
+        // An administration page opens inside the administration, with its sidebar.
+        id:
+          p.kind === 'adminPage'
+            ? routes.adminApp(a.installation_id, p.id)
+            : routes.appPage(a.installation_id, 'user', p.id),
         label: pickText(p.title, locale),
         app: a.name,
       })),
