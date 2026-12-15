@@ -18786,6 +18786,45 @@
           }
         }
       },
+      "AppPageOut": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "title",
+          "when"
+        ],
+        "properties": {
+          "height": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The most height the page may ask for, in pixels.",
+            "minimum": 0
+          },
+          "icon": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`issuePanel`, `projectPage`, `adminPage` or `userPage`"
+          },
+          "title": {
+            "type": "object"
+          },
+          "when": {
+            "type": "object"
+          }
+        }
+      },
       "AppVersionOut": {
         "type": "object",
         "required": [
@@ -20653,7 +20692,7 @@
           "pages": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/PageOut"
+              "$ref": "#/components/schemas/AppPageOut"
             }
           },
           "scopes": {
@@ -24582,39 +24621,97 @@
       "PageOut": {
         "type": "object",
         "required": [
-          "kind",
           "id",
+          "number",
+          "space_id",
           "title",
-          "when"
+          "body",
+          "kind",
+          "version",
+          "created_at",
+          "updated_at",
+          "ancestors",
+          "can_edit",
+          "can_admin",
+          "restricted"
         ],
         "properties": {
-          "height": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The most height the page may ask for, in pixels.",
-            "minimum": 0
+          "ancestors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PageRef"
+            },
+            "description": "From the top of the space down to the parent, for breadcrumbs."
           },
-          "icon": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The page as a rich-text document."
+          },
+          "can_admin": {
+            "type": "boolean",
+            "description": "Can change restrictions, restore from the trash and manage the space."
+          },
+          "can_edit": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "format": "uuid"
           },
           "id": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           },
           "kind": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The page's number in its space, for its address."
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "restricted": {
+            "type": "boolean"
+          },
+          "space_id": {
             "type": "string",
-            "description": "`issuePanel`, `projectPage`, `adminPage` or `userPage`"
+            "format": "uuid"
           },
           "title": {
-            "type": "object"
+            "type": "string"
           },
-          "when": {
-            "type": "object"
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current version number."
           }
         }
       },

@@ -125,7 +125,7 @@ impl Installation {
 // ---- the pages apps contribute -------------------------------------------------------------------
 
 #[derive(Serialize, ToSchema)]
-pub struct PageOut {
+pub struct AppPageOut {
     /// `issuePanel`, `projectPage`, `adminPage` or `userPage`
     pub kind: String,
     pub id: String,
@@ -146,17 +146,17 @@ pub struct ContributionOut {
     pub version: String,
     /// What the administrator granted, so a host can offer the app only what it may use.
     pub scopes: Vec<String>,
-    pub pages: Vec<PageOut>,
+    pub pages: Vec<AppPageOut>,
 }
 
-fn pages_of(m: &Manifest, admin: bool) -> Vec<PageOut> {
+fn pages_of(m: &Manifest, admin: bool) -> Vec<AppPageOut> {
     let Some(c) = &m.contributes else {
         return vec![];
     };
     let mut out = Vec::new();
     let mut add = |kind: &str, list: &Option<Vec<Page>>| {
         for p in list.iter().flatten() {
-            out.push(PageOut {
+            out.push(AppPageOut {
                 kind: kind.to_owned(),
                 id: p.id.clone(),
                 title: serde_json::to_value(&p.title).unwrap_or(Value::Null),
