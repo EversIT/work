@@ -115,7 +115,11 @@ pub enum WasmError {
 /// installation was granted. Without it (when a module is only being checked) every host call is refused.
 pub struct Caller {
     pub state: AppState,
-    pub person: Person,
+    /// Who the module acts for. An event or a call from outside has nobody: the module then has no API
+    /// (`api` answers 403), as an app with its own server has none, and keeps `fetch` and `setting`.
+    pub person: Option<Person>,
+    /// What started the call: `call` (a person on a page), `event` or `hook`. Written to the audit log.
+    pub trigger: &'static str,
     pub installation: uuid::Uuid,
     pub ext_id: String,
     pub version: String,
@@ -173,6 +177,12 @@ fn host_api_call(
     let Some(caller) = ctx.caller.as_ref() else {
         return Ok(told(403, Value::Null));
     };
+    let Some(person) = caller.person.as_ref() else {
+        return Ok(told(
+            403,
+            json!({"error": "nobody to act for in this call"}),
+        ));
+    };
     let Ok(q) = serde_json::from_str::<Value>(&request) else {
         return Ok(told(400, json!({"error": "the request is not JSON"})));
     };
@@ -196,7 +206,7 @@ fn host_api_call(
         if !caller
             .state
             .api_limiter
-            .check(&format!("app-api:{}", caller.person.id))
+            .check(&format!("app-api:{}", person.id))
             .await
         {
             return Err(ApiError::TooManyRequests);
@@ -206,7 +216,7 @@ fn host_api_call(
             version: &caller.version,
             granted: &caller.granted,
         };
-        host_api::dispatch(&caller.state, &asker, &caller.person, question, Via::Module).await
+        host_api::dispatch(&caller.state, &asker, person, question, Via::Module).await
     };
     // This runs on a thread made for blocking work, so waiting for the answer here is allowed. The module's
     // time limit includes the time spent here: what is left is all a host call may take.
@@ -272,7 +282,8 @@ fn host_fetch_call(
     };
     let who = egress::Asker {
         installation: caller.installation,
-        person: caller.person.id,
+        person: caller.person.as_ref().map(|p| p.id),
+        trigger: caller.trigger,
         ext_id: caller.ext_id.clone(),
         version: caller.version.clone(),
         granted: caller.granted.clone(),
@@ -293,6 +304,9 @@ fn host_fetch_call(
 pub struct WasmHost {
     engine: Engine,
     slots: Arc<Semaphore>,
+    /// Events and calls from outside share this smaller lane, so that they cannot take every core from
+    /// the people on a page.
+    background: Arc<Semaphore>,
     compiled: Mutex<Vec<(String, Component)>>,
     stop: Arc<AtomicBool>,
 }
@@ -328,6 +342,7 @@ impl WasmHost {
         Ok(WasmHost {
             engine,
             slots: Arc::new(Semaphore::new(cores)),
+            background: Arc::new(Semaphore::new((cores / 2).max(1))),
             compiled: Mutex::new(Vec::new()),
             stop,
         })
@@ -455,6 +470,32 @@ impl WasmHost {
         Ok(store)
     }
 
+    /// Takes every place of the background lane, for a test that needs the instance to be busy.
+    #[cfg(test)]
+    pub fn occupy_background(&self) -> tokio::sync::OwnedSemaphorePermit {
+        let n = self.background.available_permits() as u32;
+        self.background
+            .clone()
+            .try_acquire_many_owned(n)
+            .expect("the lane is free")
+    }
+
+    /// A call that nobody is waiting on at a page (an event, a call from outside): it may use about half
+    /// of the slots, so a flood of them leaves the rest to people. `Busy` if no place is free in time.
+    pub async fn call_in_background(
+        self: &Arc<Self>,
+        component: Component,
+        request: Vec<u8>,
+        limits: Limits,
+        caller: Option<Caller>,
+    ) -> Result<Value, WasmError> {
+        let _lane = tokio::time::timeout(WAIT_FOR_SLOT, self.background.clone().acquire_owned())
+            .await
+            .map_err(|_| WasmError::Busy)?
+            .map_err(|_| WasmError::Busy)?;
+        self.call(component, request, limits, caller).await
+    }
+
     /// One call: a new instance, the request in, the answer out.
     pub async fn call(
         self: &Arc<Self>,
@@ -557,6 +598,16 @@ pub mod test_modules {
       (i32.store (i32.const 36) (i32.add (local.get $len) (i32.const 22)))
       (i32.const 32)"#,
             2,
+        ))
+    }
+
+    /// Answers `{"status":<status>,"body":0}` to everything: a module that takes (2xx) or refuses an
+    /// event or a call. The later data segment overwrites the shell's own answer.
+    pub fn answering(status: u16) -> Vec<u8> {
+        wasm(&component(
+            &format!(r#"(data (i32.const 0) "{{\"status\":{status},\"body\":0}}")"#),
+            "(i32.store (i32.const 32) (i32.const 0))\n      (i32.store (i32.const 36) (i32.const 23))\n      (i32.const 32)",
+            1,
         ))
     }
 

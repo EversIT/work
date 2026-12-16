@@ -2860,7 +2860,8 @@ async fn a_private_address_is_refused_when_the_instance_does_not_allow_it(db: Pg
     let (host, seen) = egress_server().await;
     let who = |egress: Vec<String>| Asker {
         installation: uuid::Uuid::new_v4(),
-        person: uuid::Uuid::new_v4(),
+        person: Some(uuid::Uuid::new_v4()),
+        trigger: "call",
         ext_id: "com.example.net5".into(),
         version: "1.0.0".into(),
         granted: vec!["network:egress".into()],
@@ -3355,4 +3356,371 @@ async fn a_secret_must_be_fit_for_a_header(db: PgPool) {
         )
         .await;
     assert_eq!(st, StatusCode::OK);
+}
+
+// ---- events for modules -----------------------------------------------------------------------------
+
+/// Installs an app whose module is `module`: with the scopes and events given, and the approved hosts.
+async fn module_for_events(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    module: &[u8],
+    limits: Value,
+    scopes: &[&str],
+    events: &[&str],
+    hosts: &[&str],
+) -> String {
+    let mut m = wasm_manifest(ext, limits);
+    // Only the scopes asked for, so that an app can lack the one an event needs.
+    m["scopes"] = json!([{"scope": "ui:contribute", "reason": "Shows a panel."}]);
+    for sc in scopes {
+        m["scopes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"scope": sc, "reason": "Needed."}));
+    }
+    m["contributes"]["events"] = json!(events);
+    m["egress"] = json!(hosts.iter().map(|h| approved(h)).collect::<Vec<_>>());
+    let bytes = package_with(&m, |b| add(b, "./app.wasm", module));
+    let (st, p) = prepare_package(c, t, ext, bytes).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, app) = install(c, t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    app["id"].as_str().unwrap().to_owned()
+}
+
+/// Runs the module of installation `id` as `start` would, and returns what the module answered.
+async fn run_module_as(
+    c: &Client,
+    id: &str,
+    start: crate::services::extensions::module::Start,
+    request: Value,
+) -> Value {
+    use crate::services::extensions::{manifest::Manifest, module};
+    type Row = (
+        String,
+        Value,
+        String,
+        String,
+        Value,
+        Value,
+        Value,
+        Option<Vec<u8>>,
+    );
+    let r: Row = sqlx::query_as(
+        "SELECT i.ext_id, p.manifest, p.sha256, p.storage_key, i.granted_scopes, i.granted_egress,
+                i.settings, i.settings_enc
+           FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id WHERE i.id = $1::uuid",
+    )
+    .bind(id)
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    let manifest = Manifest::parse(&serde_json::to_vec(&r.1).unwrap()).unwrap();
+    let target = module::Target {
+        installation: id.parse().unwrap(),
+        ext_id: &r.0,
+        manifest: &manifest,
+        sha256: &r.2,
+        storage_key: &r.3,
+        granted_scopes: &r.4,
+        granted_egress: &r.5,
+        settings: &r.6,
+        settings_enc: r.7.as_deref(),
+    };
+    module::run(&c.state, &target, &request, start)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_event_reaches_a_module_and_is_taken_off_the_list(db: PgPool) {
+    use crate::services::extensions::{events::deliver_due, wasm::test_modules::asks};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    // Nothing to connect: an enabled module is enough. It reacts by asking an approved host.
+    let question = json!({"url": format!("{host}/ok")}).to_string();
+    module_for_events(
+        &c,
+        &t,
+        "com.example.hears",
+        &asks("fetch", &question, 1),
+        json!({}),
+        &["events:receive", "read:issue", "network:egress"],
+        &["issue.created"],
+        &[&host],
+    )
+    .await;
+    let (_, _) = a_card(&c, &t).await;
+    settle_events(&c).await;
+    assert_eq!(outbox(&c).await, 1);
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    assert_eq!(outbox(&c).await, 0, "the module took it");
+    assert_eq!(seen.lock().unwrap().len(), 1, "and it ran");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_gets_no_event_it_did_not_ask_for_or_may_not_have(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::answering;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    // Asks for comments only, and is not told about a card.
+    module_for_events(
+        &c,
+        &t,
+        "com.example.other",
+        &answering(200),
+        json!({}),
+        &["events:receive", "read:issue", "read:comment"],
+        &["comment.created"],
+        &[],
+    )
+    .await;
+    // Asks for it, but holds no scope for the data in it.
+    module_for_events(
+        &c,
+        &t,
+        "com.example.blind",
+        &answering(200),
+        json!({}),
+        &["events:receive"],
+        &["issue.created"],
+        &[],
+    )
+    .await;
+    // Asks for it and may have it, but is off.
+    let off = module_for_events(
+        &c,
+        &t,
+        "com.example.off",
+        &answering(200),
+        json!({}),
+        &["events:receive", "read:issue"],
+        &["issue.created"],
+        &[],
+    )
+    .await;
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{off}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    let (_, _) = a_card(&c, &t).await;
+    settle_events(&c).await;
+    assert_eq!(outbox(&c).await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_that_refuses_or_fails_is_judged_like_a_server(db: PgPool) {
+    use crate::services::extensions::{
+        events::deliver_due,
+        wasm::test_modules::{answering, forever},
+    };
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let scopes = ["events:receive", "read:issue"];
+    let refuses = module_for_events(
+        &c,
+        &t,
+        "com.example.refuses",
+        &answering(404),
+        json!({}),
+        &scopes,
+        &["issue.created"],
+        &[],
+    )
+    .await;
+    // A 4xx is an answer: the event is not sent again, and it counts against the app.
+    let (_, _) = a_card(&c, &t).await;
+    settle_events(&c).await;
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    assert_eq!(outbox(&c).await, 0);
+    let failures = |id: String| {
+        let db = c.state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i32>(
+                "SELECT event_failures FROM extension_installations WHERE id = $1::uuid",
+            )
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(failures(refuses.clone()).await, 1);
+    c.ok(
+        "DELETE",
+        &format!("/admin/extensions/apps/{refuses}"),
+        &t,
+        None,
+    )
+    .await;
+
+    // A module that runs out of time is asked again later, as a server that fails is.
+    let slow = module_for_events(
+        &c,
+        &t,
+        "com.example.slow",
+        &forever(),
+        json!({"timeoutMs": 100}),
+        &scopes,
+        &["issue.created"],
+        &[],
+    )
+    .await;
+    let _ = a_card_again(&c, &t).await;
+    settle_events(&c).await;
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    let (attempts, later): (i32, bool) = sqlx::query_as(
+        "SELECT attempts, next_at > now() + interval '20 seconds' FROM extension_events",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!((attempts, later), (1, true));
+    assert_eq!(failures(slow.clone()).await, 1);
+
+    // And one that keeps failing is switched off, with the audit log saying why.
+    sqlx::query("UPDATE extension_installations SET event_failures = 29")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE extension_events SET next_at = now()")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM extension_installations WHERE id = $1::uuid")
+            .bind(&slow)
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    assert_eq!(status, "disabled");
+    let n: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM admin_audit WHERE action = 'extension.events_stopped'",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_instance_that_is_busy_does_not_count_against_the_app(db: PgPool) {
+    use crate::services::extensions::{events::deliver_due, wasm::test_modules::answering};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let id = module_for_events(
+        &c,
+        &t,
+        "com.example.patient",
+        &answering(200),
+        json!({}),
+        &["events:receive", "read:issue"],
+        &["issue.created"],
+        &[],
+    )
+    .await;
+    let (_, _) = a_card(&c, &t).await;
+    settle_events(&c).await;
+    // No place is free for events: the event waits a little, and the app is not blamed.
+    let held = c.state.wasm.occupy_background();
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    drop(held);
+    let (attempts, soon, later): (i32, bool, bool) = sqlx::query_as(
+        "SELECT attempts, next_at > now() + interval '5 seconds', next_at > now() + interval '60 seconds' FROM extension_events",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!((attempts, soon, later), (0, true, false));
+    let (failures, status): (i32, String) = sqlx::query_as(
+        "SELECT event_failures, status FROM extension_installations WHERE id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!((failures, status.as_str()), (0, "enabled"));
+    // When there is room, it is taken.
+    sqlx::query("UPDATE extension_events SET next_at = now()")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(deliver_due(&c.state).await.unwrap(), 1);
+    assert_eq!(outbox(&c).await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn without_a_person_a_module_has_no_api_but_keeps_setting_and_fetch(db: PgPool) {
+    use crate::services::extensions::{module::Start, wasm::test_modules::asks};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let scopes = ["read:issue", "network:egress"];
+    // An event has nobody to act for: the API is refused (403), as it is for an app with a server.
+    let api = module_for_events(
+        &c,
+        &t,
+        "com.example.noapi",
+        &asks(
+            "api",
+            &json!({"method": "GET", "path": "/issues/WORK-1"}).to_string(),
+            1,
+        ),
+        json!({}),
+        &scopes,
+        &[],
+        &[],
+    )
+    .await;
+    let out = run_module_as(&c, &api, Start::Event, json!({"event": "x"})).await;
+    assert_eq!(out["body"]["status"], 403, "{out}");
+    // `setting` still answers (the manifest default of a plain setting) ...
+    let setting = module_for_events(
+        &c,
+        &t,
+        "com.example.reads",
+        &asks("setting", "region", 1),
+        json!({}),
+        &scopes,
+        &[],
+        &[],
+    )
+    .await;
+    let out = run_module_as(&c, &setting, Start::Event, json!({"event": "x"})).await;
+    assert_eq!(out["body"]["status"], 404, "{out}");
+    // ... and `fetch` reaches an approved host. A change is written to the audit log with no actor.
+    let q = json!({"method": "POST", "url": format!("{host}/ok"), "body": "x"}).to_string();
+    let fetching = module_for_events(
+        &c,
+        &t,
+        "com.example.sends",
+        &asks("fetch", &q, 1),
+        json!({}),
+        &scopes,
+        &[],
+        &[&host],
+    )
+    .await;
+    let out = run_module_as(&c, &fetching, Start::Event, json!({"event": "x"})).await;
+    assert_eq!(out["body"]["status"], 200, "{out}");
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    let (actor, trigger): (Option<uuid::Uuid>, Option<String>) = sqlx::query_as(
+        "SELECT actor, detail->>'trigger' FROM admin_audit WHERE action = 'extension.egress'",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!((actor, trigger.as_deref()), (None, Some("event")));
 }
