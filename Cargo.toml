@@ -20,3 +20,20 @@ debug = false
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Only for the browser tests in CI, which build the backend on every pull request. The release profile above
+# (thin LTO, one codegen unit) takes the backend crate several minutes on one core. Here it is built in parallel
+# without LTO: much faster to compile, a little slower to run, which a test run does not notice. The
+# dependencies stay fully optimised (they are cached, and password hashing in them must stay fast).
+# Releases and images that are published do not use it.
+[profile.e2e]
+inherits = "release"
+lto = false
+codegen-units = 16
+opt-level = 1
+strip = true
+incremental = false
+
+[profile.e2e.package."*"]
+opt-level = 3
+codegen-units = 16
