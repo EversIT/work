@@ -116,11 +116,22 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26, cache: npm }
       - run: rustup show
-      # `.cargo/config.toml` puts the build output in dist/target; the cache must look there, or every
-      # run compiles all ~400 crates from scratch. The backend below is built there too.
+      # `.cargo/config.toml` puts the build output in dist/target. rust-cache only keeps the profile folders it knows
+      # (debug and release), so it keeps the downloaded crates here and not the build: the `e2e` profile's folder
+      # was dropped, and every run compiled all ~400 crates again (about eight minutes, run 49818437458).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: '. -> dist/target'
+          cache-targets: false
+      # The build of the `e2e` profile is cached here instead. The key follows what the dependencies are built from; a
+      # run on another key starts from the newest older one and only compiles what changed. A run that did not find
+      # its exact key saves one; a pull request's cache is visible to that pull request and `main`'s to all.
+      - id: e2e-target
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/target/e2e
+          key: e2e-target-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml') }}
+          restore-keys: e2e-target-${{ runner.os }}-
       - run: npm ci --ignore-scripts
       # The backend is built with the `e2e` profile (Cargo.toml): no LTO and parallel code generation, which cuts the
       # compile of the backend crate from minutes to a fraction. It is built here on the runner, into dist/target where the cache above is, and the image is made
@@ -143,6 +154,12 @@ jobs:
             --build-arg BIN_AMD64=dist/target/e2e/work-backend \
             --build-arg BIN_ARM64=dist/target/e2e/work-backend \
             -t work-backend:latest .
+      - name: Keep the backend build for the next runs
+        if: steps.e2e-target.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist/target/e2e
+          key: ${{ steps.e2e-target.outputs.cache-primary-key }}
       - name: Start the stack with throw-away secrets
         run: |
           {
