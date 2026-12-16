@@ -2,15 +2,7 @@
 
 import { Button } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  Download,
-  Paperclip,
-  Pencil,
-  Reply,
-  Tag,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Download, Pencil, Reply, Tag, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
@@ -30,10 +22,11 @@ import {
 } from '../../api/generated/wiki/wiki';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate, relativeTime } from '../../lib/format';
+import { imagesIn } from '../../lib/issue-files';
 import {
-  INLINE_IMAGES,
   isEmptyDoc,
   mentionedIds,
+  stampedName,
   type Doc,
 } from '../../lib/rich';
 import { routes } from '../../lib/routes';
@@ -44,22 +37,22 @@ import { usePeople } from '../rich/use-people';
 import type { UploadImage } from '../rich/rich-editor';
 import { RichView } from '../rich/rich-view';
 
-/**
- * Uploads a file into the project and attaches it to the page. With `fromText` (dropped, pasted
- * or drawn in the page's text) a picture stays out of the list of attachments.
- */
-export function useAttachUpload(page: PageOut, fromText = false): UploadImage {
+/** Uploads a file into the project and attaches it to the page. */
+export function useAttachUpload(page: PageOut): UploadImage {
   const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
-  return async (file) => {
+  return async (picked) => {
+    // Every pasted screenshot is called `image.png`: one name each, or they would pass for
+    // versions of one file.
+    const file =
+      picked.name === 'image.png'
+        ? new File([picked], stampedName('image'), { type: picked.type })
+        : picked;
     const projectId = ctx.workspace?.project_id;
     if (!projectId) return null;
     const stored = body(await uploadFile(projectId, { file }));
     if (!stored?.id) return null;
-    await addWikiPageAttachment(page.id, {
-      file_id: stored.id,
-      inline: fromText && INLINE_IMAGES.has(file.type),
-    });
+    await addWikiPageAttachment(page.id, { file_id: stored.id });
     await qc.invalidateQueries({
       queryKey: getListWikiPageAttachmentsQueryKey(page.id),
     });
@@ -161,6 +154,10 @@ export function PageLabels({ page }: { page: PageOut }) {
 
 // ---- attachments ---------------------------------------------------------------------------
 
+/**
+ * The page's files, as Confluence lists them: everything on the page, pictures and diagrams too.
+ * Files of the same name are versions of one attachment, the newest shown.
+ */
 export function PageAttachments({ page }: { page: PageOut }) {
   const t = useTranslations('wiki');
   const locale = useLocale();
@@ -170,19 +167,40 @@ export function PageAttachments({ page }: { page: PageOut }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const files = body(useListWikiPageAttachments(page.id).data) ?? [];
-  if (!files.length && !page.can_edit) return null;
+  const byName = new Map<string, typeof files>();
+  for (const f of [...files].sort((a, b) =>
+    b.added_at.localeCompare(a.added_at),
+  )) {
+    const versions = byName.get(f.name);
+    if (versions) versions.push(f);
+    else byName.set(f.name, [f]);
+  }
+  // A file the page shows stays: without its link the page's restrictions would not cover it.
+  const shown = new Set(imagesIn(page.body).map((i) => i.id));
+  const row = (f: (typeof files)[number], label: string) => (
+    <div className="flex items-center gap-3">
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="text-xs text-muted">
+        {Math.max(1, Math.round(f.size / 1024))} KB ·{' '}
+        {formatDate(f.added_at, locale, true)}
+      </span>
+      <button
+        type="button"
+        aria-label={t('download', { name: f.name })}
+        onClick={() => void downloadFile(f.id, f.name)}
+        className="text-muted hover:text-foreground"
+      >
+        <Download size={14} />
+      </button>
+    </div>
+  );
   return (
     <section
       aria-label={t('attachments')}
       className="flex flex-col gap-2"
       data-testid="wiki-attachments"
     >
-      <div className="flex items-center gap-2">
-        <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-          <Paperclip size={14} />
-          {t('attachments')}
-          <span className="font-normal text-muted">{files.length}</span>
-        </h2>
+      <div>
         {page.can_edit && (
           <>
             <Button
@@ -218,45 +236,52 @@ export function PageAttachments({ page }: { page: PageOut }) {
         )}
       </div>
       {error && <p className="text-sm text-danger">{error}</p>}
-      {files.length > 0 && (
-        <ul className="flex flex-col">
-          {files.map((f) => (
-            <li
-              key={f.id}
-              className="flex items-center gap-3 border-b border-separator py-1.5 text-sm"
-            >
-              <span className="min-w-0 flex-1 truncate">{f.name}</span>
-              <span className="text-xs text-muted">
-                {Math.max(1, Math.round(f.size / 1024))} KB ·{' '}
-                {formatDate(f.added_at, locale)}
-              </span>
-              <button
-                type="button"
-                aria-label={t('download', { name: f.name })}
-                onClick={() => void downloadFile(f.id, f.name)}
-                className="text-muted hover:text-foreground"
-              >
-                <Download size={14} />
-              </button>
-              {page.can_edit && (
-                <button
-                  type="button"
-                  aria-label={t('removeAttachment', { name: f.name })}
-                  onClick={async () => {
-                    await removeWikiPageAttachment(page.id, f.id);
-                    await qc.invalidateQueries({
-                      queryKey: getListWikiPageAttachmentsQueryKey(page.id),
-                    });
-                  }}
-                  className="text-muted hover:text-danger"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+      {files.length === 0 && (
+        <p className="text-sm text-muted">{t('noAttachments')}</p>
       )}
+      <ul className="flex flex-col">
+        {[...byName].map(([name, [latest, ...older]]) => (
+          <li
+            key={name}
+            className="flex flex-col gap-1 border-b border-separator py-2 text-sm"
+          >
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">{row(latest, name)}</div>
+              {page.can_edit &&
+                ![latest, ...older].some((f) => shown.has(f.id)) && (
+                  <button
+                    type="button"
+                    aria-label={t('removeAttachment', { name })}
+                    onClick={async () => {
+                      for (const f of [latest, ...older])
+                        await removeWikiPageAttachment(page.id, f.id);
+                      await qc.invalidateQueries({
+                        queryKey: getListWikiPageAttachmentsQueryKey(page.id),
+                      });
+                    }}
+                    className="text-muted hover:text-danger"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+            </div>
+            {older.length > 0 && (
+              <details data-testid="wiki-versions">
+                <summary className="cursor-pointer text-xs text-muted">
+                  {t('olderVersions', { count: older.length })}
+                </summary>
+                <div className="mt-1 flex flex-col gap-1 pl-3">
+                  {older.map((f, i) => (
+                    <div key={f.id}>
+                      {row(f, t('version', { version: older.length - i }))}
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

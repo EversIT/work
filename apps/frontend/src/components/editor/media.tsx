@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { apiFetchBlob } from '../../api/blob';
 import { drawioUrl } from '../../lib/drawio';
-import { INLINE_IMAGES } from '../../lib/rich';
+import { INLINE_IMAGES, stampedName } from '../../lib/rich';
 import { DrawioDialog } from './drawio-dialog';
 import type { UploadImage } from './toolbar-buttons';
 
@@ -104,17 +104,24 @@ export function MediaProvider({
 
   const saveDiagram = async (png: Blob) => {
     if (!upload || !diagram) throw new Error('no upload');
-    const stored = await upload(
-      new File([png], 'diagram.png', { type: 'image/png' }),
-    );
+    // A diagram keeps its file name, so each save is a new version of the same attachment.
+    const before = pathOf(editor, diagram.id);
+    const alt = before
+      ? (editor.api.node(before)?.[0] as { alt?: unknown } | undefined)?.alt
+      : undefined;
+    const name =
+      typeof alt === 'string' && /^diagram-.+\.png$/.test(alt)
+        ? alt
+        : stampedName('diagram');
+    const stored = await upload(new File([png], name, { type: 'image/png' }));
     if (!stored) throw new Error('upload failed');
     const path = pathOf(editor, diagram.id);
     if (path) {
-      editor.tf.setNodes({ fileId: stored.id }, { at: path });
+      editor.tf.setNodes({ fileId: stored.id, alt: name }, { at: path });
     } else {
       // A new diagram goes where the caret was when draw.io was opened.
       if (diagram.at) editor.tf.select(diagram.at);
-      const node = imageNode(stored.id, t('diagramTitle'), true);
+      const node = imageNode(stored.id, name, true);
       editor.tf.insertNodes(node, { select: true });
       // A later save in the same session (Ctrl+S, then more drawing) replaces this one.
       setDiagram((d) => (d ? { ...d, id: node.id } : d));

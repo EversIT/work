@@ -197,9 +197,22 @@ test('pages get labels, images, attachments and comments with mentions', async (
   await expect(
     page.getByTestId('wiki-page').locator('article img, img').first(),
   ).toHaveAttribute('src', /^blob:/);
-  // A picture in the text is not listed as an attachment below it.
-  await expect(page.getByTestId('wiki-attachments')).not.toContainText(
+  // The picture is one of the page's attachments, listed from the page's menu.
+  await page.getByTestId('wiki-more').click();
+  await page.getByRole('menuitem', { name: 'Attachments' }).click();
+  await expect(page.getByTestId('wiki-attachments')).toContainText(
     'diagram.png',
+  );
+
+  await page.keyboard.press('Escape');
+
+  // A comment about the whole page is written below it.
+  await page.getByTestId('wiki-write-comment').click();
+  await page.getByTestId('wiki-composer').getByRole('textbox').click();
+  await page.keyboard.type('Nice page.');
+  await page.getByTestId('wiki-post-comment').click();
+  await expect(page.getByTestId('wiki-page-thread')).toContainText(
+    'Nice page.',
   );
 
   // A comment on a passage: select it, press "Comment" and write; a mention picked after @.

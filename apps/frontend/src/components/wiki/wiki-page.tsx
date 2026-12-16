@@ -11,6 +11,7 @@ import {
   Lock,
   MessageSquare,
   MoreHorizontal,
+  Paperclip,
   Pencil,
   Plus,
   Trash2,
@@ -56,6 +57,7 @@ import { PageAttachments, PageLabels, useAttachUpload } from './page-extras';
 import {
   CommentsColumn,
   SelectionCommentButton,
+  PageComments,
   useCommentMarks,
   usePageComments,
   type Draft,
@@ -143,9 +145,9 @@ export function WikiPage({
 }
 
 /**
- * The page over the whole width and, beside it while reading, its outline. Comments belong to
- * passages: select text and press "Comment"; the passages with comments are marked, and they are
- * read in a panel that opens on request.
+ * The page over the whole width and, beside it while reading, its outline. As in Confluence:
+ * comments about the page are below it; comments on a passage (select text, "Comment") open at the
+ * side; the files are under "Attachments" in the page's menu.
  */
 function PageLayout({
   page,
@@ -174,14 +176,14 @@ function PageLayout({
   );
   const [draft, setDraft] = useState<Draft | null>(null);
   const [active, setActive] = useState<string | null>(null);
-  const [panel, setPanel] = useState(false);
+  const [panel, setPanel] = useState<'comments' | 'attachments' | null>(null);
   const positions = useCommentMarks(
     viewRef,
     threads,
     active,
     (id) => {
       setActive(id);
-      setPanel(true);
+      setPanel('comments');
     },
     !editing,
   );
@@ -205,8 +207,6 @@ function PageLayout({
         scroll: false,
       },
     );
-  const openCount = threads.filter((c) => !c.resolved && !c.deleted).length;
-
   return (
     <div className="flex w-full gap-10 px-6 pt-8 pb-16 md:px-10">
       <WikiSpaceProvider value={{ spaceId: page.space_id, spaceKey }}>
@@ -218,6 +218,7 @@ function PageLayout({
             setEditing={setEditing}
             spaceKey={spaceKey}
             isHome={isHome}
+            onPanel={setPanel}
           />
           {choosing ? (
             <TemplatePicker page={page} onDone={startWriting} />
@@ -243,14 +244,12 @@ function PageLayout({
               onComment={(d) => {
                 setDraft(d);
                 setActive(null);
-                setPanel(true);
+                setPanel('comments');
               }}
             />
           )}
           {!editing && (
-            <section className="mt-14 rounded-2xl border border-separator bg-surface-secondary/50 p-5">
-              <PageAttachments page={page} />
-            </section>
+            <PageComments page={page} comments={comments} reload={reload} />
           )}
         </article>
       </WikiSpaceProvider>
@@ -263,30 +262,17 @@ function PageLayout({
       )}
       {!editing && (
         <>
-          <button
-            type="button"
-            onClick={() => setPanel(true)}
-            className="fixed right-5 bottom-5 z-30 flex items-center gap-2 rounded-full border border-separator bg-overlay px-4 py-2.5 text-sm font-medium shadow-lg"
-            data-testid="wiki-comments-button"
-          >
-            <MessageSquare size={16} className="text-accent" />
-            {t('comments')}
-            {openCount > 0 && (
-              <span className="rounded-full bg-default px-1.5 text-xs">
-                {openCount}
-              </span>
-            )}
-          </button>
           <SidePanel
-            isOpen={panel}
-            onClose={() => setPanel(false)}
-            title={t('comments')}
+            isOpen={panel === 'comments'}
+            onClose={() => setPanel(null)}
+            title={t('inlineComments')}
             size="sm"
             focusField={!!draft}
           >
             <CommentsColumn
               page={page}
-              comments={comments}
+              // Those on passages; the others are below the page.
+              comments={comments?.filter((c) => c.parent_id || c.quote)}
               reload={reload}
               positions={positions}
               draft={draft}
@@ -295,6 +281,13 @@ function PageLayout({
               setActive={setActive}
               rootRef={viewRef}
             />
+          </SidePanel>
+          <SidePanel
+            isOpen={panel === 'attachments'}
+            onClose={() => setPanel(null)}
+            title={t('attachments')}
+          >
+            <PageAttachments page={page} />
           </SidePanel>
         </>
       )}
@@ -350,12 +343,14 @@ function Header({
   setEditing,
   spaceKey,
   isHome,
+  onPanel,
 }: {
   page: PageOut;
   editing: boolean;
   setEditing: (on: boolean) => void;
   spaceKey: string;
   isHome: boolean;
+  onPanel: (panel: 'comments' | 'attachments') => void;
 }) {
   const t = useTranslations('wiki');
   const locale = useLocale();
@@ -518,6 +513,8 @@ function Header({
                   else if (key === 'delete') void moveToTrash();
                   else if (key === 'restrictions') setDialog('restrictions');
                   else if (key === 'template') void saveAsTemplate();
+                  else if (key === 'attachments' || key === 'comments')
+                    onPanel(key);
                 }}
               >
                 {[
@@ -529,6 +526,26 @@ function Header({
                     >
                       <Plus size={14} />
                       {t('newChildPage')}
+                    </Dropdown.Item>
+                  ),
+                  !editing && (
+                    <Dropdown.Item
+                      key="attachments"
+                      id="attachments"
+                      textValue={t('attachments')}
+                    >
+                      <Paperclip size={14} />
+                      {t('attachments')}
+                    </Dropdown.Item>
+                  ),
+                  !editing && (
+                    <Dropdown.Item
+                      key="comments"
+                      id="comments"
+                      textValue={t('inlineComments')}
+                    >
+                      <MessageSquare size={14} />
+                      {t('inlineComments')}
                     </Dropdown.Item>
                   ),
                   <Dropdown.Item
@@ -623,7 +640,7 @@ function PageEditor({ page }: { page: PageOut }) {
   const t = useTranslations('wiki');
   const qc = useQueryClient();
   const people = usePeople();
-  const uploadImage = useAttachUpload(page, true);
+  const uploadImage = useAttachUpload(page);
   return (
     <div data-testid="wiki-editor">
       <CollabField

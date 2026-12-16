@@ -2453,6 +2453,10 @@
     "resolved": "This request is resolved. You can still add a comment."
   },
   "wiki": {
+    "inlineComments": "Inline comments",
+    "writeComment": "Write a comment…",
+    "noAttachments": "This page has no attachments.",
+    "olderVersions": "{count, plural, one {# older version} other {# older versions}}",
     "movedToTrash": "“{title}” was moved to the trash.",
     "untitledPage": "Untitled page",
     "title": "Wiki",

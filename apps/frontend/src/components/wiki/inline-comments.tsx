@@ -485,3 +485,58 @@ function ResolveButton({
     </Button>
   );
 }
+
+/** Comments about the whole page, below it, as in Confluence. */
+export function PageComments({
+  page,
+  comments,
+  reload,
+}: {
+  page: PageOut;
+  comments: PageCommentOut[] | undefined;
+  reload: () => void;
+}) {
+  const t = useTranslations('wiki');
+  const [writing, setWriting] = useState(false);
+  const threads = (comments ?? []).filter((c) => !c.parent_id && !c.quote);
+  if (!threads.length && !page.can_edit) return null;
+  return (
+    <section
+      aria-label={t('comments')}
+      className="mt-14 flex flex-col gap-4 border-t border-separator pt-6"
+      data-testid="wiki-page-comments"
+    >
+      <h2 className="text-sm font-semibold">{t('comments')}</h2>
+      {threads.map((c) => (
+        <div key={c.id} data-testid="wiki-page-thread">
+          <Comment
+            comment={c}
+            page={page}
+            replies={comments?.filter((r) => r.parent_id === c.id)}
+            onChange={reload}
+          />
+        </div>
+      ))}
+      {page.can_edit &&
+        (writing ? (
+          <Composer
+            page={page}
+            onPosted={() => {
+              setWriting(false);
+              reload();
+            }}
+            onCancel={() => setWriting(false)}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setWriting(true)}
+            className="rounded-lg border border-field-border px-3 py-2 text-left text-sm text-muted hover:border-accent"
+            data-testid="wiki-write-comment"
+          >
+            {t('writeComment')}
+          </button>
+        ))}
+    </section>
+  );
+}
