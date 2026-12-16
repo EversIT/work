@@ -108,23 +108,40 @@ jobs:
   e2e:
     # Production images through the compose file, then the browser tests against http://localhost:3000.
     runs-on: ubuntu-latest
-    needs: [backend, backend-lint, backend-audit, frontend]
+    # No `needs`: this job builds its own images, so it starts at once and runs beside the unit tests and the
+    # lint jobs. Waiting for them first added the longest of them (the backend tests, about eight minutes) to
+    # every run. A failure there still fails the workflow; this job's time is only spent in parallel.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26, cache: npm }
       - run: rustup show
       # `.cargo/config.toml` puts the build output in dist/target; the cache must look there, or every
-      # run compiles all ~400 crates from scratch.
+      # run compiles all ~400 crates from scratch. The backend below is built there too.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: '. -> dist/target'
       - run: npm ci --ignore-scripts
-      # The container plugin detects GitHub Actions and asks for the workflow's token (it only reads
+      # The backend is built here on the runner, into dist/target where the cache above is, and the image is made
+      # from that binary. The `container:local` target of the backend builds in a Docker container instead (it is
+      # for a Mac, which cannot make a Linux binary itself) into another directory that no cache covers: that
+      # compiled every crate from scratch on every run, about nine minutes. The frontend is built at the same
+      # time. The container plugin detects GitHub Actions and asks for the workflow's token (it only reads
       # repository metadata for the image labels); the publish workflow passes it the same way.
-      - run: npx nx run-many -t container:local
+      - name: Build the images
         env:
           INPUT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx nx run backend:build & backend=$!
+          npx nx run frontend:container:local & frontend=$!
+          wait "$backend"
+          wait "$frontend"
+          docker build -f packages/docker/rust.Dockerfile \
+            --build-arg APP_NAME=work-backend \
+            --build-arg BIN_AMD64=dist/target/release/work-backend \
+            --build-arg BIN_ARM64=dist/target/release/work-backend \
+            -t work-backend:latest .
       - name: Start the stack with throw-away secrets
         run: |
           {
