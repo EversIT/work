@@ -14,6 +14,15 @@
         "release": true
       }
     },
+    "build-e2e": {
+      "cache": true,
+      "executor": "@monodon/rust:build",
+      "outputs": ["{options.target-dir}/e2e"],
+      "options": {
+        "target-dir": "dist/target",
+        "profile": "e2e"
+      }
+    },
     "build-arm64": {
       "cache": true,
       "executor": "@monodon/rust:build",

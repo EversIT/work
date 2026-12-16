@@ -122,7 +122,8 @@ jobs:
         with:
           workspaces: '. -> dist/target'
       - run: npm ci --ignore-scripts
-      # The backend is built here on the runner, into dist/target where the cache above is, and the image is made
+      # The backend is built with the `e2e` profile (Cargo.toml): no LTO and parallel code generation, which cuts the
+      # compile of the backend crate from minutes to a fraction. It is built here on the runner, into dist/target where the cache above is, and the image is made
       # from that binary. The `container:local` target of the backend builds in a Docker container instead (it is
       # for a Mac, which cannot make a Linux binary itself) into another directory that no cache covers: that
       # compiled every crate from scratch on every run, about nine minutes. The frontend is built at the same
@@ -133,14 +134,14 @@ jobs:
           INPUT_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          npx nx run backend:build & backend=$!
+          npx nx run backend:build-e2e & backend=$!
           npx nx run frontend:container:local & frontend=$!
           wait "$backend"
           wait "$frontend"
           docker build -f packages/docker/rust.Dockerfile \
             --build-arg APP_NAME=work-backend \
-            --build-arg BIN_AMD64=dist/target/release/work-backend \
-            --build-arg BIN_ARM64=dist/target/release/work-backend \
+            --build-arg BIN_AMD64=dist/target/e2e/work-backend \
+            --build-arg BIN_ARM64=dist/target/e2e/work-backend \
             -t work-backend:latest .
       - name: Start the stack with throw-away secrets
         run: |
