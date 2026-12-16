@@ -253,7 +253,15 @@ const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
  * A picture that can be looked at closely: the wheel, +/− or the buttons zoom, a double click
  * switches between fitting and 2.5×, and a zoomed picture is moved by dragging. 0 fits it again.
  */
-function ZoomImage({ src, alt }: { src: string; alt: string }) {
+function ZoomImage({
+  src,
+  alt,
+  diagram,
+}: {
+  src: string;
+  alt: string;
+  diagram?: boolean;
+}) {
   const t = useTranslations('issue');
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -322,7 +330,7 @@ function ZoomImage({ src, alt }: { src: string; alt: string }) {
           style={{
             transform: `scale(${zoom}) translate(${pan.x}px, ${pan.y}px)`,
           }}
-          className="max-h-full max-w-full rounded-md object-contain shadow-2xl transition-transform duration-75 select-none"
+          className={`max-h-full max-w-full rounded-md object-contain shadow-2xl transition-transform duration-75 select-none${diagram ? ' bg-white' : ''}`}
         />
       </div>
       <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-sm">
@@ -523,7 +531,12 @@ export function FileViewer({
         )}
         {file.image ? (
           url ? (
-            <ZoomImage key={file.id} src={url} alt={file.name} />
+            <ZoomImage
+              key={file.id}
+              src={url}
+              alt={file.name}
+              diagram={file.diagram}
+            />
           ) : (
             <span className="size-10 animate-spin rounded-full border-2 border-white/30 border-t-white" />
           )

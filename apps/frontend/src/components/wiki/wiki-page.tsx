@@ -18,7 +18,7 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PageOut } from '../../api/generated/model';
 import {
   createWikiPageTemplate,
@@ -34,7 +34,10 @@ import { fullName, relativeTime } from '../../lib/format';
 import { EMPTY_DOC, isEmptyDoc, plainText } from '../../lib/rich';
 import { rememberVisit } from '../../lib/recent';
 import { routes } from '../../lib/routes';
+import { imagesIn } from '../../lib/issue-files';
 import { headings } from '../../lib/wiki';
+import { FileViewer } from '../cards/issue-files';
+import { ImageOpenContext } from '../editor/shared';
 import { CollabField } from '../rich/lazy';
 import { pageTextClass, RichView } from '../rich/rich-view';
 import { WikiSpaceProvider } from './properties-report';
@@ -182,6 +185,16 @@ function PageLayout({
     },
     !editing,
   );
+  // A click on a picture of the page shows it large, with the others a step away.
+  const images = useMemo(() => pageImages(page.body), [page.body]);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const openImage = useCallback(
+    (fileId: string) => {
+      const at = images.findIndex((i) => i.id === fileId);
+      if (at >= 0) setViewing(at);
+    },
+    [images],
+  );
   // A page just made starts with the choice of a template, where its text will be.
   const choosing =
     editing && search.get('new') === '1' && isEmptyDoc(page.body);
@@ -216,8 +229,13 @@ function PageLayout({
             </p>
           ) : (
             <div ref={viewRef}>
-              <RichView value={page.body} className={pageText} />
+              <ImageOpenContext.Provider value={openImage}>
+                <RichView value={page.body} className={pageText} />
+              </ImageOpenContext.Provider>
             </div>
+          )}
+          {!editing && viewing !== null && images[viewing] && (
+            <FileViewer files={images} index={viewing} onIndex={setViewing} />
           )}
           {!editing && page.can_edit && (
             <SelectionCommentButton
@@ -635,6 +653,18 @@ function PageEditor({ page }: { page: PageOut }) {
       />
     </div>
   );
+}
+
+/** The page's pictures and diagrams, each once, named so a download keeps its ending. */
+function pageImages(doc: unknown) {
+  const seen = new Set<string>();
+  return imagesIn(doc)
+    .filter((i) => !seen.has(i.id) && !!seen.add(i.id))
+    .map((i) =>
+      i.diagram && !/\.png$/i.test(i.name)
+        ? { ...i, name: `${i.name}.png` }
+        : i,
+    );
 }
 
 /** About how long the page takes to read, at 200 words a minute. */

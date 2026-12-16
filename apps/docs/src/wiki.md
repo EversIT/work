@@ -31,7 +31,8 @@ expandable sections, status labels and dates. Long pages are fine: a page may ho
 
 In the editor, **Insert image** uploads a picture into the project and places it in the page. Pictures and draw.io
 diagrams in the text are not listed again below it: the page's **attachments** are the files that are not shown in the
-page, such as those added with **Attach file**. Typing **@** offers the people
+page, such as those added with **Attach file**. A click on a picture or diagram of a page shows it large, to zoom, move around,
+download or step to the next one. Typing **@** offers the people
 of the project: the mention shows their name and, in a comment, tells them.
 
 A file attached to pages is only shown to people who can read one of those pages: restricting a page restricts

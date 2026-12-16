@@ -6,6 +6,8 @@ export type IssueFile = {
   type?: string;
   /** Shown as a picture (thumbnail and viewer). */
   image: boolean;
+  /** A draw.io diagram: transparent, so shown on white. */
+  diagram?: boolean;
 };
 
 type Stored = { id: string; name: string; content_type?: string };
@@ -45,6 +47,7 @@ export function imagesIn(doc: unknown): IssueFile[] {
         id: node.fileId,
         name: typeof node.alt === 'string' && node.alt ? node.alt : 'image',
         image: true,
+        ...(node.diagram === true && { diagram: true }),
       });
     walk(node.children);
   };

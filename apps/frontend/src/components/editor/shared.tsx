@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
+  createContext,
+  useContext,
   useEffect,
   useState,
   type ElementType,
@@ -107,6 +109,11 @@ export function StatusPill({
   );
 }
 
+/** Where pictures can be opened large (a read view): provide what a click on one does. */
+export const ImageOpenContext = createContext<
+  ((fileId: string) => void) | null
+>(null);
+
 /** A stored image: files need the bearer token, so the bytes are fetched and shown from memory. */
 export function FileImage({
   fileId: id,
@@ -130,6 +137,8 @@ export function FileImage({
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const open = useContext(ImageOpenContext);
+  const t = useTranslations('rich');
   const fileId = isUuid(id) ? id : null;
   useEffect(() => {
     if (!fileId) return;
@@ -160,21 +169,36 @@ export function FileImage({
         {alt || 'image'}
       </p>
     );
+  const picture = (
+    // eslint-disable-next-line @next/next/no-img-element -- a blob URL, not something to optimise
+    <img
+      src={src ?? undefined}
+      alt={alt}
+      width={sized ? width : undefined}
+      // Without a size of its own an image stays within the screen: a tall screenshot
+      // would otherwise be the whole page.
+      className={`rich-image inline-block h-auto max-w-full rounded-md align-top${sized ? '' : ' max-h-[70vh] w-auto'}${diagram ? ' rich-diagram' : ''}`}
+    />
+  );
   return src ? (
     <div className={alignClass}>
       <span
         ref={frameRef}
         className="relative inline-block max-w-full align-top"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- a blob URL, not something to optimise */}
-        <img
-          src={src}
-          alt={alt}
-          width={sized ? width : undefined}
-          // Without a size of its own an image stays within the screen: a tall screenshot
-          // would otherwise be the whole page.
-          className={`rich-image inline-block h-auto max-w-full rounded-md align-top${sized ? '' : ' max-h-[70vh] w-auto'}${diagram ? ' rich-diagram' : ''}`}
-        />
+        {open ? (
+          <button
+            type="button"
+            onClick={() => open(fileId)}
+            aria-label={t('openImage', { name: alt || 'image' })}
+            className="inline-block max-w-full cursor-zoom-in align-top"
+            data-testid="rich-image-open"
+          >
+            {picture}
+          </button>
+        ) : (
+          picture
+        )}
         {children}
       </span>
     </div>
