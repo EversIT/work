@@ -26,8 +26,11 @@ import { formatDate } from '../../../lib/format';
 import { routes } from '../../../lib/routes';
 import { confirmAction } from '../../ui/confirm-bar';
 import { Panel } from '../../ui/settings';
+import { getAppMediaUrl } from '../../../api/generated/extensions/extensions';
 import { AppSettings } from './app-settings';
 import { Leftovers } from './leftovers';
+import { AppPanel } from './listing-panels';
+import { AppIcon } from './store';
 import { RemoveApp } from './remove-app';
 import { ScopeList } from './scope-list';
 
@@ -84,6 +87,7 @@ function AppRow({ app }: { app: AppOut }) {
   const [busy, setBusy] = useState(false);
   const [configuring, setConfiguring] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [details, setDetails] = useState(false);
   const revoked = app.status === 'revoked';
 
   const changed = async () => {
@@ -141,6 +145,19 @@ function AppRow({ app }: { app: AppOut }) {
           className="text-muted hover:text-foreground"
         >
           {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setDetails(true)}
+          aria-label={t('store.openDetails', { name: app.name })}
+          data-testid={`app-details-${app.ext_id}`}
+          className="rounded-[22%] focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <AppIcon
+            url={app.has_icon ? getAppMediaUrl(app.id, 'icon') : null}
+            name={app.name}
+            size={36}
+          />
         </button>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground">
@@ -227,6 +244,7 @@ function AppRow({ app }: { app: AppOut }) {
       {configuring && (
         <AppSettings app={app} onClose={() => setConfiguring(false)} />
       )}
+      {details && <AppPanel app={app} onClose={() => setDetails(false)} />}
       {removing && (
         <RemoveApp
           app={app}

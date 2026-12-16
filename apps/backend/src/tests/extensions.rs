@@ -5017,3 +5017,365 @@ async fn an_expired_secret_checks_no_signature_either(db: PgPool) {
         (400, json!("this secret has expired"))
     );
 }
+
+// ---- what the marketplace shows about an app --------------------------------------------------------------
+
+/// The smallest thing that starts like a PNG: enough for the type check, which looks at the first bytes.
+fn png(extra: &[u8]) -> Vec<u8> {
+    let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
+    b.extend_from_slice(extra);
+    b
+}
+
+/// A plain GET that keeps the headers and the bytes (the test client keeps only JSON).
+async fn raw_get(c: &Client, t: &str, uri: &str) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+    use tower::ServiceExt;
+    let mut req = axum::http::Request::builder()
+        .method("GET")
+        .uri(format!("/api/v1{uri}"))
+        .header("authorization", format!("Bearer {t}"))
+        .header("x-forwarded-for", "10.0.0.1")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        "127.0.0.1:9999".parse::<std::net::SocketAddr>().unwrap(),
+    ));
+    let resp = c.app.clone().oneshot(req).await.unwrap();
+    let (parts, body) = resp.into_parts();
+    let bytes = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+    (parts.status, parts.headers, bytes)
+}
+
+/// A repository with one app whose entry is `extra` merged in; the site is returned to serve pictures.
+async fn store_with(c: &Client, t: &str, ext: &str, extra: Value) -> (Site, String) {
+    let site = Site::start().await;
+    let key = signing_key();
+    let bytes = package(&manifest(ext, "1.0.0"));
+    let rel = release(&key, "key-1", ext, "1.0.0", &bytes);
+    let mut e = extension(ext, vec![rel]);
+    for (k, v) in extra.as_object().unwrap() {
+        e[k] = v.clone();
+    }
+    site.put_json(
+        "/repo-s/repository.json",
+        &index("repo-s", &key, "key-1", vec![e], vec![]),
+    );
+    site.put(&format!("/repo-s/releases/{ext}-1.0.0.workext"), bytes);
+    let repo = add_repo(c, t, &site.index_url("repo-s")).await;
+    (site, repo)
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_marketplace_shows_details_and_pictures_of_an_app_before_it_is_installed(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let ext = "com.example.shown";
+    let shot = png(b"first picture");
+    let hash = crate::services::extensions::sign::sha256_hex(&shot);
+    let (site, repo) = store_with(
+        &c,
+        &t,
+        ext,
+        json!({
+            "details": {"en": "Does a lot.\n\n- one\n- two", "de": "Kann viel."},
+            "icon": "media/icon.png",
+            "screenshots": [{"url": "media/a.png", "sha256": hash, "alt": "The board"}],
+            "support": "https://example.test/help", "privacy": "https://example.test/privacy",
+        }),
+    )
+    .await;
+    site.put("/repo-s/media/a.png", shot.clone());
+    site.put("/repo-s/media/icon.png", png(b"icon"));
+
+    let l = c
+        .ok(
+            "GET",
+            &format!("/admin/extensions/catalog/{repo}/{ext}"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(l["name"], "Test app");
+    assert_eq!(l["details"]["en"], "Does a lot.\n\n- one\n- two");
+    assert_eq!(
+        (l["has_icon"].clone(), l["screenshots"][0]["alt"].clone()),
+        (json!(true), json!("The board"))
+    );
+    assert_eq!(l["support"], "https://example.test/help");
+    assert_eq!(
+        (l["version"].clone(), l["releases"][0]["version"].clone()),
+        (json!("1.0.0"), json!("1.0.0"))
+    );
+    assert_eq!(l["publisher"], "Tester");
+
+    // The picture comes from work, not from the address a repository names, and is what its bytes are.
+    let (st, h, body) = raw_get(
+        &c,
+        &t,
+        &format!("/admin/extensions/catalog/{repo}/{ext}/media/shot-0"),
+    )
+    .await;
+    assert_eq!((st, body), (StatusCode::OK, shot));
+    assert_eq!(h["content-type"], "image/png");
+    assert_eq!(h["x-content-type-options"], "nosniff");
+    assert!(h["content-security-policy"]
+        .to_str()
+        .unwrap()
+        .contains("default-src 'none'"));
+    assert_eq!(
+        raw_get(
+            &c,
+            &t,
+            &format!("/admin/extensions/catalog/{repo}/{ext}/media/icon")
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    // Only an administrator, and only the pictures that are listed.
+    let (member, _, _) = c.register("member@example.test").await;
+    for (who, uri) in [
+        (&member, format!("/admin/extensions/catalog/{repo}/{ext}")),
+        (
+            &member,
+            format!("/admin/extensions/catalog/{repo}/{ext}/media/shot-0"),
+        ),
+        (
+            &t,
+            format!("/admin/extensions/catalog/{repo}/{ext}/media/shot-1"),
+        ),
+        (
+            &t,
+            format!("/admin/extensions/catalog/{repo}/{ext}/media/..%2Fmanifest"),
+        ),
+        (
+            &t,
+            format!("/admin/extensions/catalog/{repo}/com.example.other"),
+        ),
+    ] {
+        assert_eq!(
+            raw_get(&c, who, &uri).await.0,
+            StatusCode::NOT_FOUND,
+            "{uri}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_picture_that_is_not_the_one_named_or_not_a_picture_is_not_shown(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let real = png(b"real");
+    let page = b"<html><script>alert(1)</script></html>".to_vec();
+    let svg = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>".to_vec();
+    let h = |b: &[u8]| crate::services::extensions::sign::sha256_hex(b);
+    let ext = "com.example.pictures";
+    let (site, repo) = store_with(
+        &c,
+        &t,
+        ext,
+        json!({"screenshots": [
+            {"url": "media/swapped.png", "sha256": h(&real), "alt": "Swapped"},
+            {"url": "media/page.png", "sha256": h(&page), "alt": "A page"},
+            {"url": "media/image.png", "sha256": h(&svg), "alt": "An svg"},
+            {"url": "media/big.png", "sha256": h(&png(&vec![0u8; 3 * 1024 * 1024])), "alt": "Big"},
+        ]}),
+    )
+    .await;
+    // Served bytes that are not the ones the index names; a page and an svg under the name of a picture
+    // (with the right hash); a picture over 2 MiB.
+    site.put("/repo-s/media/swapped.png", png(b"someone else's"));
+    site.put("/repo-s/media/page.png", page);
+    site.put("/repo-s/media/image.png", svg);
+    site.put("/repo-s/media/big.png", png(&vec![0u8; 3 * 1024 * 1024]));
+    for n in 0..4 {
+        let (st, _, body) = raw_get(
+            &c,
+            &t,
+            &format!("/admin/extensions/catalog/{repo}/{ext}/media/shot-{n}"),
+        )
+        .await;
+        assert_ne!(st, StatusCode::OK, "shot-{n}");
+        assert!(
+            !String::from_utf8_lossy(&body).contains("script"),
+            "shot-{n}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_installed_app_shows_what_its_signed_package_says_about_it(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let ext = "com.example.signedlook";
+    let a = png(b"one");
+    let mut m = manifest(ext, "1.0.0");
+    m["icon"] = json!("img/icon.png");
+    m["listing"] = json!({
+        "details": "A longer text.\n\n- a\n- b",
+        "screenshots": [
+            {"path": "img/a.png", "alt": {"en": "First", "de": "Erstes"}},
+            {"path": "img/b.webp", "alt": "Second"}
+        ],
+        "support": "https://example.test/help"
+    });
+    let bytes = package_with(&m, |p| {
+        add(p, "./img/icon.png", &png(b"icon"));
+        add(p, "./img/a.png", &a);
+        // Named like a picture, but not one: it is never served.
+        add(p, "./img/b.webp", b"<html><script>alert(1)</script>");
+    });
+    let (st, p) = prepare_package(&c, &t, ext, bytes).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, app) = install(&c, &t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap();
+    let l = c
+        .ok(
+            "GET",
+            &format!("/admin/extensions/apps/{id}/listing"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(
+        (
+            l["publisher"].clone(),
+            l["license"].clone(),
+            l["version"].clone()
+        ),
+        (json!("Tester"), json!("MIT"), json!("1.0.0"))
+    );
+    assert_eq!(l["details"], "A longer text.\n\n- a\n- b");
+    assert_eq!(l["screenshots"][0]["alt"]["de"], "Erstes");
+    assert_eq!(l["screenshots"].as_array().unwrap().len(), 2);
+    assert_eq!(l["scopes"], json!(["ui:contribute"]));
+    for (name, want) in [
+        ("shot-0", Some(a.clone())),
+        ("icon", Some(png(b"icon"))),
+        ("shot-1", None),
+        ("shot-2", None),
+    ] {
+        let (st, h, body) =
+            raw_get(&c, &t, &format!("/admin/extensions/apps/{id}/media/{name}")).await;
+        match want {
+            Some(w) => {
+                assert_eq!((st, body), (StatusCode::OK, w), "{name}");
+                assert_eq!(h["content-type"], "image/png");
+            }
+            None => assert_eq!(st, StatusCode::NOT_FOUND, "{name}"),
+        }
+    }
+    let (member, _, _) = c.register("member2@example.test").await;
+    assert_eq!(
+        raw_get(&c, &member, &format!("/admin/extensions/apps/{id}/listing"))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        raw_get(
+            &c,
+            &member,
+            &format!("/admin/extensions/apps/{id}/media/shot-0")
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_package_cannot_list_what_it_does_not_have_or_what_is_not_fit_to_show(db: PgPool) {
+    let c = Client::new(db);
+    let t = admin(&c).await;
+    let shot = |p: &str| json!({"path": p, "alt": "x"});
+    let cases: Vec<(&str, Value, Vec<(&str, Vec<u8>)>)> = vec![
+        (
+            "missing",
+            json!({"screenshots": [shot("img/none.png")]}),
+            vec![],
+        ),
+        (
+            "badext",
+            json!({"screenshots": [shot("img/a.gif")]}),
+            vec![("img/a.gif", png(b"x"))],
+        ),
+        (
+            "svgshot",
+            json!({"screenshots": [shot("img/a.svg")]}),
+            vec![("img/a.svg", b"<svg/>".to_vec())],
+        ),
+        (
+            "toobig",
+            json!({"screenshots": [shot("img/a.png")]}),
+            vec![("img/a.png", png(&vec![0u8; 3 * 1024 * 1024]))],
+        ),
+        (
+            "toomany",
+            json!({"screenshots": (0..9).map(|n| shot(&format!("img/{n}.png"))).collect::<Vec<_>>()}),
+            (0..9)
+                .map(|n| {
+                    (
+                        Box::leak(format!("img/{n}.png").into_boxed_str()) as &str,
+                        png(b"x"),
+                    )
+                })
+                .collect(),
+        ),
+        (
+            "http",
+            json!({"support": "http://example.test/help"}),
+            vec![],
+        ),
+        ("long", json!({"details": "x".repeat(8001)}), vec![]),
+    ];
+    for (n, (what, listing, files)) in cases.into_iter().enumerate() {
+        let ext = format!("com.example.bad{n}");
+        let mut m = manifest(&ext, "1.0.0");
+        m["listing"] = listing;
+        let bytes = package_with(&m, |p| {
+            for (path, data) in &files {
+                add(p, &format!("./{path}"), data);
+            }
+        });
+        let (st, body) = prepare_package(&c, &t, &ext, bytes).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{what}: {body}");
+    }
+    // The index is held to the same: a hash that is not one, too many pictures, a link that is not https.
+    for extra in [
+        json!({"screenshots": [{"url": "a.png", "sha256": "nope", "alt": "x"}]}),
+        json!({"support": "http://example.test"}),
+        json!({"details": "x".repeat(8001)}),
+    ] {
+        let site = Site::start().await;
+        let key = signing_key();
+        let ext = "com.example.idx";
+        let bytes = package(&manifest(ext, "1.0.0"));
+        let mut e = extension(ext, vec![release(&key, "key-1", ext, "1.0.0", &bytes)]);
+        for (k, v) in extra.as_object().unwrap() {
+            e[k] = v.clone();
+        }
+        site.put_json(
+            "/r/repository.json",
+            &index("repo-i", &key, "key-1", vec![e], vec![]),
+        );
+        let (st, _) = c
+            .api(
+                "POST",
+                "/admin/extensions/repositories/preview",
+                &t,
+                Some(json!({"url": site.index_url("r")})),
+            )
+            .await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{extra}");
+    }
+}

@@ -1506,6 +1506,28 @@
       "new": "Neu",
       "egress": "Darf diese Adressen aufrufen"
     },
+    "store": {
+      "pictures": "Bilder der App",
+      "previous": "Voriges Bild",
+      "next": "Nächstes Bild",
+      "close": "Schließen",
+      "about": "Über diese App",
+      "whatsNew": "Neuheiten",
+      "permissions": "Was sie verlangt",
+      "permissionsHelp": "Genau dem stimmst du beim Installieren zu.",
+      "information": "Informationen",
+      "publisher": "Von",
+      "version": "Version",
+      "license": "Lizenz",
+      "size": "Größe",
+      "categories": "Kategorien",
+      "homepage": "Webseite",
+      "support": "Support",
+      "privacy": "Datenschutz",
+      "source": "Quellcode",
+      "open": "Öffnen",
+      "openDetails": "Details zu {name}"
+    },
     "apps": {
       "enabled": "Aktiv",
       "none": "Es sind noch keine Apps installiert.",

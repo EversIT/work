@@ -330,6 +330,8 @@ pub struct CatalogItem {
     pub id: String,
     pub name: String,
     pub summary: String,
+    /// The app has an icon: `/admin/extensions/catalog/{repository_id}/{id}/media/icon`.
+    pub has_icon: bool,
     pub categories: Vec<String>,
     /// The release that would be installed: the newest stable one that fits this version of work.
     pub version: Option<String>,
@@ -369,6 +371,7 @@ async fn catalog(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<Ve
                 id: e.id.clone(),
                 name: e.name.clone(),
                 summary: e.summary.clone(),
+                has_icon: e.icon.is_some(),
                 categories: e.categories.clone().unwrap_or_default(),
                 version: pick.map(|p| p.version.clone()),
                 installed_version: installed.map(|(_, _, v)| v.clone()),
@@ -423,6 +426,8 @@ pub struct AppOut {
     pub secrets_expired: Vec<String>,
     /// Secrets that expire within 14 days.
     pub secrets_expiring: Vec<String>,
+    /// The package has an icon: `/admin/extensions/apps/{id}/media/icon`.
+    pub has_icon: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -493,6 +498,7 @@ fn app_out(r: AppRow) -> ApiResult<AppOut> {
             .into_iter()
             .filter(|k| !due(&r.secret_expires, Utc::now()).contains(k))
             .collect(),
+        has_icon: m.icon.is_some(),
     })
 }
 

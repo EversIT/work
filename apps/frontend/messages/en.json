@@ -1506,6 +1506,28 @@
       "new": "New",
       "egress": "May call these addresses"
     },
+    "store": {
+      "pictures": "Pictures of the app",
+      "previous": "Previous picture",
+      "next": "Next picture",
+      "close": "Close",
+      "about": "About this app",
+      "whatsNew": "What's new",
+      "permissions": "What it asks for",
+      "permissionsHelp": "You agree to exactly this when you install it.",
+      "information": "Information",
+      "publisher": "Made by",
+      "version": "Version",
+      "license": "License",
+      "size": "Size",
+      "categories": "Categories",
+      "homepage": "Website",
+      "support": "Support",
+      "privacy": "Privacy",
+      "source": "Source code",
+      "open": "Open",
+      "openDetails": "Details of {name}"
+    },
     "apps": {
       "enabled": "Enabled",
       "none": "No apps are installed yet.",

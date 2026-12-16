@@ -15,6 +15,7 @@ pub mod host_api;
 pub mod index;
 pub mod lifecycle;
 pub mod manifest;
+pub mod media;
 pub mod module;
 pub mod outbound;
 pub mod package;
