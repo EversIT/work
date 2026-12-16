@@ -208,6 +208,8 @@ export function extensionRoutes(on: On) {
         stored_entries: 0,
         stored_bytes: 0,
         tells_on_uninstall: false,
+        secrets_expired: [],
+        secrets_expiring: [],
         status: i.enabled ? 'enabled' : 'disabled',
         scopes: scopesOut(i.release),
         egress: i.release.egress,

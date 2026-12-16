@@ -48,6 +48,8 @@ pub struct Asker {
     /// The secret settings of the installation. A module never sees them: work puts one into a header
     /// where the module wrote `{{secret.<key>}}`, when the request goes out.
     pub secrets: BTreeMap<String, String>,
+    /// Secrets whose time has run out.
+    pub expired: std::collections::BTreeSet<String>,
 }
 
 pub struct Req {
@@ -174,18 +176,28 @@ pub fn parse(v: &Value) -> Result<Req, &'static str> {
     })
 }
 
+/// What a module is told when a secret's time has run out.
+pub const EXPIRED: &str = "this secret has expired";
+
 const PLACEHOLDER: &str = "{{secret.";
 
 /// `value` with every `{{secret.<key>}}` replaced by that secret. A key that is not a set secret is an
 /// error, and so is a placeholder that is not closed: nothing is sent with half a secret in it. The error
 /// never contains a value.
-pub fn substitute(value: &str, secrets: &BTreeMap<String, String>) -> Result<String, &'static str> {
+pub fn substitute(
+    value: &str,
+    secrets: &BTreeMap<String, String>,
+    expired: &std::collections::BTreeSet<String>,
+) -> Result<String, &'static str> {
     let mut out = String::with_capacity(value.len());
     let mut rest = value;
     while let Some(i) = rest.find(PLACEHOLDER) {
         out.push_str(&rest[..i]);
         let inner = &rest[i + PLACEHOLDER.len()..];
         let end = inner.find("}}").ok_or("a placeholder is not closed")?;
+        if expired.contains(&inner[..end]) {
+            return Err(EXPIRED);
+        }
         let secret = secrets.get(&inner[..end]).ok_or("no such secret")?;
         out.push_str(secret);
         rest = &inner[end + 2..];
@@ -220,7 +232,7 @@ pub async fn fetch(s: &AppState, who: &Asker, req: Req, left: Duration) -> (u16,
     // Only now, for a host that is approved, do secrets go into the headers.
     let mut req = req;
     for (_, v) in req.headers.iter_mut() {
-        match substitute(v, &who.secrets) {
+        match substitute(v, &who.secrets, &who.expired) {
             Ok(done) => *v = done,
             Err(m) => return answer(400, json!({"error": m})),
         }
@@ -354,7 +366,7 @@ mod tests {
     fn a_secret_goes_into_a_header_and_nowhere_else() {
         let mut secrets = BTreeMap::new();
         secrets.insert("apikey".to_owned(), "sk-test-0001".to_owned());
-        let s = |v: &str| substitute(v, &secrets);
+        let s = |v: &str| substitute(v, &secrets, &Default::default());
         assert_eq!(
             s("Bearer {{secret.apikey}}").unwrap(),
             "Bearer sk-test-0001"

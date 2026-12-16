@@ -2,6 +2,7 @@
 //! `installed` call hands it the secret that signs everything work sends it), and `app.call`, the
 //! bridge's way for a page to ask its own server something as the signed-in person.
 
+use chrono::{DateTime, Utc};
 use std::collections::BTreeMap;
 
 use std::net::SocketAddr;
@@ -62,10 +63,11 @@ struct Row {
     granted_egress: Value,
     sha256: String,
     storage_key: String,
+    secret_expires: Value,
 }
 
 const ROW: &str = "SELECT i.id, i.ext_id, i.status, p.manifest, i.granted_scopes, i.secret_enc, i.settings, i.settings_enc,
-    i.allow_private, i.connected_at IS NOT NULL AS connected, i.granted_egress, p.sha256, p.storage_key
+    i.allow_private, i.connected_at IS NOT NULL AS connected, i.granted_egress, p.sha256, p.storage_key, i.secret_expires
     FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id WHERE i.id = $1";
 
 struct App {
@@ -166,6 +168,10 @@ pub struct AppSettingFieldOut {
     #[schema(value_type = Object)]
     pub value: Value,
     pub is_set: bool,
+    /// A secret can have a time after which work stops using it. Not secret itself.
+    pub expires_at: Option<DateTime<Utc>>,
+    /// That time has passed: the app is not given this secret any more.
+    pub expired: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -191,6 +197,8 @@ async fn get_settings(
     let app = load(&s, id).await?;
     app.has_settings()?;
     let values = app.values(&s)?;
+    let expiry = expiries(&app.row.secret_expires);
+    let now = Utc::now();
     let fields = app
         .manifest
         .settings
@@ -215,6 +223,8 @@ async fn get_settings(
                         .unwrap_or(Value::Null)
                 },
                 is_set: v.is_some(),
+                expires_at: expiry.get(&f.key).copied(),
+                expired: expiry.get(&f.key).is_some_and(|t| *t <= now),
             }
         })
         .collect();
@@ -234,7 +244,28 @@ pub struct AppSettingsIn {
     /// Agree (or not) to a server on an internal address. This lets work reach the internal network
     /// on behalf of this app.
     pub allow_private: Option<bool>,
+    /// For secrets: the time after which work stops using the secret, or `null` for none. Only a secret
+    /// that is set can have one. Putting in a new value takes the old time away unless a new one comes
+    /// with it, because the time belonged to the old value.
+    #[schema(value_type = Option<Object>)]
+    pub expires: Option<BTreeMap<String, Option<DateTime<Utc>>>>,
 }
+
+/// The times at which secrets expire, as stored (`{key: RFC 3339}`).
+pub fn expiries(stored: &Value) -> BTreeMap<String, DateTime<Utc>> {
+    stored
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| {
+            let t = DateTime::parse_from_rfc3339(v.as_str()?).ok()?;
+            Some((k.clone(), t.with_timezone(&Utc)))
+        })
+        .collect()
+}
+
+/// The furthest an expiry can be set: a secret that never runs out is left without one.
+const LONGEST_EXPIRY_DAYS: i64 = 3650;
 
 fn check_value(s: &AppState, f: &Setting, v: &Value) -> ApiResult<()> {
     let bad = || ApiError::BadRequest(format!("invalid: the value of `{}`", f.key));
@@ -312,11 +343,45 @@ async fn put_settings(
             target.insert(k.clone(), v.clone());
         }
     }
+    // A new value is a new secret, and a removed one has nothing to expire: the old time goes. What the
+    // administrator sent with it (a time, or `null`) then applies.
+    let mut times = expiries(&app.row.secret_expires);
+    for k in b.values.keys() {
+        if app.setting(k).is_some_and(|f| f.secret.unwrap_or(false)) {
+            times.remove(k);
+        }
+    }
+    let now = Utc::now();
+    for (k, when) in b.expires.iter().flatten() {
+        let is_secret = app.setting(k).is_some_and(|f| f.secret.unwrap_or(false));
+        if !is_secret {
+            return Err(ApiError::BadRequest(format!(
+                "invalid: `{k}` is not a secret"
+            )));
+        }
+        match when {
+            None => {
+                times.remove(k);
+            }
+            Some(t) => {
+                if !secret.contains_key(k) {
+                    return Err(ApiError::BadRequest(format!("invalid: `{k}` is not set")));
+                }
+                if *t <= now || *t > now + chrono::Duration::days(LONGEST_EXPIRY_DAYS) {
+                    return Err(ApiError::BadRequest(format!(
+                        "invalid: the expiry of `{k}` must be in the future, within 10 years"
+                    )));
+                }
+                times.insert(k.clone(), *t);
+            }
+        }
+    }
+    times.retain(|k, _| secret.contains_key(k));
     // A server at another address has not been told the secret: connect again.
     let moved = app.address_key().is_some_and(|k| b.values.contains_key(&k));
     sqlx::query(
         "UPDATE extension_installations SET settings = $2, settings_enc = $3,
-             allow_private = COALESCE($4, allow_private),
+             allow_private = COALESCE($4, allow_private), secret_expires = $6,
              connected_at = CASE WHEN $5 OR ($4 IS NOT NULL AND $4 <> allow_private) THEN NULL ELSE connected_at END,
              updated_at = now() WHERE id = $1",
     )
@@ -328,6 +393,10 @@ async fn put_settings(
     })
     .bind(b.allow_private)
     .bind(moved)
+    .bind(json!(times
+        .iter()
+        .map(|(k, t)| (k.clone(), t.to_rfc3339()))
+        .collect::<BTreeMap<_, _>>()))
     .execute(&s.db)
     .await?;
     // The keys and the choice are written down, never the values.
@@ -336,7 +405,8 @@ async fn put_settings(
         user.id,
         "extension.settings",
         Some(app.row.ext_id),
-        json!({"keys": b.values.keys().collect::<Vec<_>>(), "allowPrivate": b.allow_private}),
+        json!({"keys": b.values.keys().collect::<Vec<_>>(), "allowPrivate": b.allow_private,
+               "expiry": b.expires.iter().flatten().map(|(k, t)| (k.clone(), t.map(|t| t.to_rfc3339()))).collect::<BTreeMap<_, _>>()}),
     )
     .await?;
     Ok(Json(OkOut { ok: true }))

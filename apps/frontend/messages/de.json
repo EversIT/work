@@ -1528,7 +1528,9 @@
       "enable": "{name} einschalten",
       "revoked": "Das Repository hat dieses Paket zurückgezogen, deshalb wurde es abgeschaltet und lässt sich nicht einschalten. Aktualisieren Sie es im Marketplace oder entfernen Sie es.",
       "runtime": "Läuft",
-      "settings": "Einstellungen"
+      "settings": "Einstellungen",
+      "secretExpired": "Secret abgelaufen",
+      "secretExpiring": "Secret l\u00e4uft bald ab"
     },
     "leftovers": {
       "title": "Daten entfernter Apps",
@@ -1543,6 +1545,8 @@
       "save": "Speichern",
       "saved": "Gespeichert.",
       "secretSet": "Gesetzt. Leer lassen, um es zu behalten.",
+      "expires": "L\u00e4uft ab am (optional)",
+      "expired": "Abgelaufen: die App bekommt dieses Secret nicht mehr, bis du ein neues eintr\u00e4gst.",
       "allowPrivate": "Server an einer internen Adresse erlauben",
       "allowPrivateHelp": "work ruft dann Adressen in deinem Netz im Auftrag dieser App auf. Nur zustimmen, wenn du der App und dem Server vertraust.",
       "connected": "Verbunden",

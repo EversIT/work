@@ -419,6 +419,10 @@ pub struct AppOut {
     pub stored_bytes: i64,
     /// The app is told when it is removed, so it can clean up data of its own.
     pub tells_on_uninstall: bool,
+    /// Secrets whose expiry has passed: the app is not given them any more until a new one is put in.
+    pub secrets_expired: Vec<String>,
+    /// Secrets that expire within 14 days.
+    pub secrets_expiring: Vec<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -434,6 +438,16 @@ struct AppRow {
     source_label: String,
     stored_entries: i64,
     stored_bytes: i64,
+    secret_expires: Value,
+}
+
+/// Keys of secrets whose expiry is at or before `by`.
+fn due(stored: &Value, by: DateTime<Utc>) -> Vec<String> {
+    super::extension_runtime::expiries(stored)
+        .into_iter()
+        .filter(|(_, t)| *t <= by)
+        .map(|(k, _)| k)
+        .collect()
 }
 
 fn app_out(r: AppRow) -> ApiResult<AppOut> {
@@ -474,14 +488,19 @@ fn app_out(r: AppRow) -> ApiResult<AppOut> {
         stored_entries: r.stored_entries,
         stored_bytes: r.stored_bytes,
         tells_on_uninstall: m.declares_lifecycle("uninstalled"),
+        secrets_expired: due(&r.secret_expires, Utc::now()),
+        secrets_expiring: due(&r.secret_expires, Utc::now() + chrono::Duration::days(14))
+            .into_iter()
+            .filter(|k| !due(&r.secret_expires, Utc::now()).contains(k))
+            .collect(),
     })
 }
 
-const APP_LIST: &str = "SELECT i.id, i.ext_id, i.status, i.repository_id, i.granted_egress, i.installed_at, p.version, p.manifest, p.source_label,
+const APP_LIST: &str = "SELECT i.id, i.ext_id, i.status, i.repository_id, i.granted_egress, i.installed_at, p.version, p.manifest, p.source_label, i.secret_expires,
           (SELECT count(*) FROM extension_storage st WHERE st.ext_id = i.ext_id) AS stored_entries,
           (SELECT coalesce(sum(size), 0)::bigint FROM extension_storage st WHERE st.ext_id = i.ext_id) AS stored_bytes
    FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id ORDER BY lower(p.manifest->>'name')";
-const APP_BY_ID: &str = "SELECT i.id, i.ext_id, i.status, i.repository_id, i.granted_egress, i.installed_at, p.version, p.manifest, p.source_label,
+const APP_BY_ID: &str = "SELECT i.id, i.ext_id, i.status, i.repository_id, i.granted_egress, i.installed_at, p.version, p.manifest, p.source_label, i.secret_expires,
           (SELECT count(*) FROM extension_storage st WHERE st.ext_id = i.ext_id) AS stored_entries,
           (SELECT coalesce(sum(size), 0)::bigint FROM extension_storage st WHERE st.ext_id = i.ext_id) AS stored_bytes
    FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id WHERE i.id = $1";

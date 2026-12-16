@@ -1528,7 +1528,9 @@
       "enable": "Turn {name} on",
       "revoked": "Its repository withdrew this package, so it was switched off and cannot be turned on. Update it from the marketplace or remove it.",
       "runtime": "Runs",
-      "settings": "Settings"
+      "settings": "Settings",
+      "secretExpired": "Secret expired",
+      "secretExpiring": "Secret expires soon"
     },
     "leftovers": {
       "title": "Data of removed apps",
@@ -1543,6 +1545,8 @@
       "save": "Save",
       "saved": "Saved.",
       "secretSet": "Set. Leave empty to keep it.",
+      "expires": "Expires (optional)",
+      "expired": "Expired: the app is not given this secret until you enter a new one.",
       "allowPrivate": "Allow a server on an internal address",
       "allowPrivateHelp": "work then calls addresses inside your network on behalf of this app. Only agree if you trust the app and the server.",
       "connected": "Connected",

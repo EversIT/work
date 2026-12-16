@@ -131,6 +131,8 @@ pub struct Caller {
     pub settings: BTreeMap<String, Value>,
     /// The secret settings. Never handed to the module; see `egress::substitute`.
     pub secrets: BTreeMap<String, String>,
+    /// Secrets whose time has run out: named in an error, never used.
+    pub expired: std::collections::BTreeSet<String>,
     /// The runtime the call was made on; host calls are asked on it from the module's own thread.
     pub handle: tokio::runtime::Handle,
 }
@@ -281,6 +283,9 @@ fn host_verify_call(
         Ok(c) => c,
         Err(m) => return Ok(told(400, json!({"error": m}))),
     };
+    if caller.expired.contains(&check.secret) {
+        return Ok(told(400, json!({"error": egress::EXPIRED})));
+    }
     let Some(secret) = caller.secrets.get(&check.secret) else {
         return Ok(told(400, json!({"error": "no such secret"})));
     };
@@ -322,6 +327,7 @@ fn host_fetch_call(
         granted: caller.granted.clone(),
         egress: caller.egress.clone(),
         secrets: caller.secrets.clone(),
+        expired: caller.expired.clone(),
     };
     let (state, handle) = (caller.state.clone(), caller.handle.clone());
     let answer = handle.block_on(tokio::time::timeout(
