@@ -3724,3 +3724,338 @@ async fn without_a_person_a_module_has_no_api_but_keeps_setting_and_fetch(db: Pg
     .unwrap();
     assert_eq!((actor, trigger.as_deref()), (None, Some("event")));
 }
+
+// ---- endpoints for modules ----------------------------------------------------------------------------
+
+/// An app whose module takes calls from outside at the endpoint `incoming`.
+async fn module_with_endpoint(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    module: &[u8],
+    limits: Value,
+    scopes: &[&str],
+    hosts: &[&str],
+) -> String {
+    let mut m = wasm_manifest(ext, limits);
+    m["scopes"] = json!([{"scope": "ui:contribute", "reason": "Shows a panel."}]);
+    for sc in scopes.iter().chain(&["network:inbound"]) {
+        m["scopes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"scope": sc, "reason": "Needed."}));
+    }
+    m["contributes"]["endpoints"] = json!([{"name": "incoming", "path": "/incoming"}]);
+    m["egress"] = json!(hosts.iter().map(|h| approved(h)).collect::<Vec<_>>());
+    let bytes = package_with(&m, |b| add(b, "./app.wasm", module));
+    let (st, p) = prepare_package(c, t, ext, bytes).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, app) = install(c, t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    app["id"].as_str().unwrap().to_owned()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_outside_call_reaches_a_module_that_needs_no_connecting(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let question = json!({"url": format!("{host}/ok")}).to_string();
+    let id = module_with_endpoint(
+        &c,
+        &t,
+        "com.example.takes",
+        &asks("fetch", &question, 1),
+        json!({}),
+        &["network:egress"],
+        &[&host],
+    )
+    .await;
+    let json_type = [("content-type", "application/json")];
+    let (st, r) = hook(&c, "POST", &id, "incoming", &json_type, b"{}".to_vec()).await;
+    assert_eq!((st, r), (StatusCode::OK, json!({"ok": true})));
+    assert_eq!(seen.lock().unwrap().len(), 1, "the module ran");
+    // What is not declared, off, or without the scope looks like nothing.
+    assert_eq!(
+        hook(&c, "POST", &id, "nope", &json_type, b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    sqlx::query(
+        "UPDATE extension_installations SET granted_scopes = granted_scopes - 'network:inbound'",
+    )
+    .execute(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        hook(&c, "POST", &id, "incoming", &json_type, b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    sqlx::query("UPDATE extension_installations SET granted_scopes = granted_scopes || '\"network:inbound\"'::jsonb")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        &t,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    assert_eq!(
+        hook(&c, "POST", &id, "incoming", &json_type, b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        1,
+        "nothing else reached the module"
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_sender_learns_whether_a_module_took_the_call_and_nothing_more(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::{answering, forever};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let json_type = [("content-type", "application/json")];
+    for (n, (module, limits, want)) in [
+        (
+            answering(202),
+            json!({}),
+            (StatusCode::OK, json!({"ok": true})),
+        ),
+        (
+            answering(401),
+            json!({}),
+            (StatusCode::UNAUTHORIZED, json!({"ok": false})),
+        ),
+        (
+            answering(500),
+            json!({}),
+            (StatusCode::BAD_GATEWAY, json!({"ok": false})),
+        ),
+        // A module that runs out of time is a bad gateway as a server that fails is.
+        (
+            forever(),
+            json!({"timeoutMs": 100}),
+            (StatusCode::BAD_GATEWAY, json!({"ok": false})),
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = module_with_endpoint(
+            &c,
+            &t,
+            &format!("com.example.answers{n}"),
+            &module,
+            limits,
+            &[],
+            &[],
+        )
+        .await;
+        let got = hook(&c, "POST", &id, "incoming", &json_type, b"{}".to_vec()).await;
+        assert_eq!(got, want, "case {n}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_busy_instance_tells_the_sender_to_come_back(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::answering;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let id = module_with_endpoint(
+        &c,
+        &t,
+        "com.example.crowded",
+        &answering(200),
+        json!({}),
+        &[],
+        &[],
+    )
+    .await;
+    let held = c.state.wasm.occupy_background();
+    let got = hook(&c, "POST", &id, "incoming", &[], b"{}".to_vec()).await;
+    drop(held);
+    assert_eq!(got, (StatusCode::SERVICE_UNAVAILABLE, json!({"ok": false})));
+    // Room again: it is taken.
+    assert_eq!(
+        hook(&c, "POST", &id, "incoming", &[], b"{}".to_vec())
+            .await
+            .0,
+        StatusCode::OK
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_call_from_outside_has_no_person_and_its_changes_say_so(db: PgPool) {
+    use crate::services::extensions::{module::Start, wasm::test_modules::asks};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, _seen) = egress_server().await;
+    let api = module_with_endpoint(
+        &c,
+        &t,
+        "com.example.hookapi",
+        &asks(
+            "api",
+            &json!({"method": "GET", "path": "/issues/WORK-1"}).to_string(),
+            1,
+        ),
+        json!({}),
+        &["read:issue"],
+        &[],
+    )
+    .await;
+    let out = run_module_as(&c, &api, Start::Hook, json!({"event": "hook"})).await;
+    assert_eq!(out["body"]["status"], 403, "{out}");
+    let q = json!({"method": "POST", "url": format!("{host}/ok"), "body": "x"}).to_string();
+    let sends = module_with_endpoint(
+        &c,
+        &t,
+        "com.example.hooksends",
+        &asks("fetch", &q, 1),
+        json!({}),
+        &["network:egress"],
+        &[&host],
+    )
+    .await;
+    let (st, _) = hook(&c, "POST", &sends, "incoming", &[], b"{}".to_vec()).await;
+    assert_eq!(st, StatusCode::OK);
+    let (actor, trigger): (Option<uuid::Uuid>, Option<String>) = sqlx::query_as(
+        "SELECT actor, detail->>'trigger' FROM admin_audit WHERE action = 'extension.egress'",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!((actor, trigger.as_deref()), (None, Some("hook")));
+}
+
+// ---- verifying a sender's signature without holding the secret ------------------------------------------
+
+/// RFC 4231, test case 2: the secret `Jefe` signs this message to this value.
+const SIGNED: &str = "what do ya want for nothing?";
+const SIGNATURE: &str = "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843";
+
+/// An app whose module asks `verify` the fixed `question`, with the secret setting `webhooksecret` set to
+/// `Jefe` and a plain setting `region`.
+async fn module_verifying(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    question: Value,
+    scopes: &[&str],
+) -> String {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let mut m = wasm_manifest(ext, json!({}));
+    m["scopes"] = json!([{"scope": "ui:contribute", "reason": "Shows a panel."}]);
+    for sc in scopes {
+        m["scopes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"scope": sc, "reason": "Needed."}));
+    }
+    m["settings"] = json!([
+        {"key": "webhooksecret", "label": "Secret", "type": "string", "secret": true},
+        {"key": "region", "label": "Region", "type": "string", "default": "eu"}
+    ]);
+    let bytes = package_with(&m, |b| {
+        add(b, "./app.wasm", &asks("verify", &question.to_string(), 1))
+    });
+    let (st, p) = prepare_package(c, t, ext, bytes).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, app) = install(c, t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/settings"),
+        t,
+        Some(json!({"values": {"webhooksecret": "Jefe"}})),
+    )
+    .await;
+    id
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_can_check_a_signature_and_learns_nothing_else_of_the_secret(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let scopes = ["network:inbound"];
+    let ask = |secret: &str, signature: &str| json!({"secret": secret, "message": SIGNED, "signature": signature});
+    let valid = module_verifying(
+        &c,
+        &t,
+        "com.example.v1",
+        ask("webhooksecret", SIGNATURE),
+        &scopes,
+    )
+    .await;
+    let (st, body) = told_by_host(&c, &t, &valid).await;
+    assert_eq!((st, body.clone()), (200, json!({"valid": true})));
+    // Only the verdict: neither the signature the host computed nor the secret is in the answer.
+    assert!(!body.to_string().contains(SIGNATURE) && !body.to_string().contains("Jefe"));
+
+    let flipped = SIGNATURE.replacen("5b", "5c", 1);
+    let wrong = module_verifying(
+        &c,
+        &t,
+        "com.example.v2",
+        ask("webhooksecret", &flipped),
+        &scopes,
+    )
+    .await;
+    assert_eq!(
+        told_by_host(&c, &t, &wrong).await,
+        (200, json!({"valid": false}))
+    );
+    let short = module_verifying(
+        &c,
+        &t,
+        "com.example.v3",
+        ask("webhooksecret", "5bdc"),
+        &scopes,
+    )
+    .await;
+    assert_eq!(
+        told_by_host(&c, &t, &short).await,
+        (200, json!({"valid": false}))
+    );
+
+    // A secret that is not set, and a plain setting, are no secret: the same 400, nothing is checked.
+    for (n, key) in ["nothing", "region"].into_iter().enumerate() {
+        let id = module_verifying(
+            &c,
+            &t,
+            &format!("com.example.v4{n}"),
+            ask(key, SIGNATURE),
+            &scopes,
+        )
+        .await;
+        let (st, body) = told_by_host(&c, &t, &id).await;
+        assert_eq!(st, 400, "{key}");
+        assert!(!body.to_string().contains("Jefe"));
+    }
+    // Without the scope for calls from outside the host call is not offered.
+    let blind = module_verifying(
+        &c,
+        &t,
+        "com.example.v5",
+        ask("webhooksecret", SIGNATURE),
+        &[],
+    )
+    .await;
+    assert_eq!(told_by_host(&c, &t, &blind).await.0, 403);
+}

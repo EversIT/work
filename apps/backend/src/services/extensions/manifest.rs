@@ -581,8 +581,10 @@ impl Manifest {
                     return Err(invalid("at most 10 endpoints"));
                 }
                 if !list.is_empty() {
-                    if self.runtime.kind != RuntimeType::Http {
-                        return Err(invalid("endpoints need an app that runs its own server"));
+                    if self.runtime.kind == RuntimeType::Ui {
+                        return Err(invalid(
+                            "endpoints need an app that runs its own server or a module",
+                        ));
                     }
                     if !has(Scope::NetworkInbound) {
                         return Err(invalid("endpoints need the scope network:inbound"));

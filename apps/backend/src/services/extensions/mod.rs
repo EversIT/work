@@ -22,6 +22,7 @@ pub mod repo;
 pub mod runtime;
 pub mod sign;
 pub mod updates;
+pub mod verify;
 pub mod wasm;
 
 /// A package may be at most this large, packed.

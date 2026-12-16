@@ -625,42 +625,35 @@ async fn hook(
         .as_ref()
         .and_then(|c| c.endpoints.as_ref())
         .and_then(|l| l.iter().find(|e| e.name == name));
-    let (Some(endpoint), true) = (endpoint, app.row.status == "enabled" && app.row.connected)
-    else {
+    // A server must be connected to be called; a module has nothing to connect to.
+    let wasm = app.manifest.runtime.kind == RuntimeType::Wasm;
+    let ready = app.row.status == "enabled" && (app.row.connected || wasm);
+    let (Some(endpoint), true) = (endpoint, ready) else {
         return Err(ApiError::NotFound);
     };
-    if app.http().is_err() || !scopes.iter().any(|g| g == "network:inbound") {
+    if (!wasm && app.http().is_err()) || !scopes.iter().any(|g| g == "network:inbound") {
         return Err(ApiError::NotFound);
     }
     if query.as_deref().is_some_and(|q| q.len() > 2000) {
         return Err(ApiError::NotFound);
     }
 
-    let mut passed = serde_json::Map::new();
-    for h in HOOK_HEADERS {
-        if let Some(v) = headers.get(*h).and_then(|v| v.to_str().ok()) {
-            passed.insert(
-                (*h).to_owned(),
-                Value::String(v.chars().take(500).collect()),
-            );
-        }
+    let mut envelope = hook_envelope(&name, &query.unwrap_or_default(), &headers, &body);
+    if wasm {
+        // A module has no address to be called at: the path is part of what it is told.
+        envelope["path"] = json!(endpoint.path);
+        return Ok(match run_module(&s, &app, &envelope, Start::Hook).await {
+            Ok(a) => hook_reply(a["status"].as_u64().map(|n| n as u16)),
+            Err(WasmError::Busy) => {
+                tracing::warn!(app = %id, "a call from outside found the instance busy");
+                (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"ok": false})))
+            }
+            Err(e) => {
+                tracing::warn!(app = %id, ext = %app.row.ext_id, "app module: {e}");
+                hook_reply(None)
+            }
+        });
     }
-    let (text, encoding) = match std::str::from_utf8(&body) {
-        Ok(t) => (t.to_owned(), "utf8"),
-        Err(_) => (
-            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &body),
-            "base64",
-        ),
-    };
-    let envelope = json!({
-        "event": "hook",
-        "endpoint": name,
-        "method": "POST",
-        "query": query.unwrap_or_default(),
-        "headers": passed,
-        "body": text,
-        "bodyEncoding": encoding,
-    });
     let url = runtime::target(&app.manifest, &app.values(&s)?, &endpoint.path, false)
         .map_err(|_| ApiError::NotFound)?;
     let answer = runtime::post_event(
@@ -674,12 +667,100 @@ async fn hook(
     )
     .await;
     // What the app said stays with the app: the caller learns whether it worked.
-    Ok(match answer {
-        Ok(a) if (200..300).contains(&a.status) => (StatusCode::OK, Json(json!({"ok": true}))),
-        Ok(a) if (400..500).contains(&a.status) => (
-            StatusCode::from_u16(a.status).unwrap_or(StatusCode::BAD_REQUEST),
+    Ok(hook_reply(answer.ok().map(|a| a.status)))
+}
+
+/// What the sender of a call from outside is told: whether it worked, and nothing the app said. `None` is
+/// an app that did not answer.
+fn hook_reply(status: Option<u16>) -> (axum::http::StatusCode, Json<Value>) {
+    use axum::http::StatusCode;
+    match status {
+        Some(n) if (200..300).contains(&n) => (StatusCode::OK, Json(json!({"ok": true}))),
+        Some(n) if (400..500).contains(&n) => (
+            StatusCode::from_u16(n).unwrap_or(StatusCode::BAD_REQUEST),
             Json(json!({"ok": false})),
         ),
         _ => (StatusCode::BAD_GATEWAY, Json(json!({"ok": false}))),
+    }
+}
+
+/// What an app is told about a call from outside: the endpoint, the original body (as text, or base64 if
+/// it is not text, so a sender's own signature can still be checked) and a fixed set of headers.
+fn hook_envelope(name: &str, query: &str, headers: &axum::http::HeaderMap, body: &[u8]) -> Value {
+    let mut passed = serde_json::Map::new();
+    for h in HOOK_HEADERS {
+        if let Some(v) = headers.get(*h).and_then(|v| v.to_str().ok()) {
+            passed.insert(
+                (*h).to_owned(),
+                Value::String(v.chars().take(500).collect()),
+            );
+        }
+    }
+    let (text, encoding) = match std::str::from_utf8(body) {
+        Ok(t) => (t.to_owned(), "utf8"),
+        Err(_) => (
+            base64::Engine::encode(&base64::engine::general_purpose::STANDARD, body),
+            "base64",
+        ),
+    };
+    json!({
+        "event": "hook",
+        "endpoint": name,
+        "method": "POST",
+        "query": query,
+        "headers": passed,
+        "body": text,
+        "bodyEncoding": encoding,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::http::{HeaderMap, HeaderValue};
+
+    #[test]
+    fn an_app_is_told_the_body_and_a_fixed_set_of_headers_and_nothing_that_identifies_the_caller() {
+        let mut h = HeaderMap::new();
+        for (k, v) in [
+            ("content-type", "application/json"),
+            ("x-hub-signature-256", "sha256=abc"),
+            ("cookie", "refresh=secret"),
+            ("authorization", "Bearer nope"),
+            ("x-forwarded-for", "203.0.113.9"),
+        ] {
+            h.insert(k, HeaderValue::from_static(v));
+        }
+        let e = hook_envelope("github", "x=1", &h, br#"{"n":1}"#);
+        assert_eq!(e["event"], "hook");
+        assert_eq!(e["endpoint"], "github");
+        assert_eq!(e["query"], "x=1");
+        assert_eq!(
+            (e["body"].clone(), e["bodyEncoding"].clone()),
+            (json!(r#"{"n":1}"#), json!("utf8"))
+        );
+        assert_eq!(e["headers"]["x-hub-signature-256"], "sha256=abc");
+        for gone in ["cookie", "authorization", "x-forwarded-for"] {
+            assert!(e["headers"].get(gone).is_none(), "{gone}");
+        }
+        // A body that is not text still arrives byte for byte, as base64, so a signature can be checked.
+        let e = hook_envelope("g", "", &h, &[0xff, 0xfe, 0x00]);
+        assert_eq!(
+            (e["body"].clone(), e["bodyEncoding"].clone()),
+            (json!("//4A"), json!("base64"))
+        );
+    }
+
+    #[test]
+    fn the_sender_is_told_whether_it_worked_and_never_what_the_app_said() {
+        let r = |s| {
+            let (st, Json(b)) = hook_reply(s);
+            (st.as_u16(), b)
+        };
+        assert_eq!(r(Some(204)), (200, json!({"ok": true})));
+        assert_eq!(r(Some(401)), (401, json!({"ok": false})));
+        assert_eq!(r(Some(500)), (502, json!({"ok": false})));
+        assert_eq!(r(Some(302)), (502, json!({"ok": false})));
+        assert_eq!(r(None), (502, json!({"ok": false})));
+    }
 }
