@@ -164,6 +164,10 @@ pub fn app(state: AppState) -> Router {
             "/api/v1/health",
             axum::routing::get(|| async { Json(serde_json::json!({ "status": "ok" })) }),
         )
+        // Whether this instance can serve: it can reach the database. For a load balancer or an orchestrator
+        // (a Kubernetes readiness probe), which stops sending requests here while it cannot and does not
+        // restart it for that; `health` only says the process is alive.
+        .route("/api/v1/ready", axum::routing::get(ready))
         .with_state(state)
         .layer(sec("x-content-type-options", "nosniff"))
         // Never framed, except the pages of apps, which work's own pages frame (they say so themselves).
@@ -236,11 +240,59 @@ pub async fn serve(state: AppState, events: EventReceiver) {
         listener,
         app(state).into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
+    .with_graceful_shutdown(shutdown_signal())
     .await
     .expect("server error");
+}
+
+/// Ready when the database answers within two seconds. Says nothing else: no version, no detail.
+async fn ready(
+    axum::extract::State(s): axum::extract::State<AppState>,
+) -> (StatusCode, Json<serde_json::Value>) {
+    let ok = matches!(
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            sqlx::query("SELECT 1").execute(&s.db)
+        )
+        .await,
+        Ok(Ok(_))
+    );
+    if ok {
+        (
+            StatusCode::OK,
+            Json(serde_json::json!({ "status": "ready" })),
+        )
+    } else {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(serde_json::json!({ "status": "unavailable" })),
+        )
+    }
+}
+
+/// Stops taking new requests and lets the running ones finish on Ctrl-C (SIGINT) and on SIGTERM, which is what
+/// a container runtime and Kubernetes send when a pod is stopped. Without SIGTERM a rolling update would cut
+/// the requests that are running.
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {},
+        () = term => {},
+    }
+    tracing::info!("shutting down: finishing the requests that are running");
 }
 
 #[cfg(test)]
@@ -318,6 +370,24 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::OK);
         assert_eq!(resp.headers()["x-content-type-options"], "nosniff");
         assert!(resp.headers().get("access-control-allow-origin").is_none());
+    }
+
+    /// The process is alive without a database (`health`), but not ready (`ready`); the answer says nothing
+    /// about why.
+    #[tokio::test]
+    async fn ready_needs_the_database_and_health_does_not() {
+        for (uri, status) in [
+            ("/api/v1/health", StatusCode::OK),
+            ("/api/v1/ready", StatusCode::SERVICE_UNAVAILABLE),
+        ] {
+            let resp = app(test_state())
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), status, "{uri}");
+            let body = axum::body::to_bytes(resp.into_body(), 1024).await.unwrap();
+            assert!(!String::from_utf8_lossy(&body).contains("127.0.0.1"));
+        }
     }
 
     async fn post_big(app: Router, uri: &str, content_type: &str) -> StatusCode {

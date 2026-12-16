@@ -10,6 +10,10 @@ From an empty server to your first sign-in in about ten minutes: four steps, all
 
 :::
 
+::: tip Running Kubernetes?
+There is a Helm chart for several replicas, with notes on high availability and operation: [Run on Kubernetes](/kubernetes).
+:::
+
 work runs as three containers that Docker Compose starts together:
 
 | Container  | Image                   | Role                                                                                        |

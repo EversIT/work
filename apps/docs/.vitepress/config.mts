@@ -60,6 +60,7 @@ export default defineConfig({
         text: 'Set up',
         items: [
           { text: 'Install with Docker', link: '/install' },
+          { text: 'Run on Kubernetes', link: '/kubernetes' },
           { text: 'Configuration', link: '/CONFIGURATION' },
           { text: 'People and access', link: '/access' },
           { text: 'AI assistant and MCP', link: '/ai' },

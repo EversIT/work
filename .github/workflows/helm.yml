@@ -1,0 +1,125 @@
+name: helm
+
+# Checks the Helm chart (packages/deploy/helm/work): it must lint, render for a single replica, a highly available
+# instance and one with a shared volume, pass the schemas of Kubernetes, and refuse the settings that cannot work.
+# No cluster is needed; secrets for the render are made up by the job.
+on:
+  pull_request:
+    paths:
+      - 'packages/deploy/helm/**'
+      - '.github/workflows/helm.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/deploy/helm/**'
+      - '.github/workflows/helm.yml'
+
+permissions: {}
+
+concurrency:
+  group: helm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chart:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # to fetch code (actions/checkout)
+    env:
+      CHART: packages/deploy/helm/work
+      KUBERNETES: '1.31.0'
+      KUBECONFORM: v0.8.0
+      KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+
+      - name: Install kubeconform
+        run: |
+          set -euo pipefail
+          curl -fsSL -o kubeconform.tgz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tgz" | sha256sum -c -
+          tar -xzf kubeconform.tgz kubeconform
+          sudo install kubeconform /usr/local/bin/kubeconform
+
+      - name: Lint and render
+        run: |
+          set -euo pipefail
+          JWT="$(openssl rand -base64 48)"
+          PW="$(openssl rand -hex 16)"
+          echo "::add-mask::$JWT"
+          echo "::add-mask::$PW"
+          mkdir -p out
+
+          helm lint "$CHART" --strict -f "$CHART/ci/minimal-values.yaml" \
+            --set secrets.values.jwtSecret="$JWT" --set secrets.values.postgresPassword="$PW"
+          helm lint "$CHART" --strict -f "$CHART/ci/ha-values.yaml"
+
+          helm template w "$CHART" -f "$CHART/ci/minimal-values.yaml" \
+            --set secrets.values.jwtSecret="$JWT" --set secrets.values.postgresPassword="$PW" > out/minimal.yaml
+          helm template w "$CHART" -f "$CHART/ci/ha-values.yaml" > out/ha.yaml
+          helm template w "$CHART" -f "$CHART/ci/rwx-values.yaml" \
+            --set secrets.values.jwtSecret="$JWT" --set secrets.values.databaseUrl="postgres://work:${PW}@db.example.test:5432/work" > out/rwx.yaml
+
+          for f in minimal ha rwx; do
+            kubeconform -strict -summary -kubernetes-version "$KUBERNETES" out/$f.yaml
+          done
+
+          # What the render has to contain.
+          grep -q 'kind: PodDisruptionBudget' out/ha.yaml
+          grep -q 'kind: HorizontalPodAutoscaler' out/ha.yaml
+          grep -q 'kind: Ingress' out/ha.yaml
+          grep -q 'kind: NetworkPolicy' out/ha.yaml
+          grep -q 'WORK_RATE_LIMIT_BACKEND' out/ha.yaml
+          grep -q 'topologySpreadConstraints' out/ha.yaml
+          grep -q 'readOnlyRootFilesystem: true' out/ha.yaml
+          grep -q 'name: work-secrets' out/ha.yaml
+          grep -q 'sha256:0000' out/rwx.yaml
+          grep -q 'ReadWriteMany' out/rwx.yaml
+          grep -q 'kind: StatefulSet' out/minimal.yaml
+          # A secret is never a plain value in a workload: only the Secret object holds it.
+          for f in out/minimal.yaml out/rwx.yaml; do
+            awk 'BEGIN { RS = "\n---\n" } /kind: (Deployment|StatefulSet)/' "$f" > out/workloads.yaml
+            test -s out/workloads.yaml
+            if grep -qF -e "$JWT" -e "$PW" out/workloads.yaml; then
+              echo "::error::a workload in $f holds a secret as a value"; exit 1
+            fi
+          done
+
+      - name: Settings that cannot work are refused
+        run: |
+          set -euo pipefail
+          JWT="$(openssl rand -base64 48)"
+          DB="postgres://work:$(openssl rand -hex 8)@db.example.test:5432/work"
+          refused() {
+            want="$1"; shift
+            if out="$(helm template w "$CHART" "$@" 2>&1)"; then
+              echo "::error::expected a refusal containing '$want', but the chart rendered"; exit 1
+            fi
+            echo "$out" | grep -qF -- "$want" || { echo "::error::refused, but not with '$want':"; echo "$out"; exit 1; }
+            echo "refused as expected: $want"
+          }
+          # A set of values that is fine; each case below takes one thing away or changes one.
+          url=(--set externalUrl=https://work.example.test)
+          jwt=(--set secrets.values.jwtSecret="$JWT")
+          db=(--set secrets.values.databaseUrl="$DB")
+          tag=(--set image.tag=1.0.0)
+          s3=(--set config.storage.type=s3 --set config.storage.s3.bucket=work-files)
+          refused 'image.tag is required' "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}"
+          refused 'externalUrl is required' "${tag[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}"
+          refused 'jwtSecret is required' "${tag[@]}" "${url[@]}" "${db[@]}" "${s3[@]}"
+          refused 'give the database' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${s3[@]}"
+          refused 'rateLimitBackend' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}" --set config.rateLimitBackend=memory
+          refused 'ReadWriteMany' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}"
+          refused 'bucket is required' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" --set config.storage.type=s3
+          refused 'ingress.host is required' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}" --set ingress.enabled=true
+          refused "must be one of 'local', 's3', 'azure'" "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" --set config.storage.type=nfs
+          # And the fine set really renders, so that a refusal above is not a refusal of everything.
+          helm template w "$CHART" "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}" > /dev/null

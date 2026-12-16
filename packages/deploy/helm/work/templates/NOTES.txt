@@ -1,0 +1,27 @@
+work {{ .Values.image.tag }} is being installed as "{{ .Release.Name }}".
+
+  Backend   {{ .Values.backend.replicaCount }} replica(s)   Frontend   {{ .Values.frontend.replicaCount }} replica(s)
+  Open it at: {{ .Values.externalUrl }}
+{{- if not .Values.ingress.enabled }}
+
+  No ingress was made. To look at it from your machine:
+    kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ include "work.fullname" . }}-frontend 3000:{{ .Values.frontend.service.port }}
+  (externalUrl is then not the address you open; sign-in by SSO needs the real one.)
+{{- end }}
+
+Check that it is up:
+  kubectl --namespace {{ .Release.Namespace }} rollout status deployment/{{ include "work.fullname" . }}-backend
+  helm test {{ .Release.Name }} --namespace {{ .Release.Namespace }}
+
+The first person who signs up becomes the administrator. Register right away, or turn registration off
+(config.registrationEnabled=false) and make an administrator with:
+  kubectl --namespace {{ .Release.Namespace }} exec deploy/{{ include "work.fullname" . }}-backend -- /usr/local/bin/app make-admin <email>
+{{- if and (gt (int .Values.backend.replicaCount) 1) (not .Values.persistence.backups.enabled) }}
+
+Backups: set up a backup target at S3 or Azure in Administration -> Backups. With several replicas a backup
+on the disk of a pod is lost with the pod.
+{{- end }}
+{{- if .Values.postgresql.enabled }}
+
+WARNING: postgresql.enabled runs ONE database pod with one volume. It is for trying work out, not for production.
+{{- end }}

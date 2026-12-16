@@ -1,0 +1,44 @@
+# Used by CI to render the chart as a highly available instance: several replicas, an external database, files in S3,
+# an ingress, autoscaling and network policies, secrets from an existing Secret.
+image:
+  tag: 0.0.0-ci
+externalUrl: https://work.example.test
+secrets:
+  existingSecret: work-secrets
+ingress:
+  enabled: true
+  className: nginx
+  host: work.example.test
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 25m
+    nginx.ingress.kubernetes.io/proxy-buffering: 'off'
+config:
+  storage:
+    type: s3
+    s3:
+      bucket: work-files
+      region: eu-central-1
+  smtp:
+    host: smtp.example.test
+    from: work@example.test
+backend:
+  replicaCount: 3
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 8
+  extraEnv:
+    - name: WORK_SSO_GOOGLE_CLIENT_ID
+      value: example-client-id
+    - name: WORK_SSO_GOOGLE_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: work-sso
+          key: google-secret
+frontend:
+  replicaCount: 2
+networkPolicy:
+  enabled: true
+serviceAccount:
+  annotations:
+    eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/work

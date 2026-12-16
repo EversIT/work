@@ -1,0 +1,27 @@
+# `helm test <release>`: asks the frontend for the readiness of the backend, the way a browser would reach it.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "work.fullname" . }}-test
+  labels:
+    {{- include "work.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: check
+      image: docker.io/library/busybox:1.37
+      command: ['sh', '-c', 'wget -q -O - --timeout=10 http://{{ include "work.fullname" . }}-frontend:{{ .Values.frontend.service.port }}/api/v1/ready']
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]

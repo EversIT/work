@@ -1,0 +1,62 @@
+{{- if .Values.networkPolicy.enabled }}
+# The backend takes calls from the frontend only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "work.fullname" . }}-backend
+  labels:
+    {{- include "work.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "work.selectorLabels" (dict "ctx" . "component" "backend") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "work.selectorLabels" (dict "ctx" . "component" "frontend") | nindent 14 }}
+      ports:
+        - port: 3001
+---
+# The frontend takes calls from the ingress controller only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "work.fullname" . }}-frontend
+  labels:
+    {{- include "work.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "work.selectorLabels" (dict "ctx" . "component" "frontend") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            {{- toYaml .Values.networkPolicy.ingressNamespaceSelector | nindent 12 }}
+      ports:
+        - port: 3000
+{{- if .Values.postgresql.enabled }}
+---
+# The database takes calls from the backend only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "work.fullname" . }}-postgresql
+  labels:
+    {{- include "work.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "work.selectorLabels" (dict "ctx" . "component" "postgresql") | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "work.selectorLabels" (dict "ctx" . "component" "backend") | nindent 14 }}
+      ports:
+        - port: 5432
+{{- end }}
+{{- end }}
