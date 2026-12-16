@@ -106,13 +106,20 @@ jobs:
             echo "$out" | grep -qF -- "$want" || { echo "::error::refused, but not with '$want':"; echo "$out"; exit 1; }
             echo "refused as expected: $want"
           }
-          ok=(--set externalUrl=https://work.example.test --set secrets.values.jwtSecret="$JWT" --set secrets.values.databaseUrl="$DB")
-          refused 'image.tag is required' "${ok[@]}"
-          refused 'externalUrl is required' --set image.tag=1.0.0 --set secrets.values.jwtSecret="$JWT" --set secrets.values.databaseUrl="$DB"
-          refused 'jwtSecret is required' --set image.tag=1.0.0 --set externalUrl=https://work.example.test --set secrets.values.databaseUrl="$DB"
-          refused 'give the database' --set image.tag=1.0.0 --set externalUrl=https://work.example.test --set secrets.values.jwtSecret="$JWT"
-          refused 'rateLimitBackend' "${ok[@]}" --set image.tag=1.0.0 --set config.rateLimitBackend=memory
-          refused 'ReadWriteMany' "${ok[@]}" --set image.tag=1.0.0
-          refused 'bucket is required' "${ok[@]}" --set image.tag=1.0.0 --set config.storage.type=s3
-          refused 'ingress.host is required' "${ok[@]}" --set image.tag=1.0.0 --set config.storage.type=azure --set config.storage.azure.account=a --set config.storage.azure.container=c --set ingress.enabled=true
-          refused 'config.storage.type' "${ok[@]}" --set image.tag=1.0.0 --set config.storage.type=nfs
+          # A set of values that is fine; each case below takes one thing away or changes one.
+          url=(--set externalUrl=https://work.example.test)
+          jwt=(--set secrets.values.jwtSecret="$JWT")
+          db=(--set secrets.values.databaseUrl="$DB")
+          tag=(--set image.tag=1.0.0)
+          s3=(--set config.storage.type=s3 --set config.storage.s3.bucket=work-files)
+          refused 'image.tag is required' "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}"
+          refused 'externalUrl is required' "${tag[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}"
+          refused 'jwtSecret is required' "${tag[@]}" "${url[@]}" "${db[@]}" "${s3[@]}"
+          refused 'give the database' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${s3[@]}"
+          refused 'rateLimitBackend' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}" --set config.rateLimitBackend=memory
+          refused 'ReadWriteMany' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}"
+          refused 'bucket is required' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" --set config.storage.type=s3
+          refused 'ingress.host is required' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}" --set ingress.enabled=true
+          refused 'config.storage.type' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" --set config.storage.type=nfs
+          # And the fine set really renders, so that a refusal above is not a refusal of everything.
+          helm template w "$CHART" "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}" > /dev/null
