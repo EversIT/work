@@ -8,3 +8,5 @@
 /apps/backend/openapi.json
 # written by Next on every build and dev start, in its own style
 next-env.d.ts
+# Helm templates are Go templates, not YAML: Prettier cannot read them
+/packages/deploy/helm/work/templates

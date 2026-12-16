@@ -1,0 +1,220 @@
+# Values of the work chart. Everything here is a default for an instance that runs two replicas of each part.
+# Nothing in this file is a secret: passwords and keys come from a Secret (see `secrets`), never from here.
+# How to run it: https://eversit.github.io/work/kubernetes (docs/src/kubernetes.md in the repository).
+
+nameOverride: ''
+fullnameOverride: ''
+
+# --- Images ---------------------------------------------------------------------------------------------------
+image:
+  # The release to run. Required: pin it (`1.0.0`, not `latest`), so an upgrade is a decision.
+  # Backend and frontend always run the same version.
+  tag: ''
+  pullPolicy: IfNotPresent
+  backend:
+    repository: docker.io/eversit/work-backend
+    # Optional: `sha256:...` to run exactly one build. Wins over the tag.
+    digest: ''
+  frontend:
+    repository: docker.io/eversit/work-frontend
+    digest: ''
+imagePullSecrets: []
+
+# --- Where people open work ------------------------------------------------------------------------------------
+# Required. WORK_FRONTEND_URL: the address in the browser, without a path. Sign-in by SSO, links in mails and
+# the cookies' rules depend on it. Register `<externalUrl>/api/v1/auth/sso/<provider>/callback` at an SSO provider.
+externalUrl: ''
+
+ingress:
+  enabled: false
+  className: ''
+  # Only the frontend is reachable from outside: it passes /api/v1 on to the backend.
+  host: ''
+  annotations: {}
+  #  nginx.ingress.kubernetes.io/proxy-body-size: 25m          # at least config.maxUploadBytes
+  #  nginx.ingress.kubernetes.io/proxy-read-timeout: '3600'    # live updates are long-running requests
+  #  nginx.ingress.kubernetes.io/proxy-buffering: 'off'        # and must not be held back
+  tls:
+    enabled: true
+    # A Secret with the certificate (kubernetes.io/tls). Leave empty to let cert-manager fill the Secret named
+    # `<fullname>-tls` through an annotation (cert-manager.io/cluster-issuer: ...).
+    secretName: ''
+
+# --- Secrets ---------------------------------------------------------------------------------------------------
+# Passwords and keys are read from one Secret. Either let the chart make it from `values` (give them with
+# --set-file or a values file that is not in git), or make it yourself, with a tool that keeps secrets, and name it
+# in `existingSecret`. For a Secret you made, the keys are the ones in `keys`.
+secrets:
+  existingSecret: ''
+  keys:
+    jwtSecret: jwt-secret
+    databaseUrl: database-url
+    postgresPassword: postgres-password
+    encryptionKey: encryption-key
+    backupKey: backup-key
+    smtpPassword: smtp-password
+    s3SecretAccessKey: s3-secret-access-key
+    azureAccessKey: azure-access-key
+  # Only used when `existingSecret` is empty. Empty values are left out of the Secret.
+  values:
+    jwtSecret: '' # required. openssl rand -base64 48
+    databaseUrl: '' # required unless postgresql.enabled. postgres://user:password@host:5432/work?sslmode=require
+    postgresPassword: '' # only with postgresql.enabled
+    encryptionKey: '' # optional: two-factor authentication, secrets of apps and integrations. Never lose it.
+    backupKey: '' # optional: encrypts backups. Without it they cannot be read again if you lose it.
+    smtpPassword: ''
+    s3SecretAccessKey: ''
+    azureAccessKey: ''
+
+# --- Configuration of work -------------------------------------------------------------------------------------
+# The documented settings (docs/src/CONFIGURATION.md). Anything else: `backend.extraEnv`.
+config:
+  registrationEnabled: true
+  workspaceCreation: admins # admins or everyone
+  requireEmailVerification: '' # empty: on whenever mail is configured
+  # How many proxies are between a browser and the backend. With an ingress controller in front of the frontend
+  # it is 2 (the ingress, the frontend). The lock-out and rate limits are per client address and depend on it.
+  trustedProxyHops: 2
+  authRateLimit: 10
+  # `postgres` shares the counters between the replicas. Required with more than one backend replica.
+  rateLimitBackend: postgres
+  maxUploadBytes: '' # empty: 5 MiB
+  updateCheck: true # asks GitHub twice a day for a newer release; carries nothing about the instance
+  webauthnRpId: '' # the domain passkeys are bound to, if it is not the one in externalUrl
+  smtp:
+    host: '' # empty: no mail
+    port: 587
+    user: ''
+    from: ''
+    tls: starttls # starttls, tls or none
+  storage:
+    # `local` keeps files in a volume (see persistence). With several replicas that must be ReadWriteMany: use
+    # `s3` or `azure` instead.
+    type: local
+    s3:
+      bucket: ''
+      region: ''
+      endpoint: '' # for an S3-compatible service
+      accessKeyId: '' # empty: the identity of the pod (IRSA, pod identity)
+    azure:
+      account: ''
+      container: '' # empty access key: the identity of the pod (workload identity)
+
+# --- Backend ---------------------------------------------------------------------------------------------------
+backend:
+  replicaCount: 2
+  service:
+    port: 3001
+  resources:
+    requests: { cpu: 200m, memory: 256Mi }
+    limits: { memory: 1Gi }
+  # Extra environment variables: SSO, service desks, AI, anything in docs/src/CONFIGURATION.md. Secrets by
+  # valueFrom: secretKeyRef, never as a value.
+  extraEnv: []
+  #  - name: WORK_SSO_GOOGLE_CLIENT_ID
+  #    value: '...'
+  #  - name: WORK_SSO_GOOGLE_CLIENT_SECRET
+  #    valueFrom: { secretKeyRef: { name: my-sso, key: google-secret } }
+  extraEnvFrom: []
+  # The first start of a new version runs the database migrations: the pod is given time.
+  startupProbe: { periodSeconds: 5, failureThreshold: 120 }
+  readinessProbe:
+    {
+      path: /api/v1/ready,
+      periodSeconds: 5,
+      timeoutSeconds: 3,
+      failureThreshold: 2,
+    }
+  livenessProbe:
+    {
+      path: /api/v1/health,
+      periodSeconds: 10,
+      timeoutSeconds: 3,
+      failureThreshold: 3,
+    }
+  # How long a stopped pod gets to finish what it is doing; it stops taking requests at once.
+  terminationGracePeriodSeconds: 45
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
+# --- Frontend --------------------------------------------------------------------------------------------------
+frontend:
+  replicaCount: 2
+  service:
+    port: 3000
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits: { memory: 512Mi }
+  extraEnv: []
+  terminationGracePeriodSeconds: 30
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+
+# Several replicas are placed on different nodes and zones where the cluster has them.
+spreadPods: true
+
+podDisruptionBudget:
+  # A node that is drained never takes the last replica of a part with it.
+  enabled: true
+  maxUnavailable: 1
+
+# --- Files and backups -----------------------------------------------------------------------------------------
+persistence:
+  uploads:
+    # Used when config.storage.type is local. Without a volume files are lost with the pod.
+    enabled: true
+    size: 20Gi
+    storageClass: ''
+    accessModes: [ReadWriteOnce] # ReadWriteMany with more than one backend replica
+    existingClaim: ''
+  backups:
+    # Where a backup to this server's disk goes. Better: a backup target at S3 or Azure (Administration -> Backups).
+    enabled: false
+    size: 20Gi
+    storageClass: ''
+    accessModes: [ReadWriteOnce]
+    existingClaim: ''
+
+# --- Network policy --------------------------------------------------------------------------------------------
+networkPolicy:
+  # The backend accepts calls only from the frontend, the database only from the backend. Needs a CNI that
+  # enforces NetworkPolicy. What leaves the pods is not restricted: apps, mail, SSO and webhooks need the internet.
+  enabled: false
+  # Where the ingress controller runs, so that it may reach the frontend.
+  ingressNamespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: ingress-nginx
+
+# --- A database to try it out ----------------------------------------------------------------------------------
+# A single PostgreSQL pod with one volume. It is NOT highly available and not for production: use a managed
+# database or an operator (CloudNativePG, Zalando, Crunchy) and give its address in secrets.values.databaseUrl.
+postgresql:
+  enabled: false
+  image: docker.io/library/postgres:17-bookworm
+  database: work
+  user: work
+  size: 8Gi
+  storageClass: ''
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+
+serviceAccount:
+  annotations: {} # for example eks.amazonaws.com/role-arn, to reach S3 without keys
+
+securityContext:
+  backendUser: 10001
+  frontendUser: 1000
