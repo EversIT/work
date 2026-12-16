@@ -120,6 +120,6 @@ jobs:
           refused 'ReadWriteMany' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}"
           refused 'bucket is required' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" --set config.storage.type=s3
           refused 'ingress.host is required' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}" --set ingress.enabled=true
-          refused 'config.storage.type' "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" --set config.storage.type=nfs
+          refused "must be one of 'local', 's3', 'azure'" "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" --set config.storage.type=nfs
           # And the fine set really renders, so that a refusal above is not a refusal of everything.
           helm template w "$CHART" "${tag[@]}" "${url[@]}" "${jwt[@]}" "${db[@]}" "${s3[@]}" > /dev/null
