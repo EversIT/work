@@ -183,6 +183,8 @@ pub struct AppSettingsOut {
     pub connected: bool,
     /// The app declares an `installed` call, so it can be connected.
     pub can_connect: bool,
+    /// Tokens work gets for the app and renews itself, and where each stands.
+    pub credentials: Vec<super::extension_credentials::CredentialOut>,
 }
 
 #[utoipa::path(get, operation_id = "getAppSettings", path = "/admin/extensions/apps/{id}/settings", tag = "extensions",
@@ -228,7 +230,15 @@ async fn get_settings(
             }
         })
         .collect();
+    let have = |k: &str| {
+        values
+            .get(k)
+            .and_then(Value::as_str)
+            .is_some_and(|v| !v.is_empty())
+    };
+    let credentials = super::extension_credentials::statuses(&s, id, &app.manifest, &have).await?;
     Ok(Json(AppSettingsOut {
+        credentials,
         fields,
         allow_private: app.row.allow_private,
         connected: app.row.connected,
@@ -399,6 +409,28 @@ async fn put_settings(
         .collect::<BTreeMap<_, _>>()))
     .execute(&s.db)
     .await?;
+    // A token was obtained with the client's settings: after a change of any of them it is forgotten, and
+    // the next use (or a check) starts from what is set now.
+    let stale: Vec<String> = app
+        .manifest
+        .credentials
+        .iter()
+        .flatten()
+        .filter(|c| {
+            [
+                Some(&c.client_id),
+                c.client_secret.as_ref(),
+                c.refresh_token.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .any(|k| b.values.contains_key(k))
+        })
+        .map(|c| c.key.clone())
+        .collect();
+    if !stale.is_empty() {
+        crate::services::extensions::credentials::forget(&s, id, &stale).await?;
+    }
     // The keys and the choice are written down, never the values.
     audit(
         &s,

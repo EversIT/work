@@ -15,6 +15,7 @@ import { body, errorKind, serverMessage } from '../../../lib/api';
 import { pickText } from '../../../lib/extensions';
 import { FormDialog } from '../../ui/form-dialog';
 import { TextInput } from '../../ui/inputs';
+import { CredentialsPanel } from './credentials-panel';
 
 /**
  * The settings of an app: for one with its own server where it is, its secrets (never shown again), and
@@ -158,6 +159,13 @@ export function AppSettings({
             </Switch.Content>
           </Switch>
         )}
+        <CredentialsPanel
+          app={app}
+          credentials={settings.credentials}
+          save={save}
+          run={run}
+          refresh={refresh}
+        />
         {(server || settings.can_connect) && (
           <div className="flex flex-wrap items-center gap-3 border-t border-separator pt-3">
             <Chip

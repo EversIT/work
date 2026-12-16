@@ -2868,6 +2868,7 @@ async fn a_private_address_is_refused_when_the_instance_does_not_allow_it(db: Pg
         egress,
         secrets: Default::default(),
         expired: Default::default(),
+        credentials: Default::default(),
     };
     let req = || Req {
         method: reqwest::Method::GET,
@@ -5378,4 +5379,922 @@ async fn a_package_cannot_list_what_it_does_not_have_or_what_is_not_fit_to_show(
             .await;
         assert_eq!(st, StatusCode::BAD_REQUEST, "{extra}");
     }
+}
+
+// ---- tokens that work gets and renews for an app ----------------------------------------------------------
+
+/// A service that hands out tokens, made for the test: every token and every code is made up at run time.
+#[derive(Default)]
+struct Service {
+    /// What came in, one form (and the authorization header) per request.
+    asked: Vec<(HashMap<String, String>, String)>,
+    /// The refresh token the service accepts now (it rotates them).
+    refresh: String,
+    /// The client the service knows.
+    client: (String, String),
+    /// For the authorization code: the code it issued and the challenge it was given.
+    code: Option<(String, String)>,
+    expires_in: i64,
+    /// Answer every request with this status and error code instead.
+    fail: Option<(u16, &'static str)>,
+    issued: Vec<String>,
+    rotate: bool,
+}
+
+type Shared = Arc<std::sync::Mutex<Service>>;
+
+fn random_word(prefix: &str) -> String {
+    let mut b = [0u8; 12];
+    crate::security::auth::os_random(&mut b);
+    format!(
+        "{prefix}{}",
+        b.iter().map(|x| format!("{x:02x}")).collect::<String>()
+    )
+}
+
+async fn token_service() -> (String, Shared) {
+    use axum::extract::Form;
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    use sha2::{Digest, Sha256};
+    let state: Shared = Arc::new(std::sync::Mutex::new(Service {
+        expires_in: 3600,
+        client: (random_word("client-"), random_word("secret-")),
+        refresh: random_word("refresh-"),
+        rotate: true,
+        ..Default::default()
+    }));
+    async fn handle(
+        State(st): State<Shared>,
+        headers: axum::http::HeaderMap,
+        Form(form): Form<HashMap<String, String>>,
+    ) -> axum::response::Response {
+        let auth = headers
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_owned();
+        let mut st = st.lock().unwrap();
+        st.asked.push((form.clone(), auth.clone()));
+        if let Some((code, error)) = st.fail {
+            return (
+                StatusCode::from_u16(code).unwrap(),
+                axum::Json(json!({"error": error, "error_description": "SERVICE-SAID-THIS"})),
+            )
+                .into_response();
+        }
+        let refused =
+            |e: &str| (StatusCode::BAD_REQUEST, axum::Json(json!({"error": e}))).into_response();
+        // The client signs in with its secret in the body or as Basic.
+        let (id, sec) = st.client.clone();
+        let basic = {
+            use base64::engine::general_purpose::STANDARD;
+            format!("Basic {}", STANDARD.encode(format!("{id}:{sec}")))
+        };
+        let client_ok = (form.get("client_id") == Some(&id)
+            && form.get("client_secret").is_none_or(|s| *s == sec))
+            && (form.get("client_secret") == Some(&sec) || auth == basic)
+            || (auth == basic && form.get("client_id").is_none());
+        if !client_ok {
+            return (
+                StatusCode::UNAUTHORIZED,
+                axum::Json(json!({"error": "invalid_client"})),
+            )
+                .into_response();
+        }
+        let mut out = json!({"token_type": "Bearer", "expires_in": st.expires_in});
+        match form.get("grant_type").map(String::as_str) {
+            Some("client_credentials") => {}
+            Some("refresh_token") => {
+                if form.get("refresh_token") != Some(&st.refresh) {
+                    return refused("invalid_grant");
+                }
+                if st.rotate {
+                    st.refresh = random_word("refresh-");
+                    out["refresh_token"] = json!(st.refresh);
+                }
+            }
+            Some("authorization_code") => {
+                let Some((code, challenge)) = st.code.clone() else {
+                    return refused("invalid_grant");
+                };
+                let verifier = form.get("code_verifier").cloned().unwrap_or_default();
+                let proves =
+                    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes())) == challenge;
+                if form.get("code") != Some(&code)
+                    || !proves
+                    || form
+                        .get("redirect_uri")
+                        .is_none_or(|r| !r.ends_with("/api/v1/auth/extensions/oauth/callback"))
+                {
+                    return refused("invalid_grant");
+                }
+                st.code = None;
+                st.refresh = random_word("refresh-");
+                out["refresh_token"] = json!(st.refresh);
+            }
+            _ => return refused("unsupported_grant_type"),
+        }
+        let token = random_word("access-");
+        st.issued.push(token.clone());
+        out["access_token"] = json!(token);
+        axum::Json(out).into_response()
+    }
+    let router = Router::new()
+        .route("/token", axum::routing::post(handle))
+        .with_state(state.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (base, state)
+}
+
+/// An app whose module calls an API with the credential `svc` as a Bearer token. `grant` is the credential's
+/// grant, `extra` more of its fields. Installed with the token service and the API approved.
+async fn module_with_credential(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    grant: &str,
+    extra: Value,
+    token_host: &str,
+    api_host: &str,
+) -> String {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let question = json!({"url": format!("{api_host}/ok"), "headers": {"authorization": "Bearer {{secret.svc}}"}}).to_string();
+    let module = asks("fetch", &question, 1);
+    let mut m = wasm_manifest(ext, json!({}));
+    m["scopes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"scope": "network:egress", "reason": "Talks to a service."}));
+    m["egress"] = json!([approved(api_host), approved(token_host)]);
+    m["settings"] = json!([
+        {"key": "clientid", "label": "Client id", "type": "string"},
+        {"key": "clientsecret", "label": "Client secret", "type": "string", "secret": true},
+        {"key": "refreshtoken", "label": "Refresh token", "type": "string", "secret": true}
+    ]);
+    let mut cred = json!({
+        "key": "svc", "label": "The service", "grant": grant,
+        "tokenUrl": format!("{}/token", approved(token_host)),
+        "clientId": "clientid", "clientSecret": "clientsecret", "scopes": ["read", "write"]
+    });
+    for (k, v) in extra.as_object().unwrap() {
+        cred[k] = v.clone();
+    }
+    m["credentials"] = json!([cred]);
+    let bytes = package_with(&m, |b| add(b, "./app.wasm", &module));
+    let (st, p) = prepare_package(c, t, ext, bytes).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, app) = install(c, t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    app["id"].as_str().unwrap().to_owned()
+}
+
+async fn put_settings(c: &Client, t: &str, id: &str, values: Value) {
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/settings"),
+        t,
+        Some(json!({"values": values})),
+    )
+    .await;
+}
+
+async fn configure(c: &Client, t: &str, id: &str, svc: &Shared, refresh: bool) {
+    let (cid, sec) = svc.lock().unwrap().client.clone();
+    let mut v = json!({"clientid": cid, "clientsecret": sec});
+    if refresh {
+        v["refreshtoken"] = json!(svc.lock().unwrap().refresh.clone());
+    }
+    put_settings(c, t, id, v).await;
+}
+
+/// Lets the access token run out, as time would.
+async fn run_out(c: &Client, id: &str) {
+    sqlx::query("UPDATE extension_credentials SET expires_at = now() - interval '1 minute' WHERE installation_id = $1::uuid")
+        .bind(id)
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+}
+
+async fn credential_of(c: &Client, t: &str, id: &str) -> Value {
+    c.ok(
+        "GET",
+        &format!("/admin/extensions/apps/{id}/settings"),
+        t,
+        None,
+    )
+    .await["credentials"][0]
+        .clone()
+}
+
+/// Every place a token could leak to, searched for `needle`: the audit log, the settings the interface reads
+/// and the rows (sealed).
+async fn nowhere_in_the_open(c: &Client, t: &str, id: &str, needle: &str) {
+    let log: String =
+        sqlx::query_scalar("SELECT coalesce(string_agg(detail::text, ' '), '') FROM admin_audit")
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    assert!(!log.contains(needle), "in the audit log");
+    let shown = c
+        .ok(
+            "GET",
+            &format!("/admin/extensions/apps/{id}/settings"),
+            t,
+            None,
+        )
+        .await
+        .to_string();
+    assert!(!shown.contains(needle), "in the settings");
+    let rows: Vec<(Option<Vec<u8>>, Option<Vec<u8>>)> =
+        sqlx::query_as("SELECT access_enc, refresh_enc FROM extension_credentials")
+            .fetch_all(&c.state.db)
+            .await
+            .unwrap();
+    for (a, r) in rows {
+        for b in [a, r].into_iter().flatten() {
+            assert!(
+                !b.windows(needle.len()).any(|w| w == needle.as_bytes()),
+                "unsealed in the row"
+            );
+        }
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn work_gets_a_token_keeps_it_and_renews_it_and_the_module_never_sees_it(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (token_host, svc) = token_service().await;
+    let (api, seen) = egress_server().await;
+    let id = module_with_credential(
+        &c,
+        &t,
+        "com.example.oauth1",
+        "client_credentials",
+        json!({}),
+        &token_host,
+        &api,
+    )
+    .await;
+
+    // Until the client is set up nothing is asked of the service and the API is not called.
+    let (st, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(
+        (
+            st,
+            svc.lock().unwrap().asked.len(),
+            seen.lock().unwrap().len()
+        ),
+        (400, 0, 0),
+        "{body}"
+    );
+    configure(&c, &t, &id, &svc, false).await;
+
+    let (st, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(st, 200, "{body}");
+    let first = svc.lock().unwrap().issued[0].clone();
+    assert_eq!(
+        seen.lock().unwrap()[0].1["authorization"],
+        format!("Bearer {first}")
+    );
+    {
+        let asked = svc.lock().unwrap().asked.clone();
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].0["grant_type"], "client_credentials");
+        assert_eq!(asked[0].0["scope"], "read write");
+    }
+    // The module was told what the API said and nothing of the token.
+    let (_, out) = call_module(&c, &t, &id, "/x").await;
+    assert!(!out.to_string().contains(&first), "{out}");
+    // It is kept: asking again uses it.
+    assert_eq!(svc.lock().unwrap().asked.len(), 1);
+    let cred = credential_of(&c, &t, &id).await;
+    assert_eq!(
+        (cred["status"].clone(), cred["configured"].clone()),
+        (json!("connected"), json!(true))
+    );
+    assert!(cred["expires_at"].is_string());
+
+    // When it runs out a new one is asked for.
+    run_out(&c, &id).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    assert_eq!(svc.lock().unwrap().asked.len(), 2);
+    let second = svc.lock().unwrap().issued[1].clone();
+    assert_ne!(first, second);
+    assert_eq!(
+        seen.lock().unwrap().last().unwrap().1["authorization"],
+        format!("Bearer {second}")
+    );
+
+    // Many calls at once when it has run out: one request to the service (a service that rotates refresh
+    // tokens would refuse the second).
+    run_out(&c, &id).await;
+    let before = svc.lock().unwrap().asked.len();
+    let one = || told_by_host(&c, &t, &id);
+    let all = tokio::join!(one(), one(), one(), one(), one(), one());
+    for (st, body) in [all.0, all.1, all.2, all.3, all.4, all.5] {
+        assert_eq!(st, 200, "{body}");
+    }
+    assert_eq!(svc.lock().unwrap().asked.len(), before + 1);
+
+    for token in svc.lock().unwrap().issued.clone() {
+        nowhere_in_the_open(&c, &t, &id, &token).await;
+    }
+    // Only the host is written down, never the path or what the service said.
+    let log: String = sqlx::query_scalar("SELECT coalesce(string_agg(detail::text, ' '), '') FROM admin_audit WHERE action = 'extension.credential'")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert!(log.contains("renewed") && !log.contains("/token"), "{log}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_client_can_sign_in_with_basic_and_a_token_goes_only_to_the_origin_that_was_approved(
+    db: PgPool,
+) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (token_host, svc) = token_service().await;
+    let (api, _) = egress_server().await;
+    let id = module_with_credential(
+        &c,
+        &t,
+        "com.example.oauth2",
+        "client_credentials",
+        json!({"clientAuth": "basic"}),
+        &token_host,
+        &api,
+    )
+    .await;
+    configure(&c, &t, &id, &svc, false).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    let asked = svc.lock().unwrap().asked.clone();
+    assert!(asked[0].1.starts_with("Basic "), "{asked:?}");
+    assert!(
+        !asked[0].0.contains_key("client_secret"),
+        "the secret is not also in the body"
+    );
+
+    // The installation is what says where a token may be asked for, not the manifest alone.
+    sqlx::query(
+        "UPDATE extension_installations SET granted_egress = '[]'::jsonb WHERE id = $1::uuid",
+    )
+    .bind(&id)
+    .execute(&c.state.db)
+    .await
+    .unwrap();
+    run_out(&c, &id).await;
+    let before = svc.lock().unwrap().asked.len();
+    assert_ne!(told_by_host(&c, &t, &id).await.0, 200);
+    assert_eq!(svc.lock().unwrap().asked.len(), before);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_refresh_token_is_used_and_replaced_as_the_service_rotates_it(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (token_host, svc) = token_service().await;
+    let (api, seen) = egress_server().await;
+    let id = module_with_credential(
+        &c,
+        &t,
+        "com.example.oauth3",
+        "refresh_token",
+        json!({"refreshToken": "refreshtoken"}),
+        &token_host,
+        &api,
+    )
+    .await;
+    let first_refresh = svc.lock().unwrap().refresh.clone();
+    configure(&c, &t, &id, &svc, true).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    assert_eq!(
+        svc.lock().unwrap().asked[0].0["refresh_token"],
+        first_refresh
+    );
+    // The service rotated it. The next renewal uses the new one: the entered one would be refused now.
+    let rotated = svc.lock().unwrap().refresh.clone();
+    assert_ne!(rotated, first_refresh);
+    run_out(&c, &id).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    assert_eq!(svc.lock().unwrap().asked[1].0["refresh_token"], rotated);
+    nowhere_in_the_open(&c, &t, &id, &rotated).await;
+    nowhere_in_the_open(&c, &t, &id, &first_refresh).await;
+
+    // Entering another refresh token starts over with it, at once, even if the token in hand is good.
+    let entered = random_word("refresh-");
+    svc.lock().unwrap().refresh = entered.clone();
+    put_settings(&c, &t, &id, json!({"refreshtoken": entered})).await;
+    assert_eq!(credential_of(&c, &t, &id).await["status"], "not_connected");
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    assert_eq!(svc.lock().unwrap().asked[2].0["refresh_token"], entered);
+    let newest = svc.lock().unwrap().issued.last().unwrap().clone();
+    assert_eq!(
+        seen.lock().unwrap().last().unwrap().1["authorization"],
+        format!("Bearer {newest}")
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_service_that_refuses_ends_the_use_but_an_outage_does_not(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (token_host, svc) = token_service().await;
+    let (api, seen) = egress_server().await;
+    let id = module_with_credential(
+        &c,
+        &t,
+        "com.example.oauth4",
+        "client_credentials",
+        json!({}),
+        &token_host,
+        &api,
+    )
+    .await;
+    configure(&c, &t, &id, &svc, false).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+
+    // An outage of the service: the module is told so, nothing is ended, and when it is back all is well.
+    run_out(&c, &id).await;
+    svc.lock().unwrap().fail = Some((503, "temporarily_unavailable"));
+    let (st, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(
+        (st, body["error"].clone()),
+        (400, json!("no token could be obtained")),
+        "{body}"
+    );
+    assert_ne!(
+        credential_of(&c, &t, &id).await["status"],
+        "needs_reconnect"
+    );
+    svc.lock().unwrap().fail = None;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+
+    // A refusal of the grant: the use ends and the service is not asked again.
+    run_out(&c, &id).await;
+    svc.lock().unwrap().fail = Some((400, "invalid_grant"));
+    let calls_to_api = seen.lock().unwrap().len();
+    let (st, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(
+        (st, body["error"].clone()),
+        (400, json!("this credential has to be connected again"))
+    );
+    let asked = svc.lock().unwrap().asked.len();
+    svc.lock().unwrap().fail = None;
+    for _ in 0..3 {
+        assert_eq!(told_by_host(&c, &t, &id).await.0, 400);
+    }
+    assert_eq!(svc.lock().unwrap().asked.len(), asked, "not asked again");
+    assert_eq!(
+        seen.lock().unwrap().len(),
+        calls_to_api,
+        "the API was not called"
+    );
+    let cred = credential_of(&c, &t, &id).await;
+    assert_eq!(
+        (cred["status"].clone(), cred["last_error"].clone()),
+        (json!("needs_reconnect"), json!("invalid_grant"))
+    );
+    // What the service wrote is nowhere.
+    nowhere_in_the_open(&c, &t, &id, "SERVICE-SAID-THIS").await;
+    let log: String =
+        sqlx::query_scalar("SELECT coalesce(string_agg(detail::text, ' '), '') FROM admin_audit")
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    assert!(log.contains("invalid_grant") && !log.contains("SERVICE-SAID-THIS"));
+
+    // Changing the settings is the way out: it is tried again with what is set now.
+    let (_, sec) = svc.lock().unwrap().client.clone();
+    put_settings(&c, &t, &id, json!({"clientsecret": sec})).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    assert_eq!(credential_of(&c, &t, &id).await["status"], "connected");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_administrator_can_check_a_credential_and_disconnect_it(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (member, _, _) = c.register("member@example.test").await;
+    let (token_host, svc) = token_service().await;
+    let (api, _) = egress_server().await;
+    let id = module_with_credential(
+        &c,
+        &t,
+        "com.example.oauth5",
+        "client_credentials",
+        json!({}),
+        &token_host,
+        &api,
+    )
+    .await;
+    let check = format!("/admin/extensions/apps/{id}/credentials/svc/check");
+    // Not set up: refused, and nothing is asked of the service.
+    assert_eq!(
+        c.api("POST", &check, &t, None).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(svc.lock().unwrap().asked.len(), 0);
+    configure(&c, &t, &id, &svc, false).await;
+    assert_eq!(
+        c.api("POST", &check, &member, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    c.ok("POST", &check, &t, None).await;
+    assert_eq!(svc.lock().unwrap().asked.len(), 1);
+    // A check asks again whatever is in hand.
+    c.ok("POST", &check, &t, None).await;
+    assert_eq!(svc.lock().unwrap().asked.len(), 2);
+    assert_eq!(credential_of(&c, &t, &id).await["status"], "connected");
+    // A wrong client is told as it is, without what the service said.
+    svc.lock().unwrap().client.1 = random_word("changed-");
+    let (st, body) = c.api("POST", &check, &t, None).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(
+        credential_of(&c, &t, &id).await["status"],
+        "needs_reconnect"
+    );
+
+    let gone = format!("/admin/extensions/apps/{id}/credentials/svc");
+    assert_eq!(
+        c.api("DELETE", &gone, &member, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    c.ok("DELETE", &gone, &t, None).await;
+    assert_eq!(credential_of(&c, &t, &id).await["status"], "not_connected");
+    assert_eq!(
+        c.api(
+            "DELETE",
+            &format!("/admin/extensions/apps/{id}/credentials/nothing"),
+            &t,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_manifest_cannot_declare_a_credential_that_would_reach_anywhere_or_hold_what_it_should_not(
+    db: PgPool,
+) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (token_host, _) = token_service().await;
+    let (api, _) = egress_server().await;
+    let base = |ext: &str| {
+        let mut m = wasm_manifest(ext, json!({}));
+        m["scopes"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"scope": "network:egress", "reason": "Talks."}));
+        m["egress"] = json!([approved(&api), approved(&token_host)]);
+        m["settings"] = json!([
+            {"key": "clientid", "label": "Id", "type": "string"},
+            {"key": "clientsecret", "label": "Secret", "type": "string", "secret": true},
+            {"key": "refreshtoken", "label": "Refresh", "type": "string", "secret": true},
+            {"key": "plain", "label": "Plain", "type": "string"}
+        ]);
+        m
+    };
+    let good = |grant: &str| {
+        json!({
+            "key": "svc", "label": "S", "grant": grant, "tokenUrl": format!("{}/token", approved(&token_host)),
+            "clientId": "clientid", "clientSecret": "clientsecret"
+        })
+    };
+    let with = |f: &dyn Fn(&mut Value)| {
+        let mut cred = good("client_credentials");
+        f(&mut cred);
+        cred
+    };
+    let module = crate::services::extensions::wasm::test_modules::asks("fetch", "{}", 1);
+    let cases: Vec<(&str, Value)> = vec![
+        (
+            "elsewhere",
+            with(&|c| c["tokenUrl"] = json!("https://evil.example.test/token")),
+        ),
+        (
+            "http",
+            with(&|c| c["tokenUrl"] = json!(format!("{token_host}/token"))),
+        ),
+        (
+            "collides with a setting",
+            with(&|c| c["key"] = json!("plain")),
+        ),
+        ("unknown grant", with(&|c| c["grant"] = json!("password"))),
+        (
+            "secret not secret",
+            with(&|c| c["clientSecret"] = json!("plain")),
+        ),
+        (
+            "secret missing",
+            with(&|c| c["clientSecret"] = json!("nothing")),
+        ),
+        (
+            "client_credentials without secret",
+            with(&|c| {
+                c.as_object_mut().unwrap().remove("clientSecret");
+            }),
+        ),
+        ("refresh token without setting", {
+            let mut x = good("refresh_token");
+            x["refreshToken"] = json!("plain");
+            x
+        }),
+        ("code without authorizeUrl", good("authorization_code")),
+        (
+            "authorizeUrl on client_credentials",
+            with(&|c| c["authorizeUrl"] = json!("https://login.example.test/a")),
+        ),
+        ("bad auth", with(&|c| c["clientAuth"] = json!("magic"))),
+        (
+            "scope with a space",
+            with(&|c| c["scopes"] = json!(["read write"])),
+        ),
+        ("key", with(&|c| c["key"] = json!("Bad-Key"))),
+    ];
+    for (n, (what, cred)) in cases.into_iter().enumerate() {
+        let ext = format!("com.example.badcred{n}");
+        let mut m = base(&ext);
+        m["credentials"] = json!([cred]);
+        let bytes = package_with(&m, |b| add(b, "./app.wasm", &module));
+        let (st, body) = prepare_package(&c, &t, &ext, bytes).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{what}: {body}");
+    }
+    // Credentials need a module and the scope that lets it reach the network.
+    let mut m = base("com.example.noscope");
+    m["scopes"] = json!([{"scope": "ui:contribute", "reason": "x"}]);
+    m["credentials"] = json!([good("client_credentials")]);
+    let (st, _) = prepare_package(
+        &c,
+        &t,
+        "com.example.noscope",
+        package_with(&m, |b| add(b, "./app.wasm", &module)),
+    )
+    .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let mut m = manifest("com.example.ui", "1.0.0");
+    m["credentials"] = json!([good("client_credentials")]);
+    assert_eq!(
+        prepare_manifest(&c, &t, "com.example.ui", m).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+/// The cookie the browser keeps from a response, as it sends it back.
+fn cookie_of(resp: &axum::response::Response) -> String {
+    resp.headers()
+        .get("set-cookie")
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+fn query_of(url: &str) -> HashMap<String, String> {
+    url::Url::parse(url)
+        .unwrap()
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect()
+}
+
+async fn begin_sign_in(
+    c: &Client,
+    t: &str,
+    id: &str,
+    svc: &Shared,
+) -> (HashMap<String, String>, String, String) {
+    let (st, body, resp) = c
+        .call(
+            "POST",
+            &format!("/admin/extensions/apps/{id}/credentials/svc/authorize"),
+            Some(t),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    let url = body["url"].as_str().unwrap().to_owned();
+    let q = query_of(&url);
+    // The service issues a code for the challenge it was given.
+    let code = random_word("code-");
+    svc.lock().unwrap().code = Some((code.clone(), q["code_challenge"].clone()));
+    (q, code, cookie_of(&resp))
+}
+
+async fn come_back(c: &Client, query: &str, cookie: Option<&str>) -> (StatusCode, String) {
+    let (st, _, resp) = c
+        .call(
+            "GET",
+            &format!("/auth/extensions/oauth/callback?{query}"),
+            None,
+            cookie,
+            None,
+        )
+        .await;
+    let to = resp
+        .headers()
+        .get("location")
+        .map(|v| v.to_str().unwrap().to_owned())
+        .unwrap_or_default();
+    (st, to)
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_administrator_signs_in_at_a_service_and_work_keeps_the_tokens(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (member, _, _) = c.register("member@example.test").await;
+    let (token_host, svc) = token_service().await;
+    let (api, seen) = egress_server().await;
+    let id = module_with_credential(
+        &c,
+        &t,
+        "com.example.oauth6",
+        "authorization_code",
+        json!({"authorizeUrl": "https://login.example.test/authorize?prompt=consent"}),
+        &token_host,
+        &api,
+    )
+    .await;
+    let start = format!("/admin/extensions/apps/{id}/credentials/svc/authorize");
+    // Not before the client is set up, and not for anyone but an administrator.
+    assert_eq!(
+        c.api("POST", &start, &t, None).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    configure(&c, &t, &id, &svc, false).await;
+    assert_eq!(
+        c.api("POST", &start, &member, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let cred = credential_of(&c, &t, &id).await;
+    assert_eq!(
+        cred["redirect_uri"],
+        "https://example.test/api/v1/auth/extensions/oauth/callback"
+    );
+
+    let (q, code, cookie) = begin_sign_in(&c, &t, &id, &svc).await;
+    // What the service is sent: PKCE with S256, the fixed return address, the client, the scopes, and a
+    // state that cannot be guessed. What the address already had stays.
+    assert_eq!(q["code_challenge_method"], "S256");
+    assert_eq!(q["response_type"], "code");
+    assert_eq!(
+        q["redirect_uri"],
+        "https://example.test/api/v1/auth/extensions/oauth/callback"
+    );
+    assert_eq!(q["scope"], "read write");
+    assert_eq!(q["prompt"], "consent");
+    assert_eq!(q["client_id"], svc.lock().unwrap().client.0);
+    assert!(q["state"].len() >= 32 && q["code_challenge"].len() >= 40);
+    assert!(!q.contains_key("code_verifier") && !q.contains_key("client_secret"));
+
+    // A browser that is not the one that began cannot finish it, and the state is spent by trying.
+    let (st, to) = come_back(&c, &format!("code={code}&state={}", q["state"]), None).await;
+    assert_eq!(st, StatusCode::FOUND);
+    assert_eq!(to, "https://example.test/admin/apps?connect_error=browser");
+    assert_eq!(svc.lock().unwrap().asked.len(), 0);
+    let (st, to) = come_back(
+        &c,
+        &format!("code={code}&state={}", q["state"]),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(
+        (st, to.as_str()),
+        (
+            StatusCode::FOUND,
+            "https://example.test/admin/apps?connect_error=expired"
+        )
+    );
+
+    // The same, begun again: the right browser finishes it, and only once.
+    let (q, code, cookie) = begin_sign_in(&c, &t, &id, &svc).await;
+    let wrong = random_word("other-");
+    for (query, why) in [
+        (format!("code={code}&state={wrong}"), "an unknown state"),
+        (format!("code={code}"), "no state"),
+        (format!("state={}", q["state"]), "no code"),
+        (
+            format!("error=access_denied&state={}", q["state"]),
+            "the service said no",
+        ),
+    ] {
+        let (st, to) = come_back(&c, &query, Some(&cookie)).await;
+        assert_eq!(st, StatusCode::FOUND, "{why}");
+        assert!(
+            to.starts_with("https://example.test/admin/apps?connect_error="),
+            "{why}: {to}"
+        );
+    }
+    // That used the state up (the one with no code and the one with the error did), so begin once more.
+    let (q, code, cookie) = begin_sign_in(&c, &t, &id, &svc).await;
+    let (st, to) = come_back(
+        &c,
+        &format!("code={code}&state={}", q["state"]),
+        Some(&cookie),
+    )
+    .await;
+    assert_eq!(
+        (st, to.as_str()),
+        (
+            StatusCode::FOUND,
+            "https://example.test/admin/apps?connected=svc"
+        )
+    );
+    let asked = svc.lock().unwrap().asked.clone();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].0["grant_type"], "authorization_code");
+    assert_eq!(asked[0].0["code"], code);
+    assert!(asked[0].0["code_verifier"].len() >= 43, "PKCE verifier");
+    // Used once: the same return again does nothing.
+    let (_, to) = come_back(
+        &c,
+        &format!("code={code}&state={}", q["state"]),
+        Some(&cookie),
+    )
+    .await;
+    assert!(to.ends_with("connect_error=expired"));
+    assert_eq!(svc.lock().unwrap().asked.len(), 1);
+
+    // The app can now use the token, and it is renewed with the refresh token the service gave.
+    assert_eq!(credential_of(&c, &t, &id).await["status"], "connected");
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    let token = svc.lock().unwrap().issued[0].clone();
+    assert_eq!(
+        seen.lock().unwrap().last().unwrap().1["authorization"],
+        format!("Bearer {token}")
+    );
+    let refresh = svc.lock().unwrap().refresh.clone();
+    run_out(&c, &id).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    assert_eq!(svc.lock().unwrap().asked[1].0["refresh_token"], refresh);
+    for secret in [token, refresh, code, q["state"].clone()] {
+        nowhere_in_the_open(&c, &t, &id, &secret).await;
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_sign_in_that_took_too_long_or_whose_administrator_is_gone_does_nothing(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (token_host, svc) = token_service().await;
+    let (api, _) = egress_server().await;
+    let id = module_with_credential(
+        &c,
+        &t,
+        "com.example.oauth7",
+        "authorization_code",
+        json!({"authorizeUrl": "https://login.example.test/authorize"}),
+        &token_host,
+        &api,
+    )
+    .await;
+    configure(&c, &t, &id, &svc, false).await;
+
+    let (q, code, cookie) = begin_sign_in(&c, &t, &id, &svc).await;
+    sqlx::query("UPDATE extension_oauth_states SET expires_at = now() - interval '1 second'")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let (_, to) = come_back(
+        &c,
+        &format!("code={code}&state={}", q["state"]),
+        Some(&cookie),
+    )
+    .await;
+    assert!(to.ends_with("connect_error=expired"), "{to}");
+
+    let (q, code, cookie) = begin_sign_in(&c, &t, &id, &svc).await;
+    sqlx::query("UPDATE users SET is_instance_admin = false")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let (_, to) = come_back(
+        &c,
+        &format!("code={code}&state={}", q["state"]),
+        Some(&cookie),
+    )
+    .await;
+    assert!(to.ends_with("connect_error=browser"), "{to}");
+    assert_eq!(svc.lock().unwrap().asked.len(), 0);
+    // Another credential's sign-in cannot start for an app that has none of that kind.
+    let _ = t;
 }

@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   getExtensionCatalogQueryKey,
   getListExtensionAppsQueryKey,
@@ -44,6 +44,24 @@ const STATUS_COLOR = {
 export function Apps() {
   const t = useTranslations('extensions');
   const apps = body(useListExtensionApps().data);
+  // Back from signing in at a service for an app: say how it went, and take it off the address.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const ok = q.get('connected');
+    const bad = q.get('connect_error');
+    if (!ok && !bad) return;
+    if (ok) toast.success(t('credentials.signedIn'));
+    else toast.danger(t('credentials.signInFailed'));
+    q.delete('connected');
+    q.delete('connect_error');
+    const rest = q.toString();
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + (rest ? `?${rest}` : ''),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (!apps) return null;
   if (apps.length === 0) {
     return (

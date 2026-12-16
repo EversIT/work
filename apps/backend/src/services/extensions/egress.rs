@@ -17,7 +17,10 @@ use reqwest::{Method, Url};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::outbound::{self, Outgoing, SendError};
+use super::{
+    credentials,
+    outbound::{self, Outgoing, SendError},
+};
 use crate::{security::ssrf, state::AppState};
 
 /// What a request may carry and what an answer may be.
@@ -50,6 +53,9 @@ pub struct Asker {
     pub secrets: BTreeMap<String, String>,
     /// Secrets whose time has run out.
     pub expired: std::collections::BTreeSet<String>,
+    /// The keys of the credentials the app declares: named like a secret, but work holds a token for them
+    /// that it renews (`credentials`).
+    pub credentials: std::collections::BTreeSet<String>,
 }
 
 pub struct Req {
@@ -176,6 +182,19 @@ pub fn parse(v: &Value) -> Result<Req, &'static str> {
     })
 }
 
+/// The names in the placeholders of `value` (those that are closed; `substitute` refuses the rest).
+fn placeholder_keys(value: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = value;
+    while let Some(i) = rest.find(PLACEHOLDER) {
+        let inner = &rest[i + PLACEHOLDER.len()..];
+        let Some(end) = inner.find("}}") else { break };
+        out.push(&inner[..end]);
+        rest = &inner[end + 2..];
+    }
+    out
+}
+
 /// What a module is told when a secret's time has run out.
 pub const EXPIRED: &str = "this secret has expired";
 
@@ -229,14 +248,6 @@ pub async fn fetch(s: &AppState, who: &Asker, req: Req, left: Duration) -> (u16,
             json!({"error": "this host is not on the approved list"}),
         );
     }
-    // Only now, for a host that is approved, do secrets go into the headers.
-    let mut req = req;
-    for (_, v) in req.headers.iter_mut() {
-        match substitute(v, &who.secrets, &who.expired) {
-            Ok(done) => *v = done,
-            Err(m) => return answer(400, json!({"error": m})),
-        }
-    }
     // Many people's calls must not turn work into an amplifier against an approved host.
     if !s
         .app_egress_limiter
@@ -244,6 +255,28 @@ pub async fn fetch(s: &AppState, who: &Asker, req: Req, left: Duration) -> (u16,
         .await
     {
         return answer(429, json!({"error": "too many requests for this app"}));
+    }
+    // Only now, for a host that is approved, do secrets go into the headers. A credential is asked for
+    // here, and so only for a request that is about to go out; its token is renewed first if it must be.
+    let mut req = req;
+    let mut secrets = who.secrets.clone();
+    for (_, v) in &req.headers {
+        for k in placeholder_keys(v) {
+            if who.credentials.contains(k) && !secrets.contains_key(k) {
+                match credentials::token(s, who.installation, k).await {
+                    Ok(t) => {
+                        secrets.insert(k.to_owned(), t);
+                    }
+                    Err(m) => return answer(400, json!({"error": m})),
+                }
+            }
+        }
+    }
+    for (_, v) in req.headers.iter_mut() {
+        match substitute(v, &secrets, &who.expired) {
+            Ok(done) => *v = done,
+            Err(m) => return answer(400, json!({"error": m})),
+        }
     }
     // Changes are written down, with the host but not the path or query (they may carry secrets).
     if !matches!(req.method, Method::GET) {
