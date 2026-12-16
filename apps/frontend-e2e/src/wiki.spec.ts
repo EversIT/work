@@ -204,7 +204,9 @@ test('pages get labels, images, attachments and comments with mentions', async (
     'diagram.png',
   );
 
-  await page.keyboard.press('Escape');
+  const files = page.getByRole('dialog', { name: 'Attachments' });
+  await files.getByRole('button', { name: 'Close' }).click();
+  await expect(files).toBeHidden();
 
   // A comment about the whole page is written below it.
   await page.getByTestId('wiki-write-comment').click();
