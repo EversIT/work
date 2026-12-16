@@ -26,6 +26,7 @@ use crate::{
     security::auth::AuthUser,
     services::extensions::{
         index::Release,
+        lifecycle::{self, Outcome, Which},
         manifest::{compatible, Manifest},
         repo::{self, api_error, PinnedKey, RepoRow},
     },
@@ -403,7 +404,8 @@ pub struct AppOut {
     /// The repository it came from, by name.
     pub source: String,
     pub runtime: String,
-    /// The app declares settings an administrator can fill in (secrets among them).
+    /// The app has something to set up: settings an administrator can fill in (secrets among them), or a
+    /// setup call (`installed`) to connect it.
     pub has_settings: bool,
     pub scopes: Vec<ScopeOut>,
     pub egress: Vec<String>,
@@ -441,7 +443,8 @@ fn app_out(r: AppRow) -> ApiResult<AppOut> {
             .ok()
             .and_then(|v| v.as_str().map(str::to_owned))
             .unwrap_or_default(),
-        has_settings: m.settings.as_ref().is_some_and(|s| !s.is_empty()),
+        has_settings: m.settings.as_ref().is_some_and(|s| !s.is_empty())
+            || m.declares_lifecycle("installed"),
         scopes: m
             .scopes
             .iter()
@@ -604,20 +607,37 @@ async fn set_app_enabled(
     require_admin(&s, &user).await?;
     // A revoked app stays off until a package that is not revoked replaces it.
     let to = if b.enabled { "enabled" } else { "disabled" };
-    let row: Option<(String,)> = sqlx::query_as(
-        "UPDATE extension_installations SET status = $2, updated_at = now() WHERE id = $1 AND status <> 'revoked' RETURNING ext_id",
+    let row: Option<(String, String)> = sqlx::query_as(
+        "WITH was AS (SELECT status FROM extension_installations WHERE id = $1)
+         UPDATE extension_installations SET status = $2, updated_at = now()
+          WHERE id = $1 AND status <> 'revoked' RETURNING ext_id, (SELECT status FROM was)",
     )
     .bind(id)
     .bind(to)
     .fetch_optional(&s.db)
     .await?;
-    let (ext_id,) = row.ok_or(ApiError::NotFound)?;
+    let (ext_id, was) = row.ok_or(ApiError::NotFound)?;
+    // Tell the app, if it asked and the state really changed. It never holds up the switch.
+    let told = if was == to {
+        Outcome::Skipped("nothing changed")
+    } else {
+        lifecycle::call(
+            &s,
+            id,
+            if b.enabled {
+                Which::Enabled
+            } else {
+                Which::Disabled
+            },
+        )
+        .await
+    };
     audit(
         &s,
         user.id,
         "extension.enabled",
         Some(ext_id),
-        json!({"enabled": b.enabled}),
+        json!({"enabled": b.enabled, "lifecycle": told.label()}),
     )
     .await?;
     Ok(Json(OkOut { ok: true }))
@@ -631,7 +651,17 @@ async fn uninstall_app(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<OkOut>> {
     require_admin(&s, &user).await?;
+    // The app is told before it goes, while its settings and secrets still exist: a module can sign out
+    // of an outside service with them. What comes of it never stops the removal.
+    let told = lifecycle::call(&s, id, Which::Uninstalled).await;
     let ext_id = repo::uninstall(&s, id).await?;
-    audit(&s, user.id, "extension.uninstall", Some(ext_id), json!({})).await?;
+    audit(
+        &s,
+        user.id,
+        "extension.uninstall",
+        Some(ext_id),
+        json!({"lifecycle": told.label()}),
+    )
+    .await?;
     Ok(Json(OkOut { ok: true }))
 }

@@ -76,7 +76,13 @@ pub struct WasmRuntime {
     pub module: String,
     pub abi: Option<u32>,
     pub limits: Option<WasmLimits>,
+    /// The lifecycle calls the module wants (`installed`, `enabled`, `disabled`, `uninstalled`). It is
+    /// called with `{"event": "<name>", …}`; one that is not listed is not called.
+    pub lifecycle: Option<Vec<String>>,
 }
+
+/// The lifecycle calls an app can ask for.
+pub const LIFECYCLE_CALLS: [&str; 4] = ["installed", "enabled", "disabled", "uninstalled"];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -353,6 +359,25 @@ pub fn compatible(range: &str, running: &str) -> Result<bool, ExtError> {
 }
 
 impl Manifest {
+    /// Does the app ask to be called when `call` (`installed`, `enabled`, `disabled`, `uninstalled`)
+    /// happens? A server names a path for it, a module lists it.
+    pub fn declares_lifecycle(&self, call: &str) -> bool {
+        match self.runtime.kind {
+            RuntimeType::Http => self
+                .runtime
+                .http
+                .as_ref()
+                .and_then(|h| h.lifecycle.as_ref())
+                .is_some_and(|l| l.contains_key(call)),
+            RuntimeType::Wasm => self
+                .runtime
+                .wasm
+                .as_ref()
+                .and_then(|w| w.lifecycle.as_ref())
+                .is_some_and(|l| l.iter().any(|c| c == call)),
+            RuntimeType::Ui => false,
+        }
+    }
     pub fn parse(bytes: &[u8]) -> Result<Self, ExtError> {
         if bytes.len() > 256 * 1024 {
             return Err(invalid("manifest.json is larger than 256 KiB"));
@@ -464,7 +489,7 @@ impl Manifest {
                 .iter()
                 .flat_map(|m| m.iter())
                 .map(|(k, p)| {
-                    if !matches!(k.as_str(), "installed" | "uninstalled" | "enabled") {
+                    if !LIFECYCLE_CALLS.contains(&k.as_str()) {
                         Err(invalid(format!("unknown lifecycle call `{k}`")))
                     } else {
                         Ok(p.as_str())
@@ -487,6 +512,14 @@ impl Manifest {
         if let Some(w) = &r.wasm {
             if w.abi.is_some_and(|a| a != 1) {
                 return Err(invalid("runtime.wasm.abi must be 1"));
+            }
+            let mut seen = BTreeSet::new();
+            for call in w.lifecycle.iter().flatten() {
+                if !LIFECYCLE_CALLS.contains(&call.as_str()) || !seen.insert(call) {
+                    return Err(invalid(format!(
+                        "runtime.wasm.lifecycle: `{call}` is unknown or repeated"
+                    )));
+                }
             }
             if let Some(l) = &w.limits {
                 if l.memory_mib.is_some_and(|m| !(1..=256).contains(&m))

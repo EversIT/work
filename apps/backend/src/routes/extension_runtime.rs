@@ -26,6 +26,7 @@ use crate::{
     security::{auth::AuthUser, ssrf},
     services::extensions::{
         host_api::Person,
+        lifecycle::{self, Outcome, Which},
         manifest::{Manifest, RuntimeType, Setting},
         module::{self, Start, Target},
         runtime,
@@ -221,7 +222,7 @@ async fn get_settings(
         fields,
         allow_private: app.row.allow_private,
         connected: app.row.connected,
-        can_connect: runtime::lifecycle_path(&app.manifest, "installed").is_some(),
+        can_connect: app.manifest.declares_lifecycle("installed"),
     }))
 }
 
@@ -355,37 +356,26 @@ async fn connect_app(
     require_admin(&s, &user).await?;
     user.require_session()?;
     let app = load(&s, id).await?;
-    app.http()?;
-    let path = runtime::lifecycle_path(&app.manifest, "installed")
-        .ok_or_else(|| ApiError::BadRequest("this app has no installed call".into()))?;
+    app.has_settings()?;
+    if !app.manifest.declares_lifecycle("installed") {
+        return Err(ApiError::BadRequest(
+            "this app has no installed call".into(),
+        ));
+    }
+    let values = app.values(&s)?;
     for f in app.manifest.settings.iter().flatten() {
-        if f.required.unwrap_or(false) && !app.values(&s)?.contains_key(&f.key) {
+        if f.required.unwrap_or(false) && !values.contains_key(&f.key) {
             return Err(ApiError::BadRequest(format!(
                 "invalid: `{}` is not set",
                 f.key
             )));
         }
     }
-    let url = runtime::target(&app.manifest, &app.values(&s)?, path, false)
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
-    let secret = app.secret(&s)?;
-    let body = serde_json::to_vec(&json!({
-        "event": "installed",
-        "installation": id,
-        "app": app.row.ext_id,
-        "version": app.manifest.version,
-        "secret": secret,
-        "workUrl": s.config.frontend_url,
-    }))
-    .map_err(|e| ApiError::Internal(Box::new(e)))?;
-    let answer = runtime::post(&s, id, &secret, &url, body, app.row.allow_private)
-        .await
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
-    if !(200..300).contains(&answer.status) {
-        return Err(ApiError::BadRequest(format!(
-            "the app answered {} to the installed call",
-            answer.status
-        )));
+    // The setup call is what connecting is: the app answers it, or it is not connected.
+    match lifecycle::call(&s, id, Which::Installed).await {
+        Outcome::Done => {}
+        Outcome::Failed(why) => return Err(ApiError::BadRequest(why)),
+        Outcome::Skipped(why) => return Err(ApiError::BadRequest(why.to_owned())),
     }
     sqlx::query("UPDATE extension_installations SET connected_at = now() WHERE id = $1")
         .bind(id)
