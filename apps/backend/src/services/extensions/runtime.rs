@@ -66,6 +66,44 @@ pub fn open_settings(key: &[u8; 32], installation: Uuid, sealed: &[u8]) -> BTree
         .unwrap_or_default()
 }
 
+/// A token of a credential, bound to the installation, the credential and the kind of token, so it cannot
+/// be moved to another place.
+pub fn seal_token(
+    key: &[u8; 32],
+    installation: Uuid,
+    credential: &str,
+    kind: &str,
+    token: &str,
+) -> Vec<u8> {
+    encrypt(
+        key,
+        &token_aad(installation, credential, kind),
+        token.as_bytes(),
+    )
+}
+
+pub fn open_token(
+    key: &[u8; 32],
+    installation: Uuid,
+    credential: &str,
+    kind: &str,
+    sealed: &[u8],
+) -> Option<String> {
+    String::from_utf8(decrypt(
+        key,
+        &token_aad(installation, credential, kind),
+        sealed,
+    )?)
+    .ok()
+}
+
+fn token_aad(installation: Uuid, credential: &str, kind: &str) -> Vec<u8> {
+    aad(
+        installation,
+        format!("credential:{credential}:{kind}").as_bytes(),
+    )
+}
+
 /// What a sealed value is bound to, so one installation's secret cannot be moved into another's row.
 fn aad(installation: Uuid, what: &[u8]) -> Vec<u8> {
     let mut a = installation.as_bytes().to_vec();

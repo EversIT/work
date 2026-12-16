@@ -1528,6 +1528,26 @@
       "open": "Open",
       "openDetails": "Details of {name}"
     },
+    "credentials": {
+      "title": "Connections to services",
+      "status": {
+        "connected": "Connected",
+        "not_connected": "Not connected",
+        "needs_reconnect": "Needs to be connected again"
+      },
+      "validUntil": "The token in hand is valid until {date}. work renews it when the app needs it.",
+      "refused": "The service refused it ({code}). Connect again, or check the settings above.",
+      "redirectHelp": "Register this return address at the service:",
+      "fillIn": "Fill in and save the settings above first.",
+      "signIn": "Sign in at the service",
+      "signInAgain": "Sign in again",
+      "check": "Check the connection",
+      "checked": "The service gave a token.",
+      "disconnect": "Disconnect",
+      "disconnected": "Disconnected.",
+      "signedIn": "Signed in at the service.",
+      "signInFailed": "The sign-in did not work. Start it again from the settings of the app."
+    },
     "apps": {
       "enabled": "Enabled",
       "none": "No apps are installed yet.",

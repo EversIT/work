@@ -164,6 +164,13 @@ pub async fn run(
         settings,
         secrets,
         expired,
+        credentials: t
+            .manifest
+            .credentials
+            .iter()
+            .flatten()
+            .map(|c| c.key.clone())
+            .collect(),
         handle: tokio::runtime::Handle::current(),
     };
     let request = serde_json::to_vec(request).map_err(|e| WasmError::Invalid(e.to_string()))?;

@@ -1528,6 +1528,26 @@
       "open": "Öffnen",
       "openDetails": "Details zu {name}"
     },
+    "credentials": {
+      "title": "Verbindungen zu Diensten",
+      "status": {
+        "connected": "Verbunden",
+        "not_connected": "Nicht verbunden",
+        "needs_reconnect": "Muss neu verbunden werden"
+      },
+      "validUntil": "Das vorhandene Token gilt bis {date}. work erneuert es, wenn die App es braucht.",
+      "refused": "Der Dienst hat es abgelehnt ({code}). Verbinde neu oder prüfe die Einstellungen oben.",
+      "redirectHelp": "Trage diese Rückkehr-Adresse beim Dienst ein:",
+      "fillIn": "Fülle zuerst die Einstellungen oben aus und speichere sie.",
+      "signIn": "Beim Dienst anmelden",
+      "signInAgain": "Erneut anmelden",
+      "check": "Verbindung prüfen",
+      "checked": "Der Dienst hat ein Token gegeben.",
+      "disconnect": "Trennen",
+      "disconnected": "Getrennt.",
+      "signedIn": "Beim Dienst angemeldet.",
+      "signInFailed": "Die Anmeldung hat nicht funktioniert. Starte sie erneut in den Einstellungen der App."
+    },
     "apps": {
       "enabled": "Aktiv",
       "none": "Es sind noch keine Apps installiert.",

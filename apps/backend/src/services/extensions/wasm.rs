@@ -133,6 +133,8 @@ pub struct Caller {
     pub secrets: BTreeMap<String, String>,
     /// Secrets whose time has run out: named in an error, never used.
     pub expired: std::collections::BTreeSet<String>,
+    /// The keys of the credentials of the app (see `credentials`).
+    pub credentials: std::collections::BTreeSet<String>,
     /// The runtime the call was made on; host calls are asked on it from the module's own thread.
     pub handle: tokio::runtime::Handle,
 }
@@ -328,6 +330,7 @@ fn host_fetch_call(
         egress: caller.egress.clone(),
         secrets: caller.secrets.clone(),
         expired: caller.expired.clone(),
+        credentials: caller.credentials.clone(),
     };
     let (state, handle) = (caller.state.clone(), caller.handle.clone());
     let answer = handle.block_on(tokio::time::timeout(

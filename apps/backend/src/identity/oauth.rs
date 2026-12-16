@@ -47,7 +47,7 @@ use crate::{
     state::AppState,
 };
 
-const BINDING_COOKIE: &str = "work_sso";
+pub(crate) const BINDING_COOKIE: &str = "work_sso";
 const STATE_TTL_MINUTES: i64 = 10;
 
 pub fn router() -> OpenApiRouter<AppState> {
@@ -236,7 +236,7 @@ pub(crate) async fn redeem_state(
 
 // ---- starting a flow ----------------------------------------------------------------------------
 
-fn pkce() -> (String, String) {
+pub(crate) fn pkce() -> (String, String) {
     let verifier = random_token();
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
     (verifier, challenge)

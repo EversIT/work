@@ -242,6 +242,34 @@ pub struct Setting {
     pub help: Option<Text>,
 }
 
+/// A token work obtains for the app from a service and renews itself. A module names it in a header of
+/// `fetch` as it names a secret setting (`secret.<key>`) and never sees the token.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct Credential {
+    /// How a module names it; it must not be the key of a setting.
+    pub key: String,
+    pub label: Text,
+    /// `client_credentials` (no person involved), `refresh_token` (the administrator enters a refresh
+    /// token) or `authorization_code` (the administrator signs in to the service in the browser).
+    pub grant: String,
+    /// Where tokens are asked for. Its origin must be one the app asks to reach (`egress`).
+    pub token_url: String,
+    /// Where the browser is sent to sign in (`authorization_code`).
+    pub authorize_url: Option<String>,
+    pub scopes: Option<Vec<String>>,
+    /// The key of a setting that holds the client id.
+    pub client_id: String,
+    /// The key of a secret setting that holds the client secret. Left out for a public client.
+    pub client_secret: Option<String>,
+    /// The key of a secret setting that holds the refresh token (`refresh_token`).
+    pub refresh_token: Option<String>,
+    /// How the client signs in at the token address: `body` (default) or `basic`.
+    pub client_auth: Option<String>,
+}
+
+pub const MAX_CREDENTIALS: usize = 5;
+
 /// A picture of the app for its page in the marketplace.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -305,6 +333,7 @@ pub struct Manifest {
     pub egress: Option<Vec<String>>,
     pub contributes: Option<Contributes>,
     pub settings: Option<Vec<Setting>>,
+    pub credentials: Option<Vec<Credential>>,
     pub storage: Option<StorageNeed>,
     pub data_on_uninstall: Option<String>,
     pub i18n: Option<BTreeMap<String, String>>,
@@ -435,6 +464,146 @@ impl Manifest {
 
     pub fn egress_set(&self) -> BTreeSet<String> {
         self.egress.iter().flatten().cloned().collect()
+    }
+
+    /// Credentials: what they refer to must exist and be fit for the job, and the service must be one the
+    /// administrator is asked to approve (it is in `egress`), so a token request never goes anywhere else.
+    fn check_credentials(&self, network: bool) -> Result<(), ExtError> {
+        let list = self.credentials.as_deref().unwrap_or_default();
+        if list.is_empty() {
+            return Ok(());
+        }
+        if list.len() > MAX_CREDENTIALS {
+            return Err(invalid(format!("at most {MAX_CREDENTIALS} credentials")));
+        }
+        if self.runtime.kind != RuntimeType::Wasm {
+            return Err(invalid("credentials are for an app that runs a module"));
+        }
+        if !network {
+            return Err(invalid("credentials need the scope network:egress"));
+        }
+        let setting = |k: &str| self.settings.iter().flatten().find(|s| s.key == k);
+        let secret_setting = |k: &str, what: &str, cred: &str| match setting(k) {
+            Some(s) if s.secret.unwrap_or(false) => Ok(()),
+            _ => Err(invalid(format!(
+                "credential `{cred}`: {what} must name a secret setting"
+            ))),
+        };
+        let mut seen = BTreeSet::new();
+        for c in list {
+            let mut ch = c.key.chars();
+            let ok = c.key.len() <= 40
+                && ch.next().is_some_and(|f| f.is_ascii_lowercase())
+                && ch.all(|x| x.is_ascii_alphanumeric());
+            if !ok || !seen.insert(&c.key) || setting(&c.key).is_some() {
+                return Err(invalid(format!(
+                    "credential key `{}` is invalid, repeated or the key of a setting",
+                    c.key
+                )));
+            }
+            c.label.check("a credential label")?;
+            let egress: Vec<String> = self.egress_set().into_iter().collect();
+            for (what, u) in [
+                ("tokenUrl", Some(&c.token_url)),
+                ("authorizeUrl", c.authorize_url.as_ref()),
+            ] {
+                if u.is_some_and(|u| !https_url(u) || u.len() > 500) {
+                    return Err(invalid(format!(
+                        "credential `{}`: {what} must be an https address",
+                        c.key
+                    )));
+                }
+            }
+            let token = url::Url::parse(&c.token_url)
+                .map_err(|_| invalid(format!("credential `{}`: tokenUrl is invalid", c.key)))?;
+            if !super::egress::origin_allowed(&token, &egress, false) {
+                return Err(invalid(format!(
+                    "credential `{}`: the origin of tokenUrl must be listed in egress",
+                    c.key
+                )));
+            }
+            if c.client_auth
+                .as_deref()
+                .is_some_and(|a| !matches!(a, "body" | "basic"))
+            {
+                return Err(invalid(format!(
+                    "credential `{}`: clientAuth is body or basic",
+                    c.key
+                )));
+            }
+            let scopes = c.scopes.as_deref().unwrap_or_default();
+            if scopes.len() > 20
+                || scopes.iter().any(|s| {
+                    s.is_empty() || s.len() > 100 || !s.bytes().all(|b| b.is_ascii_graphic())
+                })
+            {
+                return Err(invalid(format!(
+                    "credential `{}`: scopes are at most 20 words without spaces",
+                    c.key
+                )));
+            }
+            match setting(&c.client_id) {
+                Some(s) if s.kind == "string" => {}
+                _ => {
+                    return Err(invalid(format!(
+                        "credential `{}`: clientId must name a setting of type string",
+                        c.key
+                    )))
+                }
+            }
+            if let Some(k) = &c.client_secret {
+                secret_setting(k, "clientSecret", &c.key)?;
+            }
+            match c.grant.as_str() {
+                "client_credentials" => {
+                    if c.client_secret.is_none() {
+                        return Err(invalid(format!(
+                            "credential `{}`: client_credentials needs a clientSecret",
+                            c.key
+                        )));
+                    }
+                    if c.authorize_url.is_some() || c.refresh_token.is_some() {
+                        return Err(invalid(format!(
+                            "credential `{}`: client_credentials has no authorizeUrl or refreshToken",
+                            c.key
+                        )));
+                    }
+                }
+                "refresh_token" => {
+                    let k = c.refresh_token.as_deref().ok_or_else(|| {
+                        invalid(format!("credential `{}`: refresh_token needs refreshToken", c.key))
+                    })?;
+                    secret_setting(k, "refreshToken", &c.key)?;
+                    if c.authorize_url.is_some() {
+                        return Err(invalid(format!(
+                            "credential `{}`: refresh_token has no authorizeUrl",
+                            c.key
+                        )));
+                    }
+                }
+                "authorization_code" => {
+                    if c.authorize_url.is_none() {
+                        return Err(invalid(format!(
+                            "credential `{}`: authorization_code needs authorizeUrl",
+                            c.key
+                        )));
+                    }
+                    if c.refresh_token.is_some() {
+                        return Err(invalid(format!(
+                            "credential `{}`: authorization_code gets its refresh token from the service",
+                            c.key
+                        )));
+                    }
+                }
+                _ => {
+                    return Err(invalid(format!(
+                        "credential `{}`: grant is client_credentials, refresh_token or authorization_code",
+                        c.key
+                    )))
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn screenshot_paths(&self) -> impl Iterator<Item = &str> {
@@ -776,6 +945,7 @@ impl Manifest {
         if self.settings.as_ref().is_some_and(|s| s.len() > 20) {
             return Err(invalid("at most 20 settings"));
         }
+        self.check_credentials(has(Scope::NetworkEgress))?;
         if self
             .storage
             .as_ref()
