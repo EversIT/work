@@ -34,6 +34,8 @@ export function AppSettings({
   const qc = useQueryClient();
   const settings = body(useGetAppSettings(app.id).data);
   const [edits, setEdits] = useState<Record<string, string>>({});
+  // The time a secret runs out, as the date picked (`''` clears it). Left alone it stays as it is.
+  const [times, setTimes] = useState<Record<string, string>>({});
   const [allowPrivate, setAllowPrivate] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,11 +55,18 @@ export function AppSettings({
         if (!f.secret) values[f.key] = null;
       } else values[f.key] = f.type === 'number' ? Number(v) : v;
     }
+    // The secret runs out at the end of the day picked, local time.
+    const expires: Record<string, string | null> = {};
+    for (const [k, d] of Object.entries(times)) {
+      expires[k] = d === '' ? null : new Date(`${d}T23:59:59`).toISOString();
+    }
     await putAppSettings(app.id, {
       values,
+      expires: Object.keys(expires).length > 0 ? expires : undefined,
       allow_private: server ? (allowPrivate ?? undefined) : undefined,
     });
     setEdits({});
+    setTimes({});
     setAllowPrivate(null);
     await refresh();
   };
@@ -102,6 +111,33 @@ export function AppSettings({
             />
             {f.help && Object.keys(f.help).length > 0 && (
               <p className="text-xs text-muted">{pickText(f.help, locale)}</p>
+            )}
+            {f.secret && (f.is_set || edits[f.key]) && (
+              <label className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                {t('expires')}
+                <input
+                  type="date"
+                  value={
+                    times[f.key] ??
+                    (edits[f.key] || !f.expires_at
+                      ? ''
+                      : f.expires_at.slice(0, 10))
+                  }
+                  onChange={(e) =>
+                    setTimes((x) => ({ ...x, [f.key]: e.target.value }))
+                  }
+                  className="rounded-md bg-default px-1.5 py-1 text-xs text-foreground"
+                  data-testid={`secret-expires-${f.key}`}
+                />
+                {f.expired && (
+                  <span
+                    className="font-medium text-danger"
+                    data-testid={`secret-expired-${f.key}`}
+                  >
+                    {t('expired')}
+                  </span>
+                )}
+              </label>
             )}
           </div>
         ))}

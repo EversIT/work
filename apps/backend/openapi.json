@@ -19368,7 +19368,9 @@
           "data_on_uninstall",
           "stored_entries",
           "stored_bytes",
-          "tells_on_uninstall"
+          "tells_on_uninstall",
+          "secrets_expired",
+          "secrets_expiring"
         ],
         "properties": {
           "data_on_uninstall": {
@@ -19418,6 +19420,20 @@
             "items": {
               "$ref": "#/components/schemas/ScopeOut"
             }
+          },
+          "secrets_expired": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Secrets whose expiry has passed: the app is not given them any more until a new one is put in."
+          },
+          "secrets_expiring": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Secrets that expire within 14 days."
           },
           "source": {
             "type": "string",
@@ -19495,9 +19511,22 @@
           "secret",
           "options",
           "value",
-          "is_set"
+          "is_set",
+          "expired"
         ],
         "properties": {
+          "expired": {
+            "type": "boolean",
+            "description": "That time has passed: the app is not given this secret any more."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "A secret can have a time after which work stops using it. Not secret itself."
+          },
           "help": {
             "type": "object"
           },
@@ -19544,6 +19573,13 @@
               "null"
             ],
             "description": "Agree (or not) to a server on an internal address. This lets work reach the internal network\non behalf of this app."
+          },
+          "expires": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "For secrets: the time after which work stops using the secret, or `null` for none. Only a secret\nthat is set can have one. Putting in a new value takes the old time away unless a new one comes\nwith it, because the time belonged to the old value."
           },
           "values": {
             "type": "object",

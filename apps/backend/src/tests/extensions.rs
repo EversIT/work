@@ -2867,6 +2867,7 @@ async fn a_private_address_is_refused_when_the_instance_does_not_allow_it(db: Pg
         granted: vec!["network:egress".into()],
         egress,
         secrets: Default::default(),
+        expired: Default::default(),
     };
     let req = || Req {
         method: reqwest::Method::GET,
@@ -4834,5 +4835,185 @@ async fn what_removed_apps_left_behind_can_be_listed_and_deleted_and_nothing_els
         .await
         .0,
         StatusCode::NOT_FOUND
+    );
+}
+
+// ---- secrets that expire -----------------------------------------------------------------------------
+
+/// Puts the expiry of `key` into the past, which the interface does not allow: as if the time had come.
+async fn let_expire(c: &Client, id: &str, key: &str) {
+    sqlx::query("UPDATE extension_installations SET secret_expires = jsonb_build_object($2::text, to_char(now() - interval '1 minute', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')) WHERE id = $1::uuid")
+        .bind(id)
+        .bind(key)
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+}
+
+fn in_days(n: i64) -> String {
+    (chrono::Utc::now() + chrono::Duration::days(n)).to_rfc3339()
+}
+
+async fn setting_of(c: &Client, t: &str, id: &str, key: &str) -> Value {
+    let all = c
+        .ok(
+            "GET",
+            &format!("/admin/extensions/apps/{id}/settings"),
+            t,
+            None,
+        )
+        .await;
+    all["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["key"] == key)
+        .unwrap()
+        .clone()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_secret_stops_being_used_when_its_time_has_run_out(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let question = json!({"url": format!("{host}/ok"), "headers": {"authorization": "Bearer {{secret.apikey}}"}}).to_string();
+    let id = module_with_secret(&c, &t, "com.example.expiring", "fetch", &[&host], &question).await;
+    let url = format!("/admin/extensions/apps/{id}/settings");
+
+    // With a time that has not come, it is used as before, and the time is shown (it is no secret).
+    let when = in_days(30);
+    c.ok(
+        "PUT",
+        &url,
+        &t,
+        Some(json!({"values": {}, "expires": {"apikey": when}})),
+    )
+    .await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    let f = setting_of(&c, &t, &id, "apikey").await;
+    assert_eq!(
+        (f["expired"].clone(), f["is_set"].clone()),
+        (json!(false), json!(true))
+    );
+    assert!(f["expires_at"].is_string());
+    seen.lock().unwrap().clear();
+
+    // When the time comes the host is not asked at all, and the module is told why, without the value.
+    let_expire(&c, &id, "apikey").await;
+    let (status, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(body["error"], "this secret has expired");
+    assert!(seen.lock().unwrap().is_empty());
+    assert!(!body.to_string().contains(SECRET));
+    // The administrator sees it, in the settings and on the app.
+    assert_eq!(setting_of(&c, &t, &id, "apikey").await["expired"], true);
+    let apps = c.ok("GET", "/admin/extensions/apps", &t, None).await;
+    assert_eq!(apps[0]["secrets_expired"], json!(["apikey"]));
+
+    // A new value is a new secret: the old time goes, and it is used again.
+    c.ok("PUT", &url, &t, Some(json!({"values": {"apikey": SECRET}})))
+        .await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    let f = setting_of(&c, &t, &id, "apikey").await;
+    assert_eq!(
+        (f["expired"].clone(), f["expires_at"].clone()),
+        (json!(false), Value::Null)
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_time_of_a_secret_can_be_set_changed_and_cleared_without_touching_the_value(
+    db: PgPool,
+) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, _) = egress_server().await;
+    let question = json!({"url": format!("{host}/ok"), "headers": {"authorization": "Bearer {{secret.apikey}}"}}).to_string();
+    let id = module_with_secret(&c, &t, "com.example.timed", "fetch", &[&host], &question).await;
+    let url = format!("/admin/extensions/apps/{id}/settings");
+    let put = |body: Value| {
+        let (c, t, url) = (&c, &t, &url);
+        async move { c.api("PUT", url, t, Some(body)).await.0 }
+    };
+
+    // Only the time: the value stays (leaving it out keeps it).
+    assert_eq!(
+        put(json!({"values": {}, "expires": {"apikey": in_days(5)}})).await,
+        StatusCode::OK
+    );
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    // Within 14 days it is a warning on the app.
+    let apps = c.ok("GET", "/admin/extensions/apps", &t, None).await;
+    assert_eq!(
+        (
+            apps[0]["secrets_expiring"].clone(),
+            apps[0]["secrets_expired"].clone()
+        ),
+        (json!(["apikey"]), json!([]))
+    );
+    // Further away it is none.
+    put(json!({"values": {}, "expires": {"apikey": in_days(90)}})).await;
+    assert_eq!(
+        c.ok("GET", "/admin/extensions/apps", &t, None).await[0]["secrets_expiring"],
+        json!([])
+    );
+    // `null` clears it.
+    put(json!({"values": {}, "expires": {"apikey": null}})).await;
+    assert_eq!(
+        setting_of(&c, &t, &id, "apikey").await["expires_at"],
+        Value::Null
+    );
+
+    // What is not a time that can be kept is refused, and nothing changes.
+    for bad in [
+        json!({"values": {}, "expires": {"apikey": "2001-01-01T00:00:00Z"}}),
+        json!({"values": {}, "expires": {"apikey": in_days(4000)}}),
+        json!({"values": {}, "expires": {"region": in_days(5)}}),
+        json!({"values": {}, "expires": {"nothing": in_days(5)}}),
+        json!({"values": {}, "expires": {"apikey": "tomorrow"}}),
+    ] {
+        let st = put(bad.clone()).await;
+        assert!(
+            st == StatusCode::BAD_REQUEST || st == StatusCode::UNPROCESSABLE_ENTITY,
+            "{bad} {st}"
+        );
+    }
+    assert_eq!(
+        setting_of(&c, &t, &id, "apikey").await["expires_at"],
+        Value::Null
+    );
+    // A secret that is removed has no time left, and a secret that is not set cannot be given one.
+    put(json!({"values": {}, "expires": {"apikey": in_days(5)}})).await;
+    put(json!({"values": {"apikey": null}})).await;
+    assert_eq!(
+        setting_of(&c, &t, &id, "apikey").await["expires_at"],
+        Value::Null
+    );
+    assert_eq!(
+        put(json!({"values": {}, "expires": {"apikey": in_days(5)}})).await,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_expired_secret_checks_no_signature_either(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let ask = json!({"secret": "webhooksecret", "message": SIGNED, "signature": SIGNATURE});
+    let id = module_verifying(&c, &t, "com.example.vexp", ask, &["network:inbound"]).await;
+    assert_eq!(
+        told_by_host(&c, &t, &id).await,
+        (200, json!({"valid": true}))
+    );
+    let_expire(&c, &id, "webhooksecret").await;
+    // Not "valid: false": the secret is not used at all, and the module can tell.
+    let (st, body) = told_by_host(&c, &t, &id).await;
+    assert_eq!(
+        (st, body["error"].clone()),
+        (400, json!("this secret has expired"))
     );
 }

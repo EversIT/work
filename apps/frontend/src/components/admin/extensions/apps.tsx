@@ -152,6 +152,27 @@ function AppRow({ app }: { app: AppOut }) {
             {formatDate(app.installed_at, locale)}
           </p>
         </div>
+        {app.secrets_expired.length > 0 && (
+          <Chip
+            size="sm"
+            variant="soft"
+            color="danger"
+            data-testid={`app-secrets-expired-${app.ext_id}`}
+          >
+            <Chip.Label>{t('apps.secretExpired')}</Chip.Label>
+          </Chip>
+        )}
+        {app.secrets_expired.length === 0 &&
+          app.secrets_expiring.length > 0 && (
+            <Chip
+              size="sm"
+              variant="soft"
+              color="warning"
+              data-testid={`app-secrets-expiring-${app.ext_id}`}
+            >
+              <Chip.Label>{t('apps.secretExpiring')}</Chip.Label>
+            </Chip>
+          )}
         <Chip
           size="sm"
           variant="soft"

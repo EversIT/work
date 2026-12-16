@@ -3,7 +3,9 @@
 //! what a module may read and what it may only use, and starts the call, so that the three ways in
 //! cannot drift apart.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::{DateTime, Utc};
 
 use serde_json::Value;
 use uuid::Uuid;
@@ -52,9 +54,30 @@ impl Start {
 type Plain = BTreeMap<String, Value>;
 type Secret = BTreeMap<String, String>;
 
+/// The keys of the secrets whose time has run out. Such a secret is not used any more, not even for a
+/// request that would still be accepted: the administrator set the time to say it must not be.
+pub fn expired_keys(expires: &Value, now: DateTime<Utc>) -> BTreeSet<String> {
+    expires
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, v)| {
+            v.as_str()
+                .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
+                .is_some_and(|t| t <= now)
+        })
+        .map(|(k, _)| k.clone())
+        .collect()
+}
+
 /// Splits the settings: the plain ones (with their defaults) a module may read, the secret ones it may
-/// only use, in a header of `fetch`. A secret needs the instance's key to be opened.
-fn settings_of(s: &AppState, t: &Target<'_>) -> Result<(Plain, Secret), WasmError> {
+/// only use, in a header of `fetch`, and the keys of secrets that have expired (those are not in the
+/// second map). A secret needs the instance's key to be opened.
+fn settings_of(
+    s: &AppState,
+    t: &Target<'_>,
+    expired: &BTreeSet<String>,
+) -> Result<(Plain, Secret), WasmError> {
     let mut values: Plain = serde_json::from_value(t.settings.clone()).unwrap_or_default();
     if let Some(sealed) = t.settings_enc {
         let key = s
@@ -68,7 +91,9 @@ fn settings_of(s: &AppState, t: &Target<'_>) -> Result<(Plain, Secret), WasmErro
     for f in t.manifest.settings.iter().flatten() {
         if f.secret.unwrap_or(false) {
             if let Some(Value::String(v)) = values.get(&f.key) {
-                secret.insert(f.key.clone(), v.clone());
+                if !expired.contains(&f.key) {
+                    secret.insert(f.key.clone(), v.clone());
+                }
             }
         } else if let Some(v) = values.get(&f.key).or(f.default.as_ref()) {
             plain.insert(f.key.clone(), v.clone());
@@ -113,7 +138,15 @@ pub async fn run(
             s.wasm.component(t.sha256, bytes, &w.module).await?
         }
     };
-    let (settings, secrets) = settings_of(s, t)?;
+    let expires: Value =
+        sqlx::query_scalar("SELECT secret_expires FROM extension_installations WHERE id = $1")
+            .bind(t.installation)
+            .fetch_optional(&s.db)
+            .await
+            .map_err(|e| WasmError::Invalid(e.to_string()))?
+            .unwrap_or(Value::Null);
+    let expired = expired_keys(&expires, Utc::now());
+    let (settings, secrets) = settings_of(s, t, &expired)?;
     let trigger = start.trigger();
     let (person, background) = match start {
         Start::Person(p) => (Some(p), false),
@@ -130,6 +163,7 @@ pub async fn run(
         egress: serde_json::from_value(t.granted_egress.clone()).unwrap_or_default(),
         settings,
         secrets,
+        expired,
         handle: tokio::runtime::Handle::current(),
     };
     let request = serde_json::to_vec(request).map_err(|e| WasmError::Invalid(e.to_string()))?;
