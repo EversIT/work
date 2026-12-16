@@ -28,7 +28,7 @@ use super::{
     outbound::{self, Outgoing, SendError},
     runtime,
 };
-use crate::state::AppState;
+use crate::{services::mailer, state::AppState};
 
 pub const NOT_CONNECTED: &str = "this credential is not connected";
 pub const NEEDS_CONNECT: &str = "this credential has to be connected again";
@@ -57,6 +57,7 @@ enum Refused {
 /// Everything a renewal needs about an installation.
 pub struct Context {
     pub ext_id: String,
+    pub app_name: String,
     pub cred: Credential,
     values: std::collections::BTreeMap<String, Value>,
     egress: Vec<String>,
@@ -97,6 +98,7 @@ pub async fn context(s: &AppState, installation: Uuid, key: &str) -> Option<Cont
         ));
     }
     Some(Context {
+        app_name: manifest.name,
         ext_id: manifest.id,
         cred,
         values,
@@ -245,6 +247,42 @@ async fn ask(s: &AppState, ctx: &Context, params: Vec<(&str, String)>) -> Result
         return Err(Refused::Grant(code_of(&body)));
     }
     Err(Refused::Unavailable)
+}
+
+/// Tells the administrators that a credential has to be connected again: the app cannot reach the service
+/// until one of them does it. One mail per administrator, only when it happens (not on every call that is
+/// refused afterwards), and nothing but who, what and where to go: no token, nothing the service said.
+async fn tell_administrators(s: &AppState, ctx: &Context, code: &str) -> usize {
+    if !mailer::enabled(s) {
+        return 0;
+    }
+    let admins: Vec<(String,)> = sqlx::query_as(
+        "SELECT email FROM users WHERE is_instance_admin AND deleted_at IS NULL AND disabled_at IS NULL ORDER BY email",
+    )
+    .fetch_all(&s.db)
+    .await
+    .unwrap_or_default();
+    let (app, credential) = (
+        mailer::escape_html(&ctx.app_name),
+        mailer::escape_html(ctx.cred.label.english()),
+    );
+    let link = mailer::escape_html(&format!("{}/admin/apps", s.config.frontend_url));
+    let html = format!(
+        "<p>The app <strong>{app}</strong> has lost its connection to <strong>{credential}</strong>.</p>\
+         <p>The service refused the access it had ({}). Until someone connects it again, the app cannot use the service.</p>\
+         <p><a href=\"{link}\">Open the apps</a>, open the settings of {app} and sign in again or check the connection.</p>\
+         <p>You get this e-mail because you administer this work instance. It is sent once when the connection is lost.</p>",
+        mailer::escape_html(code),
+    );
+    let subject = format!(
+        "work: {} has to be connected again",
+        ctx.app_name.replace(['\r', '\n'], " ")
+    );
+    let n = admins.len();
+    for (to,) in admins {
+        mailer::send(s, to, subject.clone(), html.clone());
+    }
+    n
 }
 
 async fn audit(s: &AppState, actor: Option<Uuid>, ctx: &Context, event: &str, detail: Value) {
@@ -418,7 +456,21 @@ async fn renew(
             .await
             .map_err(|_| UNAVAILABLE)?;
             tx.commit().await.map_err(|_| UNAVAILABLE)?;
-            audit(s, actor, &ctx, "refused", json!({"error": code})).await;
+            // Told once, when it happens, and only for what no administrator is watching: a check or a
+            // sign-in they started shows its result to them.
+            let told = if row.3 != "needs_connect" && actor.is_none() {
+                tell_administrators(s, &ctx, &code).await
+            } else {
+                0
+            };
+            audit(
+                s,
+                actor,
+                &ctx,
+                "refused",
+                json!({"error": code, "mailed": told}),
+            )
+            .await;
             Err(NEEDS_CONNECT)
         }
         Err(Refused::Unavailable) => Err(UNAVAILABLE),
