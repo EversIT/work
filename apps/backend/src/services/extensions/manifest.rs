@@ -23,6 +23,14 @@ impl Text {
         self.check_up_to(what, 500)
     }
 
+    /// The English text (or the plain one): for what is written to people in one language, such as mail.
+    pub fn english(&self) -> &str {
+        match self {
+            Text::Plain(s) => s,
+            Text::Localized(m) => m.get("en").map_or("", String::as_str),
+        }
+    }
+
     /// Like `check`, for a longer text (the details of an app).
     pub fn check_up_to(&self, what: &str, max: usize) -> Result<(), ExtError> {
         match self {

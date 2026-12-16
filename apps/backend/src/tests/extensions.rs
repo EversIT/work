@@ -6298,3 +6298,210 @@ async fn a_sign_in_that_took_too_long_or_whose_administrator_is_gone_does_nothin
     // Another credential's sign-in cannot start for an app that has none of that kind.
     let _ = t;
 }
+
+// ---- mail when a credential has to be connected again -----------------------------------------------------
+
+/// A mail server that only listens: it takes what is sent and keeps (recipient, message).
+async fn smtp_sink() -> (u16, Arc<std::sync::Mutex<Vec<(String, String)>>>) {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let got: Arc<std::sync::Mutex<Vec<(String, String)>>> = Arc::default();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let keep = got.clone();
+    tokio::spawn(async move {
+        loop {
+            let Ok((stream, _)) = listener.accept().await else {
+                return;
+            };
+            let keep = keep.clone();
+            tokio::spawn(async move {
+                let (r, mut w) = stream.into_split();
+                let mut lines = BufReader::new(r).lines();
+                let _ = w.write_all(b"220 sink\r\n").await;
+                let (mut rcpt, mut data, mut in_data) = (String::new(), String::new(), false);
+                while let Ok(Some(line)) = lines.next_line().await {
+                    if in_data {
+                        if line == "." {
+                            in_data = false;
+                            keep.lock()
+                                .unwrap()
+                                .push((rcpt.clone(), std::mem::take(&mut data)));
+                            let _ = w.write_all(b"250 ok\r\n").await;
+                        } else {
+                            data.push_str(&line);
+                            data.push('\n');
+                        }
+                        continue;
+                    }
+                    let up = line.to_ascii_uppercase();
+                    let reply: &[u8] = if up.starts_with("RCPT") {
+                        rcpt = line.split(['<', '>']).nth(1).unwrap_or("").to_owned();
+                        b"250 ok\r\n"
+                    } else if up.starts_with("DATA") {
+                        in_data = true;
+                        b"354 go\r\n"
+                    } else if up.starts_with("QUIT") {
+                        let _ = w.write_all(b"221 bye\r\n").await;
+                        return;
+                    } else {
+                        b"250 ok\r\n"
+                    };
+                    let _ = w.write_all(reply).await;
+                }
+            });
+        }
+    });
+    (port, got)
+}
+
+/// What a mail says, with the transfer encoding taken off.
+fn plain(mail: &str) -> String {
+    mail.replace("=\r\n", "")
+        .replace("=\n", "")
+        .replace("=3D", "=")
+}
+
+async fn mails_after(
+    got: &Arc<std::sync::Mutex<Vec<(String, String)>>>,
+    at_least: usize,
+) -> Vec<(String, String)> {
+    for _ in 0..50 {
+        if got.lock().unwrap().len() >= at_least {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    // A moment longer, so a mail that should not be there has time to show.
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    got.lock().unwrap().clone()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_administrators_are_mailed_once_when_a_connection_is_refused_and_nobody_else(
+    db: PgPool,
+) {
+    let (port, got) = smtp_sink().await;
+    let c = Client::new_with(db, |cfg| {
+        let mut k = [0u8; 32];
+        crate::security::auth::os_random(&mut k);
+        cfg.encryption_key = Some(k);
+        cfg.smtp = Some(crate::config::SmtpConfig {
+            host: "127.0.0.1".into(),
+            port,
+            user: None,
+            pass: None,
+            from: "work <noreply@work.test>".into(),
+            tls: "none".into(),
+        });
+    });
+    let t = admin(&c).await;
+    let (_member, _, _) = c.register("member@example.test").await;
+    let (_other, _, _) = c.register("second@example.test").await;
+    sqlx::query("UPDATE users SET is_instance_admin = true WHERE email = 'second@example.test'")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let (token_host, svc) = token_service().await;
+    let (api, _) = egress_server().await;
+    let id = module_with_credential(
+        &c,
+        &t,
+        "com.example.mailed",
+        "client_credentials",
+        json!({"label": "<i>The</i> service"}),
+        &token_host,
+        &api,
+    )
+    .await;
+    configure(&c, &t, &id, &svc, false).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    // Nothing is wrong yet, and an outage is not a refusal: no mail.
+    run_out(&c, &id).await;
+    svc.lock().unwrap().fail = Some((503, "temporarily_unavailable"));
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 400);
+    assert!(mails_after(&got, 1).await.is_empty());
+
+    // The service refuses while the app is in use: both administrators are told, the member is not.
+    svc.lock().unwrap().fail = Some((400, "invalid_grant"));
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 400);
+    let mails = mails_after(&got, 2).await;
+    let mut to: Vec<&str> = mails.iter().map(|m| m.0.as_str()).collect();
+    to.sort();
+    assert_eq!(
+        to,
+        ["admin@example.test", "second@example.test"],
+        "{mails:?}"
+    );
+    let text = plain(&mails[0].1);
+    assert!(
+        text.contains("Subject: work: Test app has to be connected again"),
+        "{text}"
+    );
+    assert!(
+        text.contains("invalid_grant") && text.contains("https://example.test/admin/apps"),
+        "{text}"
+    );
+    // What an app calls itself cannot become markup, and nothing of the service or of a token is in it.
+    assert!(
+        text.contains("&lt;i&gt;The&lt;/i&gt; service") && !text.contains("<i>"),
+        "{text}"
+    );
+    assert!(text
+        .to_ascii_lowercase()
+        .contains("auto-submitted: auto-generated"));
+    assert!(
+        !text.contains("SERVICE-SAID-THIS") && !text.contains("access-"),
+        "{text}"
+    );
+    let log: String = sqlx::query_scalar("SELECT detail::text FROM admin_audit WHERE action = 'extension.credential' ORDER BY id DESC LIMIT 1")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert!(
+        log.contains("\"mailed\": 2") || log.contains("\"mailed\":2"),
+        "{log}"
+    );
+
+    // Calls that are refused afterwards do not mail again.
+    for _ in 0..3 {
+        assert_eq!(told_by_host(&c, &t, &id).await.0, 400);
+    }
+    assert_eq!(mails_after(&got, 2).await.len(), 2);
+
+    // Connected again and refused again is a new event; a check an administrator runs is not mailed (they
+    // see the result themselves).
+    svc.lock().unwrap().fail = None;
+    let (_, sec) = svc.lock().unwrap().client.clone();
+    put_settings(&c, &t, &id, json!({"clientsecret": sec})).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    svc.lock().unwrap().fail = Some((400, "invalid_grant"));
+    let check = format!("/admin/extensions/apps/{id}/credentials/svc/check");
+    assert_eq!(
+        c.api("POST", &check, &t, None).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(mails_after(&got, 2).await.len(), 2, "a check is not mailed");
+    svc.lock().unwrap().fail = None;
+    put_settings(&c, &t, &id, json!({"clientsecret": sec})).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    run_out(&c, &id).await;
+    svc.lock().unwrap().fail = Some((400, "invalid_grant"));
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 400);
+    assert_eq!(mails_after(&got, 4).await.len(), 4);
+
+    // An administrator who is gone or switched off is not written to.
+    sqlx::query("UPDATE users SET disabled_at = now() WHERE email = 'second@example.test'")
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    svc.lock().unwrap().fail = None;
+    put_settings(&c, &t, &id, json!({"clientsecret": sec})).await;
+    assert_eq!(told_by_host(&c, &t, &id).await.0, 200);
+    run_out(&c, &id).await;
+    svc.lock().unwrap().fail = Some((400, "invalid_grant"));
+    told_by_host(&c, &t, &id).await;
+    let all = mails_after(&got, 5).await;
+    assert_eq!(all.len(), 5, "{all:?}");
+    assert_eq!(all[4].0, "admin@example.test");
+}
