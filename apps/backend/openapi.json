@@ -20332,6 +20332,10 @@
             "type": "string",
             "format": "uuid",
             "description": "A file uploaded to the page's project (`POST /projects/{id}/files`)."
+          },
+          "inline": {
+            "type": "boolean",
+            "description": "The file is a picture or diagram in a wiki page's text: its readers may see it, but it is\nnot listed as an attachment. Issues ignore this."
           }
         }
       },

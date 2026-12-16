@@ -1368,6 +1368,7 @@
     "daysAgo": "{count, plural, one {# day ago} other {# days ago}}"
   },
   "rich": {
+    "openImage": "Enlarge {name}",
     "toolbar": "Formatting",
     "bold": "Bold",
     "italic": "Italic",

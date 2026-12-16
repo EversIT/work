@@ -197,7 +197,8 @@ test('pages get labels, images, attachments and comments with mentions', async (
   await expect(
     page.getByTestId('wiki-page').locator('article img, img').first(),
   ).toHaveAttribute('src', /^blob:/);
-  await expect(page.getByTestId('wiki-attachments')).toContainText(
+  // A picture in the text is not listed as an attachment below it.
+  await expect(page.getByTestId('wiki-attachments')).not.toContainText(
     'diagram.png',
   );
 

@@ -16,16 +16,9 @@ import {
 } from 'react';
 import { apiFetchBlob } from '../../api/blob';
 import { drawioUrl } from '../../lib/drawio';
+import { INLINE_IMAGES } from '../../lib/rich';
 import { DrawioDialog } from './drawio-dialog';
 import type { UploadImage } from './toolbar-buttons';
-
-/** Images shown in the text; other files become attachments. */
-const INLINE_IMAGES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/gif',
-  'image/webp',
-]);
 
 type Media = {
   upload?: UploadImage;

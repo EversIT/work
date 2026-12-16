@@ -317,6 +317,19 @@ async fn attachments_belong_to_pages_and_follow_their_restrictions(db: PgPool) {
     assert_eq!(list.as_array().unwrap().len(), 1);
     assert_eq!(f.download(&f.viewer, &file).await, StatusCode::OK);
 
+    // A picture in the page's text is linked to the page, but not listed below it.
+    let drawn = f.upload(&f.member, "diagram.png").await;
+    f.c.ok(
+        "POST",
+        &path,
+        &f.member,
+        Some(json!({"file_id": drawn, "inline": true})),
+    )
+    .await;
+    let list = f.c.ok("GET", &path, &f.viewer, None).await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(f.download(&f.viewer, &drawn).await, StatusCode::OK);
+
     // Restricting the page makes its files unreadable for everyone not listed.
     f.c.ok(
         "PUT",
