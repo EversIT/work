@@ -30,7 +30,12 @@ import {
 } from '../../api/generated/wiki/wiki';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate, relativeTime } from '../../lib/format';
-import { isEmptyDoc, mentionedIds, type Doc } from '../../lib/rich';
+import {
+  INLINE_IMAGES,
+  isEmptyDoc,
+  mentionedIds,
+  type Doc,
+} from '../../lib/rich';
 import { routes } from '../../lib/routes';
 import { downloadFile } from '../cards/files';
 import { RichEditor } from '../rich/lazy';
@@ -39,8 +44,11 @@ import { usePeople } from '../rich/use-people';
 import type { UploadImage } from '../rich/rich-editor';
 import { RichView } from '../rich/rich-view';
 
-/** Uploads a file into the project and attaches it to the page. */
-export function useAttachUpload(page: PageOut): UploadImage {
+/**
+ * Uploads a file into the project and attaches it to the page. With `fromText` (dropped, pasted
+ * or drawn in the page's text) a picture stays out of the list of attachments.
+ */
+export function useAttachUpload(page: PageOut, fromText = false): UploadImage {
   const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   return async (file) => {
@@ -48,7 +56,10 @@ export function useAttachUpload(page: PageOut): UploadImage {
     if (!projectId) return null;
     const stored = body(await uploadFile(projectId, { file }));
     if (!stored?.id) return null;
-    await addWikiPageAttachment(page.id, { file_id: stored.id });
+    await addWikiPageAttachment(page.id, {
+      file_id: stored.id,
+      inline: fromText && INLINE_IMAGES.has(file.type),
+    });
     await qc.invalidateQueries({
       queryKey: getListWikiPageAttachmentsQueryKey(page.id),
     });

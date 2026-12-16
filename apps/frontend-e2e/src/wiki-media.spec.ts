@@ -99,6 +99,8 @@ test('images dropped or pasted into a wiki page are uploaded and shown; other fi
   await page.getByTestId('wiki-done').click();
   await expect(page.getByTestId('wiki-page').locator('img')).toHaveCount(2);
   await expect(page.getByTestId('wiki-attachments')).toContainText('notes.txt');
+  // The pictures are in the text, so they are not listed as attachments.
+  await expect(page.getByTestId('wiki-attachments')).not.toContainText('.png');
 });
 
 // draw.io runs from its own site; set E2E_DRAWIO=1 where that site can be reached.

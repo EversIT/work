@@ -140,8 +140,9 @@ export function WikiPage({
 }
 
 /**
- * The page and, beside it while reading, its outline and comments. Comments belong to passages:
- * select text and press "Comment"; the passages with comments are marked.
+ * The page over the whole width and, beside it while reading, its outline. Comments belong to
+ * passages: select text and press "Comment"; the passages with comments are marked, and they are
+ * read in a panel that opens on request.
  */
 function PageLayout({
   page,
@@ -175,7 +176,10 @@ function PageLayout({
     viewRef,
     threads,
     active,
-    setActive,
+    (id) => {
+      setActive(id);
+      setPanel(true);
+    },
     !editing,
   );
   // A page just made starts with the choice of a template, where its text will be.
@@ -190,26 +194,10 @@ function PageLayout({
     );
   const openCount = threads.filter((c) => !c.resolved && !c.deleted).length;
 
-  const column = (
-    <CommentsColumn
-      page={page}
-      comments={comments}
-      reload={reload}
-      positions={positions}
-      draft={draft}
-      onDraftDone={() => setDraft(null)}
-      active={active}
-      setActive={setActive}
-      rootRef={viewRef}
-    />
-  );
   return (
-    <div className="mx-auto flex w-full max-w-7xl justify-center gap-10 px-6 pt-8 pb-16 md:px-10">
+    <div className="flex w-full gap-10 px-6 pt-8 pb-16 md:px-10">
       <WikiSpaceProvider value={{ spaceId: page.space_id, spaceKey }}>
-        <article
-          className="min-w-0 max-w-[50rem] flex-1"
-          data-testid="wiki-page"
-        >
+        <article className="min-w-0 flex-1" data-testid="wiki-page">
           <Breadcrumbs page={page} spaceName={spaceName} spaceKey={spaceKey} />
           <Header
             page={page}
@@ -237,8 +225,7 @@ function PageLayout({
               onComment={(d) => {
                 setDraft(d);
                 setActive(null);
-                if (window.matchMedia('(max-width: 1023px)').matches)
-                  setPanel(true);
+                setPanel(true);
               }}
             />
           )}
@@ -249,11 +236,10 @@ function PageLayout({
           )}
         </article>
       </WikiSpaceProvider>
-      {!editing && (
-        <aside className="hidden w-80 shrink-0 lg:block">
-          <div className="sticky top-6 flex max-h-[calc(100dvh-6rem)] flex-col gap-8 overflow-y-auto pr-1 pb-6">
-            {outline.length >= 2 && <Outline items={outline} />}
-            {column}
+      {!editing && outline.length >= 2 && (
+        <aside className="hidden w-64 shrink-0 lg:block">
+          <div className="sticky top-6 max-h-[calc(100dvh-6rem)] overflow-y-auto pr-1 pb-6">
+            <Outline items={outline} />
           </div>
         </aside>
       )}
@@ -262,7 +248,7 @@ function PageLayout({
           <button
             type="button"
             onClick={() => setPanel(true)}
-            className="fixed right-5 bottom-5 z-30 flex items-center gap-2 rounded-full border border-separator bg-overlay px-4 py-2.5 text-sm font-medium shadow-lg lg:hidden"
+            className="fixed right-5 bottom-5 z-30 flex items-center gap-2 rounded-full border border-separator bg-overlay px-4 py-2.5 text-sm font-medium shadow-lg"
             data-testid="wiki-comments-button"
           >
             <MessageSquare size={16} className="text-accent" />
@@ -280,7 +266,17 @@ function PageLayout({
             size="sm"
             focusField={!!draft}
           >
-            {column}
+            <CommentsColumn
+              page={page}
+              comments={comments}
+              reload={reload}
+              positions={positions}
+              draft={draft}
+              onDraftDone={() => setDraft(null)}
+              active={active}
+              setActive={setActive}
+              rootRef={viewRef}
+            />
           </SidePanel>
         </>
       )}
@@ -609,7 +605,7 @@ function PageEditor({ page }: { page: PageOut }) {
   const t = useTranslations('wiki');
   const qc = useQueryClient();
   const people = usePeople();
-  const uploadImage = useAttachUpload(page);
+  const uploadImage = useAttachUpload(page, true);
   return (
     <div data-testid="wiki-editor">
       <CollabField

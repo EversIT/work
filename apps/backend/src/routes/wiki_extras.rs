@@ -424,7 +424,7 @@ async fn list_attachments(
     let rows = sqlx::query_as(
         "SELECT f.id, f.name, f.content_type, f.size, a.added_by, a.added_at
            FROM page_attachments a JOIN files f ON f.id = a.file_id
-          WHERE a.page_id = $1 ORDER BY a.added_at, f.name",
+          WHERE a.page_id = $1 AND NOT a.inline ORDER BY a.added_at, f.name",
     )
     .bind(page)
     .fetch_all(&s.db)
@@ -436,6 +436,10 @@ async fn list_attachments(
 pub struct AttachBody {
     /// A file uploaded to the page's project (`POST /projects/{id}/files`).
     pub file_id: Uuid,
+    /// The file is a picture or diagram in a wiki page's text: its readers may see it, but it is
+    /// not listed as an attachment. Issues ignore this.
+    #[serde(default)]
+    pub inline: bool,
 }
 
 #[utoipa::path(post, operation_id = "addWikiPageAttachment", path = "/pages/{id}/attachments", tag = "wiki",
@@ -464,11 +468,13 @@ async fn add_attachment(
         return Err(ApiError::Forbidden);
     }
     sqlx::query(
-        "INSERT INTO page_attachments (page_id, file_id, added_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
+        "INSERT INTO page_attachments (page_id, file_id, added_by, inline)
+         VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
     )
     .bind(page)
     .bind(b.file_id)
     .bind(user.id)
+    .bind(b.inline)
     .execute(&s.db)
     .await?;
     let row = sqlx::query_as(

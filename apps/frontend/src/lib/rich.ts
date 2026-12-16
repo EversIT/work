@@ -357,3 +357,11 @@ export function mentionedIds(doc: unknown): string[] {
   walk(toDoc(doc));
   return ids;
 }
+
+/** Files shown in the text itself; other files are attachments. */
+export const INLINE_IMAGES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+]);

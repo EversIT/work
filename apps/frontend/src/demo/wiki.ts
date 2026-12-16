@@ -819,6 +819,8 @@ export function wikiRoutes(on: On) {
   on('POST', '/pages/{id}/attachments', ({ p: [id], b }) => {
     const a = demoAttachment(String(b.file_id ?? ''));
     if (!a) return { status: 404, data: { error: 'not found' } };
+    // Pictures in the text are not listed, as on the server.
+    if (b.inline) return ok(a);
     attachments.set(id, [
       ...(attachments.get(id) ?? []).filter((x) => x.id !== a.id),
       a,

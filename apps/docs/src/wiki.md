@@ -29,8 +29,9 @@ expandable sections, status labels and dates. Long pages are fine: a page may ho
 
 ## Images, mentions and attachments
 
-In the editor, **Insert image** uploads a picture into the project and places it in the page; it also appears
-in the page's **attachments**. Below the page, **Attach file** adds any other file. Typing **@** offers the people
+In the editor, **Insert image** uploads a picture into the project and places it in the page. Pictures and draw.io
+diagrams in the text are not listed again below it: the page's **attachments** are the files that are not shown in the
+page, such as those added with **Attach file**. Typing **@** offers the people
 of the project: the mention shows their name and, in a comment, tells them.
 
 A file attached to pages is only shown to people who can read one of those pages: restricting a page restricts
@@ -38,7 +39,8 @@ its files too.
 
 ## Comments and labels
 
-Below every page people comment and answer comments (one level of replies). Authors edit their own comments;
+Select text of a page and press **Comment**; others answer (one level of replies). The passages with comments are
+marked, and clicking one, or the **Comments** button, opens them in a panel at the side. Authors edit their own comments;
 authors and space admins delete them. A deleted comment that was answered stays as _deleted_, so the replies
 keep their context. New comments appear for everyone reading the page at once. Mentioning someone in a comment
 notifies them, but only if they can read the page.
