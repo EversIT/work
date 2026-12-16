@@ -5,7 +5,7 @@ type: application
 version: 0.1.0
 # The release of work that this chart was written for. The image tag is not taken from here: pin it yourself
 # (`image.tag`), so that an upgrade is a decision.
-appVersion: '0.3.0'
+appVersion: '0.4.0'
 kubeVersion: '>=1.27.0-0'
 home: https://github.com/EversIT/work
 sources:
