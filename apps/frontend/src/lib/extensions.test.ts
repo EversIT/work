@@ -4,6 +4,7 @@ import {
   packageSize,
   pickText,
   scopeKey,
+  textBlocks,
 } from './extensions';
 
 describe('pickText', () => {
@@ -43,5 +44,36 @@ describe('packageSize', () => {
     expect(packageSize(900)).toBe('900 B');
     expect(packageSize(1536)).toBe('1.5 KB');
     expect(packageSize(5 * 1024 * 1024)).toBe('5.0 MB');
+  });
+});
+
+describe('textBlocks', () => {
+  it('splits paragraphs and lists, and recognises nothing else', () => {
+    expect(textBlocks('One.\n\n- a\n- b\n\nTwo\nlines')).toEqual([
+      { kind: 'paragraph', lines: ['One.'] },
+      { kind: 'list', lines: ['a', 'b'] },
+      { kind: 'paragraph', lines: ['Two', 'lines'] },
+    ]);
+  });
+
+  it('leaves markup as plain text', () => {
+    const [b] = textBlocks(
+      '<script>alert(1)</script> **bold** [x](javascript:1)',
+    );
+    expect(b).toEqual({
+      kind: 'paragraph',
+      lines: ['<script>alert(1)</script> **bold** [x](javascript:1)'],
+    });
+  });
+
+  it('keeps a block that only partly looks like a list as a paragraph', () => {
+    expect(textBlocks('- a\nb')).toEqual([
+      { kind: 'paragraph', lines: ['- a', 'b'] },
+    ]);
+  });
+
+  it('ignores empty text', () => {
+    expect(textBlocks('')).toEqual([]);
+    expect(textBlocks('\n\n\n')).toEqual([]);
   });
 });

@@ -63,7 +63,22 @@ pub struct Extension {
     pub summary: String,
     pub icon: Option<String>,
     pub categories: Option<Vec<String>>,
+    /// A longer description, as in the manifest's `listing.details`.
+    pub details: Option<super::manifest::Text>,
+    /// Pictures for the marketplace. Each names the hash of the file, so it cannot be swapped.
+    pub screenshots: Option<Vec<Shot>>,
+    pub homepage: Option<String>,
+    pub support: Option<String>,
+    pub privacy: Option<String>,
     pub releases: Vec<Release>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Shot {
+    pub url: String,
+    pub sha256: String,
+    pub alt: super::manifest::Text,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,6 +197,27 @@ impl Index {
             }
             check_len(&e.name, 80, "an app's name")?;
             check_len(&e.summary, 200, "an app's summary")?;
+            if let Some(d) = &e.details {
+                d.check_up_to("an app's details", super::manifest::MAX_DETAILS)?;
+            }
+            let shots = e.screenshots.as_deref().unwrap_or_default();
+            if shots.len() > super::manifest::MAX_SCREENSHOTS {
+                return Err(invalid(format!("{} lists too many screenshots", e.id)));
+            }
+            for s in shots {
+                if !is_hex64(&s.sha256) || s.url.len() > 2000 {
+                    return Err(invalid(format!("{}: a screenshot is invalid", e.id)));
+                }
+                s.alt.check_up_to("a screenshot's alt text", 500)?;
+            }
+            for u in [&e.homepage, &e.support, &e.privacy].into_iter().flatten() {
+                if !u.starts_with("https://") || u.len() > 2000 {
+                    return Err(invalid(format!(
+                        "{}: a link must be an https address",
+                        e.id
+                    )));
+                }
+            }
             if e.releases.is_empty() || e.releases.len() > 100 {
                 return Err(invalid(format!("{} lists 1 to 100 releases", e.id)));
             }

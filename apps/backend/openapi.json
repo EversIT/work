@@ -1139,6 +1139,90 @@
         ]
       }
     },
+    "/admin/extensions/apps/{id}/listing": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "About an installed app, from the package that is installed (so from what its maker signed).",
+        "operationId": "appListing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/apps/{id}/media/{name}": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "A picture of an installed app, read from its package.",
+        "operationId": "appMedia",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/*": {}
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/extensions/apps/{id}/settings": {
       "get": {
         "tags": [
@@ -1247,6 +1331,106 @@
                   }
                 }
               }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/catalog/{repository_id}/{id}": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "About an app a repository offers, from the index it was read from.",
+        "operationId": "catalogListing",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/catalog/{repository_id}/{id}/media/{name}": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "A picture of an app a repository offers: fetched from the address the index names, held to the hash\nthe index states, small, and checked by its bytes.",
+        "operationId": "catalogMedia",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/*": {}
             }
           },
           "404": {
@@ -19370,7 +19554,8 @@
           "stored_bytes",
           "tells_on_uninstall",
           "secrets_expired",
-          "secrets_expiring"
+          "secrets_expiring",
+          "has_icon"
         ],
         "properties": {
           "data_on_uninstall": {
@@ -19388,6 +19573,10 @@
           },
           "ext_id": {
             "type": "string"
+          },
+          "has_icon": {
+            "type": "boolean",
+            "description": "The package has an icon: `/admin/extensions/apps/{id}/media/icon`."
           },
           "has_settings": {
             "type": "boolean",
@@ -21009,6 +21198,7 @@
           "id",
           "name",
           "summary",
+          "has_icon",
           "categories",
           "update_available",
           "installed_elsewhere"
@@ -21019,6 +21209,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "has_icon": {
+            "type": "boolean",
+            "description": "The app has an icon: `/admin/extensions/catalog/{repository_id}/{id}/media/icon`."
           },
           "id": {
             "type": "string"
@@ -24301,6 +24495,169 @@
           "workspace_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "ListingOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "summary",
+          "categories",
+          "has_icon",
+          "screenshots",
+          "scopes",
+          "releases"
+        ],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The longer description, if there is one: a text, or texts by language."
+          },
+          "has_icon": {
+            "type": "boolean",
+            "description": "There is an icon: `media/icon`."
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "license": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "privacy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who made the app (from the package), or who runs the repository (from the index)."
+          },
+          "publisher_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingReleaseOut"
+            },
+            "description": "Releases on offer, newest first (empty for an installed app)."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the version asks for, by scope."
+          },
+          "screenshots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingShotOut"
+            },
+            "description": "The pictures, in order: `media/shot-0`, `media/shot-1` and so on."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": "object",
+            "description": "The short description: a text, or texts by language."
+          },
+          "support": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The version this is about: the one installed, or the one that would be installed."
+          }
+        }
+      },
+      "ListingReleaseOut": {
+        "type": "object",
+        "required": [
+          "version",
+          "channel",
+          "published",
+          "size",
+          "compatible"
+        ],
+        "properties": {
+          "changelog": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "description": "`stable` or `beta`"
+          },
+          "compatible": {
+            "type": "boolean",
+            "description": "It suits this version of work."
+          },
+          "published": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "ListingShotOut": {
+        "type": "object",
+        "required": [
+          "alt"
+        ],
+        "properties": {
+          "alt": {
+            "type": "object",
+            "description": "What the picture shows: a text, or texts by language."
           }
         }
       },

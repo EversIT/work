@@ -108,6 +108,16 @@ pub fn inspect(bytes: &[u8]) -> Result<Inspected, ExtError> {
             )));
         }
     }
+    // Pictures are shown to administrators: each is small. What they really are is checked when one is
+    // served, by its first bytes.
+    for p in manifest.screenshot_paths().chain(manifest.icon.as_deref()) {
+        if files
+            .get(p)
+            .is_some_and(|&n| n > super::manifest::MAX_IMAGE_BYTES)
+        {
+            return Err(invalid(format!("`{p}` is larger than 2 MiB")));
+        }
+    }
     let manifest_json =
         serde_json::from_slice(&manifest_bytes).map_err(|e| invalid(e.to_string()))?;
     Ok(Inspected {

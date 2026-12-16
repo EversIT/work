@@ -39,3 +39,21 @@ export function packageSize(n: number): string {
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
+
+export type TextBlock = { kind: 'list' | 'paragraph'; lines: string[] };
+
+/**
+ * The longer description of an app as blocks: paragraphs (split by a blank line), and a block whose every
+ * line starts with "- " as a list. Nothing else is recognised, so the text is never read as markup.
+ */
+export function textBlocks(text: string): TextBlock[] {
+  return text
+    .split(/\n{2,}/)
+    .map((b) => b.split('\n').filter((l) => l.trim() !== ''))
+    .filter((lines) => lines.length > 0)
+    .map((lines) =>
+      lines.every((l) => l.startsWith('- '))
+        ? { kind: 'list', lines: lines.map((l) => l.slice(2)) }
+        : { kind: 'paragraph', lines },
+    );
+}

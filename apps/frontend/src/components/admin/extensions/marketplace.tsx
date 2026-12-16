@@ -22,7 +22,10 @@ import { FormDialog } from '../../ui/form-dialog';
 import { SearchBox } from '../../ui/inputs';
 import { Panel } from '../../ui/settings';
 import { runtime } from './apps';
+import { CatalogPanel } from './listing-panels';
 import { ScopeList } from './scope-list';
+import { AppIcon } from './store';
+import { getCatalogMediaUrl } from '../../../api/generated/extensions/extensions';
 
 /** What the repositories offer. Installing asks for consent to exactly what the package asks for. */
 export function Marketplace() {
@@ -31,6 +34,7 @@ export function Marketplace() {
   const repos = body(useListExtensionRepositories().data);
   const [query, setQuery] = useState('');
   const [installing, setInstalling] = useState<CatalogItem | null>(null);
+  const [viewing, setViewing] = useState<CatalogItem | null>(null);
   if (!catalog || !repos) return null;
 
   if (repos.length === 0) {
@@ -69,17 +73,31 @@ export function Marketplace() {
         {shown.length === 0 ? (
           <p className="px-5 py-4 text-sm text-muted">{t('market.none')}</p>
         ) : (
-          <ul className="divide-y divide-separator">
+          <ul
+            className="grid gap-px bg-separator sm:grid-cols-2 xl:grid-cols-3"
+            data-testid="market-grid"
+          >
             {shown.map((i) => (
               <ItemRow
                 key={`${i.repository_id}/${i.id}`}
                 item={i}
+                onView={() => setViewing(i)}
                 onInstall={() => setInstalling(i)}
               />
             ))}
           </ul>
         )}
       </Panel>
+      {viewing && (
+        <CatalogPanel
+          item={viewing}
+          onClose={() => setViewing(null)}
+          onInstall={() => {
+            setInstalling(viewing);
+            setViewing(null);
+          }}
+        />
+      )}
       {installing && (
         <InstallDialog item={installing} onClose={() => setInstalling(null)} />
       )}
@@ -89,9 +107,11 @@ export function Marketplace() {
 
 function ItemRow({
   item,
+  onView,
   onInstall,
 }: {
   item: CatalogItem;
+  onView: () => void;
   onInstall: () => void;
 }) {
   const t = useTranslations('extensions');
@@ -99,49 +119,69 @@ function ItemRow({
   return (
     <li
       data-testid={`market-${item.id}`}
-      className="flex flex-wrap items-center gap-3 px-5 py-4"
+      className="flex flex-col gap-3 bg-surface p-4"
     >
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-foreground">
-          {item.name}{' '}
-          {item.version && (
-            <span className="font-normal text-muted">{item.version}</span>
-          )}
-        </p>
-        <p className="text-sm text-muted">{item.summary}</p>
-        <p className="text-xs text-muted">
-          {t('apps.from', { source: item.repository_name })}
-        </p>
+      <button
+        type="button"
+        onClick={onView}
+        aria-label={t('store.openDetails', { name: item.name })}
+        data-testid={`market-open-${item.id}`}
+        className="flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <AppIcon
+          url={
+            item.has_icon
+              ? getCatalogMediaUrl(item.repository_id, item.id, 'icon')
+              : null
+          }
+          name={item.name}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-foreground">
+            {item.name}{' '}
+            {item.version && (
+              <span className="font-normal text-muted">{item.version}</span>
+            )}
+          </span>
+          <span className="line-clamp-2 text-sm text-muted">
+            {item.summary}
+          </span>
+          <span className="mt-1 block truncate text-xs text-muted">
+            {[...item.categories.slice(0, 2), item.repository_name].join(' · ')}
+          </span>
+        </span>
+      </button>
+      <div className="flex justify-end">
+        {item.installed_elsewhere ? (
+          <Chip size="sm" variant="soft" color="warning">
+            <Chip.Label>{t('market.elsewhere')}</Chip.Label>
+          </Chip>
+        ) : item.update_available ? (
+          <Button
+            size="sm"
+            onPress={onInstall}
+            data-testid={`market-update-${item.id}`}
+          >
+            <RefreshCw size={14} />
+            {t('market.update', { version: item.version ?? '' })}
+          </Button>
+        ) : installed ? (
+          <Chip size="sm" variant="soft" color="success">
+            <Chip.Label>{t('market.installed')}</Chip.Label>
+          </Chip>
+        ) : item.version ? (
+          <Button
+            size="sm"
+            onPress={onInstall}
+            data-testid={`market-install-${item.id}`}
+          >
+            <Download size={14} />
+            {t('market.install')}
+          </Button>
+        ) : (
+          <span className="text-xs text-muted">{t('market.noRelease')}</span>
+        )}
       </div>
-      {item.installed_elsewhere ? (
-        <Chip size="sm" variant="soft" color="warning">
-          <Chip.Label>{t('market.elsewhere')}</Chip.Label>
-        </Chip>
-      ) : item.update_available ? (
-        <Button
-          size="sm"
-          onPress={onInstall}
-          data-testid={`market-update-${item.id}`}
-        >
-          <RefreshCw size={14} />
-          {t('market.update', { version: item.version ?? '' })}
-        </Button>
-      ) : installed ? (
-        <Chip size="sm" variant="soft" color="success">
-          <Chip.Label>{t('market.installed')}</Chip.Label>
-        </Chip>
-      ) : item.version ? (
-        <Button
-          size="sm"
-          onPress={onInstall}
-          data-testid={`market-install-${item.id}`}
-        >
-          <Download size={14} />
-          {t('market.install')}
-        </Button>
-      ) : (
-        <span className="text-xs text-muted">{t('market.noRelease')}</span>
-      )}
     </li>
   );
 }

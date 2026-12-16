@@ -181,6 +181,7 @@ export function extensionRoutes(on: On) {
               id: r.id,
               name: r.name,
               summary: r.summary,
+              has_icon: false,
               categories: [],
               repository_id: REPO,
               repository_name: 'Example repository',
@@ -210,6 +211,7 @@ export function extensionRoutes(on: On) {
         tells_on_uninstall: false,
         secrets_expired: [],
         secrets_expiring: [],
+        has_icon: false,
         status: i.enabled ? 'enabled' : 'disabled',
         scopes: scopesOut(i.release),
         egress: i.release.egress,
@@ -265,6 +267,39 @@ export function extensionRoutes(on: On) {
     if (!a) return notFound();
     a.enabled = b.enabled === true;
     return done();
+  });
+  const listingOf = (
+    name: string,
+    summary: string,
+    version: string | null,
+  ) => ({
+    id: name,
+    name,
+    summary,
+    details: null,
+    categories: [],
+    has_icon: false,
+    screenshots: [],
+    homepage: null,
+    support: null,
+    privacy: null,
+    source: null,
+    license: null,
+    publisher: 'Example repository',
+    publisher_url: null,
+    version,
+    scopes: [],
+    releases: [],
+  });
+  on('GET', '/admin/extensions/catalog/{r}/{id}', ({ p }) => {
+    const r = releases.find((x) => x.id === p[1]);
+    return r ? ok(listingOf(r.name, r.summary, r.version)) : notFound();
+  });
+  on('GET', '/admin/extensions/apps/{id}/listing', ({ p }) => {
+    const a = installed.find((i) => i.id === p[0]);
+    return a
+      ? ok(listingOf(a.release.name, a.release.summary, a.version))
+      : notFound();
   });
   on('GET', '/admin/extensions/leftovers', () => ok([]));
   on('DELETE', '/admin/extensions/apps/{id}', ({ p }) => {

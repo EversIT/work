@@ -20,8 +20,13 @@ pub enum Text {
 
 impl Text {
     fn check(&self, what: &str) -> Result<(), ExtError> {
+        self.check_up_to(what, 500)
+    }
+
+    /// Like `check`, for a longer text (the details of an app).
+    pub fn check_up_to(&self, what: &str, max: usize) -> Result<(), ExtError> {
         match self {
-            Text::Plain(s) => check_len(s, 1, 500, what),
+            Text::Plain(s) => check_len(s, 1, max, what),
             Text::Localized(m) => {
                 if !m.contains_key("en") {
                     return Err(invalid(format!("{what} needs an English text")));
@@ -30,7 +35,7 @@ impl Text {
                     if !valid_lang(lang) {
                         return Err(invalid(format!("{what}: `{lang}` is not a language tag")));
                     }
-                    check_len(s, 1, 500, what)?;
+                    check_len(s, 1, max, what)?;
                 }
                 Ok(())
             }
@@ -237,6 +242,40 @@ pub struct Setting {
     pub help: Option<Text>,
 }
 
+/// A picture of the app for its page in the marketplace.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Screenshot {
+    /// A `.png`, `.jpg` or `.webp` file in the package.
+    pub path: String,
+    /// What the picture shows, for people who cannot see it.
+    pub alt: Text,
+}
+
+/// What the marketplace shows besides the short description. It is part of the signed package, so a
+/// repository or something on the way cannot change what an app says about itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Listing {
+    /// A longer description: paragraphs and `- ` lists, no markup.
+    pub details: Option<Text>,
+    pub screenshots: Option<Vec<Screenshot>>,
+    pub support: Option<String>,
+    pub privacy: Option<String>,
+}
+
+pub const MAX_SCREENSHOTS: usize = 8;
+pub const MAX_DETAILS: usize = 8000;
+/// A picture is shown to an administrator over the network: small and plain.
+pub const MAX_IMAGE_BYTES: u64 = 2 * 1024 * 1024;
+
+pub fn is_image_path(p: &str) -> bool {
+    let p = p.to_ascii_lowercase();
+    [".png", ".jpg", ".jpeg", ".webp"]
+        .iter()
+        .any(|e| p.ends_with(e))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct StorageNeed {
@@ -259,6 +298,7 @@ pub struct Manifest {
     pub source: Option<String>,
     pub icon: Option<String>,
     pub categories: Option<Vec<String>>,
+    pub listing: Option<Listing>,
     pub compatibility: Compatibility,
     pub runtime: Runtime,
     pub scopes: Option<Vec<ScopeGrant>>,
@@ -397,10 +437,18 @@ impl Manifest {
         self.egress.iter().flatten().cloned().collect()
     }
 
+    pub fn screenshot_paths(&self) -> impl Iterator<Item = &str> {
+        self.listing
+            .iter()
+            .flat_map(|l| l.screenshots.iter().flatten())
+            .map(|s| s.path.as_str())
+    }
+
     /// Every package path the manifest refers to.
     pub fn referenced_paths(&self) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
         out.extend(self.icon.as_deref());
+        out.extend(self.screenshot_paths());
         if let Some(w) = &self.runtime.wasm {
             out.push(&w.module);
         }
@@ -457,6 +505,39 @@ impl Manifest {
         parse_range(&self.compatibility.work)?;
         if self.categories.as_ref().is_some_and(|c| c.len() > 5) {
             return Err(invalid("at most 5 categories"));
+        }
+        if let Some(l) = &self.listing {
+            if let Some(d) = &l.details {
+                d.check_up_to("listing.details", MAX_DETAILS)?;
+            }
+            for (what, u) in [
+                ("listing.support", &l.support),
+                ("listing.privacy", &l.privacy),
+            ] {
+                if u.as_deref().is_some_and(|u| !https_url(u)) {
+                    return Err(invalid(format!("{what} must be an https address")));
+                }
+            }
+            let shots = l.screenshots.as_deref().unwrap_or_default();
+            if shots.len() > MAX_SCREENSHOTS {
+                return Err(invalid(format!("at most {MAX_SCREENSHOTS} screenshots")));
+            }
+            for s in shots {
+                if !is_image_path(&s.path) {
+                    return Err(invalid(format!(
+                        "screenshot `{}` must be a .png, .jpg or .webp file",
+                        s.path
+                    )));
+                }
+                s.alt.check("a screenshot's alt text")?;
+            }
+        }
+        if self
+            .icon
+            .as_deref()
+            .is_some_and(|i| !is_image_path(i) && !i.to_ascii_lowercase().ends_with(".svg"))
+        {
+            return Err(invalid("the icon must be a .png, .jpg, .webp or .svg file"));
         }
 
         // Exactly one runtime block, the one named by `type`.
