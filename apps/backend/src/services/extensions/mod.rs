@@ -14,6 +14,7 @@ pub mod fetch;
 pub mod host_api;
 pub mod index;
 pub mod manifest;
+pub mod module;
 pub mod outbound;
 pub mod package;
 pub mod pages;

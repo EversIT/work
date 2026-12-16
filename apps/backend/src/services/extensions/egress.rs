@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 
 use super::outbound::{self, Outgoing, SendError};
-use crate::{routes::admin::audit, security::ssrf, state::AppState};
+use crate::{security::ssrf, state::AppState};
 
 /// What a request may carry and what an answer may be.
 pub const MAX_BODY: usize = 1024 * 1024;
@@ -37,7 +37,9 @@ const SHOWN: &[&str] = &[
 /// Who is asking: the installation as it was consented to.
 pub struct Asker {
     pub installation: Uuid,
-    pub person: Uuid,
+    /// Nobody for an event or a call from outside.
+    pub person: Option<Uuid>,
+    pub trigger: &'static str,
     pub ext_id: String,
     pub version: String,
     pub granted: Vec<String>,
@@ -233,13 +235,14 @@ pub async fn fetch(s: &AppState, who: &Asker, req: Req, left: Duration) -> (u16,
     }
     // Changes are written down, with the host but not the path or query (they may carry secrets).
     if !matches!(req.method, Method::GET) {
-        let _ = audit(
-            s,
-            who.person,
-            "extension.egress",
-            Some(who.ext_id.clone()),
-            json!({"app": who.ext_id, "version": who.version, "method": req.method.as_str(), "host": url.host_str()}),
+        // With nobody behind the call the entry has no actor and says what started it.
+        let _ = sqlx::query(
+            "INSERT INTO admin_audit (actor, action, target, detail) VALUES ($1, 'extension.egress', $2, $3)",
         )
+        .bind(who.person)
+        .bind(&who.ext_id)
+        .bind(json!({"app": who.ext_id, "version": who.version, "method": req.method.as_str(), "host": url.host_str(), "trigger": who.trigger}))
+        .execute(&s.db)
         .await;
     }
     let sent = outbound::send(Outgoing {

@@ -1,9 +1,9 @@
-//! Events for apps that run their own server. When something happens (an issue is created, changed,
+//! Events for apps that run their own server or a module. When something happens (an issue is created, changed,
 //! moved; a comment is written) it is written to an outbox for every app that asked for it and may
 //! have it, and a background job delivers it, signed like every call to an app (`runtime.rs`).
 //!
-//! An app gets an event only if it is enabled and connected, declares the event in
-//! `contributes.events` and an `eventsPath`, holds `events:receive`, and holds the scope for the
+//! An app gets an event only if it is enabled, declares the event in `contributes.events`, holds
+//! `events:receive`, and either is connected and has an `eventsPath` (a server) or is a module, and holds the scope for the
 //! data in it: `read:issue` for the issue events, plus `read:comment` for comments. What leaves work
 //! is small: ids, the issue's key and title, and what changed; the app reads more through the bridge
 //! or the API if it was granted the scopes.
@@ -13,7 +13,12 @@ use std::{collections::BTreeMap, time::Duration};
 use serde_json::{json, Value};
 use uuid::Uuid;
 
-use super::{manifest::Manifest, runtime};
+use super::{
+    manifest::{Manifest, RuntimeType},
+    module::{self, Start, Target},
+    runtime,
+    wasm::WasmError,
+};
 use crate::{
     services::{events::Event, notify::card_title},
     state::AppState,
@@ -28,6 +33,8 @@ const BACKOFF: [i64; 5] = [30, 120, 600, 3600, 21600];
 const MAX_PENDING: i64 = 1000;
 /// Failed attempts in a row after which an app is switched off.
 const MAX_FAILURES: i32 = 30;
+/// How long an event waits when the instance had no free place to run a module.
+const BUSY_WAIT: f64 = 15.0;
 /// A claimed event that is not settled within this time (the server stopped) is tried again.
 const LEASE_SECONDS: i32 = 120;
 
@@ -49,9 +56,11 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
     };
     let apps: Vec<(Uuid,)> = sqlx::query_as(
         "SELECT i.id FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id
-          WHERE i.status = 'enabled' AND i.connected_at IS NOT NULL
-            AND p.manifest #>> '{runtime,type}' = 'http'
-            AND p.manifest #>> '{runtime,http,eventsPath}' IS NOT NULL
+          WHERE i.status = 'enabled'
+            AND ((i.connected_at IS NOT NULL
+                  AND p.manifest #>> '{runtime,type}' = 'http'
+                  AND p.manifest #>> '{runtime,http,eventsPath}' IS NOT NULL)
+                 OR p.manifest #>> '{runtime,type}' = 'wasm')
             AND p.manifest #> '{contributes,events}' ? $1
             AND i.granted_scopes ? 'events:receive'
             AND i.granted_scopes @> $2::jsonb",
@@ -172,6 +181,10 @@ struct Due {
     settings: Value,
     settings_enc: Option<Vec<u8>>,
     allow_private: bool,
+    sha256: String,
+    storage_key: String,
+    granted_scopes: Value,
+    granted_egress: Value,
 }
 
 pub async fn run(s: AppState) {
@@ -196,11 +209,13 @@ pub async fn deliver_due(s: &AppState) -> Result<usize, sqlx::Error> {
                             ORDER BY next_at, id LIMIT $1 FOR UPDATE SKIP LOCKED)
           RETURNING id, installation_id, event, payload, attempts)
          SELECT c.id, c.installation_id, c.event, c.payload, c.attempts, i.ext_id, p.manifest,
-                i.secret_enc, i.settings, i.settings_enc, i.allow_private
+                i.secret_enc, i.settings, i.settings_enc, i.allow_private,
+                p.sha256, p.storage_key, i.granted_scopes, i.granted_egress
            FROM claimed c
            JOIN extension_installations i ON i.id = c.installation_id
            JOIN extension_packages p ON p.id = i.package_id
-          WHERE i.status = 'enabled' AND i.connected_at IS NOT NULL",
+          WHERE i.status = 'enabled'
+            AND (i.connected_at IS NOT NULL OR p.manifest #>> '{runtime,type}' = 'wasm')",
     )
     .bind(BATCH)
     .bind(LEASE_SECONDS)
@@ -231,22 +246,46 @@ async fn deliver(s: &AppState, d: Due) {
     }
 }
 
-/// `Err((retry, why))`: whether another try can help, and what went wrong.
-async fn send(s: &AppState, d: &Due) -> Result<(), (bool, String)> {
+/// Why an event was not taken.
+enum Fail {
+    /// Another try can help; counts against the app.
+    Retry(String),
+    /// Another try changes nothing; the event is dropped; counts against the app.
+    Drop(String),
+    /// Nobody was free to take it (the instance is busy): not the app's fault, so nothing is counted
+    /// and the event is tried again soon.
+    Busy,
+}
+
+/// What an app's answer to an event means: 2xx taken, 4xx not worth another try (408 and 429 may pass).
+fn judge(status: u16) -> Result<(), Fail> {
+    match status {
+        200..=299 => Ok(()),
+        400..=499 if status != 408 && status != 429 => {
+            Err(Fail::Drop(format!("the app answered {status}")))
+        }
+        n => Err(Fail::Retry(format!("the app answered {n}"))),
+    }
+}
+
+async fn send(s: &AppState, d: &Due) -> Result<(), Fail> {
     let manifest =
-        Manifest::parse(&serde_json::to_vec(&d.manifest).map_err(|e| (false, e.to_string()))?)
-            .map_err(|e| (false, e.to_string()))?;
+        Manifest::parse(&serde_json::to_vec(&d.manifest).map_err(|e| Fail::Drop(e.to_string()))?)
+            .map_err(|e| Fail::Drop(e.to_string()))?;
+    if manifest.runtime.kind == RuntimeType::Wasm {
+        return send_to_module(s, d, &manifest).await;
+    }
     let path = manifest
         .runtime
         .http
         .as_ref()
         .and_then(|h| h.events_path.clone())
-        .ok_or((false, "the app has no events path".to_owned()))?;
+        .ok_or(Fail::Drop("the app has no events path".to_owned()))?;
     let key = s
         .config
         .encryption_key
         .as_ref()
-        .ok_or((false, "no encryption key".to_owned()))?;
+        .ok_or(Fail::Drop("no encryption key".to_owned()))?;
     let mut values: BTreeMap<String, Value> =
         serde_json::from_value(d.settings.clone()).unwrap_or_default();
     if let Some(sealed) = &d.settings_enc {
@@ -256,10 +295,10 @@ async fn send(s: &AppState, d: &Due) -> Result<(), (bool, String)> {
         .secret_enc
         .as_deref()
         .and_then(|b| runtime::open_secret(key, d.installation_id, b))
-        .ok_or((false, "no secret".to_owned()))?;
+        .ok_or(Fail::Drop("no secret".to_owned()))?;
     let url =
-        runtime::target(&manifest, &values, &path, false).map_err(|e| (false, e.to_string()))?;
-    let body = serde_json::to_vec(&d.payload).map_err(|e| (false, e.to_string()))?;
+        runtime::target(&manifest, &values, &path, false).map_err(|e| Fail::Drop(e.to_string()))?;
+    let body = serde_json::to_vec(&d.payload).map_err(|e| Fail::Drop(e.to_string()))?;
     let answer = runtime::post_event(
         s,
         d.installation_id,
@@ -270,22 +309,34 @@ async fn send(s: &AppState, d: &Due) -> Result<(), (bool, String)> {
         d.allow_private,
     )
     .await
-    .map_err(|e| (true, e.to_string()))?;
-    match answer.status {
-        200..=299 => Ok(()),
-        // The server will not take it; another try changes nothing (408 and 429 may pass).
-        400..=499 if answer.status != 408 && answer.status != 429 => {
-            Err((false, format!("the app answered {}", answer.status)))
-        }
-        n => Err((true, format!("the app answered {n}"))),
+    .map_err(|e| Fail::Retry(e.to_string()))?;
+    judge(answer.status)
+}
+
+/// A module is called with `{"event": "<name>", "payload": {…}}` and answers `{"status": 2xx}` if it took
+/// it. Nobody is behind the call, so it has no API; it may use `setting` and `fetch`.
+async fn send_to_module(s: &AppState, d: &Due, manifest: &Manifest) -> Result<(), Fail> {
+    let t = Target {
+        installation: d.installation_id,
+        ext_id: &d.ext_id,
+        manifest,
+        sha256: &d.sha256,
+        storage_key: &d.storage_key,
+        granted_scopes: &d.granted_scopes,
+        granted_egress: &d.granted_egress,
+        settings: &d.settings,
+        settings_enc: d.settings_enc.as_deref(),
+    };
+    let request = json!({"event": d.event, "payload": d.payload});
+    match module::run(s, &t, &request, Start::Event).await {
+        Ok(answer) => judge(answer["status"].as_u64().unwrap_or(0) as u16),
+        Err(WasmError::Busy) => Err(Fail::Busy),
+        Err(e @ (WasmError::Invalid(_) | WasmError::TooLarge)) => Err(Fail::Drop(e.to_string())),
+        Err(e) => Err(Fail::Retry(e.to_string())),
     }
 }
 
-async fn settle(
-    s: &AppState,
-    d: &Due,
-    outcome: Result<(), (bool, String)>,
-) -> Result<(), sqlx::Error> {
+async fn settle(s: &AppState, d: &Due, outcome: Result<(), Fail>) -> Result<(), sqlx::Error> {
     match outcome {
         Ok(()) => {
             sqlx::query("DELETE FROM extension_events WHERE id = $1")
@@ -297,42 +348,55 @@ async fn settle(
                 .execute(&s.db)
                 .await?;
         }
-        Err((retry, why)) => {
-            let attempts = d.attempts + 1;
-            match BACKOFF.get(d.attempts as usize).filter(|_| retry) {
-                Some(wait) => {
-                    sqlx::query("UPDATE extension_events SET attempts = $2, last_error = $3, next_at = now() + make_interval(secs => $4) WHERE id = $1")
-                        .bind(d.id)
-                        .bind(attempts)
-                        .bind(why.chars().take(300).collect::<String>())
-                        .bind(*wait as f64)
-                        .execute(&s.db)
-                        .await?;
-                }
-                // Out of tries, or not worth another: the event is dropped.
-                None => {
-                    sqlx::query("DELETE FROM extension_events WHERE id = $1")
-                        .bind(d.id)
-                        .execute(&s.db)
-                        .await?;
-                }
-            }
-            let failures: i32 = sqlx::query_scalar(
-                "UPDATE extension_installations SET event_failures = event_failures + 1 WHERE id = $1 RETURNING event_failures",
-            )
-            .bind(d.installation_id)
-            .fetch_one(&s.db)
-            .await?;
-            if failures >= MAX_FAILURES {
-                stop(s, d, &why).await?;
-            }
+        Err(Fail::Busy) => {
+            sqlx::query("UPDATE extension_events SET next_at = now() + make_interval(secs => $2) WHERE id = $1")
+                .bind(d.id)
+                .bind(BUSY_WAIT)
+                .execute(&s.db)
+                .await?;
         }
+        Err(Fail::Retry(why)) => failed(s, d, true, why).await?,
+        Err(Fail::Drop(why)) => failed(s, d, false, why).await?,
     }
     Ok(())
 }
 
-/// A server that has not taken an event for a long time: the app is switched off, and the
-/// administrators can see why in the audit log.
+/// The app did not take the event: another try later if `retry` and tries are left, else the event
+/// goes. Either way it counts against the app, and an app that fails too often is switched off.
+async fn failed(s: &AppState, d: &Due, retry: bool, why: String) -> Result<(), sqlx::Error> {
+    let attempts = d.attempts + 1;
+    match BACKOFF.get(d.attempts as usize).filter(|_| retry) {
+        Some(wait) => {
+            sqlx::query("UPDATE extension_events SET attempts = $2, last_error = $3, next_at = now() + make_interval(secs => $4) WHERE id = $1")
+                    .bind(d.id)
+                    .bind(attempts)
+                    .bind(why.chars().take(300).collect::<String>())
+                    .bind(*wait as f64)
+                    .execute(&s.db)
+                    .await?;
+        }
+        // Out of tries, or not worth another: the event is dropped.
+        None => {
+            sqlx::query("DELETE FROM extension_events WHERE id = $1")
+                .bind(d.id)
+                .execute(&s.db)
+                .await?;
+        }
+    }
+    let failures: i32 = sqlx::query_scalar(
+            "UPDATE extension_installations SET event_failures = event_failures + 1 WHERE id = $1 RETURNING event_failures",
+        )
+        .bind(d.installation_id)
+        .fetch_one(&s.db)
+        .await?;
+    if failures >= MAX_FAILURES {
+        stop(s, d, &why).await?;
+    }
+    Ok(())
+}
+
+/// An app that has not taken an event for a long time (its server, or its module): it is switched off,
+/// and the administrators can see why in the audit log.
 async fn stop(s: &AppState, d: &Due, why: &str) -> Result<(), sqlx::Error> {
     let done = sqlx::query(
         "UPDATE extension_installations SET status = 'disabled', event_failures = 0, updated_at = now()
@@ -342,7 +406,7 @@ async fn stop(s: &AppState, d: &Due, why: &str) -> Result<(), sqlx::Error> {
     .execute(&s.db)
     .await?;
     if done.rows_affected() > 0 {
-        tracing::warn!(app = %d.ext_id, "app switched off: its server does not take events");
+        tracing::warn!(app = %d.ext_id, "app switched off: it does not take events");
         sqlx::query("INSERT INTO admin_audit (actor, action, target, detail) VALUES (NULL, 'extension.events_stopped', $1, $2)")
             .bind(&d.ext_id)
             .bind(json!({"lastError": why.chars().take(300).collect::<String>()}))

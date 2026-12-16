@@ -27,8 +27,9 @@ use crate::{
     services::extensions::{
         host_api::Person,
         manifest::{Manifest, RuntimeType, Setting},
+        module::{self, Start, Target},
         runtime,
-        wasm::Caller,
+        wasm::WasmError,
     },
     state::AppState,
 };
@@ -490,38 +491,14 @@ async fn app_call(
     if wasm {
         // A module has no address to be called at: the path is part of what it is told.
         envelope["path"] = json!(input.path);
-        let request = serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?;
-        // What the module may read of its settings; the secrets stay on this side, for `fetch`.
-        let values = app.values(&s)?;
-        let (mut settings, mut secrets) = (BTreeMap::new(), BTreeMap::new());
-        for f in app.manifest.settings.iter().flatten() {
-            if f.secret.unwrap_or(false) {
-                if let Some(Value::String(v)) = values.get(&f.key) {
-                    secrets.insert(f.key.clone(), v.clone());
-                }
-            } else if let Some(v) = values.get(&f.key).or(f.default.as_ref()) {
-                settings.insert(f.key.clone(), v.clone());
-            }
-        }
         // The module acts as the person: their own session, within the scopes the app was granted.
-        let caller = Caller {
-            state: s.clone(),
-            person: Person {
-                id: user.id,
-                authorization: headers.get(header::AUTHORIZATION).cloned(),
-                forwarded_for: headers.get_all("x-forwarded-for").iter().cloned().collect(),
-                peer,
-            },
-            installation: app.row.id,
-            ext_id: app.row.ext_id.clone(),
-            version: app.manifest.version.clone(),
-            granted: scopes.clone(),
-            egress: serde_json::from_value(app.row.granted_egress.clone()).unwrap_or_default(),
-            settings,
-            secrets,
-            handle: tokio::runtime::Handle::current(),
+        let person = Person {
+            id: user.id,
+            authorization: headers.get(header::AUTHORIZATION).cloned(),
+            forwarded_for: headers.get_all("x-forwarded-for").iter().cloned().collect(),
+            peer,
         };
-        return call_module(&s, &app, request, caller).await;
+        return call_module(&s, &app, &envelope, Start::Person(person)).await;
     }
     let url = runtime::target(&app.manifest, &app.values(&s)?, &input.path, true)
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
@@ -552,54 +529,44 @@ async fn app_call(
 async fn call_module(
     s: &AppState,
     app: &App,
-    request: Vec<u8>,
-    caller: Caller,
+    request: &Value,
+    start: Start,
 ) -> ApiResult<Json<AppCallOut>> {
-    use crate::services::extensions::wasm::{Limits, WasmError};
-    let Some(w) = &app.manifest.runtime.wasm else {
-        return Err(ApiError::NotFound);
-    };
-    let limits = Limits::of(w.limits.as_ref());
-    let fail = |e: WasmError| {
-        tracing::warn!(app = %app.row.id, ext = %app.row.ext_id, "app module: {e}");
-        match e {
-            WasmError::Busy => ApiError::Unavailable("the app is busy, try again"),
-            _ => ApiError::BadGateway("the app did not answer"),
-        }
-    };
-    let component = {
-        // The bytes come from file storage; they must be the package the hash names.
-        let sha = app.row.sha256.clone();
-        match s.wasm.component_if_ready(&sha) {
-            Some(c) => c,
-            None => {
-                let key = app
-                    .row
-                    .storage_key
-                    .parse::<Uuid>()
-                    .map_err(|e| ApiError::Internal(Box::new(e)))?;
-                let bytes = s.storage.get(key).await?;
-                if crate::services::extensions::sign::sha256_hex(&bytes) != sha {
-                    return Err(ApiError::Internal(Box::new(std::io::Error::other(
-                        "a stored package does not match its hash",
-                    ))));
-                }
-                s.wasm
-                    .component(&sha, bytes, &w.module)
-                    .await
-                    .map_err(fail)?
-            }
-        }
-    };
-    let answer = s
-        .wasm
-        .call(component, request, limits, Some(caller))
+    let answer = run_module(s, app, request, start)
         .await
-        .map_err(fail)?;
+        .map_err(|e| module_failed(app, e))?;
     Ok(Json(AppCallOut {
         status: answer["status"].as_u64().unwrap_or(502) as u16,
         body: answer.get("body").cloned().unwrap_or(Value::Null),
     }))
+}
+
+async fn run_module(
+    s: &AppState,
+    app: &App,
+    request: &Value,
+    start: Start,
+) -> Result<Value, WasmError> {
+    let t = Target {
+        installation: app.row.id,
+        ext_id: &app.row.ext_id,
+        manifest: &app.manifest,
+        sha256: &app.row.sha256,
+        storage_key: &app.row.storage_key,
+        granted_scopes: &app.row.granted_scopes,
+        granted_egress: &app.row.granted_egress,
+        settings: &app.row.settings,
+        settings_enc: app.row.settings_enc.as_deref(),
+    };
+    module::run(s, &t, request, start).await
+}
+
+fn module_failed(app: &App, e: WasmError) -> ApiError {
+    tracing::warn!(app = %app.row.id, ext = %app.row.ext_id, "app module: {e}");
+    match e {
+        WasmError::Busy => ApiError::Unavailable("the app is busy, try again"),
+        _ => ApiError::BadGateway("the app did not answer"),
+    }
 }
 
 // ---- calls from outside to an app --------------------------------------------------------------------
