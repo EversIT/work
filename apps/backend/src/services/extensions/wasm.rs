@@ -38,7 +38,7 @@ use super::{
     egress,
     host_api::{self, Asker, Person, Question, Via},
     manifest::WasmLimits,
-    verify,
+    service_account, verify,
 };
 use crate::{error::ApiError, state::AppState};
 
@@ -182,7 +182,22 @@ fn host_api_call(
     let Some(caller) = ctx.caller.as_ref() else {
         return Ok(told(403, Value::Null));
     };
-    let Some(person) = caller.person.as_ref() else {
+    // A person who is there is who the module acts for. Where nobody is (an event, a hook, a lifecycle call),
+    // an app that was granted `identity:service` acts as its own account, if an administrator made one; the
+    // module cannot choose between the two.
+    let service =
+        if caller.person.is_none() && caller.granted.iter().any(|g| g == "identity:service") {
+            match caller
+                .handle
+                .block_on(service_account::find(&caller.state.db, caller.installation))
+            {
+                Ok(Some(id)) => Some(Person::service(id)),
+                _ => None,
+            }
+        } else {
+            None
+        };
+    let Some(person) = caller.person.as_ref().or(service.as_ref()) else {
         return Ok(told(
             403,
             json!({"error": "nobody to act for in this call"}),
@@ -211,7 +226,11 @@ fn host_api_call(
         if !caller
             .state
             .api_limiter
-            .check(&format!("app-api:{}", person.id))
+            .check(&format!(
+                "app-api:{}{}",
+                if person.service { "svc:" } else { "" },
+                person.id
+            ))
             .await
         {
             return Err(ApiError::TooManyRequests);

@@ -76,6 +76,10 @@ pub fn send_mail(state: &AppState, out: Outgoing) {
     let Some(cfg) = state.config.smtp.clone() else {
         return;
     };
+    // The account an app acts with has an address that cannot exist (the reserved .invalid domain).
+    if out.to.to_ascii_lowercase().ends_with(".invalid") {
+        return;
+    }
     tokio::spawn(async move {
         let result = async {
             let from: Mailbox = cfg

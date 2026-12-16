@@ -16,6 +16,7 @@ pub mod extension_credentials;
 pub mod extension_listing;
 pub mod extension_pages;
 pub mod extension_runtime;
+pub mod extension_service;
 pub mod extensions;
 pub mod files;
 pub mod home;

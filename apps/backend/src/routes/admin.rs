@@ -522,13 +522,17 @@ async fn update_user(
     }
     let mut tx = s.db.begin().await?;
     crate::security::authz::lock_instance_admins(&mut tx).await?;
-    let exists: Option<(bool,)> = sqlx::query_as(
-        "SELECT is_instance_admin FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
+    let exists: Option<(bool, Option<Uuid>)> = sqlx::query_as(
+        "SELECT is_instance_admin, service_for FROM users WHERE id = $1 AND deleted_at IS NULL FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (was_admin,) = exists.ok_or(ApiError::NotFound)?;
+    let (was_admin, service) = exists.ok_or(ApiError::NotFound)?;
+    // The account an app acts with is not a person: it is neither promoted nor switched on or off by hand.
+    if service.is_some() {
+        return Err(ApiError::Conflict);
+    }
     if was_admin && (b.is_instance_admin == Some(false) || b.disabled == Some(true)) {
         let (others,): (i64,) = sqlx::query_as("SELECT count(*) FROM users WHERE is_instance_admin AND disabled_at IS NULL AND deleted_at IS NULL AND id <> $1")
             .bind(id)

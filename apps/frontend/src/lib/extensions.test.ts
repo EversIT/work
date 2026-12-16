@@ -29,6 +29,8 @@ describe('scopes', () => {
   it('turns a scope into a message key', () => {
     expect(scopeKey('read:issue')).toBe('read_issue');
     expect(scopeKey('network:egress')).toBe('network_egress');
+    expect(scopeKey('identity:service')).toBe('identity_service');
+    expect(isSensitiveScope('identity:service')).toBe(true);
   });
   it('marks scopes that change things or reach out', () => {
     expect(isSensitiveScope('write:issue')).toBe(true);

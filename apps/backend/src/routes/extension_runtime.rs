@@ -589,6 +589,7 @@ async fn app_call(
             authorization: headers.get(header::AUTHORIZATION).cloned(),
             forwarded_for: headers.get_all("x-forwarded-for").iter().cloned().collect(),
             peer,
+            service: false,
         };
         return call_module(&s, &app, &envelope, Start::Person(person)).await;
     }

@@ -153,6 +153,10 @@ pub enum Scope {
     /// Receive calls from outside work, forwarded to the app's server (`contributes.endpoints`).
     #[serde(rename = "network:inbound")]
     NetworkInbound,
+    /// Act, where no person is present (an event, a hook, a lifecycle call), as an account of the app's own that
+    /// an administrator has added to the projects it may work in. Needs a module.
+    #[serde(rename = "identity:service")]
+    IdentityService,
 }
 
 impl Scope {
@@ -952,6 +956,11 @@ impl Manifest {
         }
         if self.settings.as_ref().is_some_and(|s| s.len() > 20) {
             return Err(invalid("at most 20 settings"));
+        }
+        if has(Scope::IdentityService) && self.runtime.kind != RuntimeType::Wasm {
+            return Err(invalid(
+                "the scope identity:service is for an app that runs a module",
+            ));
         }
         self.check_credentials(has(Scope::NetworkEgress))?;
         if self
