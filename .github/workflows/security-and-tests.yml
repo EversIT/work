@@ -105,12 +105,54 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm audit --omit=dev --audit-level=high
       - run: npx nx run frontend:build
-  e2e:
+  # A pull request that only changes documentation needs no browser tests: nothing they run is in it. The
+  # decision is made here, so that the `e2e` job below still reports (a required check that is never started
+  # would hold the pull request forever). A push to main always runs them.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.docs-only.outputs.code }}
+    steps:
+      - id: docs-only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[].filename')
+          echo "$files"
+          # Anything that is not documentation (the docs site, or a Markdown file anywhere) counts as code, and so
+          # does a list that could not be read.
+          if [ -n "$files" ] && ! echo "$files" | grep -qvE '^apps/docs/|\.md$'; then
+            echo "code=false" >> "$GITHUB_OUTPUT"
+            echo "Only documentation changed: the browser tests are skipped."
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+  # The browser tests, in three parts that run side by side, each on a stack of its own (the build is cached, so
+  # the three builds cost little). Which files each part runs is decided by apps/frontend-e2e/shard.mjs.
+  e2e-shard:
+    name: e2e shard ${{ matrix.shard }}
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # Production images through the compose file, then the browser tests against http://localhost:3000.
     runs-on: ubuntu-latest
-    # No `needs`: this job builds its own images, so it starts at once and runs beside the unit tests and the
-    # lint jobs. Waiting for them first added the longest of them (the backend tests, about eight minutes) to
-    # every run. A failure there still fails the workflow; this job's time is only spent in parallel.
+    # Besides `changes`, no `needs`: this job builds its own images, so it starts at once and runs beside the unit
+    # tests and the lint jobs. Waiting for them first added the longest of them (the backend tests, about eight
+    # minutes) to every run. A failure there still fails the workflow; this job's time is only spent in parallel.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -155,7 +197,8 @@ jobs:
             --build-arg BIN_ARM64=dist/target/e2e/work-backend \
             -t work-backend:latest .
       - name: Keep the backend build for the next runs
-        if: steps.e2e-target.outputs.cache-hit != 'true'
+        # One shard saves it: the three would reserve the same key.
+        if: steps.e2e-target.outputs.cache-hit != 'true' && matrix.shard == 1
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist/target/e2e
@@ -181,8 +224,12 @@ jobs:
           } > "$RUNNER_TEMP/stack.env"
           docker compose -f packages/deploy/docker-compose.yml --env-file "$RUNNER_TEMP/stack.env" --profile dev up -d --wait
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --config=apps/frontend-e2e/playwright.config.ts
+      - name: Run this shard's tests
+        run: |
+          mapfile -t files < <(node apps/frontend-e2e/shard.mjs "$SHARD" 3)
+          npx playwright test --config=apps/frontend-e2e/playwright.config.ts "${files[@]}"
         env:
+          SHARD: ${{ matrix.shard }}
           E2E_BASE_URL: http://localhost:3000
           E2E_MAILPIT_API: http://127.0.0.1:8025
           # The hardened backend refuses private webhook targets (that is the SSRF guard working).
@@ -198,7 +245,7 @@ jobs:
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.shard }}
           path: dist/e2e-results
           retention-days: 7
           if-no-files-found: ignore
@@ -207,3 +254,15 @@ jobs:
           if [ -f "$RUNNER_TEMP/stack.env" ]; then
             docker compose -f packages/deploy/docker-compose.yml --env-file "$RUNNER_TEMP/stack.env" --profile dev down -v
           fi
+  # The required check. It passes when every shard passed, and also when the shards were skipped on purpose.
+  e2e:
+    needs: [changes, e2e-shard]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          SHARDS: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "changes: $CHANGES, shards: $SHARDS"
+          [ "$CHANGES" = success ] && { [ "$SHARDS" = success ] || [ "$SHARDS" = skipped ]; }
