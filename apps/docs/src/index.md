@@ -9,11 +9,11 @@ hero:
     alt: work
   actions:
     - theme: brand
+      text: Get started
+      link: /getting-started
+    - theme: alt
       text: Install in 10 minutes
       link: /install
-    - theme: alt
-      text: Configuration
-      link: /CONFIGURATION
     - theme: alt
       text: GitHub
       link: https://github.com/EversIT/work
@@ -29,8 +29,8 @@ features:
     link: /SECURITY-MODEL
     linkText: Security model
   - icon: 🐳
-    title: One docker compose file
-    details: Two small images and PostgreSQL. Migrations run on start, files go to disk, S3 or Azure, backups run daily.
+    title: Docker or Kubernetes
+    details: Two small images and PostgreSQL. One compose file, or a Helm chart for several replicas. Migrations run on start, backups run daily.
     link: /install
     linkText: Install
   - icon: 📖
@@ -48,6 +48,21 @@ features:
     details: Everything the UI does is a documented REST call. An optional AI assistant runs on your own hardware.
     link: /api
     linkText: Using the API
+  - icon: 🎧
+    title: Service desks
+    details: A portal for customers, requests by e-mail, queues for agents and a link to the work behind each request.
+    link: /service-desk
+    linkText: Service desks
+  - icon: ⚙️
+    title: Automations
+    details: 'When something happens, do something: set a field, comment, send an e-mail, call a webhook. On dates too.'
+    link: /automations
+    linkText: Automations
+  - icon: 🧩
+    title: Apps and a marketplace
+    details: Extend work with signed apps from repositories you trust. Each one gets only the permissions you approve.
+    link: /apps
+    linkText: Apps
 ---
 
 <div class="home-more">

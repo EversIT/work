@@ -168,3 +168,170 @@
 .home-cta a:hover {
   background: var(--vp-button-brand-hover-bg);
 }
+
+/* ------------------------------------------------------------------------------------------------------------
+   Reading: calmer type, softer boxes. Everything below only refines what VitePress draws.
+   ------------------------------------------------------------------------------------------------------------ */
+:root {
+  --vp-font-family-base:
+    'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  --vp-code-font-size: 0.875em;
+  --vp-layout-max-width: 1440px;
+}
+
+.vp-doc {
+  font-feature-settings: 'cv11', 'ss01';
+}
+.vp-doc h1 {
+  font-size: 2.1rem;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+.vp-doc h2 {
+  margin-top: 48px;
+  padding-top: 28px;
+  font-size: 1.45rem;
+  letter-spacing: -0.015em;
+  font-weight: 650;
+}
+.vp-doc h3 {
+  margin-top: 32px;
+  font-size: 1.15rem;
+  letter-spacing: -0.01em;
+}
+/* The first paragraph of a page says what the page is about: a little larger. */
+.vp-doc h1 + p {
+  font-size: 1.06rem;
+  line-height: 1.75;
+  color: var(--vp-c-text-2);
+}
+.vp-doc p,
+.vp-doc li {
+  line-height: 1.75;
+}
+.vp-doc a {
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+.vp-doc :not(pre, h1, h2, h3, h4, h5, h6) > code {
+  border-radius: 6px;
+  padding: 0.15em 0.4em;
+}
+
+/* Boxes: tip, info, warning, danger and details. */
+.vp-doc .custom-block {
+  border: 0;
+  border-left: 4px solid var(--vp-custom-block-border, var(--vp-c-divider));
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+.vp-doc .custom-block .custom-block-title {
+  font-weight: 650;
+}
+.vp-doc .custom-block.tip {
+  --vp-custom-block-border: var(--vp-c-tip-1);
+}
+.vp-doc .custom-block.info {
+  --vp-custom-block-border: var(--vp-c-brand-1);
+}
+.vp-doc .custom-block.warning {
+  --vp-custom-block-border: var(--vp-c-warning-1);
+}
+.vp-doc .custom-block.danger {
+  --vp-custom-block-border: var(--vp-c-danger-1);
+}
+
+/* Code and tables. */
+.vp-doc div[class*='language-'] {
+  border-radius: 12px;
+}
+.vp-doc table {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 0.92em;
+}
+.vp-doc th {
+  background: var(--vp-c-bg-soft);
+  font-weight: 600;
+}
+.vp-doc th,
+.vp-doc td {
+  border: 0;
+  border-bottom: 1px solid var(--vp-c-divider);
+  padding: 10px 14px;
+}
+.vp-doc tr {
+  background: transparent !important;
+}
+.vp-doc tr:last-child td {
+  border-bottom: 0;
+}
+.vp-doc img:not(.VPImage) {
+  border-radius: 12px;
+}
+
+/* A line that ends a page with where to go next (it begins with "Next:"). */
+.vp-doc p.next-steps {
+  margin-top: 48px;
+  padding: 16px 20px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  background: var(--vp-c-bg-soft);
+}
+.vp-doc p.next-steps > strong:first-child {
+  color: var(--vp-c-brand-1);
+}
+
+/* Navigation. */
+.VPSidebar .VPSidebarItem.level-0 > .item > .text {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--vp-c-text-2);
+}
+.VPSidebar .VPSidebarItem.level-0 > .items {
+  margin-bottom: 6px;
+}
+.VPSidebar .VPSidebarItem.is-active > .item > .link > .text {
+  color: var(--vp-c-brand-1);
+}
+.VPNavBar:not(.home.top) {
+  backdrop-filter: saturate(1.4) blur(10px);
+}
+.VPDoc .aside .outline-title {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The home page: the hero is the way in, so it gets more air. */
+.VPHome .VPHero .tagline {
+  max-width: 34em;
+  font-size: 1.15rem;
+  line-height: 1.6;
+}
+.VPHome .VPFeatures .VPFeature {
+  border-radius: 16px;
+  transition:
+    border-color 0.2s,
+    transform 0.2s;
+}
+.VPHome .VPFeatures .VPFeature:hover {
+  border-color: var(--vp-c-brand-1);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .VPHome .VPFeatures .VPFeature,
+  .vp-doc a {
+    transition: none;
+  }
+}

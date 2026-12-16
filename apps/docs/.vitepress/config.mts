@@ -26,6 +26,108 @@ const demoMissing = (root: string) => `(function () {
   location.replace(start + '?missing=' + encodeURIComponent(path.slice(start.length)));
 })();`;
 
+/**
+ * The pages are grouped by who reads them. A page is in one section and shows that section's sidebar, so a person
+ * who uses work and a person who runs it each see a short list of what is theirs. The pages are flat files in
+ * `src/`, so the sidebar of a section is given to each of its pages.
+ */
+type Item = { text: string; link: string };
+type Group = { text: string; collapsed?: boolean; items: Item[] };
+
+const use: Group[] = [
+  {
+    text: 'Start here',
+    items: [
+      { text: 'Get started', link: '/getting-started' },
+      { text: 'How work is organised', link: '/concepts' },
+    ],
+  },
+  {
+    text: 'Plan and track',
+    items: [
+      { text: 'Boards, backlog and sprints', link: '/projects' },
+      { text: 'Working with issues', link: '/issues' },
+      { text: 'Searching with queries', link: '/queries' },
+    ],
+  },
+  {
+    text: 'Write and support',
+    items: [
+      { text: 'Wiki', link: '/wiki' },
+      { text: 'Service desks', link: '/service-desk' },
+      { text: 'Assets', link: '/asset-management' },
+      { text: 'Operations', link: '/operations' },
+    ],
+  },
+  {
+    text: 'Automate and stay informed',
+    items: [
+      { text: 'Automations', link: '/automations' },
+      { text: 'Notifications', link: '/notifications' },
+      { text: 'AI assistant and MCP', link: '/ai' },
+    ],
+  },
+  { text: 'You', items: [{ text: 'Your account', link: '/account' }] },
+];
+
+const run: Group[] = [
+  {
+    text: 'Set up',
+    items: [
+      { text: 'Install with Docker', link: '/install' },
+      { text: 'Run on Kubernetes', link: '/kubernetes' },
+      { text: 'Configuration', link: '/CONFIGURATION' },
+      { text: 'People and access', link: '/access' },
+    ],
+  },
+  {
+    text: 'Look after it',
+    items: [
+      { text: 'Upgrade and backup', link: '/operate' },
+      { text: 'How work works', link: '/how-it-works' },
+      { text: 'Apps and the marketplace', link: '/apps' },
+      { text: 'Data migration', link: '/DATA-MIGRATION' },
+    ],
+  },
+  {
+    text: 'Security and privacy',
+    items: [
+      { text: 'Security model', link: '/SECURITY-MODEL' },
+      { text: 'Privacy and the GDPR', link: '/privacy' },
+    ],
+  },
+];
+
+const build: Group[] = [
+  {
+    text: 'Connect',
+    items: [
+      { text: 'Using the API', link: '/api' },
+      { text: 'Build an app', link: '/build-apps' },
+    ],
+  },
+  {
+    text: 'Contribute',
+    items: [
+      { text: 'Development', link: '/DEVELOPMENT' },
+      { text: 'Architecture', link: '/ARCHITECTURE' },
+    ],
+  },
+];
+
+const links = (groups: Group[]) =>
+  groups.flatMap((g) => g.items.map((i) => i.link));
+const sidebar = Object.fromEntries([
+  ...links(use).map((l) => [l, use]),
+  ...links(run).map((l) => [l, run]),
+  ...links(build).map((l) => [l, build]),
+]);
+// The top bar marks the section the page is in.
+const matcher = (groups: Group[]) => `^(${links(groups).join('|')})`;
+const useMatch = matcher(use);
+const runMatch = matcher(run);
+const buildMatch = matcher(build);
+
 export default defineConfig({
   title: 'work',
   description:
@@ -36,6 +138,24 @@ export default defineConfig({
   outDir: '../../dist/apps/docs',
   cleanUrls: true,
   lastUpdated: true,
+  markdown: {
+    config: (md) => {
+      // A paragraph that begins with "Next:" ends a page with where to go next, and is drawn as a box.
+      md.core.ruler.push('next-steps', (state) => {
+        const t = state.tokens;
+        for (let i = 0; i + 1 < t.length; i++) {
+          if (
+            t[i].type === 'paragraph_open' &&
+            t[i + 1].type === 'inline' &&
+            /^(\*\*)?Next( steps)?:?(\*\*)?:?\s/i.test(t[i + 1].content)
+          ) {
+            t[i].attrJoin('class', 'next-steps');
+          }
+        }
+        return true;
+      });
+    },
+  },
   head: [
     ['link', { rel: 'icon', href: `${base}logo.svg`, type: 'image/svg+xml' }],
     ...(demoPath
@@ -49,51 +169,13 @@ export default defineConfig({
   themeConfig: {
     logo: '/logo.svg',
     nav: [
-      { text: 'Install', link: '/install' },
-      { text: 'Configuration', link: '/CONFIGURATION' },
-      { text: 'Upgrade', link: '/operate' },
+      { text: 'Use', link: '/getting-started', activeMatch: useMatch },
+      { text: 'Run', link: '/install', activeMatch: runMatch },
+      { text: 'Build', link: '/build-apps', activeMatch: buildMatch },
       ...(demo ? [{ text: 'Live demo', link: demo, target: '_blank' }] : []),
       { text: 'Changelog', link: 'https://github.com/EversIT/work/releases' },
     ],
-    sidebar: [
-      {
-        text: 'Set up',
-        items: [
-          { text: 'Install with Docker', link: '/install' },
-          { text: 'Run on Kubernetes', link: '/kubernetes' },
-          { text: 'Configuration', link: '/CONFIGURATION' },
-          { text: 'People and access', link: '/access' },
-          { text: 'AI assistant and MCP', link: '/ai' },
-          { text: 'Data migration', link: '/DATA-MIGRATION' },
-        ],
-      },
-      {
-        text: 'Run',
-        items: [
-          { text: 'Upgrade and backup', link: '/operate' },
-          { text: 'Security model', link: '/SECURITY-MODEL' },
-          { text: 'Privacy and the GDPR', link: '/privacy' },
-        ],
-      },
-      {
-        text: 'Use',
-        items: [
-          { text: 'Searching with queries', link: '/queries' },
-          { text: 'Wiki', link: '/wiki' },
-          { text: 'Assets', link: '/asset-management' },
-          { text: 'Operations', link: '/operations' },
-          { text: 'Using the API', link: '/api' },
-        ],
-      },
-      {
-        text: 'Contributing',
-        collapsed: true,
-        items: [
-          { text: 'Development', link: '/DEVELOPMENT' },
-          { text: 'Architecture', link: '/ARCHITECTURE' },
-        ],
-      },
-    ],
+    sidebar,
     outline: { level: [2, 3], label: 'On this page' },
     socialLinks: [{ icon: 'github', link: 'https://github.com/EversIT/work' }],
     editLink: {
