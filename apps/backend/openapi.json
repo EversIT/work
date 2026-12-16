@@ -1011,6 +1011,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "delete_data",
+            "in": "query",
+            "description": "Also delete what the app kept in work's storage (`storage.*`, for everyone who used it). It cannot\nbe undone. Left out, the data stays and a reinstall finds it again.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1236,6 +1245,74 @@
                   "items": {
                     "$ref": "#/components/schemas/CatalogItem"
                   }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/leftovers": {
+      "get": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "What removed apps left in work's storage, because their data was kept when they were removed.",
+        "operationId": "listExtensionLeftovers",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AppLeftoverOut"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/extensions/leftovers/{ext_id}": {
+      "delete": {
+        "tags": [
+          "extensions"
+        ],
+        "summary": "Deletes what a removed app left behind. An app that is installed keeps its data (404).",
+        "operationId": "deleteExtensionLeftovers",
+        "parameters": [
+          {
+            "name": "ext_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -19245,6 +19322,34 @@
           }
         }
       },
+      "AppLeftoverOut": {
+        "type": "object",
+        "required": [
+          "ext_id",
+          "entries",
+          "bytes",
+          "last_written"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entries it left in work's storage, and their size in bytes."
+          },
+          "ext_id": {
+            "type": "string",
+            "description": "The id of an app that is no longer installed."
+          },
+          "last_written": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "AppOut": {
         "type": "object",
         "required": [
@@ -19259,9 +19364,17 @@
           "has_settings",
           "scopes",
           "egress",
-          "installed_at"
+          "installed_at",
+          "data_on_uninstall",
+          "stored_entries",
+          "stored_bytes",
+          "tells_on_uninstall"
         ],
         "properties": {
+          "data_on_uninstall": {
+            "type": "string",
+            "description": "What the uninstall dialog offers first: `ask` (the administrator has to choose), `delete` or `keep`."
+          },
           "description": {
             "type": "object"
           },
@@ -19313,6 +19426,19 @@
           "status": {
             "type": "string",
             "description": "`enabled`, `disabled` or `revoked` (its repository withdrew the package)"
+          },
+          "stored_bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stored_entries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the app keeps in work's storage: entries and bytes. Removing the app keeps them unless the\nadministrator says to delete them."
+          },
+          "tells_on_uninstall": {
+            "type": "boolean",
+            "description": "The app is told when it is removed, so it can clean up data of its own."
           },
           "version": {
             "type": "string"

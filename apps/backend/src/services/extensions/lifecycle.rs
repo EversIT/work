@@ -13,8 +13,8 @@
 //! * A server is called only once it is connected (it does not know the secret before). `uninstalled`
 //!   is sent before the installation is deleted, while its settings and secrets still exist, so a module
 //!   can sign out of an outside service. An app that is switched off still gets it (it is cleanup).
-//! * The body is small: `{event, installation, app, version}`, and `enabled` for the new state. The secret
-//!   is in the body of an HTTP app's `installed` call and nowhere else; a module never gets one.
+//! * The body is small: `{event, installation, app, version}`, and `deleteData` for `uninstalled`. The
+//!   secret is in the body of an HTTP app's `installed` call and nowhere else; a module never gets one.
 
 use std::collections::BTreeMap;
 
@@ -90,6 +90,16 @@ struct Row {
 
 /// Calls `which` on the app of `installation`, if it asked for it and the rules allow it.
 pub async fn call(s: &AppState, installation: Uuid, which: Which) -> Outcome {
+    send(s, installation, which, false).await
+}
+
+/// Tells the app it is about to be removed, and whether the administrator also deletes its data (in work's
+/// storage; an app that keeps data of its own, outside work, should do the same).
+pub async fn uninstalled(s: &AppState, installation: Uuid, delete_data: bool) -> Outcome {
+    send(s, installation, Which::Uninstalled, delete_data).await
+}
+
+async fn send(s: &AppState, installation: Uuid, which: Which, delete_data: bool) -> Outcome {
     let row: Result<Option<Row>, _> = sqlx::query_as(
         "SELECT i.ext_id, i.status, p.manifest, i.secret_enc, i.settings, i.settings_enc, i.allow_private,
                 i.connected_at IS NOT NULL AS connected, i.granted_scopes, i.granted_egress, p.sha256, p.storage_key
@@ -122,6 +132,9 @@ pub async fn call(s: &AppState, installation: Uuid, which: Which) -> Outcome {
         "app": row.ext_id,
         "version": manifest.version,
     });
+    if which == Which::Uninstalled {
+        body["deleteData"] = json!(delete_data);
+    }
     match manifest.runtime.kind {
         RuntimeType::Http => to_server(s, installation, which, &row, &manifest, &mut body).await,
         RuntimeType::Wasm => to_module(s, installation, which, &row, &manifest, &body).await,

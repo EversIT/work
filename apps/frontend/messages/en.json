@@ -1512,6 +1512,16 @@
       "browse": "Browse the marketplace",
       "confirmRemove": "Remove {name}? Its permissions end with it.",
       "remove": "Remove",
+      "removeTitle": "Remove {name}",
+      "removeHelp": "Its permissions end with it. Choose what happens to the data it keeps.",
+      "dataChoice": "What happens to its data",
+      "keepData": "Keep its data",
+      "keepDataHelp": "A reinstall finds it again. You can delete it later under the apps.",
+      "deleteData": "Delete its data",
+      "deleteDataHelp": "This cannot be undone, and it is gone for everyone who used the app.",
+      "chooseData": "Choose what happens to the data.",
+      "stored": "{count, plural, one {# entry} other {# entries}} ({size} KiB) in work's storage.",
+      "toldOnRemove": "The app is told that it is removed, and whether its data goes, so it can clean up data of its own.",
       "removed": "{name} was removed.",
       "details": "Details of {name}",
       "from": "From {source}",
@@ -1519,6 +1529,14 @@
       "revoked": "Its repository withdrew this package, so it was switched off and cannot be turned on. Update it from the marketplace or remove it.",
       "runtime": "Runs",
       "settings": "Settings"
+    },
+    "leftovers": {
+      "title": "Data of removed apps",
+      "help": "These apps were removed and their data was kept. Nothing else deletes it.",
+      "what": "{count, plural, one {# entry} other {# entries}}, {size} KiB, last written {date}",
+      "delete": "Delete data",
+      "confirm": "Delete everything {id} left in work's storage? This cannot be undone.",
+      "deleted": "The data of {id} was deleted."
     },
     "settings": {
       "title": "Settings of {name}",

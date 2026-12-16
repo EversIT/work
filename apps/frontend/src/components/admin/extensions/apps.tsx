@@ -27,6 +27,8 @@ import { routes } from '../../../lib/routes';
 import { confirmAction } from '../../ui/confirm-bar';
 import { Panel } from '../../ui/settings';
 import { AppSettings } from './app-settings';
+import { Leftovers } from './leftovers';
+import { RemoveApp } from './remove-app';
 import { ScopeList } from './scope-list';
 
 const STATUS_COLOR = {
@@ -42,28 +44,34 @@ export function Apps() {
   if (!apps) return null;
   if (apps.length === 0) {
     return (
-      <Panel testId="apps-empty">
-        <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
-          <Puzzle size={28} className="text-muted" />
-          <p className="text-sm text-muted">{t('apps.none')}</p>
-          <Link
-            href={routes.admin('marketplace')}
-            className="text-sm font-medium text-accent hover:underline"
-          >
-            {t('apps.browse')}
-          </Link>
-        </div>
-      </Panel>
+      <div className="flex flex-col gap-6">
+        <Panel testId="apps-empty">
+          <div className="flex flex-col items-center gap-3 px-5 py-10 text-center">
+            <Puzzle size={28} className="text-muted" />
+            <p className="text-sm text-muted">{t('apps.none')}</p>
+            <Link
+              href={routes.admin('marketplace')}
+              className="text-sm font-medium text-accent hover:underline"
+            >
+              {t('apps.browse')}
+            </Link>
+          </div>
+        </Panel>
+        <Leftovers />
+      </div>
     );
   }
   return (
-    <Panel testId="apps-list">
-      <ul className="divide-y divide-separator">
-        {apps.map((a) => (
-          <AppRow key={a.id} app={a} />
-        ))}
-      </ul>
-    </Panel>
+    <div className="flex flex-col gap-6">
+      <Panel testId="apps-list">
+        <ul className="divide-y divide-separator">
+          {apps.map((a) => (
+            <AppRow key={a.id} app={a} />
+          ))}
+        </ul>
+      </Panel>
+      <Leftovers />
+    </div>
   );
 }
 
@@ -75,6 +83,7 @@ function AppRow({ app }: { app: AppOut }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [configuring, setConfiguring] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const revoked = app.status === 'revoked';
 
   const changed = async () => {
@@ -98,6 +107,11 @@ function AppRow({ app }: { app: AppOut }) {
     }
   };
   const remove = async () => {
+    // An app that keeps something, or wants to hear it goes, asks what happens to its data.
+    if (app.stored_entries > 0 || app.tells_on_uninstall) {
+      setRemoving(true);
+      return;
+    }
     const ok = await confirmAction(
       t('apps.confirmRemove', { name: app.name }),
       {
@@ -191,6 +205,13 @@ function AppRow({ app }: { app: AppOut }) {
       </div>
       {configuring && (
         <AppSettings app={app} onClose={() => setConfiguring(false)} />
+      )}
+      {removing && (
+        <RemoveApp
+          app={app}
+          onClose={() => setRemoving(false)}
+          onRemoved={changed}
+        />
       )}
       {revoked && (
         <p className="mt-3 rounded-lg bg-danger/10 px-3 py-2 text-sm text-foreground">

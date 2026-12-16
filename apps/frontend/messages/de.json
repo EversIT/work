@@ -1512,6 +1512,16 @@
       "browse": "Marketplace durchsuchen",
       "confirmRemove": "{name} entfernen? Seine Berechtigungen enden damit.",
       "remove": "Entfernen",
+      "removeTitle": "{name} entfernen",
+      "removeHelp": "Ihre Berechtigungen enden damit. Wähle, was mit den Daten geschieht, die sie speichert.",
+      "dataChoice": "Was mit ihren Daten geschieht",
+      "keepData": "Daten behalten",
+      "keepDataHelp": "Eine Neuinstallation findet sie wieder. Du kannst sie später bei den Apps löschen.",
+      "deleteData": "Daten löschen",
+      "deleteDataHelp": "Das lässt sich nicht rückgängig machen, und die Daten sind für alle weg, die die App benutzt haben.",
+      "chooseData": "Wähle, was mit den Daten geschieht.",
+      "stored": "{count, plural, one {# Eintrag} other {# Einträge}} ({size} KiB) im Speicher von work.",
+      "toldOnRemove": "Die App erfährt, dass sie entfernt wird und ob ihre Daten gelöscht werden, damit sie eigene Daten aufräumen kann.",
       "removed": "{name} wurde entfernt.",
       "details": "Details zu {name}",
       "from": "Von {source}",
@@ -1519,6 +1529,14 @@
       "revoked": "Das Repository hat dieses Paket zurückgezogen, deshalb wurde es abgeschaltet und lässt sich nicht einschalten. Aktualisieren Sie es im Marketplace oder entfernen Sie es.",
       "runtime": "Läuft",
       "settings": "Einstellungen"
+    },
+    "leftovers": {
+      "title": "Daten entfernter Apps",
+      "help": "Diese Apps wurden entfernt, ihre Daten blieben. Sonst löscht sie nichts.",
+      "what": "{count, plural, one {# Eintrag} other {# Einträge}}, {size} KiB, zuletzt geschrieben {date}",
+      "delete": "Daten löschen",
+      "confirm": "Alles löschen, was {id} im Speicher von work hinterlassen hat? Das lässt sich nicht rückgängig machen.",
+      "deleted": "Die Daten von {id} wurden gelöscht."
     },
     "settings": {
       "title": "Einstellungen von {name}",
