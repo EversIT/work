@@ -94,3 +94,5 @@ An app that runs inside work has its own, narrower way in to this API: only what
 only for the person using it. See [Build an app](/build-apps).
 
 Next: [Your account](/account), [AI assistant and MCP](/ai), [Build an app](/build-apps).
+
+<!-- throw-away change to try the documentation-only skip of the browser tests -->
