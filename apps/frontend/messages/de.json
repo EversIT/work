@@ -2453,6 +2453,10 @@
     "resolved": "Diese Anfrage ist erledigt. Du kannst trotzdem noch kommentieren."
   },
   "wiki": {
+    "inlineComments": "Inline-Kommentare",
+    "writeComment": "Kommentar schreiben…",
+    "noAttachments": "Diese Seite hat keine Anhänge.",
+    "olderVersions": "{count, plural, one {# ältere Version} other {# ältere Versionen}}",
     "movedToTrash": "„{title}“ liegt jetzt im Papierkorb.",
     "untitledPage": "Unbenannte Seite",
     "title": "Wiki",

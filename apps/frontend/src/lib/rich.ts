@@ -365,3 +365,9 @@ export const INLINE_IMAGES = new Set([
   'image/gif',
   'image/webp',
 ]);
+
+/** A file name of its own for something that has none: `diagram-20261217-101530-123.png`. */
+export function stampedName(kind: 'image' | 'diagram', at = new Date()) {
+  const stamp = at.toISOString().replace(/[-:]/g, '').replace(/[T.]/g, '-');
+  return `${kind}-${stamp.slice(0, -1)}.png`;
+}
