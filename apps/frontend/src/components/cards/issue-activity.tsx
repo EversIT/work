@@ -541,30 +541,32 @@ function ActivityItem({
         )}
         {a.type === 'update' && (
           <ul className="text-sm text-muted">
-            {(Array.isArray(c.changes)
-              ? (c.changes as { field: string; from: unknown; to: unknown }[])
-              : []
-            ).map((x) => (
-              <li key={x.field}>
-                <span className="font-medium">{x.field}</span>:{' '}
-                {assetSlugs.has(x.field) ? (
-                  <span className="inline-flex flex-wrap items-center gap-1">
-                    <span className="line-through">
-                      <AssetValue ids={asStrings(x.from)} />
-                    </span>
-                    →
-                    <AssetValue ids={asStrings(x.to)} />
+            {(Array.isArray(c.changes) ? (c.changes as Change[]) : []).map(
+              (x) => (
+                <li key={x.field}>
+                  <span className="font-medium">
+                    {x.system ? t(`historyField.${x.field}`) : x.field}
                   </span>
-                ) : (
-                  <>
-                    <span className="line-through">
-                      {show(x.from, members)}
-                    </span>{' '}
-                    → {show(x.to, members)}
-                  </>
-                )}
-              </li>
-            ))}
+                  :{' '}
+                  {assetSlugs.has(x.field) ? (
+                    <span className="inline-flex flex-wrap items-center gap-1">
+                      <span className="line-through">
+                        <AssetValue ids={asStrings(x.from)} />
+                      </span>
+                      →
+                      <AssetValue ids={asStrings(x.to)} />
+                    </span>
+                  ) : (
+                    <>
+                      <span className="line-through">
+                        {show(x.from, members)}
+                      </span>{' '}
+                      → {show(x.to, members)}
+                    </>
+                  )}
+                </li>
+              ),
+            )}
           </ul>
         )}
       </div>
@@ -601,6 +603,14 @@ function ActivityItem({
     </li>
   );
 }
+
+type Change = {
+  field: string;
+  from: unknown;
+  to: unknown;
+  /** Not a field of the issue (its status, sprint …): the name is translated. */
+  system?: boolean;
+};
 
 type LinkChange = {
   action: string;

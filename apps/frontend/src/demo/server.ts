@@ -1083,6 +1083,29 @@ on('PUT', '/cards/{id}/lists/{id}', ({ p, b }) => {
     for (const l of others) if (l.sort_order >= at) l.sort_order += 1;
   } else at = Math.max(0, ...others.map((l) => l.sort_order)) + 100;
   const link = c.lists.find((l) => l.list_id === p[1]);
+  // The move shows in the issue's history, as on the server.
+  if (link?.list_stage_id !== stage) {
+    const name = (id?: string) =>
+      db.stages.find((s) => s.id === id)?.name ?? null;
+    db.activities.push({
+      id: crypto.randomUUID(),
+      card_id: c.id,
+      type: 'update',
+      content: {
+        changes: [
+          {
+            field: 'status',
+            system: true,
+            from: name(link?.list_stage_id),
+            to: name(stage),
+          },
+        ],
+      },
+      created_by: ME,
+      created_by_type: 'user',
+      created_at: new Date().toISOString(),
+    });
+  }
   if (link) {
     link.list_stage_id = stage;
     link.sort_order = at;
