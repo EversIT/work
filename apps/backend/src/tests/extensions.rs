@@ -3083,7 +3083,7 @@ async fn a_module_app_keeps_its_settings_and_its_secrets_are_write_only(db: PgPo
         )
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
-    // A module has no server to connect to.
+    // A module that did not ask for a setup call has nothing to connect.
     assert_eq!(
         c.api(
             "POST",
@@ -3093,7 +3093,7 @@ async fn a_module_app_keeps_its_settings_and_its_secrets_are_write_only(db: PgPo
         )
         .await
         .0,
-        StatusCode::NOT_FOUND
+        StatusCode::BAD_REQUEST
     );
     // An app of neither kind has no settings.
     let (st, ui) = install_manifest(
@@ -4058,4 +4058,492 @@ async fn a_module_can_check_a_signature_and_learns_nothing_else_of_the_secret(db
     )
     .await;
     assert_eq!(told_by_host(&c, &t, &blind).await.0, 403);
+}
+
+// ---- what the administrator does with an app, told to the app ------------------------------------------------
+
+/// What the last audit entry of `action` says came of telling the app.
+async fn told_app(c: &Client, action: &str) -> String {
+    sqlx::query_scalar(
+        "SELECT detail->>'lifecycle' FROM admin_audit WHERE action = $1 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(action)
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap()
+}
+
+async fn switch(c: &Client, t: &str, id: &str, on: bool) {
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/enabled"),
+        t,
+        Some(json!({"enabled": on})),
+    )
+    .await;
+}
+
+fn lifecycle_http_manifest(ext: &str, calls: &[&str]) -> Value {
+    let mut m = http_manifest(ext);
+    let l: serde_json::Map<String, Value> = calls
+        .iter()
+        .map(|c| ((*c).to_owned(), json!(format!("/work/{c}"))))
+        .collect();
+    m["runtime"]["http"]["lifecycle"] = Value::Object(l);
+    m
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_server_is_told_when_it_is_switched_on_or_off_and_before_it_goes(db: PgPool) {
+    use crate::services::extensions::runtime::sign;
+    use std::sync::atomic::Ordering;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let all = ["installed", "enabled", "disabled", "uninstalled"];
+    let (st, app) = install_manifest(
+        &c,
+        &t,
+        "com.example.told",
+        lifecycle_http_manifest("com.example.told", &all),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    let (base, seen, fail) = app_server_failing().await;
+
+    // Not connected: the server does not know the secret, so nothing is sent.
+    switch(&c, &t, &id, false).await;
+    assert_eq!(
+        told_app(&c, "extension.enabled").await,
+        "skipped: the app is not connected"
+    );
+    switch(&c, &t, &id, true).await;
+    assert!(seen.lock().unwrap().is_empty());
+    let secret = connect_to(&c, &t, &id, &base, &seen).await;
+
+    // Off: told once, signed, with what it needs to know and no secret.
+    switch(&c, &t, &id, false).await;
+    let (path, headers, body) = seen.lock().unwrap().remove(0);
+    assert_eq!(path, "/work/disabled");
+    let ts: i64 = headers["x-work-timestamp"].parse().unwrap();
+    assert_eq!(headers["x-work-signature"], sign(&secret, ts, &body));
+    let sent: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        (sent["event"].clone(), sent["installation"].clone()),
+        (json!("disabled"), json!(id))
+    );
+    assert!(sent.get("secret").is_none());
+    assert_eq!(told_app(&c, "extension.enabled").await, "done");
+    // Off again: nothing changed, so nothing is sent.
+    switch(&c, &t, &id, false).await;
+    assert!(seen.lock().unwrap().is_empty());
+    assert_eq!(
+        told_app(&c, "extension.enabled").await,
+        "skipped: nothing changed"
+    );
+    switch(&c, &t, &id, true).await;
+    assert_eq!(seen.lock().unwrap().remove(0).0, "/work/enabled");
+
+    // A server that fails does not hold up the switch; the audit log says what happened.
+    fail.store(true, Ordering::SeqCst);
+    switch(&c, &t, &id, false).await;
+    seen.lock().unwrap().clear();
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM extension_installations WHERE id = $1::uuid")
+            .bind(&id)
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    assert_eq!(status, "disabled");
+    assert!(told_app(&c, "extension.enabled")
+        .await
+        .starts_with("failed: the app answered 500"));
+
+    // Removing it: the server is told first (an app that is off still gets it: it is cleanup), and a
+    // server that fails does not keep it installed.
+    c.ok("DELETE", &format!("/admin/extensions/apps/{id}"), &t, None)
+        .await;
+    let (path, _, body) = seen.lock().unwrap().remove(0);
+    assert_eq!(path, "/work/uninstalled");
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body).unwrap()["event"],
+        "uninstalled"
+    );
+    assert!(told_app(&c, "extension.uninstall")
+        .await
+        .starts_with("failed"));
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM extension_installations")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(n, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_server_that_did_not_ask_is_not_called(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    // Only `installed`, as every app so far: switching and removing send nothing.
+    let (st, app) = install_manifest(
+        &c,
+        &t,
+        "com.example.quiet",
+        lifecycle_http_manifest("com.example.quiet", &["installed"]),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    let id = app["id"].as_str().unwrap().to_owned();
+    let (base, seen, _) = app_server_failing().await;
+    connect_to(&c, &t, &id, &base, &seen).await;
+    switch(&c, &t, &id, false).await;
+    assert_eq!(
+        told_app(&c, "extension.enabled").await,
+        "skipped: the app did not ask for it"
+    );
+    c.ok("DELETE", &format!("/admin/extensions/apps/{id}"), &t, None)
+        .await;
+    assert_eq!(
+        told_app(&c, "extension.uninstall").await,
+        "skipped: the app did not ask for it"
+    );
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+/// Installs a module that is told the `calls` listed, with the approved `hosts`, the `scopes` and `settings`.
+async fn module_with_lifecycle(
+    c: &Client,
+    t: &str,
+    ext: &str,
+    module: &[u8],
+    limits: Value,
+    calls: &[&str],
+    hosts: &[&str],
+    settings: Value,
+) -> String {
+    let mut m = wasm_manifest(ext, limits);
+    m["runtime"]["wasm"]["lifecycle"] = json!(calls);
+    m["scopes"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"scope": "network:egress", "reason": "Talks to a service."}));
+    m["egress"] = json!(hosts.iter().map(|h| approved(h)).collect::<Vec<_>>());
+    m["settings"] = settings;
+    let bytes = package_with(&m, |b| add(b, "./app.wasm", module));
+    let (st, p) = prepare_package(c, t, ext, bytes).await;
+    assert_eq!(st, StatusCode::OK, "{p}");
+    let (st, app) = install(c, t, &p).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    assert_eq!(
+        app["has_settings"],
+        !calls.is_empty() && calls.contains(&"installed")
+            || m["settings"].as_array().is_some_and(|s| !s.is_empty())
+    );
+    app["id"].as_str().unwrap().to_owned()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_is_set_up_by_connecting_and_told_what_is_done_with_it(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    let question = json!({"url": format!("{host}/ok")}).to_string();
+    let all = ["installed", "enabled", "disabled", "uninstalled"];
+    let id = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.setup",
+        &asks("fetch", &question, 1),
+        json!({}),
+        &all,
+        &[&host],
+        json!([]),
+    )
+    .await;
+    let count = || seen.lock().unwrap().len();
+    let path = format!("/admin/extensions/apps/{id}");
+
+    // Not set up: nothing was called, and the dialog offers to connect.
+    assert_eq!(count(), 0);
+    let got = c.ok("GET", &format!("{path}/settings"), &t, None).await;
+    assert_eq!(
+        (got["can_connect"].clone(), got["connected"].clone()),
+        (json!(true), json!(false))
+    );
+    // Connecting is the setup call: the module answers it, and the app is connected.
+    c.ok("POST", &format!("{path}/connect"), &t, None).await;
+    assert_eq!(count(), 1);
+    let got = c.ok("GET", &format!("{path}/settings"), &t, None).await;
+    assert_eq!(got["connected"], true);
+
+    switch(&c, &t, &id, false).await;
+    assert_eq!(
+        (count(), told_app(&c, "extension.enabled").await.as_str()),
+        (2, "done")
+    );
+    switch(&c, &t, &id, false).await;
+    assert_eq!(count(), 2, "nothing changed");
+    switch(&c, &t, &id, true).await;
+    assert_eq!(count(), 3);
+    // An app that is off still hears that it goes (cleanup).
+    switch(&c, &t, &id, false).await;
+    c.ok("DELETE", &path, &t, None).await;
+    assert_eq!(count(), 5);
+    assert_eq!(told_app(&c, "extension.uninstall").await, "done");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_that_goes_can_sign_out_with_what_it_was_given(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::asks;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (host, seen) = egress_server().await;
+    // On its way out the module tells an outside service, with the key the administrator gave it.
+    let q = json!({"method": "POST", "url": format!("{host}/ok"), "headers": {"authorization": "Bearer {{secret.apikey}}"}, "body": "bye"}).to_string();
+    let settings = json!([{"key": "apikey", "label": "Key", "type": "string", "secret": true}]);
+    let id = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.signout",
+        &asks("fetch", &q, 1),
+        json!({}),
+        &["uninstalled"],
+        &[&host],
+        settings,
+    )
+    .await;
+    let secret = "sk-test-not-a-real-key-0003";
+    c.ok(
+        "PUT",
+        &format!("/admin/extensions/apps/{id}/settings"),
+        &t,
+        Some(json!({"values": {"apikey": secret}})),
+    )
+    .await;
+    c.ok("DELETE", &format!("/admin/extensions/apps/{id}"), &t, None)
+        .await;
+    // The settings were still there when it was called; the module never saw the key, the service did.
+    let (_, headers, _) = seen.lock().unwrap().remove(0);
+    assert_eq!(headers["authorization"], format!("Bearer {secret}"));
+    // The entry for the change it sent has no actor and says what started it.
+    let (actor, trigger): (Option<uuid::Uuid>, Option<String>) = sqlx::query_as(
+        "SELECT actor, detail->>'trigger' FROM admin_audit WHERE action = 'extension.egress'",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!((actor, trigger.as_deref()), (None, Some("lifecycle")));
+    assert!(!told_app(&c, "extension.uninstall").await.contains(secret));
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_module_that_fails_or_is_not_asked_never_holds_up_the_administrator(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::{answering, asks, forever};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let all = ["installed", "enabled", "disabled", "uninstalled"];
+    // Answers 500: connecting fails and says why; switching and removing go through.
+    let bad = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.badsetup",
+        &answering(500),
+        json!({}),
+        &all,
+        &[],
+        json!([]),
+    )
+    .await;
+    let (st, r) = c
+        .api(
+            "POST",
+            &format!("/admin/extensions/apps/{bad}/connect"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{r}");
+    let connected: bool = sqlx::query_scalar(
+        "SELECT connected_at IS NOT NULL FROM extension_installations WHERE id = $1::uuid",
+    )
+    .bind(&bad)
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert!(!connected);
+    switch(&c, &t, &bad, false).await;
+    assert!(told_app(&c, "extension.enabled")
+        .await
+        .starts_with("failed: the app answered 500"));
+    c.ok("DELETE", &format!("/admin/extensions/apps/{bad}"), &t, None)
+        .await;
+
+    // Runs out of time: removed all the same.
+    let slow = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.slow",
+        &forever(),
+        json!({"timeoutMs": 100}),
+        &all,
+        &[],
+        json!([]),
+    )
+    .await;
+    c.ok(
+        "DELETE",
+        &format!("/admin/extensions/apps/{slow}"),
+        &t,
+        None,
+    )
+    .await;
+    assert!(told_app(&c, "extension.uninstall")
+        .await
+        .starts_with("failed"));
+
+    // The instance is busy: removed all the same, and the log says so.
+    let (host, seen) = egress_server().await;
+    let q = json!({"url": format!("{host}/ok")}).to_string();
+    let crowded = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.crowded",
+        &asks("fetch", &q, 1),
+        json!({}),
+        &all,
+        &[&host],
+        json!([]),
+    )
+    .await;
+    let held = c.state.wasm.occupy_background();
+    c.ok(
+        "DELETE",
+        &format!("/admin/extensions/apps/{crowded}"),
+        &t,
+        None,
+    )
+    .await;
+    drop(held);
+    assert_eq!(
+        told_app(&c, "extension.uninstall").await,
+        "failed: the instance was busy"
+    );
+    assert!(seen.lock().unwrap().is_empty());
+
+    // One that did not ask is not called and cannot be connected.
+    let quiet = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.quiet",
+        &asks("fetch", &q, 1),
+        json!({}),
+        &[],
+        &[&host],
+        json!([]),
+    )
+    .await;
+    switch(&c, &t, &quiet, false).await;
+    assert_eq!(
+        told_app(&c, "extension.enabled").await,
+        "skipped: the app did not ask for it"
+    );
+    let (st, _) = c
+        .api(
+            "POST",
+            &format!("/admin/extensions/apps/{quiet}/connect"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert!(seen.lock().unwrap().is_empty());
+
+    // A package that was revoked is never run, not even to be told it goes.
+    let revoked = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.revoked",
+        &asks("fetch", &q, 1),
+        json!({}),
+        &all,
+        &[&host],
+        json!([]),
+    )
+    .await;
+    sqlx::query("UPDATE extension_installations SET status = 'revoked' WHERE id = $1::uuid")
+        .bind(&revoked)
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    c.ok(
+        "DELETE",
+        &format!("/admin/extensions/apps/{revoked}"),
+        &t,
+        None,
+    )
+    .await;
+    assert_eq!(
+        told_app(&c, "extension.uninstall").await,
+        "skipped: the package was revoked"
+    );
+    assert!(seen.lock().unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn there_is_no_api_when_work_tells_a_module_what_was_done(db: PgPool) {
+    use crate::services::extensions::{module::Start, wasm::test_modules::asks};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let q = json!({"method": "GET", "path": "/issues/WORK-1"}).to_string();
+    let id = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.noapi2",
+        &asks("api", &q, 1),
+        json!({}),
+        &["installed"],
+        &[],
+        json!([]),
+    )
+    .await;
+    let out = run_module_as(&c, &id, Start::Lifecycle, json!({"event": "installed"})).await;
+    assert_eq!(out["body"]["status"], 403, "{out}");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_calls_an_app_may_ask_for_are_checked(db: PgPool) {
+    use crate::services::extensions::wasm::test_modules::answering;
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    for (what, calls) in [
+        ("unknown", json!(["installed", "removed"])),
+        ("repeated", json!(["enabled", "enabled"])),
+    ] {
+        let mut m = wasm_manifest("com.example.checked", json!({}));
+        m["runtime"]["wasm"]["lifecycle"] = calls;
+        let bytes = package_with(&m, |b| add(b, "./app.wasm", &answering(200)));
+        let (st, r) = prepare_package(&c, &t, "com.example.checked", bytes).await;
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{what}: {r}");
+    }
+    // A server can name `disabled` now; a name that is none of the four is still refused.
+    let ok = lifecycle_http_manifest("com.example.checked2", &["installed", "disabled"]);
+    assert_eq!(
+        prepare_manifest(&c, &t, "com.example.checked2", ok).await.0,
+        StatusCode::OK
+    );
+    let mut bad = lifecycle_http_manifest("com.example.checked3", &["installed"]);
+    bad["runtime"]["http"]["lifecycle"]["removed"] = json!("/work/removed");
+    assert_eq!(
+        prepare_manifest(&c, &t, "com.example.checked3", bad)
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
 }

@@ -1531,7 +1531,8 @@
       "notConnected": "Not connected",
       "connect": "Save and connect",
       "connectedToast": "The app is connected.",
-      "connectHelp": "Connecting tells the app its secret, which signs every call work makes to it. Do it again if the address changed."
+      "connectHelp": "Connecting tells the app its secret, which signs every call work makes to it. Do it again if the address changed.",
+      "connectHelpModule": "Connecting runs the app's setup call. The app counts as connected once it has answered it. Do it again after you changed its settings."
     },
     "repos": {
       "title": "Repositories",

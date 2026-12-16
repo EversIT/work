@@ -29,11 +29,13 @@ pub struct Target<'a> {
     pub settings_enc: Option<&'a [u8]>,
 }
 
-/// Where a call comes from. A person is on a page; an event and a call from outside have nobody.
+/// Where a call comes from. A person is on a page; everything else has nobody behind it.
 pub enum Start {
     Person(Person),
     Event,
     Hook,
+    /// The administrator installed, switched on or off, or removed the app: work tells it.
+    Lifecycle,
 }
 
 impl Start {
@@ -42,6 +44,7 @@ impl Start {
             Start::Person(_) => "call",
             Start::Event => "event",
             Start::Hook => "hook",
+            Start::Lifecycle => "lifecycle",
         }
     }
 }
@@ -114,7 +117,7 @@ pub async fn run(
     let trigger = start.trigger();
     let (person, background) = match start {
         Start::Person(p) => (Some(p), false),
-        Start::Event | Start::Hook => (None, true),
+        Start::Event | Start::Hook | Start::Lifecycle => (None, true),
     };
     let caller = Caller {
         state: s.clone(),

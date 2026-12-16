@@ -119,18 +119,6 @@ pub fn target(
     Ok(format!("{}{}{}", base.trim_end_matches('/'), prefix, path))
 }
 
-/// The path of a lifecycle call, if the app declares it.
-pub fn lifecycle_path<'a>(manifest: &'a Manifest, call: &str) -> Option<&'a str> {
-    manifest
-        .runtime
-        .http
-        .as_ref()?
-        .lifecycle
-        .as_ref()?
-        .get(call)
-        .map(String::as_str)
-}
-
 pub struct Answer {
     pub status: u16,
     pub body: Vec<u8>,

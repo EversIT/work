@@ -1531,7 +1531,8 @@
       "notConnected": "Nicht verbunden",
       "connect": "Speichern und verbinden",
       "connectedToast": "Die App ist verbunden.",
-      "connectHelp": "Beim Verbinden erfährt die App ihr Geheimnis, mit dem jeder Aufruf von work signiert ist. Wiederhole es, wenn sich die Adresse geändert hat."
+      "connectHelp": "Beim Verbinden erfährt die App ihr Geheimnis, mit dem jeder Aufruf von work signiert ist. Wiederhole es, wenn sich die Adresse geändert hat.",
+      "connectHelpModule": "Beim Verbinden wird der Einrichtungsaufruf der App ausgeführt. Sie gilt als verbunden, sobald sie ihn beantwortet hat. Wiederhole es, wenn du die Einstellungen geändert hast."
     },
     "repos": {
       "title": "Repositories",

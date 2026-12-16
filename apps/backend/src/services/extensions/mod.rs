@@ -13,6 +13,7 @@ pub mod events;
 pub mod fetch;
 pub mod host_api;
 pub mod index;
+pub mod lifecycle;
 pub mod manifest;
 pub mod module;
 pub mod outbound;

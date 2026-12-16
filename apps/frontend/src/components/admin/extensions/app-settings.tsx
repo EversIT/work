@@ -122,7 +122,7 @@ export function AppSettings({
             </Switch.Content>
           </Switch>
         )}
-        {server && (
+        {(server || settings.can_connect) && (
           <div className="flex flex-wrap items-center gap-3 border-t border-separator pt-3">
             <Chip
               size="sm"
@@ -149,7 +149,9 @@ export function AppSettings({
             >
               {t('connect')}
             </Button>
-            <p className="basis-full text-xs text-muted">{t('connectHelp')}</p>
+            <p className="basis-full text-xs text-muted">
+              {t(server ? 'connectHelp' : 'connectHelpModule')}
+            </p>
           </div>
         )}
       </div>

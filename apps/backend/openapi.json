@@ -19276,7 +19276,7 @@
           },
           "has_settings": {
             "type": "boolean",
-            "description": "The app declares settings an administrator can fill in (secrets among them)."
+            "description": "The app has something to set up: settings an administrator can fill in (secrets among them), or a\nsetup call (`installed`) to connect it."
           },
           "id": {
             "type": "string",
