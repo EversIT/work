@@ -272,7 +272,7 @@ async fn complete_sprint(
         }
     }
     let mut tx = s.db.begin().await?;
-    crate::services::history::record_bulk(
+    let moved = crate::services::history::record_bulk(
         &mut tx,
         "sprint",
         list_id,
@@ -296,5 +296,8 @@ async fn complete_sprint(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    for card in moved {
+        crate::routes::activities::publish_changed(&s, card);
+    }
     Ok(Json(load(&s, id).await?))
 }

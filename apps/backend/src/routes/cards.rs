@@ -847,12 +847,40 @@ async fn update_card(
         if let Some(p) = parent {
             check_parent(&mut *tx, &scope, id, p).await?;
         }
+        let key = "SELECT w.key_prefix || '-' || c.number FROM cards c
+                     JOIN workspaces w ON w.id = c.workspace_id WHERE c.id = $1";
+        let (old,): (Option<Uuid>,) = sqlx::query_as("SELECT parent_id FROM cards WHERE id = $1")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
         sqlx::query("UPDATE cards SET parent_id = $2, updated_at = now() WHERE id = $1")
             .bind(id)
             .bind(parent)
             .execute(&mut *tx)
             .await?;
+        if old != parent {
+            let from: Option<String> = sqlx::query_scalar(key)
+                .bind(old)
+                .fetch_optional(&mut *tx)
+                .await?;
+            let to: Option<String> = sqlx::query_scalar(key)
+                .bind(parent)
+                .fetch_optional(&mut *tx)
+                .await?;
+            crate::services::history::show(
+                &mut tx,
+                id,
+                "parent",
+                from.as_deref(),
+                to.as_deref(),
+                Some(user.id),
+            )
+            .await?;
+        }
         tx.commit().await?;
+        if old != parent {
+            crate::routes::activities::publish_changed(&s, id);
+        }
         return Ok(Json(load_card(&s, id).await?));
     }
     if let Some(card) = card {
@@ -1010,6 +1038,7 @@ pub async fn set_card_stage(
     }
     tx.commit().await?;
     if prev.map(|p| p.0) != Some(stage_id) {
+        crate::routes::activities::publish_changed(s, card_id);
         emit(
             s,
             Event::StageUpdated {
@@ -1063,15 +1092,25 @@ async fn remove_card_list(
 ) -> ApiResult<Json<OkOut>> {
     require_card_role(&s.db, user.id, id, Role::Member).await?;
     require_list_role(&s.db, user.id, list_id, Role::Member).await?;
-    sqlx::query(
+    let mut tx = s.db.begin().await?;
+    let gone: Option<String> = sqlx::query_scalar(
         "DELETE FROM card_lists cl USING cards c, lists l
          WHERE cl.card_id = $1 AND cl.list_id = $2 AND c.id = cl.card_id AND l.id = cl.list_id
-           AND c.workspace_id = l.workspace_id",
+           AND c.workspace_id = l.workspace_id
+         RETURNING l.name",
     )
     .bind(id)
     .bind(list_id)
-    .execute(&s.db)
+    .fetch_optional(&mut *tx)
     .await?;
+    if let Some(name) = &gone {
+        crate::services::history::show(&mut tx, id, "list", Some(name), None, Some(user.id))
+            .await?;
+    }
+    tx.commit().await?;
+    if gone.is_some() {
+        crate::routes::activities::publish_changed(&s, id);
+    }
     Ok(Json(OkOut { ok: true }))
 }
 
@@ -1272,6 +1311,9 @@ async fn put_card_sprint(
         .await?;
     }
     tx.commit().await?;
+    if before != b.sprint_id {
+        crate::routes::activities::publish_changed(&s, id);
+    }
     Ok(Json(load_card(&s, id).await?))
 }
 

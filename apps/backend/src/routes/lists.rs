@@ -576,7 +576,7 @@ async fn delete_stage(
         return Err(ApiError::Conflict); // a list always needs one stage
     };
     // Deleted cards still hold their place in the list; they move to the first other stage.
-    crate::services::history::record_bulk(
+    let moved = crate::services::history::record_bulk(
         &mut tx,
         "status",
         list_id,
@@ -596,6 +596,9 @@ async fn delete_stage(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    for card in moved {
+        crate::routes::activities::publish_changed(&s, card);
+    }
     Ok(Json(OkOut { ok: true }))
 }
 

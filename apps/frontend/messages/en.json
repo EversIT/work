@@ -1128,6 +1128,13 @@
     "weeks": "{count, plural, one {# week} other {# weeks}}"
   },
   "issue": {
+    "historyField": {
+      "status": "Status",
+      "sprint": "Sprint",
+      "parent": "Parent",
+      "attachment": "Attachment",
+      "list": "List"
+    },
     "activity": "Activity",
     "addChild": "Add a child issue",
     "addComment": "Add a comment…",

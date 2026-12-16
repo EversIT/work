@@ -1128,6 +1128,13 @@
     "weeks": "{count, plural, one {# Woche} other {# Wochen}}"
   },
   "issue": {
+    "historyField": {
+      "status": "Status",
+      "sprint": "Sprint",
+      "parent": "Übergeordnet",
+      "attachment": "Anhang",
+      "list": "Liste"
+    },
     "activity": "Aktivität",
     "addChild": "Untergeordnetes Issue hinzufügen",
     "addComment": "Kommentar hinzufügen…",

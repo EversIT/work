@@ -67,6 +67,8 @@ test('Jira-style board: create issues, drag them across statuses, work in the is
   ); // text, never HTML
   await issue.getByRole('tab', { name: 'History' }).click();
   await expect(issue.getByTestId('activities')).toContainText('story_points');
+  // The moves across the statuses are part of the history too.
+  await expect(issue.getByTestId('activities')).toContainText('Status:');
 
   await issue.getByTestId('add-child').click();
   await page

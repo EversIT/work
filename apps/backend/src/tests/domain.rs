@@ -206,6 +206,20 @@ async fn hierarchy_defaults_and_card_lifecycle(db: PgPool) {
         )
         .await;
     assert_eq!(moved["lists"][0]["list_stage_id"], w.stages[1]);
+    // The move is in the issue's history, with the statuses' names.
+    let acts = c
+        .ok("GET", &format!("/cards/{cid}/activities"), &w.owner, None)
+        .await;
+    let change = acts
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|a| a["content"]["changes"].as_array().cloned())
+        .flatten()
+        .find(|x| x["field"] == "status" && x["from"] != Value::Null)
+        .expect("a status change in the history");
+    assert_eq!(change["from"], list["stages"][0]["name"]);
+    assert_eq!(change["to"], list["stages"][1]["name"]);
 
     // Children, cycle protection, soft delete cascades.
     let child = new_card(&c, &w, &w.owner, json!({"title": "Sub"})).await;

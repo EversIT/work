@@ -85,6 +85,18 @@ async fn add_attachment(
     .await?;
     // Attaching the same file again changes nothing, so it is not news either.
     if added.rows_affected() > 0 {
+        // The name only: a file id in an issue's activity would let its readers open the file.
+        let mut db = s.db.acquire().await?;
+        crate::services::history::show(
+            &mut db,
+            card,
+            "attachment",
+            None,
+            Some(&row.name),
+            Some(user.id),
+        )
+        .await?;
+        crate::routes::activities::publish_changed(&s, card);
         emit(
             &s,
             Event::CardChanged {
@@ -117,6 +129,17 @@ async fn remove_attachment(
     .fetch_optional(&s.db)
     .await?;
     if let Some((name,)) = gone {
+        let mut db = s.db.acquire().await?;
+        crate::services::history::show(
+            &mut db,
+            card,
+            "attachment",
+            Some(&name),
+            None,
+            Some(user.id),
+        )
+        .await?;
+        crate::routes::activities::publish_changed(&s, card);
         emit(
             &s,
             Event::CardChanged {
