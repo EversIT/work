@@ -1,4 +1,4 @@
-//! work backend: the HTTP API of the work-management server. See docs/ARCHITECTURE.md for the map.
+//! work backend: the HTTP API of the work-management server. See apps/docs/src/ARCHITECTURE.md for the map.
 
 mod app;
 mod cli;
