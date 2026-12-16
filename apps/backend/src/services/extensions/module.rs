@@ -29,10 +29,11 @@ pub struct Target<'a> {
     pub settings_enc: Option<&'a [u8]>,
 }
 
-/// Where a call comes from. A person is on a page; an event has nobody.
+/// Where a call comes from. A person is on a page; an event and a call from outside have nobody.
 pub enum Start {
     Person(Person),
     Event,
+    Hook,
 }
 
 impl Start {
@@ -40,6 +41,7 @@ impl Start {
         match self {
             Start::Person(_) => "call",
             Start::Event => "event",
+            Start::Hook => "hook",
         }
     }
 }
@@ -73,7 +75,7 @@ fn settings_of(s: &AppState, t: &Target<'_>) -> Result<(Plain, Secret), WasmErro
 }
 
 /// Runs the module with `request` (the JSON it is called with) and returns what it answered.
-/// What nobody waits for on a page (an event) runs in the background lane.
+/// What nobody waits for on a page (an event, a call from outside) runs in the background lane.
 pub async fn run(
     s: &AppState,
     t: &Target<'_>,
@@ -112,7 +114,7 @@ pub async fn run(
     let trigger = start.trigger();
     let (person, background) = match start {
         Start::Person(p) => (Some(p), false),
-        Start::Event => (None, true),
+        Start::Event | Start::Hook => (None, true),
     };
     let caller = Caller {
         state: s.clone(),

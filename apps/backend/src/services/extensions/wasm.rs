@@ -38,6 +38,7 @@ use super::{
     egress,
     host_api::{self, Asker, Person, Question, Via},
     manifest::WasmLimits,
+    verify,
 };
 use crate::{error::ApiError, state::AppState};
 
@@ -255,6 +256,38 @@ fn host_setting_call(
     })
 }
 
+/// The host call `verify(request) -> answer` (`network:inbound`): is this the signature the secret makes
+/// of this message? A secret setting is named, never handed over: work computes the HMAC-SHA256 and
+/// answers `{"valid": true|false}` and nothing else. For a module that takes calls from outside and has to
+/// check who sent them.
+fn host_verify_call(
+    mut cx: StoreContextMut<'_, Ctx>,
+    (request,): (String,),
+) -> wasmtime::Result<(String,)> {
+    let ctx = cx.data_mut();
+    if let Err(refusal) = admit(ctx) {
+        return Ok(refusal);
+    }
+    let Some(caller) = ctx.caller.as_ref() else {
+        return Ok(told(403, Value::Null));
+    };
+    if !caller.granted.iter().any(|g| g == "network:inbound") {
+        return Ok(told(403, Value::Null));
+    }
+    let check = match serde_json::from_str::<Value>(&request)
+        .map_err(|_| "the request is not JSON")
+        .and_then(|v| verify::parse(&v))
+    {
+        Ok(c) => c,
+        Err(m) => return Ok(told(400, json!({"error": m}))),
+    };
+    let Some(secret) = caller.secrets.get(&check.secret) else {
+        return Ok(told(400, json!({"error": "no such secret"})));
+    };
+    let valid = verify::matches(secret, &check.message, &check.signature);
+    Ok(told(200, json!({"valid": valid})))
+}
+
 /// The host call `fetch(request) -> answer` (`network:egress`): a request to a host the administrator
 /// approved for this app. See `egress`. Same budget of calls and same time limit as `api`.
 fn host_fetch_call(
@@ -438,6 +471,10 @@ impl WasmHost {
         linker
             .root()
             .func_wrap("setting", host_setting_call)
+            .map_err(|e| WasmError::Trap(e.to_string()))?;
+        linker
+            .root()
+            .func_wrap("verify", host_verify_call)
             .map_err(|e| WasmError::Trap(e.to_string()))?;
         Ok(linker)
     }
@@ -834,7 +871,7 @@ mod tests {
     fn a_module_may_import_the_host_calls_and_nothing_else() {
         let h = host();
         let q = r#"{"method":"GET","path":"/issues/WORK-1"}"#;
-        for host_call in ["api", "fetch", "setting"] {
+        for host_call in ["api", "fetch", "setting", "verify"] {
             h.compile(&asks(host_call, q, 1))
                 .unwrap_or_else(|e| panic!("{host_call} is offered: {e}"));
         }
