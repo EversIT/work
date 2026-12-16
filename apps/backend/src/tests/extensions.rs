@@ -4547,3 +4547,292 @@ async fn the_calls_an_app_may_ask_for_are_checked(db: PgPool) {
         StatusCode::BAD_REQUEST
     );
 }
+
+// ---- what an app keeps when it is removed ----------------------------------------------------------------
+
+/// Puts entries into the storage of `ext`: two shared by everyone and one of the first user.
+async fn keeps(c: &Client, ext: &str) {
+    let user: uuid::Uuid = sqlx::query_scalar("SELECT id FROM users ORDER BY created_at LIMIT 1")
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    for (scope, who, key) in [
+        ("app", None, "a"),
+        ("app", None, "b"),
+        ("user", Some(user), "mine"),
+    ] {
+        sqlx::query("INSERT INTO extension_storage (ext_id, scope, user_id, key, value, size) VALUES ($1,$2,$3,$4,'\"v\"',10)")
+            .bind(ext)
+            .bind(scope)
+            .bind(who)
+            .bind(key)
+            .execute(&c.state.db)
+            .await
+            .unwrap();
+    }
+}
+
+async fn entries_of(c: &Client, ext: &str) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM extension_storage WHERE ext_id = $1")
+        .bind(ext)
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap()
+}
+
+async fn last_audit(c: &Client, action: &str) -> Value {
+    sqlx::query_scalar("SELECT detail FROM admin_audit WHERE action = $1 ORDER BY id DESC LIMIT 1")
+        .bind(action)
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn removing_an_app_keeps_its_data_unless_the_administrator_says_to_delete_it(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let ext = "com.example.keeper";
+    let (st, app) = install_manifest(&c, &t, ext, manifest(ext, "1.0.0")).await;
+    assert_eq!(st, StatusCode::OK, "{app}");
+    keeps(&c, ext).await;
+    keeps(&c, "com.example.neighbour").await;
+
+    // Without a word about the data it stays, and a reinstall finds it again.
+    c.ok(
+        "DELETE",
+        &format!("/admin/extensions/apps/{}", app["id"].as_str().unwrap()),
+        &t,
+        None,
+    )
+    .await;
+    assert_eq!(entries_of(&c, ext).await, 3);
+    let log = last_audit(&c, "extension.uninstall").await;
+    assert_eq!(
+        (log["data"].clone(), log["deletedEntries"].clone()),
+        (json!("kept"), json!(0))
+    );
+    let (st, again) = install_manifest(&c, &t, ext, manifest(ext, "1.0.0")).await;
+    assert_eq!(st, StatusCode::OK, "{again}");
+    assert_eq!(again["stored_entries"], 3);
+
+    // Told to delete: everything of this app goes, shared and personal, and nothing of another app.
+    let id = again["id"].as_str().unwrap();
+    c.ok(
+        "DELETE",
+        &format!("/admin/extensions/apps/{id}?delete_data=true"),
+        &t,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (
+            entries_of(&c, ext).await,
+            entries_of(&c, "com.example.neighbour").await
+        ),
+        (0, 3)
+    );
+    let log = last_audit(&c, "extension.uninstall").await;
+    assert_eq!(
+        (log["data"].clone(), log["deletedEntries"].clone()),
+        (json!("deleted"), json!(3))
+    );
+    // The log has the count, never what was in the entries.
+    assert!(!log.to_string().contains("\"v\""));
+    // A choice that is not a yes or no is refused rather than read as one.
+    let (st, again) = install_manifest(&c, &t, ext, manifest(ext, "1.0.0")).await;
+    assert_eq!(st, StatusCode::OK, "{again}");
+    keeps(&c, ext).await;
+    let id = again["id"].as_str().unwrap();
+    let (st, _) = c
+        .api(
+            "DELETE",
+            &format!("/admin/extensions/apps/{id}?delete_data=maybe"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    assert_eq!(entries_of(&c, ext).await, 3);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_administrator_is_told_what_an_app_keeps_and_what_to_offer(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let mut m = manifest("com.example.offers", "1.0.0");
+    m["dataOnUninstall"] = json!("delete");
+    let (_, app) = install_manifest(&c, &t, "com.example.offers", m).await;
+    assert_eq!(
+        (
+            app["data_on_uninstall"].clone(),
+            app["stored_entries"].clone(),
+            app["tells_on_uninstall"].clone()
+        ),
+        (json!("delete"), json!(0), json!(false))
+    );
+    keeps(&c, "com.example.offers").await;
+    // Not said in the manifest: the administrator has to choose.
+    let (_, plain) = install_manifest(
+        &c,
+        &t,
+        "com.example.plain",
+        manifest("com.example.plain", "1.0.0"),
+    )
+    .await;
+    assert_eq!(plain["data_on_uninstall"], "ask");
+    let list = c.ok("GET", "/admin/extensions/apps", &t, None).await;
+    let mine = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["ext_id"] == "com.example.offers")
+        .unwrap();
+    assert_eq!(
+        (mine["stored_entries"].clone(), mine["stored_bytes"].clone()),
+        (json!(3), json!(30))
+    );
+    // An app that wants to be told it goes can clean up data of its own.
+    let calls = ["uninstalled"];
+    let id = module_with_lifecycle(
+        &c,
+        &t,
+        "com.example.cleans",
+        &crate::services::extensions::wasm::test_modules::answering(200),
+        json!({}),
+        &calls,
+        &[],
+        json!([]),
+    )
+    .await;
+    let list = c.ok("GET", "/admin/extensions/apps", &t, None).await;
+    let cleans = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == id)
+        .unwrap();
+    assert_eq!(cleans["tells_on_uninstall"], true);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_is_told_whether_its_data_is_to_go_with_it(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (base, seen, _) = app_server_failing().await;
+    for (n, (query, want)) in [("", false), ("?delete_data=true", true)]
+        .into_iter()
+        .enumerate()
+    {
+        let ext = format!("com.example.cleaner{n}");
+        let (st, app) = install_manifest(
+            &c,
+            &t,
+            &ext,
+            lifecycle_http_manifest(&ext, &["installed", "uninstalled"]),
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{app}");
+        let id = app["id"].as_str().unwrap().to_owned();
+        connect_to(&c, &t, &id, &base, &seen).await;
+        c.ok(
+            "DELETE",
+            &format!("/admin/extensions/apps/{id}{query}"),
+            &t,
+            None,
+        )
+        .await;
+        let (path, _, body) = seen.lock().unwrap().remove(0);
+        assert_eq!(path, "/work/uninstalled");
+        let sent: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(sent["deleteData"], want, "{query}");
+    }
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn what_removed_apps_left_behind_can_be_listed_and_deleted_and_nothing_else(db: PgPool) {
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (member, _, _) = c.register("member@example.test").await;
+    let (_, here) = install_manifest(
+        &c,
+        &t,
+        "com.example.here",
+        manifest("com.example.here", "1.0.0"),
+    )
+    .await;
+    assert!(here["id"].is_string());
+    keeps(&c, "com.example.here").await;
+    keeps(&c, "com.example.gone").await;
+
+    // Only apps that are no longer installed are listed; only an administrator sees the list.
+    let list = c.ok("GET", "/admin/extensions/leftovers", &t, None).await;
+    let list = list.as_array().unwrap();
+    assert_eq!(list.len(), 1, "{list:?}");
+    assert_eq!(
+        (
+            list[0]["ext_id"].clone(),
+            list[0]["entries"].clone(),
+            list[0]["bytes"].clone()
+        ),
+        (json!("com.example.gone"), json!(3), json!(30))
+    );
+    assert_eq!(
+        c.api("GET", "/admin/extensions/leftovers", &member, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        c.api(
+            "DELETE",
+            "/admin/extensions/leftovers/com.example.gone",
+            &member,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(entries_of(&c, "com.example.gone").await, 3);
+
+    // The data of an app that is installed is not touched by this.
+    let (st, _) = c
+        .api(
+            "DELETE",
+            "/admin/extensions/leftovers/com.example.here",
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::NOT_FOUND);
+    assert_eq!(entries_of(&c, "com.example.here").await, 3);
+    // What is gone is deleted, and written down with a count.
+    c.ok(
+        "DELETE",
+        "/admin/extensions/leftovers/com.example.gone",
+        &t,
+        None,
+    )
+    .await;
+    assert_eq!(entries_of(&c, "com.example.gone").await, 0);
+    assert_eq!(
+        last_audit(&c, "extension.data_delete").await["deletedEntries"],
+        3
+    );
+    assert_eq!(
+        c.api(
+            "DELETE",
+            "/admin/extensions/leftovers/com.example.gone",
+            &t,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+}

@@ -204,6 +204,10 @@ export function extensionRoutes(on: On) {
         version: i.version,
         runtime: i.release.runtime,
         has_settings: i.release.runtime === 'http',
+        data_on_uninstall: 'ask',
+        stored_entries: 0,
+        stored_bytes: 0,
+        tells_on_uninstall: false,
         status: i.enabled ? 'enabled' : 'disabled',
         scopes: scopesOut(i.release),
         egress: i.release.egress,
@@ -260,6 +264,7 @@ export function extensionRoutes(on: On) {
     a.enabled = b.enabled === true;
     return done();
   });
+  on('GET', '/admin/extensions/leftovers', () => ok([]));
   on('DELETE', '/admin/extensions/apps/{id}', ({ p }) => {
     const at = installed.findIndex((i) => i.id === p[0]);
     if (at >= 0) installed.splice(at, 1);

@@ -7,13 +7,13 @@
 //! hash and the scopes agreed to, and fails if either differs from the package.
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     Json,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
 
@@ -50,6 +50,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(install_app))
         .routes(routes!(set_app_enabled))
         .routes(routes!(uninstall_app))
+        .routes(routes!(list_leftovers, delete_leftovers))
 }
 
 // ---- repositories ------------------------------------------------------------------------------
@@ -410,6 +411,14 @@ pub struct AppOut {
     pub scopes: Vec<ScopeOut>,
     pub egress: Vec<String>,
     pub installed_at: DateTime<Utc>,
+    /// What the uninstall dialog offers first: `ask` (the administrator has to choose), `delete` or `keep`.
+    pub data_on_uninstall: String,
+    /// What the app keeps in work's storage: entries and bytes. Removing the app keeps them unless the
+    /// administrator says to delete them.
+    pub stored_entries: i64,
+    pub stored_bytes: i64,
+    /// The app is told when it is removed, so it can clean up data of its own.
+    pub tells_on_uninstall: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -423,6 +432,8 @@ struct AppRow {
     version: String,
     manifest: Value,
     source_label: String,
+    stored_entries: i64,
+    stored_bytes: i64,
 }
 
 fn app_out(r: AppRow) -> ApiResult<AppOut> {
@@ -456,12 +467,23 @@ fn app_out(r: AppRow) -> ApiResult<AppOut> {
             .collect(),
         egress: serde_json::from_value(r.granted_egress).unwrap_or_default(),
         installed_at: r.installed_at,
+        data_on_uninstall: m
+            .data_on_uninstall
+            .clone()
+            .unwrap_or_else(|| "ask".to_owned()),
+        stored_entries: r.stored_entries,
+        stored_bytes: r.stored_bytes,
+        tells_on_uninstall: m.declares_lifecycle("uninstalled"),
     })
 }
 
-const APP_LIST: &str = "SELECT i.id, i.ext_id, i.status, i.repository_id, i.granted_egress, i.installed_at, p.version, p.manifest, p.source_label
+const APP_LIST: &str = "SELECT i.id, i.ext_id, i.status, i.repository_id, i.granted_egress, i.installed_at, p.version, p.manifest, p.source_label,
+          (SELECT count(*) FROM extension_storage st WHERE st.ext_id = i.ext_id) AS stored_entries,
+          (SELECT coalesce(sum(size), 0)::bigint FROM extension_storage st WHERE st.ext_id = i.ext_id) AS stored_bytes
    FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id ORDER BY lower(p.manifest->>'name')";
-const APP_BY_ID: &str = "SELECT i.id, i.ext_id, i.status, i.repository_id, i.granted_egress, i.installed_at, p.version, p.manifest, p.source_label
+const APP_BY_ID: &str = "SELECT i.id, i.ext_id, i.status, i.repository_id, i.granted_egress, i.installed_at, p.version, p.manifest, p.source_label,
+          (SELECT count(*) FROM extension_storage st WHERE st.ext_id = i.ext_id) AS stored_entries,
+          (SELECT coalesce(sum(size), 0)::bigint FROM extension_storage st WHERE st.ext_id = i.ext_id) AS stored_bytes
    FROM extension_installations i JOIN extension_packages p ON p.id = i.package_id WHERE i.id = $1";
 
 #[utoipa::path(get, operation_id = "listExtensionApps", path = "/admin/extensions/apps", tag = "extensions",
@@ -643,24 +665,91 @@ async fn set_app_enabled(
     Ok(Json(OkOut { ok: true }))
 }
 
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct UninstallQuery {
+    /// Also delete what the app kept in work's storage (`storage.*`, for everyone who used it). It cannot
+    /// be undone. Left out, the data stays and a reinstall finds it again.
+    delete_data: Option<bool>,
+}
+
 #[utoipa::path(delete, operation_id = "uninstallExtensionApp", path = "/admin/extensions/apps/{id}", tag = "extensions",
-    params(("id" = Uuid, Path)), responses((status = 200, body = OkOut), (status = 404)), security(("bearer" = [])))]
+    params(("id" = Uuid, Path), UninstallQuery), responses((status = 200, body = OkOut), (status = 404)), security(("bearer" = [])))]
 async fn uninstall_app(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
+    Query(q): Query<UninstallQuery>,
 ) -> ApiResult<Json<OkOut>> {
     require_admin(&s, &user).await?;
+    let delete_data = q.delete_data.unwrap_or(false);
     // The app is told before it goes, while its settings and secrets still exist: a module can sign out
-    // of an outside service with them. What comes of it never stops the removal.
-    let told = lifecycle::call(&s, id, Which::Uninstalled).await;
-    let ext_id = repo::uninstall(&s, id).await?;
+    // of an outside service with them, and it learns whether its data is to go too. What comes of it
+    // never stops the removal.
+    let told = lifecycle::uninstalled(&s, id, delete_data).await;
+    let (ext_id, deleted) = repo::uninstall(&s, id, delete_data).await?;
+    // How many entries went, never what was in them.
     audit(
         &s,
         user.id,
         "extension.uninstall",
         Some(ext_id),
-        json!({"lifecycle": told.label()}),
+        json!({"lifecycle": told.label(), "data": if delete_data {"deleted"} else {"kept"}, "deletedEntries": deleted}),
+    )
+    .await?;
+    Ok(Json(OkOut { ok: true }))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AppLeftoverOut {
+    /// The id of an app that is no longer installed.
+    pub ext_id: String,
+    /// Entries it left in work's storage, and their size in bytes.
+    pub entries: i64,
+    pub bytes: i64,
+    pub last_written: DateTime<Utc>,
+}
+
+/// What removed apps left in work's storage, because their data was kept when they were removed.
+#[utoipa::path(get, operation_id = "listExtensionLeftovers", path = "/admin/extensions/leftovers", tag = "extensions",
+    responses((status = 200, body = Vec<AppLeftoverOut>)), security(("bearer" = [])))]
+async fn list_leftovers(
+    State(s): State<AppState>,
+    user: AuthUser,
+) -> ApiResult<Json<Vec<AppLeftoverOut>>> {
+    require_admin(&s, &user).await?;
+    Ok(Json(
+        repo::leftovers(&s)
+            .await?
+            .into_iter()
+            .map(|(ext_id, entries, bytes, last_written)| AppLeftoverOut {
+                ext_id,
+                entries,
+                bytes,
+                last_written,
+            })
+            .collect(),
+    ))
+}
+
+/// Deletes what a removed app left behind. An app that is installed keeps its data (404).
+#[utoipa::path(delete, operation_id = "deleteExtensionLeftovers", path = "/admin/extensions/leftovers/{ext_id}", tag = "extensions",
+    params(("ext_id" = String, Path)), responses((status = 200, body = OkOut), (status = 404)), security(("bearer" = [])))]
+async fn delete_leftovers(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(ext_id): Path<String>,
+) -> ApiResult<Json<OkOut>> {
+    require_admin(&s, &user).await?;
+    let deleted = repo::delete_leftovers(&s, &ext_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    audit(
+        &s,
+        user.id,
+        "extension.data_delete",
+        Some(ext_id),
+        json!({"deletedEntries": deleted}),
     )
     .await?;
     Ok(Json(OkOut { ok: true }))

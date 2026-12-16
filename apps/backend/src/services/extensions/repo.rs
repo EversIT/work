@@ -702,13 +702,58 @@ pub async fn install(
     Ok((row, package, previous_version))
 }
 
-pub async fn uninstall(s: &AppState, installation: Uuid) -> Result<String, ApiError> {
+/// Removes an installation. What the app kept in work's storage (`storage.*`) belongs to the app, not to
+/// the installation, so a new version or a reinstall finds it again; it goes only if `delete_data` says
+/// so, in the same transaction, and the number of entries that went is returned.
+pub async fn uninstall(
+    s: &AppState,
+    installation: Uuid,
+    delete_data: bool,
+) -> Result<(String, u64), ApiError> {
+    let mut tx = s.db.begin().await?;
     let (ext_id,): (String,) =
         sqlx::query_as("DELETE FROM extension_installations WHERE id = $1 RETURNING ext_id")
             .bind(installation)
-            .fetch_optional(&s.db)
+            .fetch_optional(&mut *tx)
             .await?
             .ok_or(ApiError::NotFound)?;
+    let deleted = if delete_data {
+        sqlx::query("DELETE FROM extension_storage WHERE ext_id = $1")
+            .bind(&ext_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected()
+    } else {
+        0
+    };
+    tx.commit().await?;
     discard_unused(s).await;
-    Ok(ext_id)
+    Ok((ext_id, deleted))
+}
+
+/// What apps that are no longer installed left behind: the ext_id, entries and bytes.
+pub async fn leftovers(
+    s: &AppState,
+) -> Result<Vec<(String, i64, i64, chrono::DateTime<chrono::Utc>)>, ApiError> {
+    Ok(sqlx::query_as(
+        "SELECT ext_id, count(*), coalesce(sum(size), 0)::bigint, max(updated_at)
+           FROM extension_storage st
+          WHERE NOT EXISTS (SELECT 1 FROM extension_installations i WHERE i.ext_id = st.ext_id)
+          GROUP BY ext_id ORDER BY ext_id",
+    )
+    .fetch_all(&s.db)
+    .await?)
+}
+
+/// Deletes what a removed app left behind. An app that is installed keeps its data: `None`.
+pub async fn delete_leftovers(s: &AppState, ext_id: &str) -> Result<Option<u64>, ApiError> {
+    let n = sqlx::query(
+        "DELETE FROM extension_storage st WHERE st.ext_id = $1
+            AND NOT EXISTS (SELECT 1 FROM extension_installations i WHERE i.ext_id = st.ext_id)",
+    )
+    .bind(ext_id)
+    .execute(&s.db)
+    .await?
+    .rows_affected();
+    Ok((n > 0).then_some(n))
 }
