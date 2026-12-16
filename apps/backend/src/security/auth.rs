@@ -212,11 +212,35 @@ impl FromRequestParts<AppState> for McpUser {
     }
 }
 
+/// Set by work itself, in process, on the request it makes for an app that acts as its own account (see
+/// `services::extensions::service_account`). A request that comes from outside cannot carry it: extensions
+/// are not part of what is on the wire.
+#[derive(Clone, Copy)]
+pub struct ServicePrincipal(pub Uuid);
+
 async fn authenticate(
     parts: &mut Parts,
     state: &AppState,
     gate_method: bool,
 ) -> Result<AuthUser, ApiError> {
+    if let Some(ServicePrincipal(id)) = parts.extensions.get::<ServicePrincipal>().copied() {
+        // Checked again for every call: the account is one of an app that is installed and on, and is not
+        // switched off. It has no session and no token, so what needs a session (`require_session`) refuses it.
+        let live: Option<(i32,)> = sqlx::query_as(
+            "SELECT 1 FROM users u JOIN extension_installations i ON i.id = u.service_for
+              WHERE u.id = $1 AND u.deleted_at IS NULL AND u.disabled_at IS NULL AND i.status = 'enabled'",
+        )
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?;
+        live.ok_or(ApiError::Unauthorized)?;
+        return Ok(AuthUser {
+            id,
+            session_id: None,
+            token_id: None,
+            read_only: false,
+        });
+    }
     let header = parts
         .headers
         .get(axum::http::header::AUTHORIZATION)

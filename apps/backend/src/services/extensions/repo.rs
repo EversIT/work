@@ -717,6 +717,7 @@ pub async fn uninstall(
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(ApiError::NotFound)?;
+    super::service_account::retire(&mut tx, installation).await?;
     let deleted = if delete_data {
         sqlx::query("DELETE FROM extension_storage WHERE ext_id = $1")
             .bind(&ext_id)

@@ -219,11 +219,12 @@ async fn add_customer(
 ) -> ApiResult<Json<CustomerOut>> {
     list_access(&s.db, user.id, id, Role::Admin).await?;
     load_desk(&s, id).await?;
-    let found: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL")
-            .bind(b.email.trim())
-            .fetch_optional(&s.db)
-            .await?;
+    let found: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL AND service_for IS NULL",
+    )
+    .bind(b.email.trim())
+    .fetch_optional(&s.db)
+    .await?;
     let (target,) = found.ok_or_else(|| bad("there is no account with this e-mail address"))?;
     sqlx::query(
         "INSERT INTO service_desk_customers (list_id, user_id, added_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",

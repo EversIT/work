@@ -6505,3 +6505,344 @@ async fn the_administrators_are_mailed_once_when_a_connection_is_refused_and_nob
     assert_eq!(all.len(), 5, "{all:?}");
     assert_eq!(all[4].0, "admin@example.test");
 }
+
+// ---- mail before a secret runs out ----------------------------------------------------------------------
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_administrators_are_mailed_once_before_a_secret_runs_out(db: PgPool) {
+    let (port, got) = smtp_sink().await;
+    let c = Client::new_with(db, |cfg| {
+        let mut k = [0u8; 32];
+        crate::security::auth::os_random(&mut k);
+        cfg.encryption_key = Some(k);
+        cfg.smtp = Some(crate::config::SmtpConfig {
+            host: "127.0.0.1".into(),
+            port,
+            user: None,
+            pass: None,
+            from: "work <noreply@work.test>".into(),
+            tls: "none".into(),
+        });
+    });
+    let t = admin(&c).await;
+    let (_member, _, _) = c.register("member@example.test").await;
+    let (host, _) = egress_server().await;
+    let id = module_with_secret(&c, &t, "com.example.warned", "fetch", &[&host], "{}").await;
+    let url = format!("/admin/extensions/apps/{id}/settings");
+    let put = |days: i64| {
+        let (c, t, url) = (&c, &t, &url);
+        async move {
+            c.ok(
+                "PUT",
+                url,
+                t,
+                Some(json!({"values": {}, "expires": {"apikey": in_days(days)}})),
+            )
+            .await;
+        }
+    };
+    let tick = |minutes: i64| {
+        let c = &c;
+        async move {
+            let now = chrono::Utc::now() + chrono::Duration::minutes(minutes);
+            crate::services::scheduler::tick(&c.state, now)
+                .await
+                .unwrap();
+        }
+    };
+    tick(1).await;
+
+    // A secret that has weeks left is no cause for a mail.
+    put(60).await;
+    tick(2).await;
+    assert!(mails_after(&got, 1).await.is_empty());
+
+    // Within the fortnight it is: the administrators are told, the member is not, and what the mail says
+    // is the app, the secret by its label and the day, nothing of the value.
+    put(10).await;
+    tick(3).await;
+    let mails = mails_after(&got, 1).await;
+    assert_eq!(mails.len(), 1, "{mails:?}");
+    assert_eq!(mails[0].0, "admin@example.test");
+    let text = plain(&mails[0].1);
+    assert!(
+        text.contains("API key") && text.contains("runs out on"),
+        "{text}"
+    );
+    assert!(text.contains("Subject: work: a secret of "), "{text}");
+    assert!(text.contains("https://example.test/admin/apps"), "{text}");
+    assert!(text
+        .to_ascii_lowercase()
+        .contains("auto-submitted: auto-generated"));
+    let logged: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM admin_audit WHERE action = 'extension.secret_expiry_warned'",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(logged, 1);
+
+    // Every later pass leaves it alone: many instances or many minutes are one mail.
+    for m in 4..8 {
+        tick(m).await;
+    }
+    tick(9).await;
+    assert_eq!(mails_after(&got, 1).await.len(), 1);
+
+    // A new time that is near again is a new event; one that is far is not.
+    put(5).await;
+    tick(10).await;
+    assert_eq!(mails_after(&got, 2).await.len(), 2);
+    put(90).await;
+    tick(11).await;
+    put(100).await;
+    tick(12).await;
+    assert_eq!(mails_after(&got, 2).await.len(), 2);
+
+    // A secret that has already run out is told once, as having run out; a switched-off app is not
+    // worried about.
+    sqlx::query("UPDATE extension_installations SET status = 'disabled' WHERE id = $1::uuid")
+        .bind(&id)
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let_expire(&c, &id, "apikey").await;
+    tick(13).await;
+    assert_eq!(mails_after(&got, 2).await.len(), 2);
+    sqlx::query("UPDATE extension_installations SET status = 'enabled' WHERE id = $1::uuid")
+        .bind(&id)
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    tick(14).await;
+    let all = mails_after(&got, 3).await;
+    assert_eq!(all.len(), 3, "{all:?}");
+    assert!(plain(&all[2].1).contains("ran out on"));
+}
+
+// ---- an app that acts as an account of its own where nobody is present ------------------------------------
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_app_acts_as_its_own_account_only_where_approved_and_only_in_projects_it_was_given(
+    db: PgPool,
+) {
+    use crate::services::extensions::{module::Start, wasm::test_modules::asks};
+    let c = client_with_key(db).await;
+    let t = admin(&c).await;
+    let (card_project, key) = {
+        let (_, key) = a_card(&c, &t).await;
+        (c.first_project(&t).await, key)
+    };
+    let question = json!({"method": "GET", "path": format!("/issues/{key}")}).to_string();
+    let module = asks("api", &question, 1);
+    let status_of = |out: &Value| out["body"]["status"].as_u64().unwrap_or(0);
+
+    // An app that did not ask for it: nobody to act for, as before; and the administrator cannot give it.
+    let plain = module_for_events(
+        &c,
+        &t,
+        "com.example.plain",
+        &module,
+        json!({}),
+        &["read:issue"],
+        &[],
+        &[],
+    )
+    .await;
+    assert_eq!(
+        status_of(&run_module_as(&c, &plain, Start::Event, json!({"event": "x"})).await),
+        403
+    );
+    let (st, _) = c
+        .api(
+            "PUT",
+            &format!("/admin/extensions/apps/{plain}/service/projects/{card_project}"),
+            &t,
+            Some(json!({"role": "member"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+    let (service_rows,): (i64,) =
+        sqlx::query_as("SELECT count(*) FROM users WHERE service_for IS NOT NULL")
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    assert_eq!(service_rows, 0);
+
+    // One that asked and was approved has no account, and so nothing to act with, until an administrator
+    // gives it a project.
+    let id = module_for_events(
+        &c,
+        &t,
+        "com.example.bot",
+        &module,
+        json!({}),
+        &["read:issue", "identity:service"],
+        &[],
+        &[],
+    )
+    .await;
+    assert_eq!(
+        status_of(&run_module_as(&c, &id, Start::Event, json!({"event": "x"})).await),
+        403
+    );
+    let other = c
+        .ok("POST", "/projects", &t, Some(json!({"name": "Elsewhere"})))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let grant = |project: String, role: &'static str| {
+        let (c, t, id) = (&c, &t, &id);
+        async move {
+            c.api(
+                "PUT",
+                &format!("/admin/extensions/apps/{id}/service/projects/{project}"),
+                t,
+                Some(json!({"role": role})),
+            )
+            .await
+            .0
+        }
+    };
+    assert_eq!(
+        grant(other.clone(), "owner").await,
+        StatusCode::BAD_REQUEST,
+        "an app does not own a project"
+    );
+    assert_eq!(grant(other.clone(), "member").await, StatusCode::OK);
+    // In the project it was given, not in the one with the card.
+    let out = run_module_as(&c, &id, Start::Event, json!({"event": "x"})).await;
+    assert!(matches!(status_of(&out), 403 | 404), "{out}");
+    assert_eq!(grant(card_project.clone(), "viewer").await, StatusCode::OK);
+    let out = run_module_as(&c, &id, Start::Event, json!({"event": "x"})).await;
+    assert_eq!(status_of(&out), 200, "{out}");
+    assert_eq!(out["body"]["body"]["key"], key, "{out}");
+
+    // Who acts is the person where there is one, whatever the app could do on its own: a member of work
+    // who cannot see the card is refused although the account of the app can.
+    let (nobody, _, _) = c.register("nobody@example.test").await;
+    let (st, body) = call_module(&c, &nobody, &id, "/x").await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+    assert!(
+        matches!(body["body"]["status"].as_u64(), Some(403 | 404)),
+        "{body}"
+    );
+
+    // The account is a role and not a login.
+    let (email, hash, admin_flag, first): (String, String, bool, String) = sqlx::query_as(
+        "SELECT email::text, password_hash, is_instance_admin, first_name FROM users WHERE service_for = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert!(
+        email.ends_with("@app.invalid") && hash == "!" && !admin_flag,
+        "{email} {hash}"
+    );
+    assert!(first.starts_with("Test"), "{first}");
+    let account: String =
+        sqlx::query_scalar("SELECT id::text FROM users WHERE service_for = $1::uuid")
+            .bind(&id)
+            .fetch_one(&c.state.db)
+            .await
+            .unwrap();
+    for password in ["!", "", "password-for-nobody-0000"] {
+        let (st, _, _) = c
+            .call(
+                "POST",
+                "/auth/login",
+                None,
+                None,
+                Some(json!({"email": email, "password": password})),
+            )
+            .await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED, "{password:?}");
+    }
+    let (st, _) = c
+        .api(
+            "PATCH",
+            &format!("/admin/users/{account}"),
+            &t,
+            Some(json!({"is_instance_admin": true})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT, "not promoted by hand");
+    let promote =
+        sqlx::query("UPDATE users SET is_instance_admin = true WHERE service_for = $1::uuid")
+            .bind(&id)
+            .execute(&c.state.db)
+            .await;
+    assert!(promote.is_err(), "the table itself refuses it");
+    let (sessions, tokens): (i64, i64) = sqlx::query_as("SELECT (SELECT count(*) FROM sessions WHERE user_id = $1::uuid), (SELECT count(*) FROM api_tokens WHERE user_id = $1::uuid)")
+        .bind(&account)
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!((sessions, tokens), (0, 0));
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM admin_audit WHERE action = 'extension.service_access'",
+    )
+    .fetch_one(&c.state.db)
+    .await
+    .unwrap();
+    assert_eq!(audited, 2);
+    let seen = c
+        .ok(
+            "GET",
+            &format!("/admin/extensions/apps/{id}/service"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(seen["granted"], true);
+    assert_eq!(seen["projects"].as_array().unwrap().len(), 2, "{seen}");
+
+    // Switched off, it acts no more; on again it does; taken out of the project, it sees nothing.
+    sqlx::query("UPDATE extension_installations SET status = 'disabled' WHERE id = $1::uuid")
+        .bind(&id)
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    let out = run_module_as(&c, &id, Start::Event, json!({"event": "x"})).await;
+    assert_ne!(status_of(&out), 200, "{out}");
+    sqlx::query("UPDATE extension_installations SET status = 'enabled' WHERE id = $1::uuid")
+        .bind(&id)
+        .execute(&c.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        status_of(&run_module_as(&c, &id, Start::Event, json!({"event": "x"})).await),
+        200
+    );
+    let (st, _) = c
+        .api(
+            "DELETE",
+            &format!("/admin/extensions/apps/{id}/service/projects/{card_project}"),
+            &t,
+            None,
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(matches!(
+        status_of(&run_module_as(&c, &id, Start::Event, json!({"event": "x"})).await),
+        403 | 404
+    ));
+
+    // Removing the app retires the account: it stays (what it made points at it), it is marked gone and is
+    // a member of nothing.
+    assert_eq!(grant(card_project.clone(), "viewer").await, StatusCode::OK);
+    let (st, _) = c
+        .api("DELETE", &format!("/admin/extensions/apps/{id}"), &t, None)
+        .await;
+    assert_eq!(st, StatusCode::OK);
+    let (gone, members): (bool, i64) = sqlx::query_as("SELECT deleted_at IS NOT NULL, (SELECT count(*) FROM project_members WHERE user_id = users.id) FROM users WHERE service_for = $1::uuid")
+        .bind(&id)
+        .fetch_one(&c.state.db)
+        .await
+        .unwrap();
+    assert!(gone && members == 0);
+}

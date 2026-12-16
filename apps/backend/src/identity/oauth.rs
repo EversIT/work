@@ -563,7 +563,7 @@ pub(crate) async fn finish(
                 return Err("registration_closed");
             }
             let exists: Option<(Uuid,)> =
-                sqlx::query_as("SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL")
+                sqlx::query_as("SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL AND service_for IS NULL")
                     .bind(&email)
                     .fetch_optional(&s.db)
                     .await

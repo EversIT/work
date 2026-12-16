@@ -108,7 +108,7 @@ async fn request_password_reset(
         return Ok(Json(OkOut { ok: true })); // silently capped; no signal to an attacker
     }
     let user: Option<(Uuid, String)> =
-        sqlx::query_as("SELECT id, first_name FROM users WHERE email = $1 AND deleted_at IS NULL")
+        sqlx::query_as("SELECT id, first_name FROM users WHERE email = $1 AND deleted_at IS NULL AND service_for IS NULL")
             .bind(&email)
             .fetch_optional(&s.db)
             .await?;

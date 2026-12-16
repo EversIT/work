@@ -1499,7 +1499,8 @@
       "automation_action": "Automationen Aktionen anbieten",
       "ui_contribute": "Seiten und Panels anzeigen",
       "network_egress": "Die unten genannten Internetadressen aufrufen",
-      "network_inbound": "Aufrufe von Diensten außerhalb unter Adressen dieses Servers annehmen und an die App weitergeben"
+      "network_inbound": "Aufrufe von Diensten außerhalb unter Adressen dieses Servers annehmen und an die App weitergeben",
+      "identity_service": "Von sich aus, ohne eine Person, in den Projekten handeln, zu denen du sie hinzufügst"
     },
     "scopes": {
       "none": "Diese App fragt keine Berechtigungen an.",
@@ -1547,6 +1548,22 @@
       "disconnected": "Getrennt.",
       "signedIn": "Beim Dienst angemeldet.",
       "signInFailed": "Die Anmeldung hat nicht funktioniert. Starte sie erneut in den Einstellungen der App."
+    },
+    "service": {
+      "title": "Eigener Zugriff der App",
+      "help": "Wo niemand anwesend ist (ein Ereignis, ein Hook, ein Aufruf, den die App selbst startet), handelt diese App als eigenes Konto. Es sieht nichts, bis du es zu einem Projekt hinzufügst, und dann nur mit der Rolle, die du vergibst.",
+      "none": "Noch in keinem Projekt. Ohne Projekt kann die App von sich aus nichts tun.",
+      "add": "Zu einem Projekt hinzufügen",
+      "project": "Projekt",
+      "role": "Rolle",
+      "roles": {
+        "viewer": "Darf lesen",
+        "member": "Darf lesen und ändern",
+        "admin": "Darf verwalten"
+      },
+      "remove": "Entfernen",
+      "added": "Die App kann jetzt in diesem Projekt arbeiten.",
+      "removed": "Die App wurde aus dem Projekt genommen."
     },
     "apps": {
       "enabled": "Aktiv",

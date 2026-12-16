@@ -320,11 +320,12 @@ async fn register_pending(state: &AppState, email: &str, first: &str, last: &str
     {
         return Ok(());
     }
-    let exists: Option<(Uuid,)> =
-        sqlx::query_as("SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL")
-            .bind(email)
-            .fetch_optional(&state.db)
-            .await?;
+    let exists: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL AND service_for IS NULL",
+    )
+    .bind(email)
+    .fetch_optional(&state.db)
+    .await?;
     if exists.is_some() {
         let html = format!(
             "<p>Hello {},</p><p>Someone tried to sign up for work with this e-mail address, but an account with it already exists. If it was you, sign in or <a href=\"{}\">reset your password</a>.</p><p>If it was not you, you can ignore this e-mail.</p>",
@@ -569,7 +570,7 @@ async fn login(
                   SELECT 1 FROM login_locks l
                    WHERE l.user_id = u.id AND l.source = $2 AND l.locked_until > now()),
                 u.mfa_enabled_at IS NOT NULL
-         FROM users u WHERE u.email = $1 AND u.deleted_at IS NULL",
+         FROM users u WHERE u.email = $1 AND u.deleted_at IS NULL AND u.service_for IS NULL",
     )
     .bind(&email)
     .bind(&source)

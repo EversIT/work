@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use sqlx::types::Json as SqlJson;
 use uuid::Uuid;
 
-use crate::{domain::automations, state::AppState};
+use crate::{domain::automations, services::extensions::notices, state::AppState};
 
 const JOB: &str = "date_triggers";
 const TICK: Duration = Duration::from_secs(60);
@@ -151,7 +151,23 @@ pub async fn tick(s: &AppState, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
         .execute(&mut *tx)
         .await?;
     retention(s, &mut tx, now).await?;
+    // Mail about secrets that run out: marked in this transaction, sent only once it has been committed.
+    let notices = {
+        let mut sp = sqlx::Acquire::begin(&mut *tx).await?;
+        match notices::expiry(s, &mut sp, now).await {
+            Ok(m) => {
+                sp.commit().await?;
+                m
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "expiry notices skipped in this tick");
+                sp.rollback().await?;
+                Vec::new()
+            }
+        }
+    };
     tx.commit().await?;
+    notices::send(s, notices).await;
     Ok(())
 }
 

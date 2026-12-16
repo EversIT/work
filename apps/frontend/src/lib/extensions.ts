@@ -29,7 +29,8 @@ export function isSensitiveScope(scope: string): boolean {
   return (
     scope.startsWith('write:') ||
     scope === 'network:egress' ||
-    scope === 'network:inbound'
+    scope === 'network:inbound' ||
+    scope === 'identity:service'
   );
 }
 

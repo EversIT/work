@@ -707,6 +707,7 @@ async fn app_api(
         authorization: headers.get(header::AUTHORIZATION).cloned(),
         forwarded_for: headers.get_all("x-forwarded-for").iter().cloned().collect(),
         peer,
+        service: false,
     };
     let asker = Asker {
         ext_id: &i.ext_id,

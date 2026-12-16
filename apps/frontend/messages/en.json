@@ -1499,7 +1499,8 @@
       "automation_action": "Offer actions to automations",
       "ui_contribute": "Show pages and panels",
       "network_egress": "Call the internet addresses listed below",
-      "network_inbound": "Take calls from outside services at addresses on this server and pass them on to the app"
+      "network_inbound": "Take calls from outside services at addresses on this server and pass them on to the app",
+      "identity_service": "Act on its own, without a person, in the projects you add it to"
     },
     "scopes": {
       "none": "This app asks for no permissions.",
@@ -1547,6 +1548,22 @@
       "disconnected": "Disconnected.",
       "signedIn": "Signed in at the service.",
       "signInFailed": "The sign-in did not work. Start it again from the settings of the app."
+    },
+    "service": {
+      "title": "Access of the app itself",
+      "help": "Where nobody is present (an event, a hook, a call the app starts itself) this app acts as an account of its own. It can see nothing until you add it to a project, and then only with the role you give it.",
+      "none": "Not in any project yet. Without a project the app can do nothing on its own.",
+      "add": "Add to a project",
+      "project": "Project",
+      "role": "Role",
+      "roles": {
+        "viewer": "Can read",
+        "member": "Can read and change",
+        "admin": "Can manage"
+      },
+      "remove": "Remove",
+      "added": "The app can now work in this project.",
+      "removed": "The app was taken out of the project."
     },
     "apps": {
       "enabled": "Enabled",

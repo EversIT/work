@@ -19,6 +19,7 @@ use super::api_scopes::{self, Refused};
 use crate::{
     error::{ApiError, ApiResult},
     routes::admin::audit,
+    security::auth::ServicePrincipal,
     state::AppState,
 };
 
@@ -33,6 +34,22 @@ pub struct Person {
     pub authorization: Option<HeaderValue>,
     pub forwarded_for: Vec<HeaderValue>,
     pub peer: SocketAddr,
+    /// The account of the app itself (`identity:service`), used where no person is present. There is then no
+    /// session to pass on: work vouches for the account in process.
+    pub service: bool,
+}
+
+impl Person {
+    /// The account an app acts with when nobody is there.
+    pub fn service(id: Uuid) -> Self {
+        Self {
+            id,
+            authorization: None,
+            forwarded_for: Vec::new(),
+            peer: SocketAddr::from(([127, 0, 0, 1], 0)),
+            service: true,
+        }
+    }
 }
 
 /// The installation that asks.
@@ -125,6 +142,7 @@ pub async fn dispatch(
             json!({
                 "app": asker.ext_id, "version": asker.version, "method": method, "path": q.path,
                 "via": match via { Via::Page => "page", Via::Module => "module" },
+                "asService": who.service,
             }),
         )
         .await?;
@@ -150,6 +168,9 @@ pub async fn dispatch(
         .body(Body::from(payload))
         .map_err(|e| ApiError::Internal(Box::new(e)))?;
     req.extensions_mut().insert(ConnectInfo(who.peer));
+    if who.service {
+        req.extensions_mut().insert(ServicePrincipal(who.id));
+    }
     // The router cannot fail: its errors are answers.
     let resp = router.oneshot(req).await.unwrap_or_else(|e| match e {});
     let status = resp.status().as_u16();

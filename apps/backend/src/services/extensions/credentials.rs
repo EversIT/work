@@ -25,6 +25,7 @@ use uuid::Uuid;
 use super::{
     egress::origin_allowed,
     manifest::{Credential, Manifest},
+    notices,
     outbound::{self, Outgoing, SendError},
     runtime,
 };
@@ -256,12 +257,7 @@ async fn tell_administrators(s: &AppState, ctx: &Context, code: &str) -> usize {
     if !mailer::enabled(s) {
         return 0;
     }
-    let admins: Vec<(String,)> = sqlx::query_as(
-        "SELECT email FROM users WHERE is_instance_admin AND deleted_at IS NULL AND disabled_at IS NULL ORDER BY email",
-    )
-    .fetch_all(&s.db)
-    .await
-    .unwrap_or_default();
+    let admins = notices::administrators(&s.db).await;
     let (app, credential) = (
         mailer::escape_html(&ctx.app_name),
         mailer::escape_html(ctx.cred.label.english()),
@@ -274,12 +270,9 @@ async fn tell_administrators(s: &AppState, ctx: &Context, code: &str) -> usize {
          <p>You get this e-mail because you administer this work instance. It is sent once when the connection is lost.</p>",
         mailer::escape_html(code),
     );
-    let subject = format!(
-        "work: {} has to be connected again",
-        ctx.app_name.replace(['\r', '\n'], " ")
-    );
+    let subject = notices::subject(&format!("work: {} has to be connected again", ctx.app_name));
     let n = admins.len();
-    for (to,) in admins {
+    for to in admins {
         mailer::send(s, to, subject.clone(), html.clone());
     }
     n

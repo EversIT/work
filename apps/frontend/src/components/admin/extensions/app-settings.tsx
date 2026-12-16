@@ -16,6 +16,7 @@ import { pickText } from '../../../lib/extensions';
 import { FormDialog } from '../../ui/form-dialog';
 import { TextInput } from '../../ui/inputs';
 import { CredentialsPanel } from './credentials-panel';
+import { ServicePanel } from './service-panel';
 
 /**
  * The settings of an app: for one with its own server where it is, its secrets (never shown again), and
@@ -166,6 +167,7 @@ export function AppSettings({
           run={run}
           refresh={refresh}
         />
+        <ServicePanel app={app} />
         {(server || settings.can_connect) && (
           <div className="flex flex-wrap items-center gap-3 border-t border-separator pt-3">
             <Chip

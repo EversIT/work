@@ -215,7 +215,7 @@ pub async fn deliver(s: &AppState, desk: &Desk, mail: &Mail) -> ApiResult<Outcom
 
 async fn take_in(s: &AppState, desk: &Desk, mail: &Mail) -> ApiResult<Outcome> {
     let user: Option<(Uuid, String)> = sqlx::query_as(
-        "SELECT id, first_name || ' ' || last_name FROM users WHERE email = $1 AND deleted_at IS NULL",
+        "SELECT id, first_name || ' ' || last_name FROM users WHERE email = $1 AND deleted_at IS NULL AND service_for IS NULL",
     )
     .bind(&mail.from_email)
     .fetch_optional(&s.db)
