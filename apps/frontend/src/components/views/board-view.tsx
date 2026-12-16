@@ -37,14 +37,14 @@ import {
   PriorityIcon,
   statusColor,
   statusVars,
-} from '../jira/issue-ui';
+} from '../issue/issue-ui';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import type { ViewProps } from './types';
 
 /**
- * Jira board: one column per status, issue cards with type, key, priority, points and assignee.
+ * The board: one column per status, issue cards with type, key, priority, points and assignee.
  * Project admins add, rename, move and delete columns right here. In done columns, issues done
  * for more than a week and a half fold away under "Load older".
  */
@@ -496,7 +496,7 @@ export function BoardView({
       {columnDrop === stages.length && dragColumn && (
         <ColumnMark onDrop={dropColumn} />
       )}
-      {/* As in Jira: a small "+" after the last column; it opens a new column to name in place. */}
+      {/* A small "+" after the last column; it opens a new column to name in place. */}
       {isAdmin &&
         (adding ? (
           <div

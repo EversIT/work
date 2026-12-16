@@ -34,8 +34,8 @@ import {
   PointsBadge,
   PriorityIcon,
   stageKind,
-} from '../jira/issue-ui';
-import { StatusPicker } from '../jira/status-picker';
+} from '../issue/issue-ui';
+import { StatusPicker } from '../issue/status-picker';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';

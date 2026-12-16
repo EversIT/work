@@ -14,7 +14,7 @@ import { useAiStatus } from '../../lib/ai';
 import type { FieldSuggestion, RelatedOut } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { routes } from '../../lib/routes';
-import { Lozenge } from '../jira/issue-ui';
+import { Lozenge } from '../issue/issue-ui';
 
 /** A title shorter than this says too little to look for similar issues. */
 const MIN_TITLE = 8;

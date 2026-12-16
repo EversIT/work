@@ -6,7 +6,7 @@ import { IssueView } from './issue-view';
 
 /**
  * The issue a board or backlog shows over itself, named by its key in the address
- * (`?selectedIssue=ACME-12`, as in Jira). `knownId` skips the lookup when the card is already
+ * (`?selectedIssue=ACME-12`). `knownId` skips the lookup when the card is already
  * loaded on the page.
  */
 export function SelectedIssue({

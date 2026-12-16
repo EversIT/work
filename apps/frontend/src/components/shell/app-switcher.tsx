@@ -89,7 +89,7 @@ function appHome(app: AppId, w: WorkspaceAccess): string {
 }
 
 /**
- * Switches between the apps of the instance, as Atlassian's app switcher does: Home, then each
+ * Switches between the apps of the instance: Home, then each
  * app, and when you are in several workspaces each app once per workspace ("Projects · test-1",
  * "Projects · test-2"), so the way into another workspace is the same as into another app. Only
  * what the person has something in is offered: a guest of one wiki space sees Home and that wiki.

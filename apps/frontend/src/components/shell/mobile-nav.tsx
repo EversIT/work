@@ -68,7 +68,7 @@ export function MobileNav({
         </Row>
       </nav>
       <section aria-label={t('projects')}>
-        <p className="jira-eyebrow px-3 pb-1">{t('projects')}</p>
+        <p className="eyebrow px-3 pb-1">{t('projects')}</p>
         <ul className="flex flex-col gap-0.5">
           {ctx.lists.map((l) => (
             <li key={l.id}>

@@ -49,7 +49,7 @@ export function FieldInput({
   value: unknown;
   onChange: (v: unknown) => void;
   members: Member[];
-  /** In the details column: values as text that turns into a search field (Jira's style). */
+  /** In the details column: values as text that turns into a search field. */
   inline?: boolean;
   label?: string;
   /** Label only for screen readers (the caller draws its own, e.g. in a table-like row). */

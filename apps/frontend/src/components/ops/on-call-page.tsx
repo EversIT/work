@@ -45,7 +45,7 @@ function startOfDay(d: Date): Date {
 }
 
 /**
- * Who is on call, as in Opsgenie: for every schedule the people on call now and when that changes,
+ * Who is on call: for every schedule the people on call now and when that changes,
  * then two weeks of shifts, one bar per day. Members can stand in for someone (an override).
  */
 export function OnCallPage() {

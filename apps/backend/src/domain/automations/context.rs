@@ -10,7 +10,7 @@
 //! * `{{trigger.file.name}}`: the file attached to or taken off the issue
 //! * `{{trigger.at}}`: when the run started (RFC 3339)
 //!
-//! And the whole issue as it is now, named like Jira's smart values, as `{{issue.…}}` (the same as
+//! And the whole issue as it is now, as `{{issue.…}}` (the same as
 //! `{{trigger.issue.…}}`; `{{issue}}` alone is the whole object):
 //!
 //! * `key`, `id`, `url`, `summary`, `description` (as text), `created`, `updated`, `duedate`,

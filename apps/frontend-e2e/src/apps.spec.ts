@@ -34,7 +34,7 @@ test('the bar shows the app you are in, its gear leads to its settings, and the 
   await page.getByRole('button', { name: 'Create workspace' }).click();
   await expect(page.getByTestId('workspace-title')).toHaveText('Beta');
 
-  // With two workspaces, every app is listed once per workspace, as in Atlassian's switcher;
+  // With two workspaces, every app is listed once per workspace
   // Alt+Shift+W opens it from anywhere.
   await expect(page.getByTestId('current-workspace')).toContainText('Beta');
   await page.keyboard.press('Alt+Shift+W');

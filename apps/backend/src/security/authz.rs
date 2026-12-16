@@ -208,7 +208,7 @@ pub async fn require_wiki_space_role(
     })
 }
 
-/// Page restrictions (Confluence's rules): a view restriction on a page or any page above it hides
+/// Page restrictions: a view restriction on a page or any page above it hides
 /// it from everyone not listed there; an edit restriction on the page itself keeps everyone not
 /// listed from changing it. Space admins pass both, so a page can never be lost to its space.
 pub async fn require_page_role(

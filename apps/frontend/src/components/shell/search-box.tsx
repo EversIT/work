@@ -16,7 +16,7 @@ import type { CardOut, FieldOut } from '../../api/generated/model';
 import { body } from '../../lib/api';
 import { parseFilterText, type Part } from '../../lib/filter-text';
 import { rowsToFilter } from '../views/filter-builder';
-import { IssueTypeIcon } from '../jira/issue-ui';
+import { IssueTypeIcon } from '../issue/issue-ui';
 import { useWorkspaceCtx } from './workspace-context';
 import { useAiStatus } from '../../lib/ai';
 

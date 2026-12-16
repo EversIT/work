@@ -152,10 +152,7 @@ async fn hierarchy_defaults_and_card_lifecycle(db: PgPool) {
         .await;
     assert_eq!(list["stages"].as_array().unwrap().len(), 3);
     assert_eq!(list["stages"][2]["is_completed"], true);
-    assert_eq!(
-        list["views"][0]["type"], "board",
-        "Jira-style default views"
-    );
+    assert_eq!(list["views"][0]["type"], "board", "the default views");
     assert_eq!(list["views"].as_array().unwrap().len(), 4);
     assert!(list["default_card_type_id"].is_string());
     let tree = c
@@ -1588,7 +1585,7 @@ async fn changing_the_password_revokes_api_tokens(db: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
-async fn api_tokens_work_like_jira_tokens_and_cannot_escalate(db: PgPool) {
+async fn api_tokens_work_with_basic_auth_and_cannot_escalate(db: PgPool) {
     let c = Client::new(db);
     let w = world(&c).await;
 
@@ -1621,7 +1618,7 @@ async fn api_tokens_work_like_jira_tokens_and_cannot_escalate(db: PgPool) {
         "issue keys are assigned for API-created issues too"
     );
 
-    // Jira-style Basic auth: `email:token`, and the email must belong to the token.
+    // Basic auth: `email:token`, and the email must belong to the token.
     let (st, v, _) = c.call("GET", "/me", None, None, None).await;
     assert_eq!(st, StatusCode::UNAUTHORIZED, "{v}");
     let ok = c
@@ -1835,7 +1832,7 @@ async fn issue_keys_types_and_workspace_prefix(db: PgPool) {
         .await;
     let wid = id(&ws);
 
-    // Jira issue types with icons and colours, sharing workspace-wide fields.
+    // Issue types with icons and colours, sharing workspace-wide fields.
     let types = c
         .ok(
             "GET",

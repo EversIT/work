@@ -31,7 +31,7 @@ import {
   Lozenge,
   PriorityIcon,
   statusColor,
-} from '../jira/issue-ui';
+} from '../issue/issue-ui';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { confirmAction } from '../ui/confirm-bar';
 import { FormDialog } from '../ui/form-dialog';
@@ -41,11 +41,11 @@ import { QueryEditor, useQueryCatalog } from './query-editor';
 
 const PAGE = 50;
 
-/** The parameter the query travels in, as in Jira (`/issues/?jql=...`). */
+/** The parameter the query travels in (`/issues/?jql=...`). */
 export const QUERY_PARAM = 'jql';
 
 /**
- * Issue search, like Jira's "Filters": a query over every project of the organisation, its
+ * Issue search: a query over every project of the organisation, its
  * results, and the saved filters of the caller and the ones shared with them.
  */
 export function IssueSearch() {

@@ -29,7 +29,7 @@ import { refreshWiki, usePageAt, useWikiSpaces } from './wiki-api';
 type Where = { workspaceKey: string; spaceKey: string; spaceId: string };
 
 /**
- * The page tree of a wiki space, as in Confluence: it loads one level at a time, opens the way to
+ * The page tree of a wiki space: it loads one level at a time, opens the way to
  * the page you are on, and pages can be dragged to a new place (onto a page: below it; onto the
  * top edge of a page: before it).
  */

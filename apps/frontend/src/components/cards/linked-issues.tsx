@@ -26,13 +26,13 @@ import {
   Lozenge,
   PriorityIcon,
   StageLozenge,
-} from '../jira/issue-ui';
+} from '../issue/issue-ui';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { SimpleSelect } from '../ui/inputs';
 import { invalidateCards } from '../../lib/query';
 
 /**
- * The relationships Jira offers, each as the stored `link_type` and the direction it is read in.
+ * The relationships offered, each as the stored `link_type` and the direction it is read in.
  * One table for both ways, so the wording and what is sent to the server cannot drift apart.
  */
 const RELATION_TABLE = {
@@ -59,7 +59,7 @@ const toRelation = (type: string, direction: string): Relation =>
 const fromRelation = (r: Relation) => RELATION_TABLE[r];
 
 /**
- * Jira's "Linked work items": the issues this one blocks, is blocked by, duplicates, clones or
+ * "Linked work items": the issues this one blocks, is blocked by, duplicates, clones or
  * relates to, grouped by relationship, and a one-line form to add another.
  *
  * The picker suggests similar issues first (the built-in analysis); a close match preselects "duplicates".
@@ -115,7 +115,7 @@ export function LinkedIssues({
           className="mb-3"
           data-testid={`links-${g.relation}`}
         >
-          <p className="jira-eyebrow mb-1">{t(`relation.${g.relation}`)}</p>
+          <p className="eyebrow mb-1">{t(`relation.${g.relation}`)}</p>
           <ul className="divide-y divide-separator overflow-hidden rounded-xl border border-separator">
             {g.items.map((l) => (
               <LinkRow
@@ -252,7 +252,7 @@ function AddLink({
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
 
-  // Similar issues first, like Jira's "Searching for similar work items". Without the assistant (or
+  // Similar issues first. Without the assistant (or
   // in the demo) the call fails and the picker is just the search.
   useEffect(() => {
     let live = true;
@@ -347,7 +347,7 @@ function AddLink({
       </div>
       {!picked && !q.trim() && similar.length > 0 && (
         <div data-testid="similar-issues">
-          <p className="jira-eyebrow mb-1 flex items-center gap-1">
+          <p className="eyebrow mb-1 flex items-center gap-1">
             <Sparkles size={12} aria-hidden />
             {t('similarIssues')}
           </p>

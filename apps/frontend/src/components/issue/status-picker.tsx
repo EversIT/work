@@ -25,12 +25,12 @@ export function allowedNext<S extends PickerStage>(stages: S[], from: S): S[] {
 const SIZE = {
   // Rows (lists, tables, backlog, sub-tasks): as small as the lozenge it replaces.
   sm: 'h-5 gap-0.5 rounded-sm pl-1 pr-0.5 text-[11px] uppercase tracking-wide',
-  // The issue's sidebar: a button, like Jira's status button.
+  // The issue's sidebar: a button.
   md: 'h-8 gap-1.5 rounded-md px-3 text-sm',
 } as const;
 
 /**
- * An issue's status, Jira style: the status itself is the button, in the status' colour, and its
+ * An issue's status: the status itself is the button, in the status' colour, and its
  * menu offers only the statuses the workflow allows from here, each in its colour. Without write
  * access, or where the workflow allows no move, it is a plain lozenge (no empty menu).
  */

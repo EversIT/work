@@ -48,7 +48,7 @@ import { newId } from '../../lib/ids';
 type Member = { user_id: string; first_name: string; last_name: string };
 type Tab = 'all' | 'comments' | 'history';
 
-/** Jira's activity section: tabs (All / Comments / History) and a comment composer. */
+/** The activity section: tabs (All / Comments / History) and a comment composer. */
 export function IssueActivity({
   cardId,
   projectId,

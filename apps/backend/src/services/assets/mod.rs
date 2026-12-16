@@ -1,4 +1,4 @@
-//! Assets, like Jira Assets: object schemas of an organisation, object types (with inheritance)
+//! Assets: object schemas of an organisation, object types (with inheritance)
 //! and their attributes, objects, references between objects, and the objects' history.
 //!
 //! Everything the routes need goes through [`AssetStore`]. [`pg::PgAssets`] keeps assets in the

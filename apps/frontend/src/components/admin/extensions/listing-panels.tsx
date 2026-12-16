@@ -11,7 +11,7 @@ import {
 } from '../../../api/generated/extensions/extensions';
 import type { AppOut, CatalogItem } from '../../../api/generated/model';
 import { body } from '../../../lib/api';
-import { JiraDialog } from '../../ui/jira-dialog';
+import { PanelDialog } from '../../ui/panel-dialog';
 import { AppIcon, ListingView } from './store';
 
 function Header({
@@ -50,7 +50,7 @@ export function CatalogPanel({
     getCatalogMediaUrl(item.repository_id, item.id, n);
   const installed = !!item.installed_version;
   return (
-    <JiraDialog
+    <PanelDialog
       isOpen
       onClose={onClose}
       title={item.name}
@@ -101,7 +101,7 @@ export function CatalogPanel({
       ) : (
         <Spinner size="sm" />
       )}
-    </JiraDialog>
+    </PanelDialog>
   );
 }
 
@@ -119,7 +119,7 @@ export function AppPanel({
   const listing = body(useAppListing(app.id).data);
   const media = (n: string) => getAppMediaUrl(app.id, n);
   return (
-    <JiraDialog
+    <PanelDialog
       isOpen
       onClose={onClose}
       title={app.name}
@@ -143,6 +143,6 @@ export function AppPanel({
       ) : (
         <Spinner size="sm" />
       )}
-    </JiraDialog>
+    </PanelDialog>
   );
 }

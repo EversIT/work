@@ -141,7 +141,7 @@ async fn insert_workspace(
             Err(sqlx::Error::Database(e)) if derived && e.is_unique_violation() => continue,
             Err(e) => return Err(e.into()),
         };
-        // Every workspace starts with Jira-style issue types and fields.
+        // Every workspace starts with issue types and fields.
         super::card_types::seed_default_card_type(&mut tx, row.id, user_id).await?;
         tx.commit().await?;
         return Ok(row);

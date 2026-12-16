@@ -15,7 +15,7 @@ import {
 
 export { CALLOUT_VARIANTS, calloutStyle } from '@/components/editor/shared';
 
-/** A callout (Confluence's panel): icon and colour follow its kind. */
+/** A callout: icon and colour follow its kind. */
 export function CalloutElement({
   className,
   ...props

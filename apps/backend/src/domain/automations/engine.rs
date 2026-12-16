@@ -18,7 +18,7 @@ use super::bad;
 // ---- engine ---------------------------------------------------------------------------------
 
 /// Replace `{{trigger.a.b}}` with the (stringified) value found at that path. No expressions.
-/// `{{issue.…}}` is short for `{{trigger.issue.…}}`, as in Jira.
+/// `{{issue.…}}` is short for `{{trigger.issue.…}}`.
 pub fn substitute(value: &Value, trigger: &Value) -> Value {
     match value {
         Value::String(s) => {
@@ -708,7 +708,7 @@ mod tests {
             substitute(&json!("{{trigger.missing.path}}"), &t),
             Value::Null
         );
-        // Jira's short form for the issue, and the whole issue as an object.
+        // The short form for the issue, and the whole issue as an object.
         let i = json!({"issue": {"key": "W-1", "status": {"name": "Done"}}});
         assert_eq!(
             substitute(&json!("{{issue.key}} is {{issue.status.name}}"), &i),

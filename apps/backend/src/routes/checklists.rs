@@ -1,4 +1,4 @@
-//! Checklists: on an issue (as in Jira), or a person's own to-do lists. Items can be ticked,
+//! Checklists: on an issue, or a person's own to-do lists. Items can be ticked,
 //! given a due date and someone to do them; `/me/tasks` gathers what is someone's to do.
 
 use axum::{

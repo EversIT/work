@@ -1,7 +1,7 @@
 # Assets
 
 Assets is a database for what your organisation runs and owns: servers, services, devices,
-licences, contracts, locations. It works like Jira Assets: **object schemas** hold **object
+licences, contracts, locations. **Object schemas** hold **object
 types** with **attributes**, and **objects** of those types point at each other through
 **references**. Issues can hold objects in a field, so an incident names the service it hit.
 

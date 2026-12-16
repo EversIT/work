@@ -2,7 +2,7 @@
 //! Opsgenie integration (Prometheus Alertmanager, Grafana, Zabbix, Uptime Kuma, …) work unchanged:
 //! set their API URL to `<instance>/api/v1/ops/` and their API key to an integration's key.
 //!
-//! Authentication is the integration's key, as `Authorization: GenieKey <key>` (Opsgenie's form)
+//! Authentication is the integration's key, as `Authorization: GenieKey <key>`
 //! or `Bearer <key>`; it decides the workspace, team, escalation and default priority.
 
 use axum::{

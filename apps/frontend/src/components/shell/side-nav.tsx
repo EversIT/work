@@ -30,7 +30,7 @@ const VIEW_ICON = {
 } as const;
 
 /**
- * The project sidebar, as in Jira Cloud: it only exists inside a project and holds that project's
+ * The project sidebar: it only exists inside a project and holds that project's
  * views. Everything above the project (switching workspace, all projects, creating one) lives in
  * the top bar, so no separate "space" step is needed to get started.
  */

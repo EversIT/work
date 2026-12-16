@@ -18,7 +18,7 @@ import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
 import { confirmAction } from '../ui/confirm-bar';
 
-/** Personal API tokens, like Jira's: shown once, scoped to read or write, revocable. */
+/** Personal API tokens: shown once, scoped to read or write, revocable. */
 export function ApiTokenSettings() {
   const t = useTranslations('apiTokens');
   const te = useTranslations('errors');

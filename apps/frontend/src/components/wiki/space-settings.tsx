@@ -58,7 +58,7 @@ const ROLES = ['viewer', 'member', 'admin'];
 
 /**
  * The settings of one wiki space, reached from the gear in the wiki and the space's sidebar, as in
- * Confluence's space settings: its details, who may read and write it, and its templates.
+ * A space's settings: its details, who may read and write it, and its templates.
  */
 export function WikiSpaceSettings({
   spaceKey,

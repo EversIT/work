@@ -229,7 +229,7 @@ async fn create_list(
         .fetch_one(&mut *tx)
         .await?;
     let desk = ty == "service_desk";
-    // A service desk starts with the statuses of a support queue, as in Jira Service Management.
+    // A service desk starts with the statuses of a support queue.
     let stages: &[(&str, &str, bool)] = if desk {
         &[
             ("Waiting for support", "grey", false),
@@ -248,7 +248,7 @@ async fn create_list(
         sqlx::query("INSERT INTO list_stages (id, list_id, name, color, sort_order, is_completed) VALUES ($1,$2,$3,$4,$5,$6)")
             .bind(Uuid::new_v4()).bind(id).bind(name).bind(color).bind(i as i32 * 100).bind(done).execute(&mut *tx).await?;
     }
-    // Jira-style navigation: board, list, calendar and timeline are views of every project.
+    // navigation: board, list, calendar and timeline are views of every project.
     // A service desk opens on its queue: the open requests, oldest first.
     let views = if desk {
         vec![

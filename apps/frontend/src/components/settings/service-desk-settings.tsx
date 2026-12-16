@@ -50,7 +50,7 @@ const ACCESS = ['everyone', 'customers'] as const;
 
 /**
  * The service desk of a board: who may use its portal, how requests arrive by e-mail (the desk's
- * own address on the instance domain, or mailboxes of the customer's own mail server, as in Jira
+ * own address on the instance domain, or mailboxes of the customer's own mail server
  * Service Management), and who holds the customer role.
  */
 export function ServiceDeskSettings({

@@ -1,6 +1,6 @@
 # Searching with queries
 
-Besides the filter builder, issues can be searched with a query language much like Jira's JQL. Open
+Besides the filter builder, issues can be searched with a query language. Open
 **Filters** in the top bar for a search across every workspace of the organisation, or switch a board
 or list to **Query** next to its filters. The input suggests fields, operators, values and functions as
 you type, colours the query, and underlines the first mistake.
@@ -17,7 +17,7 @@ spaces: `"Story points" > 3`, `status = "In Progress"`.
 
 | Operator                  | Meaning                                                            |
 | ------------------------- | ------------------------------------------------------------------ |
-| `=` `!=`                  | is / is not (`!=` leaves out issues with no value, as in Jira)     |
+| `=` `!=`                  | is / is not (`!=` leaves out issues with no value)                 |
 | `<` `<=` `>` `>=`         | numbers, dates, issue keys and ranked options (`priority >= High`) |
 | `~` `!~`                  | contains / does not contain; `*` and `?` are wildcards             |
 | `IN (…)` `NOT IN (…)`     | one of several values; `EMPTY` may be one of them                  |

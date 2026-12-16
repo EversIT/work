@@ -349,7 +349,7 @@ pub(super) fn normalize(kind: &ClauseKind) -> Cond<'_> {
     }
 }
 
-/// Jira semantics: `a = x` / `a IN (x, EMPTY)` match the values (or no value); `a != x` /
+/// The semantics: `a = x` / `a IN (x, EMPTY)` match the values (or no value); `a != x` /
 /// `a NOT IN (..)` match issues that have a value and it is none of them.
 pub(super) fn membership(negated: bool, matches: Frag, has_empty: bool, empty: Frag) -> Frag {
     if negated {

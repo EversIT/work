@@ -8056,7 +8056,7 @@
         "tags": [
           "cards"
         ],
-        "summary": "Open an issue by its key alone (`ACME-12`), like Jira's /browse/KEY-12. Malformed keys,\nunknown keys and issues the caller may not see are all the same 404.",
+        "summary": "Open an issue by its key alone (`ACME-12`). Malformed keys,\nunknown keys and issues the caller may not see are all the same 404.",
         "operationId": "resolveIssue",
         "parameters": [
           {
@@ -16602,7 +16602,7 @@
         "tags": [
           "wiki"
         ],
-        "summary": "Invites a guest to one wiki space: whoever accepts becomes a limited-access member of the\norganisation (or keeps their membership) and gets `role` on this space only, as in Confluence.",
+        "summary": "Invites a guest to one wiki space: whoever accepts becomes a limited-access member of the\norganisation (or keeps their membership) and gets `role` on this space only.",
         "operationId": "createWikiSpaceInvite",
         "parameters": [
           {
@@ -17541,7 +17541,7 @@
         "tags": [
           "cards"
         ],
-        "summary": "Open an issue by its key (`WORK-12`), like Jira's /browse/KEY-12.",
+        "summary": "Open an issue by its key (`WORK-12`).",
         "operationId": "getCardByKey",
         "parameters": [
           {

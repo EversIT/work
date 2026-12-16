@@ -96,7 +96,7 @@ pub struct CardTypeOut {
 const CT_COLS: &str =
     "id, workspace_id, name, layout, title_template, has_children, icon, color, created_at";
 
-/// Jira-style defaults for a new workspace: five issue types (Task first, it is the default) that
+/// defaults for a new workspace: five issue types (Task first, it is the default) that
 /// share one set of workspace-wide fields. Returns the id of the default type.
 pub async fn seed_default_card_type(
     tx: &mut Transaction<'_, Postgres>,

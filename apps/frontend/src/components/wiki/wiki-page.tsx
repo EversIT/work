@@ -88,7 +88,7 @@ export function WikiPage({
   const search = useSearchParams();
   const router = useRouter();
   const editing = search.get('edit') === '1' && !!page?.can_edit;
-  // As in Confluence, the address ends in the page's current title (also after a rename).
+  // The address ends in the page's current title (also after a rename).
   const pathname = usePathname();
   const canonical = page
     ? routes.wikiPage(spaceKey, page.number, page.title)
@@ -145,7 +145,7 @@ export function WikiPage({
 }
 
 /**
- * The page over the whole width and, beside it while reading, its outline. As in Confluence:
+ * The page over the whole width and, beside it while reading, its outline.
  * comments about the page are below it; comments on a passage (select text, "Comment") open at the
  * side; the files are under "Attachments" in the page's menu.
  */

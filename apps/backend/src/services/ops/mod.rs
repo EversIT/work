@@ -1,4 +1,4 @@
-//! Operations (Jira Service Management's, formerly Opsgenie): alerts, on-call schedules,
+//! Operations for a team on call: alerts, on-call schedules,
 //! escalations and incidents of a workspace.
 //!
 //! An alert comes from an integration (the Opsgenie-compatible API or mail) or a person. A repeat

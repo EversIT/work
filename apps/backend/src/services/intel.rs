@@ -165,7 +165,7 @@ impl Index {
     }
 }
 
-/// Above this the issues are worth a look as possible duplicates. Measured on 32,793 real Jira issues
+/// Above this the issues are worth a look as possible duplicates. Measured on 32,793 real issues
 /// with known duplicates (GitBugs): about one in three such answers is right, and the true
 /// duplicate is among the best ten hits in two of three cases. A hint, not a verdict.
 pub const DUPLICATE_SCORE: f32 = 0.5;

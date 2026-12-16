@@ -21,7 +21,7 @@ export function useWikiSpace() {
 }
 
 /**
- * A page properties report, as in Confluence: one row per page with `label`, one column per key
+ * A page properties report: one row per page with `label`, one column per key
  * of the pages' first two-column table. It is read fresh each time, so it never goes stale.
  * `columns` picks and orders the keys; without it every key found is shown.
  */

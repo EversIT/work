@@ -65,7 +65,7 @@ another. Name, description, favicon and accent colour are changed in the admin p
 
 ## Service desks
 
-A service desk takes requests by e-mail in two ways, as in Jira Service Management: an address of
+A service desk takes requests by e-mail in two ways: an address of
 its own on a domain of the instance, read from one catch-all mailbox configured here, and mailboxes
 of a customer's own mail server, which a desk's admins connect in **Project settings → Service
 desk** (that needs `WORK_ENCRYPTION_KEY`; the password is stored encrypted). Mail is read once a

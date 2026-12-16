@@ -34,7 +34,7 @@ import { issueTitle, issueType } from '../../lib/issue';
 import { useVisits } from '../../lib/recent';
 import { rememberWorkspace } from '../../lib/current-workspace';
 import { routes } from '../../lib/routes';
-import { IssueTypeIcon, PriorityIcon } from '../jira/issue-ui';
+import { IssueTypeIcon, PriorityIcon } from '../issue/issue-ui';
 import { AppMark } from '../shell/app-switcher';
 import { useAccess } from '../shell/use-access';
 import { ProjectAvatar } from '../shell/project-avatar';
@@ -46,7 +46,7 @@ type Workspace = ReturnType<typeof useAllWorkspaces>['workspaces'][number];
 const noSubscription = () => () => {};
 
 /**
- * Home, as in Atlassian's: everything you are part of in one place. The apps with what waits for
+ * Home: everything you are part of in one place. The apps with what waits for
  * you there, the places you opened lately, the issues assigned to you, and what happened in your
  * projects and the wiki, each entry leading to where it happened.
  */

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { register } from './helpers';
 
-test('API tokens: created once, work with Bearer and Jira-style Basic auth, read-only and revocable', async ({
+test('API tokens: created once, work with Bearer and Basic auth, read-only and revocable', async ({
   page,
   request,
 }) => {

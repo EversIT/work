@@ -1,5 +1,5 @@
 //! Service desk e-mail: the instance's own addresses for desks (`support@<domain>`), received
-//! through one catch-all IMAP mailbox, like the address Jira gives every service project.
+//! through one catch-all IMAP mailbox, so every desk has an address of its own.
 //! Mailboxes of a customer's own mail server are set per desk in the app instead.
 
 use std::env;

@@ -534,7 +534,7 @@ async fn outgoing_webhooks_are_signed(db: PgPool) {
 #[ignore = "needs DATABASE_URL"]
 async fn edits_deletions_and_files_trigger_with_the_whole_issue(db: PgPool) {
     // Comments edited and deleted, files attached and taken off, the issue deleted: each is a
-    // trigger, and every run can show the whole issue the way Jira names it.
+    // trigger, and every run can show the whole issue.
     let c = Client::new(db);
     let w = world(&c).await;
     let (url, captured) = receiver().await;

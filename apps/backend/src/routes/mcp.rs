@@ -217,7 +217,7 @@ fn tools() -> Vec<Value> {
         tool(
             "query_issues",
             "Query issues",
-            "Find issues with the query language, like Jira's JQL, across all workspaces of the project that holds the \
+            "Find issues with the query language, across all workspaces of the project that holds the \
              given workspace. Examples: `assignee = currentUser() AND statusCategory != Done ORDER BY priority DESC`, \
              `project = WORK AND text ~ \"login\" AND updated >= -7d`, `status CHANGED TO Done AFTER startOfWeek()`. \
              Fields: project, key, type, status, statusCategory, list, space, sprint, parent, created, updated, creator, \

@@ -4,8 +4,8 @@
 
 # work
 
-**Boards, service desks, operations, assets and a wiki you host yourself**, in the spirit of Jira, Jira Service Management,
-Jira Assets and Confluence: one sign-in, one set of people, your data on your server.
+**Boards, service desks, operations, assets and a wiki you host yourself**:
+one sign-in, one set of people, your data on your server.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/EversIT/work/ci.yml?branch=main&label=CI)](https://github.com/EversIT/work/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/EversIT/work?label=release)](https://github.com/EversIT/work/releases)

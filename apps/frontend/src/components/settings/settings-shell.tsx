@@ -41,7 +41,7 @@ function NavLink({
 }
 
 /**
- * The frame of every settings area (project, workspace, account), as in Jira Service Management:
+ * The frame of every settings area (project, workspace, account):
  * a sidebar of grouped sections on the left, and on the right a page that says what it is for.
  * Choosing a section re-plays a short entrance, so the change reads as navigation.
  */
@@ -79,7 +79,7 @@ export function SettingsShell({
         />
         <nav aria-label={identity.caption} className="flex flex-col gap-4 pt-1">
           {groups.map((g) => (
-            // Jira's tree: every group can be folded; the one holding the open page starts open.
+            // A tree: every group can be folded; the one holding the open page starts open.
             <details key={g.label} open className="group/section">
               <summary className="flex h-7 cursor-pointer list-none items-center justify-between rounded-lg px-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted/80 hover:bg-default [&::-webkit-details-marker]:hidden">
                 {g.label}

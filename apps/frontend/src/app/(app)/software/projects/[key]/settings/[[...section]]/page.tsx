@@ -16,7 +16,7 @@ export default async function Page({
   searchParams: Promise<{ list?: string; describe?: string }>;
 }) {
   const { section = [] } = await params;
-  // An automation rule: `settings/automations/rule/<id>`, as Jira keeps rules under settings.
+  // An automation rule: `settings/automations/rule/<id>`.
   if (
     section[0] === 'automations' &&
     section[1] === 'rule' &&
