@@ -37,6 +37,7 @@ import {
   TextAlignPlugin,
 } from '@platejs/basic-styles/react';
 import { CalloutPlugin } from '@platejs/callout/react';
+import { ColumnItemPlugin, ColumnPlugin } from '@platejs/layout/react';
 import { CodeBlockRules } from '@platejs/code-block';
 import {
   CodeBlockPlugin,
@@ -105,7 +106,11 @@ import {
   ImageElement,
   LegacyMacroElement,
   PropertiesReportElement,
+  ChildPagesElement,
+  ColumnElement,
+  ColumnGroupElement,
   StatusElement,
+  TocElement,
 } from './plate/ui/custom-nodes';
 import { DateElement } from './plate/ui/date-node';
 import { FloatingToolbar } from './plate/ui/floating-toolbar';
@@ -179,6 +184,14 @@ const CustomNodes = [
   createPlatePlugin({
     key: 'legacy_macro',
     node: { isElement: true, isVoid: true, component: LegacyMacroElement },
+  }),
+  createPlatePlugin({
+    key: 'child_pages',
+    node: { isElement: true, isVoid: true, component: ChildPagesElement },
+  }),
+  createPlatePlugin({
+    key: 'toc',
+    node: { isElement: true, isVoid: true, component: TocElement },
   }),
   createPlatePlugin({
     key: 'properties_report',
@@ -304,6 +317,8 @@ export function editorPlugins({
       render: { belowNodes: BlockList },
     }),
     TogglePlugin.withComponent(ToggleElement),
+    ColumnPlugin.withComponent(ColumnGroupElement),
+    ColumnItemPlugin.withComponent(ColumnElement),
 
     // A link whose address the server would refuse (`javascript:` …) is plain text here too, however
     // it came in: typed, pasted as Markdown or HTML, or from another person.

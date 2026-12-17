@@ -20,19 +20,28 @@ export function useCreatePage(spaceId: string, spaceKey: string) {
   const qc = useQueryClient();
   const router = useRouter();
   const [pending, setPending] = useState(false);
-  const create = async (parentId?: string | null) => {
+  const create = async (
+    parentId?: string | null,
+    kind: 'page' | 'folder' = 'page',
+  ) => {
     if (pending) return;
     setPending(true);
     try {
       const page = body(
         await createWikiPage(spaceId, {
-          title: t('untitledPage'),
+          title: kind === 'folder' ? t('untitledFolder') : t('untitledPage'),
           parent_id: parentId ?? null,
+          kind,
         }),
       );
       await refreshWiki(qc, spaceId);
+      // A page opens in the editor; a folder has no text, so it opens with its name selected.
       if (page)
-        router.push(`${routes.wikiPage(spaceKey, page.number)}?edit=1&new=1`);
+        router.push(
+          kind === 'folder'
+            ? `${routes.wikiPage(spaceKey, page.number)}?new=1`
+            : `${routes.wikiPage(spaceKey, page.number)}?edit=1&new=1`,
+        );
     } catch (e) {
       toast.danger(serverMessage(e) ?? te(errorKind(e)));
     } finally {

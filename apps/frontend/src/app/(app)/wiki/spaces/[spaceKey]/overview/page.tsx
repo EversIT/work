@@ -1,4 +1,4 @@
-import { WikiSpaceRedirect } from '../../../../../../components/wiki/wiki-home';
+import { SpaceOverview } from '../../../../../../components/wiki/space-overview';
 import { staticParams } from '../../../../../../demo/static-params';
 
 /** The addresses the static demo is built with (only there; the app renders on request). */
@@ -10,5 +10,5 @@ export default async function Page({
   params: Promise<{ spaceKey: string }>;
 }) {
   const { spaceKey } = await params;
-  return <WikiSpaceRedirect spaceKey={spaceKey.toUpperCase()} />;
+  return <SpaceOverview spaceKey={spaceKey.toUpperCase()} />;
 }

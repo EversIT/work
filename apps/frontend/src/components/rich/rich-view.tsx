@@ -1,8 +1,10 @@
 'use client';
 
 import { CheckIcon } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import {
   Fragment,
+  useContext,
   useEffect,
   useState,
   type CSSProperties,
@@ -19,6 +21,7 @@ import {
   type RichNode,
   type RichText,
 } from '../../lib/rich';
+import { headings } from '../../lib/wiki';
 import {
   calloutClass,
   calloutStyle,
@@ -26,7 +29,10 @@ import {
   FileImage,
   LegacyMacro,
   StatusPill,
+  HeadingsContext,
+  TocList,
 } from '../editor/shared';
+import { ChildPages } from '../wiki/child-pages';
 import { PropertiesReport } from '../wiki/properties-report';
 
 /**
@@ -45,13 +51,16 @@ export function RichView({
   value: unknown;
   className?: string;
 }) {
+  const doc = toDoc(value);
   return (
     <div
       // Spacing, headings, lists, code and links come from `.rich-prose`, shared with the editor.
       className={`rich-prose ${className ?? ''}`}
       data-testid="rich-view"
     >
-      <Blocks blocks={toDoc(value)} />
+      <HeadingsContext.Provider value={headings(doc)}>
+        <Blocks blocks={doc} />
+      </HeadingsContext.Provider>
     </div>
   );
 }
@@ -274,7 +283,7 @@ function Block({
           style={style}
           data-panel={kind}
         >
-          <Icon className="mt-[0.2em] size-4 shrink-0" aria-hidden />
+          <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
           <div className="min-w-0 flex-1">
             <Content nodes={b.children} />
           </div>
@@ -323,6 +332,28 @@ function Block({
       );
     case 'legacy_macro':
       return <LegacyMacro name={b.name} />;
+    case 'toc':
+      return <Toc />;
+    case 'child_pages':
+      return <ChildPages />;
+    case 'column_group':
+      return (
+        <div
+          className="rich-columns my-2 flex w-full gap-6 max-md:flex-col"
+          style={style}
+        >
+          <Blocks blocks={b.children.filter(isElement)} />
+        </div>
+      );
+    case 'column':
+      return (
+        <div
+          className="rich-column min-w-0"
+          style={{ flex: `${columnShare(b.width)} 1 0` }}
+        >
+          <Blocks blocks={b.children.filter(isElement)} />
+        </div>
+      );
     case 'properties_report':
       return typeof b.label === 'string' && b.label ? (
         <PropertiesReport
@@ -333,6 +364,19 @@ function Block({
     default:
       return null; // unknown nodes are skipped, never rendered
   }
+}
+
+/** A column's share of the row: its width in percent, or an equal share. */
+export function columnShare(width: unknown): number {
+  const n = typeof width === 'string' ? Number.parseFloat(width) : Number.NaN;
+  return n > 0 && n <= 100 ? n : 1;
+}
+
+/** A table of contents in the text, from the headings of the text it is in. */
+function Toc(): ReactNode {
+  const t = useTranslations('editor');
+  const items = useContext(HeadingsContext) ?? [];
+  return items.length ? <TocList items={items} label={t('toc')} /> : null;
 }
 
 function Inlines({ nodes }: { nodes: RichNode[] }): ReactNode {

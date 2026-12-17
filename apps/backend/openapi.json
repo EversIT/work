@@ -7778,6 +7778,35 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "app",
+            "in": "query",
+            "description": "Only one app's entries: `wiki` (pages) or `issues`; all of them without it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "space_id",
+            "in": "query",
+            "description": "Only pages of this wiki space (issues are left out).",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "description": "Only entries of this project.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -13466,6 +13495,102 @@
         ]
       }
     },
+    "/pages/{id}/reactions": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "operationId": "getWikiPageReactions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReactionCount"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Adds or takes back the caller's reaction, and answers with the page's reactions.",
+        "operationId": "putWikiPageReaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactionBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReactionCount"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/pages/{id}/restore": {
       "post": {
         "tags": [
@@ -13590,6 +13715,93 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/pages/{id}/star": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "operationId": "getWikiPageStar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Star"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Stars or unstars the page for the caller.",
+        "operationId": "putWikiPageStar",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Star"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Star"
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found"
@@ -13735,6 +13947,94 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/pages/{id}/viewing": {
+      "put": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Reports that the caller has the page open (and whether they edit it), and answers with the\nothers who have it open. Called every few seconds while the page is on screen.",
+        "operationId": "putWikiPageViewing",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ViewingBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Viewer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "The caller closed the page.",
+        "operationId": "leaveWikiPage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17074,6 +17374,59 @@
         ]
       }
     },
+    "/wiki/spaces/{id}/viewing": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Who is on the pages listed in a folder, or somewhere below them (a person in a subfolder's page\ncounts for the subfolder). Only people on pages the caller may read are listed, and not the\ncaller.",
+        "operationId": "listFolderViewers",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "parent_id",
+            "in": "query",
+            "description": "The folder; leave out for the top of the space.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ItemViewer"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/workspaces/by-key/{key}": {
       "get": {
         "tags": [
@@ -18856,6 +19209,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "title",
+            "in": "query",
+            "description": "Only pages whose title contains this text (folders included); `q` may then be left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "contributor",
+            "in": "query",
+            "description": "Only pages this person created or last changed.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -18983,6 +19355,49 @@
           },
           "409": {
             "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/workspaces/{id}/wiki/starred": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "The caller's starred pages of this project's wiki, the newest star first.",
+        "operationId": "listStarredWikiPages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StarredPage"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -24665,6 +25080,32 @@
           }
         }
       },
+      "ItemViewer": {
+        "type": "object",
+        "required": [
+          "item_id",
+          "user_id",
+          "name",
+          "editing"
+        ],
+        "properties": {
+          "editing": {
+            "type": "boolean"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The page or folder listed in the folder that the person is on, or in."
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "KeyOut": {
         "type": "object",
         "required": [
@@ -26122,7 +26563,7 @@
               "string",
               "null"
             ],
-            "description": "`page` (default) or `blog`."
+            "description": "`page` (default), `blog` or `folder`: a folder only holds other pages."
           },
           "parent_id": {
             "type": [
@@ -27438,6 +27879,52 @@
           }
         }
       },
+      "ReactionBody": {
+        "type": "object",
+        "required": [
+          "emoji",
+          "on"
+        ],
+        "properties": {
+          "emoji": {
+            "type": "string",
+            "description": "One of the offered emojis."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "`true` adds the caller's reaction, `false` takes it back."
+          }
+        }
+      },
+      "ReactionCount": {
+        "type": "object",
+        "required": [
+          "emoji",
+          "count",
+          "mine",
+          "names"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "emoji": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The caller reacted with it."
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The first people who did."
+          }
+        }
+      },
       "RecoveryCodesOut": {
         "type": "object",
         "required": [
@@ -28441,6 +28928,7 @@
           "number",
           "space_id",
           "title",
+          "kind",
           "excerpt",
           "updated_at"
         ],
@@ -28452,6 +28940,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`page`, `blog` or `folder`."
           },
           "number": {
             "type": "integer",
@@ -29167,6 +29659,60 @@
           },
           "stage": {
             "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "Star": {
+        "type": "object",
+        "required": [
+          "starred"
+        ],
+        "properties": {
+          "starred": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StarredPage": {
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "title",
+          "kind",
+          "space_id",
+          "space_key",
+          "space_name",
+          "starred_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "space_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "space_key": {
+            "type": "string"
+          },
+          "space_name": {
+            "type": "string"
+          },
+          "starred_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "title": {
             "type": "string"
@@ -30392,6 +30938,38 @@
               "null"
             ],
             "description": "A query in the query language; an empty text removes it."
+          }
+        }
+      },
+      "Viewer": {
+        "type": "object",
+        "required": [
+          "user_id",
+          "name",
+          "editing"
+        ],
+        "properties": {
+          "editing": {
+            "type": "boolean",
+            "description": "Editing the page (otherwise only reading it)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ViewingBody": {
+        "type": "object",
+        "required": [
+          "editing"
+        ],
+        "properties": {
+          "editing": {
+            "type": "boolean"
           }
         }
       },

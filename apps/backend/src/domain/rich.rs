@@ -72,8 +72,11 @@ enum Kind {
 fn kind(ty: &str) -> Option<Kind> {
     Some(match ty {
         "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "code_line" | "toggle" => Kind::TextBlock,
-        "blockquote" | "callout" | "table" | "tr" | "td" | "th" | "code_block" => Kind::Container,
-        "hr" | "img" | "legacy_macro" | "properties_report" => Kind::VoidBlock,
+        "blockquote" | "callout" | "table" | "tr" | "td" | "th" | "code_block" | "column_group"
+        | "column" => Kind::Container,
+        "hr" | "img" | "legacy_macro" | "properties_report" | "toc" | "child_pages" => {
+            Kind::VoidBlock
+        }
         "a" => Kind::Inline,
         "mention" | "date" | "status" => Kind::VoidInline,
         _ => return None,
@@ -100,6 +103,8 @@ fn own_props(ty: &str) -> &'static [&'static str] {
         "code_block" => &["lang"],
         "table" => &["colSizes", "marginLeft"],
         "tr" => &["size"],
+        // The share of the row a column takes, in percent.
+        "column" => &["width"],
         "td" | "th" => &["colSpan", "rowSpan", "background", "size", "borders"],
         // `diagram`: the image is a draw.io drawing (a PNG carrying its source), editable again.
         "img" => &["fileId", "alt", "width", "align", "diagram"],
@@ -227,6 +232,12 @@ fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
         ("table", "marginLeft") => int_in(v, 0, 10_000),
         ("td" | "th", "colSpan" | "rowSpan") => v.is_null() || int_in(v, 1, 1_000),
         ("td" | "th", "background") => v.is_null() || v.as_str().is_some_and(hex_color),
+        // As Plate stores it: a percentage such as "33.3%".
+        ("column", "width") => v.as_str().is_some_and(|w| {
+            w.strip_suffix('%')
+                .and_then(|n| n.parse::<f64>().ok())
+                .is_some_and(|n| (1.0..=100.0).contains(&n))
+        }),
         ("tr" | "td" | "th", "size") => v.is_null() || int_in(v, 0, 10_000),
         ("td" | "th", "borders") => v.is_null() || cell_borders(v),
         ("img", "fileId") | ("mention", "userId") => is_uuid(v),
@@ -369,6 +380,7 @@ fn check_node(
         "tr" => Some(&["table"]),
         "td" | "th" => Some(&["tr"]),
         "code_line" => Some(&["code_block"]),
+        "column" => Some(&["column_group"]),
         _ => None,
     };
     if wanted_parent.is_some_and(|p| !p.contains(&parent)) {
@@ -378,6 +390,7 @@ fn check_node(
         "table" => Some(&["tr"]),
         "tr" => Some(&["td", "th"]),
         "code_block" => Some(&["code_line"]),
+        "column_group" => Some(&["column"]),
         _ => None,
     };
     for (key, val) in obj {
@@ -803,6 +816,8 @@ fn blocks_to_md(blocks: &[Value]) -> String {
                 )
             }
             "table" => table_to_md(b),
+            // Columns read one after the other, so their words are found and nothing is lost.
+            "column_group" | "column" => inner_to_md(b),
             "img" => format!(
                 "![{}](/api/v1/files/{})",
                 prop_str(b, "alt").unwrap_or_default(),
@@ -877,11 +892,16 @@ pub fn page_properties(doc: &Value) -> Vec<(String, String)> {
             .trim()
             .to_owned()
     }
+    /// The first such table, also when it sits in a column next to other content.
+    fn find_table(blocks: &[Value]) -> Option<&Value> {
+        blocks.iter().find_map(|b| match b["type"].as_str() {
+            Some("table") if children(b).iter().any(|r| children(r).len() >= 2) => Some(b),
+            Some("column_group" | "column") => find_table(children(b)),
+            _ => None,
+        })
+    }
     let blocks = doc.as_array().map(Vec::as_slice).unwrap_or_default();
-    let Some(table) = blocks
-        .iter()
-        .find(|b| b["type"] == "table" && children(b).iter().any(|r| children(r).len() >= 2))
-    else {
+    let Some(table) = find_table(blocks) else {
         return Vec::new();
     };
     let mut out: Vec<(String, String)> = Vec::new();
@@ -1662,6 +1682,8 @@ mod tests {
             {"type": "code_block", "lang": "rust", "children": [{"type": "code_line", "children": [{"text": "fn main() {}"}]}]},
             {"type": "blockquote", "children": [{"type": "p", "children": [{"text": "quoted", "italic": true}]}]},
             void("hr", json!({})),
+            void("toc", json!({})),
+            void("child_pages", json!({})),
             void("img", json!({"fileId": "00000000-0000-4000-8000-000000000001", "alt": "Flow", "diagram": true}))
         ]);
         assert_eq!(validate_doc(&d), Ok(()));
@@ -2059,6 +2081,34 @@ mod tests {
             ]
         );
         assert!(page_properties(&json!([{"type": "p", "children": [{"text": "x"}]}])).is_empty());
+    }
+
+    #[test]
+    fn columns_hold_blocks_and_their_properties_are_found() {
+        let cell = |ty: &str, t: &str| json!({"type": ty, "children": [{"type": "p", "children": [{"text": t}]}]});
+        let col = |w: &str, kids: Value| json!({"type": "column", "id": "c1", "width": w, "children": kids});
+        let doc = json!([{"type": "column_group", "id": "g1", "children": [
+            col("40%", json!([{"type": "toc", "children": [{"text": ""}]}])),
+            col("60%", json!([{"type": "table", "children": [
+                {"type": "tr", "children": [cell("th", "Owner"), cell("td", "Ada")]},
+            ]}])),
+        ]}]);
+        assert_eq!(validate_doc(&doc), Ok(()));
+        assert_eq!(
+            page_properties(&doc),
+            [("Owner".to_owned(), "Ada".to_owned())]
+        );
+        assert!(to_markdown(&doc).contains("Owner"));
+        let bad = [
+            // a column outside a group, a group holding text, a width that is no percentage
+            json!([{"type": "column", "width": "50%", "children": [p("x")]}]),
+            json!([{"type": "column_group", "children": [p("x")]}]),
+            json!([{"type": "column_group", "children": [{"type": "column", "width": "wide", "children": [p("x")]}]}]),
+            json!([{"type": "column_group", "children": [{"type": "column", "width": "0%", "children": [p("x")]}]}]),
+        ];
+        for d in bad {
+            assert!(validate_doc(&d).is_err(), "{d}");
+        }
     }
 
     #[test]

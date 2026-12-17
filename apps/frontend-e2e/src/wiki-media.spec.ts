@@ -15,6 +15,8 @@ async function editablePage(page: Page) {
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Docs');
   await dialog.getByRole('button', { name: 'Create' }).click();
+  // A new space opens on its overview; its home page is one click away.
+  await page.getByTestId('wiki-open-home').click();
   await expect(page.getByTestId('wiki-title')).toHaveText('Docs');
   await page.getByTestId('wiki-edit').click();
   await expect(page.getByTestId('collab-status')).toContainText('Live');

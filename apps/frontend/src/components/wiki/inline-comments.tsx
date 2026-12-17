@@ -528,14 +528,16 @@ export function PageComments({
             onCancel={() => setWriting(false)}
           />
         ) : (
-          <button
-            type="button"
-            onClick={() => setWriting(true)}
-            className="rounded-lg border border-field-border px-3 py-2 text-left text-sm text-muted hover:border-accent"
+          <Button
+            size="sm"
+            variant="secondary"
+            className="self-start"
+            onPress={() => setWriting(true)}
             data-testid="wiki-write-comment"
           >
-            {t('writeComment')}
-          </button>
+            <MessageSquarePlus size={14} />
+            {t('addComment')}
+          </Button>
         ))}
     </section>
   );

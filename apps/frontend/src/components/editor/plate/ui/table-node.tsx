@@ -1325,12 +1325,12 @@ export function TableCellElement({
         element.background
           ? 'bg-(--cellBackground)'
           : isHeader
-            ? 'bg-surface-secondary'
+            ? 'bg-[color-mix(in_oklab,var(--foreground)_6%,var(--background))]'
             : 'bg-background',
         isHeader && 'text-left font-semibold *:m-0',
         'before:size-full',
         'data-[table-cell-selected=true]:before:z-10',
-        'data-[table-cell-selected=true]:before:bg-pl-brand/5',
+        'data-[table-cell-selected=true]:before:bg-pl-brand/10',
         "before:absolute before:box-border before:select-none before:content-['']",
         borders.bottom?.size && 'before:border-b before:border-b-border',
         borders.right?.size && 'before:border-r before:border-r-border',
@@ -1352,7 +1352,7 @@ export function TableCellElement({
       }}
     >
       <div
-        className="relative z-20 box-border h-full px-3 py-2"
+        className="relative z-20 box-border h-full px-2.5 py-1.5 text-[0.925em] leading-normal"
         style={
           rowSpan === 1
             ? { minHeight: 'var(--tableRowMinHeight, 0px)' }

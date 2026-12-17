@@ -2585,7 +2585,54 @@
       "label": "Label",
       "labelPlaceholder": "e.g. service",
       "needsLabel": "Enter a label: the report then collects the first two-column table of every page with it."
-    }
+    },
+    "untitledFolder": "Untitled folder",
+    "newFolder": "New folder",
+    "rename": "Rename",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied.",
+    "linkNotCopied": "The link could not be copied.",
+    "addBelow": "Add below “{title}”",
+    "actionsFor": "Actions for “{title}”",
+    "filterByTitle": "Filter by title",
+    "clearTitleFilter": "Clear the filter",
+    "folderName": "Folder name",
+    "folderEmpty": "This folder is empty. Add a page or a folder.",
+    "recentSearches": "Recent searches",
+    "filterSpace": "Space",
+    "allSpacesFilter": "All spaces",
+    "filterContributor": "Contributor",
+    "anyone": "Anyone",
+    "titlesOnly": "Titles only",
+    "children": {
+      "caption": "Pages below this page",
+      "empty": "There are no pages below this page.",
+      "loading": "Loading…",
+      "needsPage": "The list of child pages appears on a saved wiki page."
+    },
+    "recentActivity": "Recent activity",
+    "noActivity": "Nothing has happened in the wiki yet.",
+    "starred": "Starred",
+    "reactions": {
+      "add": "Add a reaction",
+      "pick": "Pick a reaction",
+      "summary": "{count, plural, one {# reaction} other {# reactions}}: {names}"
+    },
+    "star": {
+      "add": "Star this page",
+      "remove": "Remove the star"
+    },
+    "replyPlaceholder": "Reply…",
+    "presence": {
+      "editing": "editing",
+      "viewing": "viewing",
+      "onThisPage": "{count, plural, one {# other person is} other {# other people are}} on this page"
+    },
+    "compareWithCurrent": "Compare with current version",
+    "openHomePage": "Open home page",
+    "pagesHeading": "Pages",
+    "noPagesYet": "No other pages yet.",
+    "noDescription": "No description yet."
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",
@@ -2727,9 +2774,31 @@
       "drawio": "Draw a diagram with draw.io",
       "callout": "A highlighted box",
       "date": "A date in the text",
-      "propertiesReport": "A table of the properties of every page with a label"
+      "propertiesReport": "A table of the properties of every page with a label",
+      "toc": "A list of this page's headings",
+      "status": "A coloured label such as IN REVIEW",
+      "columns": "Place blocks side by side",
+      "childPages": "A list of the pages below this page"
     },
-    "propertiesReport": "Page properties report"
+    "toc": "Table of contents",
+    "tocEmpty": "The table of contents appears once the page has headings.",
+    "status": {
+      "label": "Status",
+      "placeholder": "In progress",
+      "edit": "Change status",
+      "text": "Status text",
+      "colors": {
+        "neutral": "Grey",
+        "purple": "Purple",
+        "blue": "Blue",
+        "red": "Red",
+        "yellow": "Yellow",
+        "green": "Green"
+      }
+    },
+    "propertiesReport": "Page properties report",
+    "columns": "{count} columns",
+    "childPages": "Child pages"
   },
   "apps": {
     "switch": "Switch app",

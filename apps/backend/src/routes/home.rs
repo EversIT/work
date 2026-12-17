@@ -65,6 +65,12 @@ pub struct ActivityQuery {
     pub before: Option<DateTime<Utc>>,
     /// 1-50, default 30.
     pub limit: Option<i64>,
+    /// Only one app's entries: `wiki` (pages) or `issues`; all of them without it.
+    pub app: Option<String>,
+    /// Only pages of this wiki space (issues are left out).
+    pub space_id: Option<Uuid>,
+    /// Only entries of this project.
+    pub workspace_id: Option<Uuid>,
 }
 
 /// The feed of Home: newest first, across projects and the wiki.
@@ -80,6 +86,13 @@ async fn activity(
     if !(1..=50).contains(&limit) {
         return Err(ApiError::BadRequest("limit must be 1-50".into()));
     }
+    // The kinds are `issue_…` and `page_…`: the app picks by that prefix.
+    let kind_like = match q.app.as_deref() {
+        None => None,
+        Some("wiki") => Some("page\\_%"),
+        Some("issues") => Some("issue\\_%"),
+        Some(_) => return Err(ApiError::BadRequest("app must be wiki or issues".into())),
+    };
     let before = q.before.unwrap_or_else(Utc::now);
     let rows: Vec<HomeActivity> = sqlx::query_as(
         "WITH mine AS (
@@ -103,7 +116,7 @@ async fn activity(
                FROM page_versions v JOIN pages p ON p.id = v.page_id AND p.deleted_at IS NULL
                JOIN wiki_spaces ws ON ws.id = p.space_id AND ws.deleted_at IS NULL
                JOIN mine ON mine.id = ws.workspace_id
-              WHERE v.created_at < $2
+              WHERE v.created_at < $2 AND p.kind <> 'folder'
              UNION ALL
              SELECT 'page_comment', pc.created_at, pc.author_id, ws.workspace_id, NULL, pc.page_id
                FROM page_comments pc JOIN pages p ON p.id = pc.page_id AND p.deleted_at IS NULL
@@ -128,12 +141,18 @@ async fn activity(
            LEFT JOIN users u ON u.id = f.actor_id
            LEFT JOIN pages p ON p.id = f.page_id
            LEFT JOIN wiki_spaces ws ON ws.id = p.space_id
+         WHERE ($4::text IS NULL OR f.kind LIKE $4)
+           AND ($5::uuid IS NULL OR ws.id = $5)
+           AND ($6::uuid IS NULL OR f.workspace_id = $6)
           ORDER BY f.at DESC
           LIMIT $3",
     )
     .bind(user.id)
     .bind(before)
     .bind(CANDIDATES)
+    .bind(kind_like)
+    .bind(q.space_id)
+    .bind(q.workspace_id)
     .fetch_all(&s.db)
     .await?;
 

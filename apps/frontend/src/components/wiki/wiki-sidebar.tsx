@@ -1,32 +1,52 @@
 'use client';
 
-import { Button, Spinner } from '@heroui/react';
+import { Button, Dropdown, Spinner } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ChevronDown,
   ChevronRight,
+  FilePlus2,
   FileText,
+  Folder,
+  FolderOpen,
+  FolderPlus,
+  Link2,
   Lock,
+  MoreHorizontal,
   Newspaper,
+  Pencil,
   Plus,
+  Search,
   Settings,
   Trash2,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { PageBrief } from '../../api/generated/model';
-import { moveWikiPage, useListWikiPages } from '../../api/generated/wiki/wiki';
+import {
+  moveWikiPage,
+  useListWikiPages,
+  useSearchWiki,
+} from '../../api/generated/wiki/wiki';
 import { body } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { useCreatePage } from './create-page';
+import { usePageActions } from './page-actions';
 import { SpaceAvatar } from './space-avatar';
 import { BackLink, NavItem, SidebarHeader } from '../ui/nav';
 import { refreshWiki, usePageAt, useWikiSpaces } from './wiki-api';
 
-type Where = { workspaceKey: string; spaceKey: string; spaceId: string };
+type Where = {
+  workspaceKey: string;
+  workspaceId: string;
+  spaceKey: string;
+  spaceId: string;
+  homeId?: string | null;
+};
 
 /**
  * The page tree of a wiki space: it loads one level at a time, opens the way to
@@ -42,8 +62,15 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { page } = usePageAt(space?.id, params.pageId);
   const createPage = useCreatePage(space?.id ?? '', space?.key ?? '');
   const pathname = usePathname();
+  const [filter, setFilter] = useState('');
   if (!space) return <div className="h-full" data-testid="wiki-sidebar" />;
-  const where = { workspaceKey, spaceKey: space.key, spaceId: space.id };
+  const where = {
+    workspaceKey,
+    workspaceId: ctx.workspaceId,
+    spaceKey: space.key,
+    spaceId: space.id,
+    homeId: space.homepage_id,
+  };
   // The way down to the current page stays open.
   const path = new Set([
     ...(page?.ancestors.map((a) => a.id) ?? []),
@@ -69,7 +96,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       <NavItem
         href={routes.wikiSpace(space.key)}
-        active={!!page && page.id === space.homepage_id}
+        active={pathname.endsWith('/overview')}
         icon={Newspaper}
         onClick={onNavigate}
         testId="wiki-overview-link"
@@ -98,31 +125,54 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted/80">
           {t('pages')}
         </p>
-        <Button
-          isIconOnly
-          size="sm"
-          variant="ghost"
-          aria-label={t('newPage')}
-          isPending={createPage.pending}
-          onPress={() => void createPage.create()}
-          data-testid="wiki-new-page"
-        >
-          <Plus size={16} />
-        </Button>
+        <div className="flex items-center">
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label={t('newFolder')}
+            isDisabled={createPage.pending}
+            onPress={() => void createPage.create(null, 'folder')}
+            data-testid="wiki-new-folder"
+          >
+            <FolderPlus size={16} />
+          </Button>
+          <Button
+            isIconOnly
+            size="sm"
+            variant="ghost"
+            aria-label={t('newPage')}
+            isPending={createPage.pending}
+            onPress={() => void createPage.create()}
+            data-testid="wiki-new-page"
+          >
+            <Plus size={16} />
+          </Button>
+        </div>
       </div>
+      <TitleFilter value={filter} onChange={setFilter} />
       <nav
         aria-label={t('pages')}
         className="-mx-1 min-h-0 flex-1 overflow-y-auto"
         data-testid="wiki-tree"
       >
-        <Level
-          where={where}
-          parentId={null}
-          depth={0}
-          path={path}
-          current={page?.id}
-          onNavigate={onNavigate}
-        />
+        {filter.trim() ? (
+          <FilterResults
+            where={where}
+            text={filter.trim()}
+            current={page?.id}
+            onNavigate={onNavigate}
+          />
+        ) : (
+          <Level
+            where={where}
+            parentId={null}
+            depth={0}
+            path={path}
+            current={page?.id}
+            onNavigate={onNavigate}
+          />
+        )}
       </nav>
     </div>
   );
@@ -197,7 +247,28 @@ function Node({
   const open = toggled ?? onPath;
   const [drop, setDrop] = useState<'before' | 'into' | null>(null);
   const active = page.id === current;
-  const Icon = page.kind === 'blog' ? Newspaper : FileText;
+  const Icon =
+    page.kind === 'folder'
+      ? open
+        ? FolderOpen
+        : Folder
+      : page.kind === 'blog'
+        ? Newspaper
+        : FileText;
+  const actions = usePageActions(where.spaceId, where.spaceKey);
+  const createPage = useCreatePage(where.spaceId, where.spaceKey);
+  const [renaming, setRenaming] = useState(false);
+  const renameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (renaming) renameRef.current?.focus();
+  }, [renaming]);
+  const [draft, setDraft] = useState(page.title);
+  const brief = { id: page.id, number: page.number, title: page.title };
+  const finishRename = async (save: boolean) => {
+    setRenaming(false);
+    if (save && !(await actions.rename(brief, draft))) setDraft(page.title);
+  };
+  const isHome = page.id === where.homeId;
 
   const zone = (e: DragEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -264,25 +335,141 @@ function Node({
         ) : (
           <span className="size-5 shrink-0" />
         )}
-        <Link
-          href={routes.wikiPage(where.spaceKey, page.number, page.title)}
-          onClick={onNavigate}
-          className="flex min-w-0 flex-1 items-center gap-1.5"
-          aria-current={active ? 'page' : undefined}
-        >
-          <Icon
-            size={14}
-            className={`shrink-0 ${active ? 'text-accent' : 'text-muted'}`}
-          />
-          <span className="truncate">{page.title}</span>
-          {page.restricted && (
-            <Lock
-              size={12}
-              className="shrink-0 text-muted"
-              aria-label={t('restricted')}
+        {renaming ? (
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <Icon size={14} className="shrink-0 text-muted" />
+            <input
+              ref={renameRef}
+              value={draft}
+              maxLength={255}
+              aria-label={t('rename')}
+              onChange={(e) => setDraft(e.target.value)}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={() => void finishRename(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void finishRename(true);
+                if (e.key === 'Escape') {
+                  setDraft(page.title);
+                  void finishRename(false);
+                }
+              }}
+              className="h-6 min-w-0 flex-1 rounded border border-accent bg-surface px-1.5 text-[13px] outline-none"
+              data-testid="wiki-node-rename"
             />
-          )}
-        </Link>
+          </span>
+        ) : (
+          <Link
+            href={routes.wikiPage(where.spaceKey, page.number, page.title)}
+            onClick={onNavigate}
+            className="flex min-w-0 flex-1 items-center gap-1.5"
+            aria-current={active ? 'page' : undefined}
+          >
+            <Icon
+              size={14}
+              className={`shrink-0 ${active ? 'text-accent' : 'text-muted'}`}
+            />
+            <span className="truncate">{page.title}</span>
+            {page.restricted && (
+              <Lock
+                size={12}
+                className="shrink-0 text-muted"
+                aria-label={t('restricted')}
+              />
+            )}
+          </Link>
+        )}
+        {!renaming && (
+          <span className="flex shrink-0 items-center opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+            <Dropdown>
+              <Dropdown.Trigger
+                aria-label={t('addBelow', { title: page.title })}
+                className="flex size-6 items-center justify-center rounded-md text-muted hover:bg-default-hover"
+                data-testid="wiki-node-add"
+              >
+                <Plus size={14} />
+              </Dropdown.Trigger>
+              <Dropdown.Popover>
+                <Dropdown.Menu
+                  aria-label={t('addBelow', { title: page.title })}
+                  onAction={(key) => {
+                    setOpen(true);
+                    void createPage.create(
+                      page.id,
+                      key === 'folder' ? 'folder' : 'page',
+                    );
+                  }}
+                >
+                  <Dropdown.Item id="page" textValue={t('newPage')}>
+                    <FilePlus2 size={14} />
+                    {t('newPage')}
+                  </Dropdown.Item>
+                  <Dropdown.Item id="folder" textValue={t('newFolder')}>
+                    <FolderPlus size={14} />
+                    {t('newFolder')}
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+            <Dropdown>
+              <Dropdown.Trigger
+                aria-label={t('actionsFor', { title: page.title })}
+                className="flex size-6 items-center justify-center rounded-md text-muted hover:bg-default-hover"
+                data-testid="wiki-node-more"
+              >
+                <MoreHorizontal size={14} />
+              </Dropdown.Trigger>
+              <Dropdown.Popover>
+                <Dropdown.Menu
+                  aria-label={t('actionsFor', { title: page.title })}
+                  onAction={(key) => {
+                    if (key === 'rename') {
+                      setDraft(page.title);
+                      setRenaming(true);
+                    } else if (key === 'link') void actions.copyLink(brief);
+                    else if (key === 'trash')
+                      void actions.trash(
+                        {
+                          ...brief,
+                          parent: null,
+                        },
+                        page.id === current,
+                      );
+                  }}
+                >
+                  {[
+                    <Dropdown.Item
+                      key="rename"
+                      id="rename"
+                      textValue={t('rename')}
+                    >
+                      <Pencil size={14} />
+                      {t('rename')}
+                    </Dropdown.Item>,
+                    <Dropdown.Item
+                      key="link"
+                      id="link"
+                      textValue={t('copyLink')}
+                    >
+                      <Link2 size={14} />
+                      {t('copyLink')}
+                    </Dropdown.Item>,
+                    !isHome && (
+                      <Dropdown.Item
+                        key="trash"
+                        id="trash"
+                        textValue={t('delete')}
+                        variant="danger"
+                      >
+                        <Trash2 size={14} />
+                        {t('delete')}
+                      </Dropdown.Item>
+                    ),
+                  ].filter(Boolean)}
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          </span>
+        )}
       </div>
       {open && page.has_children && (
         <Level
@@ -295,5 +482,98 @@ function Node({
         />
       )}
     </li>
+  );
+}
+
+/** Narrows the tree to the pages and folders whose title contains the text. */
+function TitleFilter({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const t = useTranslations('wiki');
+  return (
+    <label className="relative mb-1 flex h-8 items-center">
+      <Search
+        size={14}
+        className="pointer-events-none absolute left-2.5 text-muted"
+      />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        maxLength={200}
+        placeholder={t('filterByTitle')}
+        aria-label={t('filterByTitle')}
+        className="h-8 w-full rounded-lg border border-separator bg-transparent pr-7 pl-8 text-[13px] outline-none focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+        data-testid="wiki-tree-filter"
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label={t('clearTitleFilter')}
+          onClick={() => onChange('')}
+          className="absolute right-1.5 flex size-5 items-center justify-center rounded text-muted hover:bg-default-hover"
+        >
+          <X size={12} />
+        </button>
+      )}
+    </label>
+  );
+}
+
+/** The matches as a flat list: the tree loads one level at a time, so it cannot be filtered in place. */
+function FilterResults({
+  where,
+  text,
+  current,
+  onNavigate,
+}: {
+  where: Where;
+  text: string;
+  current?: string;
+  onNavigate?: () => void;
+}) {
+  const t = useTranslations('wiki');
+  const [debounced, setDebounced] = useState(text);
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(text), 200);
+    return () => clearTimeout(id);
+  }, [text]);
+  const q = useSearchWiki(where.workspaceId, {
+    title: debounced,
+    space_id: where.spaceId,
+  });
+  const hits = body(q.data);
+  if (!hits)
+    return q.isPending ? (
+      <div className="flex px-3 py-2">
+        <Spinner size="sm" aria-label={t('loading')} />
+      </div>
+    ) : null;
+  if (hits.length === 0)
+    return <p className="px-3 py-2 text-sm text-muted">{t('noResults')}</p>;
+  return (
+    <ul aria-label={t('results')} data-testid="wiki-tree-results">
+      {hits.map((h) => {
+        const Icon = h.kind === 'folder' ? Folder : FileText;
+        return (
+          <li key={h.id}>
+            <Link
+              href={routes.wikiPage(where.spaceKey, h.number, h.title)}
+              onClick={onNavigate}
+              className={`flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] hover:bg-default/70 ${
+                h.id === current ? 'bg-accent-soft font-medium' : ''
+              }`}
+            >
+              <Icon size={14} className="shrink-0 text-muted" />
+              <span className="truncate">{h.title}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

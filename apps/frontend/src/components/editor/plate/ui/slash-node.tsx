@@ -16,11 +16,19 @@ import {
   MinusIcon,
   PilcrowIcon,
   Table2,
+  Columns2,
+  Columns3,
+  Columns4,
+  LayoutPanelLeft,
+  ListTree,
+  Network,
+  Tag,
   Quote,
   Shapes,
   Square,
   Table,
 } from 'lucide-react';
+import { insertColumnGroup } from '@platejs/layout';
 import { useTranslations } from 'next-intl';
 import { type TComboboxInputElement, KEYS } from 'platejs';
 import { PlateElement } from 'platejs/react';
@@ -178,6 +186,48 @@ function useGroups(): { group: string; items: Item[] }[] {
               },
             ]
           : []),
+        {
+          icon: <ListTree />,
+          value: 'toc',
+          description: t('slashDesc.toc'),
+          label: t('toc'),
+          keywords: ['toc', 'contents', 'inhaltsverzeichnis', 'outline'],
+          onSelect: (editor: PlateEditor) =>
+            editor.tf.insertNodes({
+              type: 'toc',
+              children: [{ text: '' }],
+            }),
+        },
+        ...[2, 3, 4, 5].map((n) => ({
+          icon:
+            n === 2 ? (
+              <Columns2 />
+            ) : n === 3 ? (
+              <Columns3 />
+            ) : n === 4 ? (
+              <Columns4 />
+            ) : (
+              <LayoutPanelLeft />
+            ),
+          value: `columns_${n}`,
+          description: t('slashDesc.columns'),
+          label: t('columns', { count: n }),
+          keywords: ['columns', 'spalten', 'layout', String(n)],
+          onSelect: (editor: PlateEditor) =>
+            insertColumnGroup(editor, { columns: n, select: true }),
+        })),
+        {
+          icon: <Network />,
+          value: 'child_pages',
+          description: t('slashDesc.childPages'),
+          label: t('childPages'),
+          keywords: ['children', 'child', 'unterseiten', 'seiten', 'subpages'],
+          onSelect: (editor: PlateEditor) =>
+            editor.tf.insertNodes({
+              type: 'child_pages',
+              children: [{ text: '' }],
+            }),
+        },
         ...(wiki
           ? [
               {
@@ -227,6 +277,20 @@ function useGroups(): { group: string; items: Item[] }[] {
           label: t('date'),
           keywords: ['date', 'datum', 'time'],
           onSelect: (editor) => insertInlineElement(editor, KEYS.date),
+        },
+        {
+          icon: <Tag />,
+          value: 'status',
+          description: t('slashDesc.status'),
+          label: t('status.label'),
+          keywords: ['status', 'lozenge', 'label', 'tag'],
+          onSelect: (editor) =>
+            editor.tf.insertNodes({
+              type: 'status',
+              label: t('status.placeholder').toUpperCase(),
+              color: 'blue',
+              children: [{ text: '' }],
+            }),
         },
       ],
     },

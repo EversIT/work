@@ -12,6 +12,8 @@ import { routes } from '../../lib/routes';
 const WikiSpaceContext = createContext<{
   spaceId: string;
   spaceKey: string;
+  /** The page the text belongs to, for what depends on it (the pages below it). */
+  pageId?: string;
 } | null>(null);
 
 export const WikiSpaceProvider = WikiSpaceContext.Provider;

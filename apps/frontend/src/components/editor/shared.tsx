@@ -18,6 +18,7 @@ import {
   useEffect,
   useState,
   type ElementType,
+  type MouseEvent,
   type ReactNode,
   type Ref,
 } from 'react';
@@ -40,32 +41,34 @@ export const calloutStyle: Record<
 > = {
   info: {
     icon: Info,
-    className: 'border-(--brand) bg-(--brand-soft) [&>svg]:text-(--brand)',
+    className: 'bg-(--brand-soft) [&>svg]:text-(--brand)',
     iconClass: 'text-(--brand)',
   },
   note: {
     icon: StickyNote,
-    className: 'border-muted/50 bg-surface-secondary [&>svg]:text-muted',
-    iconClass: 'text-muted',
+    className:
+      'bg-[color-mix(in_oklab,#8270db_16%,transparent)] [&>svg]:text-[#8270db]',
+    iconClass: 'text-[#8270db]',
   },
   tip: {
     icon: Lightbulb,
-    className: 'border-success bg-success-soft [&>svg]:text-success',
-    iconClass: 'text-success',
+    className:
+      'bg-[color-mix(in_oklab,#1f9db0_15%,transparent)] [&>svg]:text-[#1f9db0]',
+    iconClass: 'text-[#1f9db0]',
   },
   success: {
     icon: CircleCheck,
-    className: 'border-success bg-success-soft [&>svg]:text-success',
+    className: 'bg-success-soft [&>svg]:text-success',
     iconClass: 'text-success',
   },
   warning: {
     icon: TriangleAlert,
-    className: 'border-warning bg-warning-soft [&>svg]:text-warning',
+    className: 'bg-warning-soft [&>svg]:text-warning',
     iconClass: 'text-warning',
   },
   error: {
     icon: CircleAlert,
-    className: 'border-danger bg-danger-soft [&>svg]:text-danger',
+    className: 'bg-danger-soft [&>svg]:text-danger',
     iconClass: 'text-danger',
   },
 };
@@ -78,7 +81,7 @@ export function calloutVariant(v: unknown): CalloutVariant {
 
 /** The frame of a callout; its content goes after the icon. */
 export const calloutClass =
-  'my-1.5 flex gap-3 rounded-lg border-l-[3px] py-3 pr-4 pl-3.5';
+  'my-2 flex gap-3 rounded-[4px] p-4 [&>svg]:size-5 [&>svg]:mt-0.5';
 
 export const STATUS_CLASS: Record<StatusColor, string> = {
   neutral: 'bg-surface-tertiary text-foreground',
@@ -220,5 +223,60 @@ export function LegacyMacro({ name }: { name: unknown }) {
     >
       {t('legacyMacro', { name: typeof name === 'string' ? name : '?' })}
     </div>
+  );
+}
+
+/** The headings of the text a contents block sits in, where the read view has no editor to ask. */
+export const HeadingsContext = createContext<
+  { level: number; text: string }[] | null
+>(null);
+
+/** A table of contents: the headings of the text, each jumping to its place. */
+export function TocList({
+  items,
+  label,
+}: {
+  items: { level: number; text: string }[];
+  label: string;
+}) {
+  const top = Math.min(...items.map((h) => h.level));
+  const jump = (e: MouseEvent<HTMLElement>, i: number) => {
+    const root = e.currentTarget.closest('.rich-prose, [data-slate-editor]');
+    // The heading with this text (the n-th, when several read alike): finding it by its words
+    // keeps it right whatever else sits in the text (columns, callouts, tables).
+    const text = items[i].text;
+    const nth = items.slice(0, i).filter((h) => h.text === text).length;
+    Array.from(
+      root?.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6') ?? [],
+    )
+      .filter(
+        (el) => el.textContent?.trim() === text && !el.closest('[data-toc]'),
+      )
+      [nth]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  return (
+    <nav
+      aria-label={label}
+      data-toc
+      className="my-3 rounded-lg border border-separator bg-surface-secondary px-4 py-3 text-sm"
+      data-testid="toc"
+    >
+      <p className="pb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">
+        {label}
+      </p>
+      <ul className="flex flex-col">
+        {items.map((h, i) => (
+          <li key={i} style={{ paddingLeft: Math.min(h.level - top, 4) * 16 }}>
+            <button
+              type="button"
+              onClick={(e) => jump(e, i)}
+              className="py-0.5 text-left text-accent hover:underline"
+            >
+              {h.text}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }

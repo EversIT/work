@@ -3,6 +3,7 @@
 import { toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  Blocks,
   ClipboardList,
   FilePlus2,
   Gavel,
@@ -37,6 +38,7 @@ const ICONS: Record<BuiltInTemplate['icon'], typeof Gavel> = {
   howto: Route,
   retro: RefreshCcw,
   requirements: ListChecks,
+  architecture: Blocks,
 };
 
 /**

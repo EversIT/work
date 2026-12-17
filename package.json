@@ -54,6 +54,7 @@
     "@platejs/dnd": "^53.3.8",
     "@platejs/floating": "^53.0.0",
     "@platejs/indent": "^53.0.0",
+    "@platejs/layout": "^53.0.0",
     "@platejs/link": "^53.3.5",
     "@platejs/list": "^53.3.13",
     "@platejs/markdown": "^53.5.3",

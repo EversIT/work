@@ -249,3 +249,42 @@ describe('sameDoc', () => {
     ).toBe(false);
   });
 });
+
+describe('columns and the blocks that depend on their page', () => {
+  it('keeps column groups, their widths and the contents blocks through cleaning', () => {
+    const doc = [
+      {
+        type: 'column_group',
+        id: 'g',
+        children: [
+          {
+            type: 'column',
+            id: 'a',
+            width: '40%',
+            junk: 1,
+            children: [{ type: 'toc', children: [{ text: '' }] }],
+          },
+          {
+            type: 'column',
+            id: 'b',
+            width: '60%',
+            children: [{ type: 'child_pages', children: [{ text: '' }] }],
+          },
+        ],
+      },
+    ];
+    const clean = cleanDoc(doc as never) as unknown as {
+      children: {
+        width: string;
+        junk?: number;
+        children: { type: string }[];
+      }[];
+    }[];
+    expect(clean[0].children.map((c) => c.width)).toEqual(['40%', '60%']);
+    expect(clean[0].children[0].junk).toBeUndefined();
+    expect(clean[0].children.map((c) => c.children[0].type)).toEqual([
+      'toc',
+      'child_pages',
+    ]);
+  });
+});
