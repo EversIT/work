@@ -116,7 +116,7 @@ test('a workflow decides which status may follow which', async ({ page }) => {
   const back = page.url();
 
   // In the project's workflow: from "In Progress" only on to "Done", never back to "To Do".
-  await page.getByRole('link', { name: 'Project settings' }).click();
+  await page.getByRole('link', { name: 'Board settings' }).click();
   await page.getByTestId('ptab-workflow').click();
   const row = page.getByTestId('transition-In Progress');
   await expect(row).toContainText('Any status');

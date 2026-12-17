@@ -1,15 +1,16 @@
 import { expect, test } from '@playwright/test';
-import { register, workspaceKey } from './helpers';
+import { register, workspaceKey, startWorkspace } from './helpers';
 
 test('a service desk takes a request in the portal, and the agent answers the customer', async ({
   page,
 }) => {
   await register(page);
-  await page.getByLabel('Workspace name').fill('Help');
-  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await startWorkspace(page);
+  await page.getByLabel('Project name').fill('Help');
+  await page.getByRole('button', { name: 'Create project' }).click();
   await page.getByTestId('create-first-project').click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Project name').fill('IT Support');
+  await dialog.getByLabel('Board name').fill('IT Support');
   await dialog.getByTestId('list-template').click();
   await page
     .getByRole('option', {
@@ -72,8 +73,9 @@ test('operations: an alert is acknowledged and becomes an incident; integrations
   page,
 }) => {
   await register(page);
-  await page.getByLabel('Workspace name').fill('Ops');
-  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await startWorkspace(page);
+  await page.getByLabel('Project name').fill('Ops');
+  await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByTestId('workspace-title')).toHaveText('Ops');
   const key = workspaceKey(page);
 

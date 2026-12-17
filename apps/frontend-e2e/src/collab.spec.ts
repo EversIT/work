@@ -32,11 +32,8 @@ test('invite by link, assignment notifies in realtime, private spaces stay hidde
     owner.getByText('Secret', { exact: true }).first(),
   ).toBeVisible();
   await owner.getByTestId('projects-menu').click();
-  await owner.getByRole('menuitem', { name: 'Create project' }).click();
-  await owner
-    .getByRole('dialog')
-    .getByLabel('Project name')
-    .fill('Hidden list');
+  await owner.getByRole('menuitem', { name: 'Create board' }).click();
+  await owner.getByRole('dialog').getByLabel('Board name').fill('Hidden list');
   await owner.getByTestId('project-space').click();
   await owner.getByRole('option', { name: 'Secret' }).click();
   await owner

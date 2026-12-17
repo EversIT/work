@@ -64,12 +64,12 @@ test('the project settings suggest workflows and fields, and rules can be drafte
     'the AI features are off: admin.spec.ts sets the language model first',
   );
   const key = workspaceKey(page);
-  await page.getByRole('link', { name: 'Project settings' }).click();
+  await page.getByRole('link', { name: 'Board settings' }).click();
 
   // Workflow: describe the team, add the proposed statuses.
   await page.getByTestId('ptab-workflow').click();
   await page
-    .getByLabel('Describe your team or project')
+    .getByLabel('Describe your team or board')
     .fill('support team with triage and customer feedback');
   await page.getByTestId('suggest-statuses-go').click();
   const proposals = page.getByTestId('status-proposals');
@@ -96,7 +96,7 @@ test('the project settings suggest workflows and fields, and rules can be drafte
   await page.getByTestId('ptab-fields').click();
   await expect(page.getByTestId('project-fields')).toBeVisible(); // the old tab is gone
   await page
-    .getByLabel('Describe your team or project')
+    .getByLabel('Describe your team or board')
     .fill('bug tracker for a mobile app');
   await page.getByTestId('suggest-fields-go').click();
   const fields = page.getByTestId('field-proposals');

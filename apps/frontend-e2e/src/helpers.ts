@@ -111,7 +111,7 @@ export async function finishSignUp(
 export async function register(page: Page, u = newUser()) {
   await page.goto('/register');
   await fillSignUp(page, u);
-  await finishSignUp(page, u, page.getByText('Create your first workspace'));
+  await finishSignUp(page, u, page.getByText('Welcome to work'));
   return u;
 }
 
@@ -155,8 +155,9 @@ export async function createWorkspaceSpaceList(
   },
   template: 'Kanban (board)' | 'Scrum (backlog and sprints)' = 'Kanban (board)',
 ) {
-  await page.getByLabel('Workspace name').fill(names.ws);
-  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await startWorkspace(page);
+  await page.getByLabel('Project name').fill(names.ws);
+  await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByTestId('workspace-title')).toHaveText(names.ws);
   await page.getByTestId('create-first-project').click();
   await createProject(page, names.list, template);
@@ -169,7 +170,7 @@ export async function createProject(
   template: 'Kanban (board)' | 'Scrum (backlog and sprints)' = 'Kanban (board)',
 ) {
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Project name').fill(name);
+  await dialog.getByLabel('Board name').fill(name);
   if (template !== 'Kanban (board)') {
     await dialog.getByTestId('list-template').click();
     await page.getByRole('option', { name: template }).click();
@@ -201,4 +202,15 @@ export function workspaceKey(page: Page): string {
   const m = /\/software\/projects\/([A-Z][A-Z0-9]*)/.exec(page.url());
   if (!m) throw new Error(`not inside a workspace: ${page.url()}`);
   return m[1];
+}
+
+/**
+ * Nobody has to start a workspace of their own, so a first sign-in lands on a page that says where
+ * to get into one. Opens the form when that page is showing; it is already open after "?create".
+ */
+export async function startWorkspace(page: Page) {
+  const form = page.getByLabel('Project name');
+  const start = page.getByTestId('start-own-workspace');
+  await expect(form.or(start)).toBeVisible();
+  if (await start.isVisible()) await start.click();
 }
