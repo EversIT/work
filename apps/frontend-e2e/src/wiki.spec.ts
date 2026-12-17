@@ -346,6 +346,7 @@ test('a guest invited to one wiki space works there and sees no projects', async
   await guest.getByTestId('accept-invite').click();
 
   // The guest lands in the space, may write there, and the app list offers only Home and the wiki.
+  await guest.getByTestId('wiki-open-home').click();
   await expect(guest.getByTestId('wiki-title')).toHaveText('Partner Docs');
   await guest.getByTestId('app-switcher').click();
   await expect(guest.getByTestId('wiki-link')).toBeVisible();
