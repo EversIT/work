@@ -32,8 +32,8 @@ export const routes = {
   appPage: (installation: string, kind: 'user' | 'admin', page: string) =>
     `/apps?${new URLSearchParams({ i: installation, k: kind, p: page })}`,
   /** A page an app adds to a project, shown inside it. */
-  projectApp: (key: string, installation: string, page: string) =>
-    `${project(key)}/apps?${new URLSearchParams({ i: installation, p: page })}`,
+  projectApp: (key: string, slug: string, installation: string, page: string) =>
+    `${project(key)}/boards/${slug}/apps?${new URLSearchParams({ i: installation, p: page })}`,
   /** A workspace (a project): its boards and the issues assigned to you. */
   workspace: (key: string) => `${project(key)}/summary`,
   /** A board or list inside a workspace. */
@@ -46,8 +46,15 @@ export const routes = {
   /** The wiki spaces and pages that belong to the project. */
   docs: (key: string, slug: string) => `${project(key)}/boards/${slug}/docs`,
   /** Pages of widgets that put questions to the issues. */
-  dashboards: (key: string, slug: string) =>
-    `${project(key)}/boards/${slug}/dashboards`,
+  dashboards: (key: string, slug: string, id?: string) =>
+    `${project(key)}/boards/${slug}/dashboards${id ? `?${new URLSearchParams({ d: id })}` : ''}`,
+  /** The issue search shown inside a board, so its sidebar stays. */
+  boardIssues: (key: string, slug: string, query?: string, filter?: string) => {
+    const p = new URLSearchParams();
+    if (query) p.set('jql', query);
+    if (filter) p.set('filter', filter);
+    return `${project(key)}/boards/${slug}/issues${p.size ? `?${p}` : ''}`;
+  },
   /** What the project is trying to reach. */
   goals: (key: string, slug: string) => `${project(key)}/boards/${slug}/goals`,
   /** The intake forms of a board. */

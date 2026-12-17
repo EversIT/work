@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import {
   createDashboard,
@@ -48,11 +49,20 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
   const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   const rows = body(useListDashboards(workspaceId).data);
-  const [picked, setPicked] = useState<string | null>(null);
+  // The open dashboard is named in the address (`?d=`), so the sidebar can link to it.
+  const picked = useSearchParams().get('d');
+  const router = useRouter();
+  const pathname = usePathname();
+  const setPicked = (id: string | null) =>
+    router.replace(
+      id ? `${pathname}?${new URLSearchParams({ d: id })}` : pathname,
+    );
   const [naming, setNaming] = useState<'new' | 'rename' | null>(null);
-  const [widget, setWidget] = useState<{ at: number | null; w: Widget } | null>(
-    null,
-  );
+  const [widget, setWidget] = useState<{
+    dashboard: string;
+    at: number | null;
+    w: Widget;
+  } | null>(null);
   const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
   const canEdit = role !== 'viewer';
   const current = rows?.find((d) => d.id === picked) ?? rows?.[0] ?? null;
@@ -101,6 +111,7 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
                 size="sm"
                 onPress={() =>
                   setWidget({
+                    dashboard: current.id,
                     at: null,
                     w: {
                       id: '',
@@ -230,7 +241,8 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
                           <Dropdown.Menu
                             aria-label={t('more')}
                             onAction={async (key) => {
-                              if (key === 'edit') setWidget({ at: i, w });
+                              if (key === 'edit')
+                                setWidget({ dashboard: current.id, at: i, w });
                               if (key === 'remove')
                                 await save(
                                   current,
@@ -264,6 +276,7 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
       </div>
       {naming && (
         <NameDialog
+          key={naming === 'rename' ? current?.id : 'new'}
           workspaceId={workspaceId}
           dashboard={naming === 'rename' ? current : null}
           onClose={() => setNaming(null)}
@@ -272,16 +285,19 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
           }}
         />
       )}
-      {widget && current && (
+      {widget && (
         <WidgetDialog
+          key={`${widget.dashboard}:${widget.at}`}
           widget={widget.w}
           isNew={widget.at === null}
           onClose={() => setWidget(null)}
           onSave={async (w) => {
-            const next = [...current.widgets];
+            const target = rows?.find((d) => d.id === widget.dashboard);
+            if (!target) return;
+            const next = [...target.widgets];
             if (widget.at === null) next.push(w);
             else next[widget.at] = w;
-            await save(current, next);
+            await save(target, next);
           }}
         />
       )}

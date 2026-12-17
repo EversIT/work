@@ -74,7 +74,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Project settings bring their own sidebar.
   const inProject =
     /^\/software\/projects\/[^/]+\/boards\//.test(pathname) &&
-    !pathname.includes('/settings');
+    !/\/boards\/[^/]+\/settings(\/|$)/.test(pathname);
   // A workspace's operations (alerts, incidents, on call) have their own sidebar.
   const inOps = /^\/software\/projects\/[^/]+\/operations(\/|$)/.test(pathname);
   // Inside a wiki space the page tree takes the place of the project sidebar.
