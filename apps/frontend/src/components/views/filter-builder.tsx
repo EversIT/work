@@ -9,6 +9,8 @@ import type { FieldOut, StageOut } from '../../api/generated/model';
 import { fullName } from '../../lib/format';
 import {
   parseFilterText,
+  COMPONENT_FIELD,
+  RELEASE_FIELD,
   TYPE_FIELD,
   type FilterRow,
 } from '../../lib/filter-text';
@@ -53,9 +55,11 @@ function kind(
   }
 }
 
+const PICKED = ['stage', TYPE_FIELD, COMPONENT_FIELD, RELEASE_FIELD];
+
 /** What a row is about: the status, the issue type, one of the two dates, or one of the issue's fields. */
 function rowKind(slug: string, f: FieldOut | undefined) {
-  if (slug === 'stage' || slug === TYPE_FIELD) return 'stage' as const;
+  if (PICKED.includes(slug)) return 'stage' as const;
   if (DATE_FIELDS.includes(slug)) return 'timestamp' as const;
   return kind(f);
 }
@@ -64,6 +68,8 @@ function rowKind(slug: string, f: FieldOut | undefined) {
 function targetOf(slug: string) {
   if (slug === 'stage') return 'stage';
   if (slug === TYPE_FIELD) return 'card_type_id';
+  if (slug === COMPONENT_FIELD) return 'component';
+  if (slug === RELEASE_FIELD) return 'release';
   return DATE_FIELDS.includes(slug) ? slug : `data.${slug}`;
 }
 
@@ -103,7 +109,14 @@ export function filterToRows(filters: unknown): FilterRow[] {
   if (!Array.isArray(and)) return [];
   return and.map((c) => {
     const raw = String(c.field ?? '').replace(/^data\./, '');
-    const field = raw === 'card_type_id' ? TYPE_FIELD : raw;
+    const field =
+      raw === 'card_type_id'
+        ? TYPE_FIELD
+        : raw === 'component'
+          ? COMPONENT_FIELD
+          : raw === 'release'
+            ? RELEASE_FIELD
+            : raw;
     const value = Array.isArray(c.value)
       ? String(c.value[0] ?? '')
       : c.value === undefined
@@ -124,6 +137,8 @@ export function FilterBuilder({
   stages,
   members,
   cardTypes = [],
+  components = [],
+  releases = [],
   meId,
 }: {
   rows: FilterRow[];
@@ -132,6 +147,8 @@ export function FilterBuilder({
   stages: StageOut[];
   members: Member[];
   cardTypes?: { id: string; name: string; icon?: string }[];
+  components?: { id: string; name: string }[];
+  releases?: { id: string; name: string }[];
   /** The signed-in person, for "assigned to me" in a described filter. */
   meId?: string;
 }) {
@@ -156,6 +173,12 @@ export function FilterBuilder({
     { value: 'stage', label: t('stage') },
     ...(cardTypes.length > 0
       ? [{ value: TYPE_FIELD, label: t('issueType') }]
+      : []),
+    ...(components.length > 0
+      ? [{ value: COMPONENT_FIELD, label: t('component') }]
+      : []),
+    ...(releases.length > 0
+      ? [{ value: RELEASE_FIELD, label: t('release') }]
       : []),
     { value: 'created_at', label: t('createdAt') },
     { value: 'updated_at', label: t('updatedAt') },
@@ -244,11 +267,14 @@ export function FilterBuilder({
                 label={t('value')}
                 value={r.value || null}
                 onChange={(v) => set(i, { value: v ?? '' })}
-                options={
-                  r.field === TYPE_FIELD
-                    ? cardTypes.map((c) => ({ value: c.id, label: c.name }))
-                    : stages.map((s) => ({ value: s.id, label: s.name }))
-                }
+                options={(r.field === TYPE_FIELD
+                  ? cardTypes
+                  : r.field === COMPONENT_FIELD
+                    ? components
+                    : r.field === RELEASE_FIELD
+                      ? releases
+                      : stages
+                ).map((c) => ({ value: c.id, label: c.name }))}
               />
             );
           else if (k === 'pick' && f?.type === 'user')

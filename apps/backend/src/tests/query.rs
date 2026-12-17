@@ -692,3 +692,252 @@ async fn the_mcp_server_answers_queries(db: PgPool) {
     let (err, text) = call(json!({"workspace": "WEB", "query": "priority = Urgent"})).await;
     assert!(err && text.contains("not an option"), "{text}");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn queries_filter_by_component_and_release(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let a = card(&c, &w.owner, &w.list, json!({"title": "Login"})).await;
+    let b = card(&c, &w.owner, &w.list, json!({"title": "Search"})).await;
+    card(&c, &w.owner, &w.list, json!({"title": "Plain"})).await;
+    let ws = a["workspace_id"].as_str().unwrap().to_owned();
+    let api = id(&c
+        .ok(
+            "POST",
+            &format!("/workspaces/{ws}/components"),
+            &w.owner,
+            Some(json!({"name": "API"})),
+        )
+        .await);
+    let r1 = id(&c
+        .ok(
+            "POST",
+            &format!("/workspaces/{ws}/releases"),
+            &w.owner,
+            Some(json!({"name": "1.0"})),
+        )
+        .await);
+    let r2 = id(&c
+        .ok(
+            "POST",
+            &format!("/workspaces/{ws}/releases"),
+            &w.owner,
+            Some(json!({"name": "2.0"})),
+        )
+        .await);
+    c.ok(
+        "PUT",
+        &format!("/cards/{}/components", id(&a)),
+        &w.owner,
+        Some(json!({"component_ids": [api]})),
+    )
+    .await;
+    c.ok(
+        "PUT",
+        &format!("/cards/{}/releases", id(&a)),
+        &w.owner,
+        Some(json!({"release_ids": [r1]})),
+    )
+    .await;
+    c.ok(
+        "PUT",
+        &format!("/cards/{}/releases", id(&b)),
+        &w.owner,
+        Some(json!({"release_ids": [r2]})),
+    )
+    .await;
+    // Ship 1.0 so `releasedReleases()` has something to find.
+    c.ok(
+        "POST",
+        &format!("/releases/{r1}/ship"),
+        &w.owner,
+        Some(json!({})),
+    )
+    .await;
+    let t = |q: &'static str| {
+        let (c, w) = (&c, &w);
+        async move { sorted(titles(c, w, &w.owner, q).await) }
+    };
+    assert_eq!(t("component = API").await, ["Login"]);
+    assert_eq!(t("component is empty").await, ["Plain", "Search"]);
+    // As with every field, `not in` leaves out the issues that have no value at all.
+    assert!(t("component not in (API)").await.is_empty());
+    assert_eq!(
+        t("component not in (API) OR component is empty").await,
+        ["Plain", "Search"]
+    );
+    assert_eq!(t("release = 2.0").await, ["Search"]);
+    assert_eq!(t("fixVersion in releasedReleases()").await, ["Login"]);
+    assert_eq!(t("release in unreleasedReleases()").await, ["Search"]);
+    assert_eq!(t("release is empty").await, ["Plain"]);
+    assert_eq!(
+        t("release in (1.0, 2.0) AND component is not empty").await,
+        ["Login"]
+    );
+    // The board's filter builder reaches the same links.
+    let on_board = |f: Value| {
+        let (c, w) = (&c, &w);
+        async move {
+            let page = c
+                .ok(
+                    "POST",
+                    &format!("/lists/{}/cards/search", w.list),
+                    &w.owner,
+                    Some(json!({ "filters": f })),
+                )
+                .await;
+            sorted(
+                page["cards"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x["data"]["title"].as_str().unwrap().to_owned())
+                    .collect(),
+            )
+        }
+    };
+    assert_eq!(
+        on_board(json!({"and":[{"field":"component","operator":"in","value":[api]}]})).await,
+        ["Login"]
+    );
+    assert_eq!(
+        on_board(json!({"and":[{"field":"release","operator":"isNull"}]})).await,
+        ["Plain"]
+    );
+    assert_eq!(
+        on_board(json!({"and":[{"field":"release","operator":"nin","value":[r2]}]})).await,
+        ["Login", "Plain"]
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn dashboards_keep_checked_widgets_and_stats_group_the_issues(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let a = card(&c, &w.owner, &w.list, json!({"title": "Login"})).await;
+    let b = card(&c, &w.owner, &w.list, json!({"title": "Search"})).await;
+    card(&c, &w.owner, &w.list, json!({"title": "Plain"})).await;
+    let ws = a["workspace_id"].as_str().unwrap().to_owned();
+    let api = id(&c
+        .ok(
+            "POST",
+            &format!("/workspaces/{ws}/components"),
+            &w.owner,
+            Some(json!({"name": "API"})),
+        )
+        .await);
+    let web = id(&c
+        .ok(
+            "POST",
+            &format!("/workspaces/{ws}/components"),
+            &w.owner,
+            Some(json!({"name": "Web"})),
+        )
+        .await);
+    // One issue in two components: counted in both groups, once in the total.
+    c.ok(
+        "PUT",
+        &format!("/cards/{}/components", id(&a)),
+        &w.owner,
+        Some(json!({"component_ids": [api, web]})),
+    )
+    .await;
+    c.ok(
+        "PUT",
+        &format!("/cards/{}/components", id(&b)),
+        &w.owner,
+        Some(json!({"component_ids": [api]})),
+    )
+    .await;
+    let stats = format!("/projects/{}/issues/stats", w.project);
+    let s = c
+        .ok(
+            "POST",
+            &stats,
+            &w.owner,
+            Some(json!({"query": "", "group_by": "component"})),
+        )
+        .await;
+    assert_eq!(s["total"], 3);
+    assert_eq!(s["buckets"][0], json!({"label": "API", "count": 2}));
+    assert_eq!(s["buckets"][2], json!({"label": null, "count": 1}));
+    let by_status = c
+        .ok(
+            "POST",
+            &stats,
+            &w.owner,
+            Some(json!({"query": "component = API", "group_by": "status"})),
+        )
+        .await;
+    assert_eq!(by_status["total"], 2);
+    for bad in [
+        json!({"query": "", "group_by": "password"}),
+        json!({"query": "nope = 1", "group_by": "status"}),
+    ] {
+        assert_eq!(
+            c.api("POST", &stats, &w.owner, Some(bad)).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    // Dashboards: widgets are validated and get ids.
+    let path = format!("/workspaces/{ws}/dashboards");
+    for bad in [
+        json!({"name": "D", "widgets": [{"kind": "pie", "title": "x"}]}),
+        json!({"name": "D", "widgets": [{"kind": "breakdown", "title": "x", "query": ""}]}),
+        json!({"name": "D", "widgets": [{"kind": "count", "title": "x", "query": "status ="}]}),
+        json!({"widgets": []}),
+    ] {
+        assert_eq!(
+            c.api("POST", &path, &w.owner, Some(bad)).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let d = c
+        .ok(
+            "POST",
+            &path,
+            &w.owner,
+            Some(json!({"name": "Team", "widgets": [
+                {"kind": "count", "title": "Open", "query": "statusCategory != Done"},
+                {"kind": "breakdown", "title": "By component", "query": "", "group_by": "component"},
+                {"kind": "goals", "title": "Goals", "query": "ignored"}
+            ]})),
+        )
+        .await;
+    let widgets = d["widgets"].as_array().unwrap();
+    assert!(widgets
+        .iter()
+        .all(|x| !x["id"].as_str().unwrap().is_empty()));
+    assert_eq!(widgets[2]["query"], "");
+    let did = id(&d);
+    let up = c
+        .ok(
+            "PATCH",
+            &format!("/dashboards/{did}"),
+            &w.owner,
+            Some(json!({"name": "Renamed"})),
+        )
+        .await;
+    assert_eq!(up["name"], "Renamed");
+    assert_eq!(up["widgets"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        c.ok("GET", &path, &w.owner, None)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    c.ok("DELETE", &format!("/dashboards/{did}"), &w.owner, None)
+        .await;
+    assert_eq!(
+        c.ok("GET", &path, &w.owner, None)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+}

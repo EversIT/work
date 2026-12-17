@@ -70,6 +70,19 @@ pub struct Sprint {
 }
 
 #[derive(Debug, Clone)]
+pub struct Component {
+    pub id: Uuid,
+    pub name: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Release {
+    pub id: Uuid,
+    pub name: String,
+    pub released: bool,
+}
+
+#[derive(Debug, Clone)]
 pub struct User {
     pub id: Uuid,
     pub email: String,
@@ -145,6 +158,8 @@ pub struct Catalog {
     pub spaces: Vec<Space>,
     pub stages: Vec<Stage>,
     pub sprints: Vec<Sprint>,
+    pub components: Vec<Component>,
+    pub releases: Vec<Release>,
     pub users: Vec<User>,
     pub assets: AssetCatalog,
     /// The caller, for `currentUser()`.
@@ -229,6 +244,22 @@ impl Catalog {
         .bind(&list_ids)
         .fetch_all(db)
         .await?;
+        // Components and releases belong to a whole project, not to a list: every reader of the
+        // project may name them.
+        let components: Vec<(Uuid, String)> = sqlx::query_as(
+            "SELECT k.id, k.name FROM components k JOIN workspaces w ON w.id = k.workspace_id
+              WHERE w.project_id = $1 ORDER BY lower(k.name)",
+        )
+        .bind(project_id)
+        .fetch_all(db)
+        .await?;
+        let releases: Vec<(Uuid, String, bool)> = sqlx::query_as(
+            "SELECT r.id, r.name, r.released_at IS NOT NULL FROM releases r JOIN workspaces w ON w.id = r.workspace_id
+              WHERE w.project_id = $1 ORDER BY r.created_at DESC",
+        )
+        .bind(project_id)
+        .fetch_all(db)
+        .await?;
         let users: Vec<(Uuid, String, String, String)> = sqlx::query_as(
             "SELECT u.id, u.email::text, u.first_name, u.last_name FROM project_members m JOIN users u ON u.id = m.user_id
               WHERE m.project_id = $1 ORDER BY u.first_name, u.last_name",
@@ -308,6 +339,14 @@ impl Catalog {
             sprints: sprints
                 .into_iter()
                 .map(|(id, _, name, state)| Sprint { id, name, state })
+                .collect(),
+            components: components
+                .into_iter()
+                .map(|(id, name)| Component { id, name })
+                .collect(),
+            releases: releases
+                .into_iter()
+                .map(|(id, name, released)| Release { id, name, released })
                 .collect(),
             users: users
                 .into_iter()

@@ -69,6 +69,9 @@ pub enum Target {
     Stage,
     ParentId,
     CardTypeId,
+    /// The components / releases the issue belongs to (an issue can have several).
+    Component,
+    Release,
 }
 
 #[derive(Debug, Clone)]
@@ -115,6 +118,8 @@ fn parse_target(field: &str) -> ApiResult<Target> {
         "stage" | "list_stage_id" => Ok(Target::Stage),
         "parent_id" | "parentId" => Ok(Target::ParentId),
         "card_type_id" => Ok(Target::CardTypeId),
+        "component" | "component_id" => Ok(Target::Component),
+        "release" | "release_id" => Ok(Target::Release),
         _ => Err(bad(format!(
             "unknown field `{}`",
             field.chars().take(40).collect::<String>()
@@ -501,6 +506,39 @@ fn push_leaf(qb: &mut QueryBuilder<Postgres>, leaf: &Leaf, ctx: &Ctx) -> ApiResu
                 _ => return Err(bad("operator not supported for timestamps")),
             }
         }
+        Target::Component | Target::Release => {
+            let (table, col) = if leaf.target == Target::Component {
+                ("card_components", "component_id")
+            } else {
+                ("card_releases", "release_id")
+            };
+            let ids = |v: &Option<Value>| -> ApiResult<Vec<Uuid>> {
+                list_of(&need(v)?)?
+                    .iter()
+                    .map(|s| Uuid::parse_str(s).map_err(|_| bad("not a valid id")))
+                    .collect()
+            };
+            let exists = format!("EXISTS (SELECT 1 FROM {table} x WHERE x.card_id = c.id");
+            match leaf.op {
+                Op::IsNull => {
+                    qb.push(format!("NOT {exists})"));
+                }
+                Op::IsNotNull => {
+                    qb.push(format!("{exists})"));
+                }
+                Op::Eq | Op::In => {
+                    qb.push(format!("{exists} AND x.{col} = ANY("))
+                        .push_bind(ids(&leaf.value)?)
+                        .push("))");
+                }
+                Op::Ne | Op::Nin => {
+                    qb.push(format!("NOT {exists} AND x.{col} = ANY("))
+                        .push_bind(ids(&leaf.value)?)
+                        .push("))");
+                }
+                _ => return Err(bad("operator not supported for ids")),
+            }
+        }
         Target::Stage | Target::ParentId | Target::CardTypeId => {
             let col = match leaf.target {
                 Target::Stage => "cl.list_stage_id",
@@ -626,6 +664,23 @@ mod tests {
             sql(json!({"and":[{"field":"data.title","operator":"eq","value":1,"extra":1}]}))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn components_and_releases_filter_through_their_links() {
+        let s = sql(json!({"and":[
+            {"field":"component","operator":"in","value":["00000000-0000-0000-0000-000000000001"]},
+            {"field":"release","operator":"isNull"}
+        ]}))
+        .unwrap();
+        assert!(
+            s.contains("card_components") && s.contains("NOT EXISTS (SELECT 1 FROM card_releases"),
+            "{s}"
+        );
+        assert!(
+            sql(json!({"and":[{"field":"component","operator":"in","value":["x'; --"]}]})).is_err()
+        );
+        assert!(sql(json!({"and":[{"field":"release","operator":"like","value":"a"}]})).is_err());
     }
 
     #[test]

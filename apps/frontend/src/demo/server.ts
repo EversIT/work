@@ -328,6 +328,8 @@ const asList = (v: unknown): unknown[] =>
 
 function fieldValue(c: CardOut, listId: string, field: string): unknown {
   if (field === 'stage') return stageOf(c, listId)?.id;
+  if (field === 'component') return cardComponents.get(c.id) ?? [];
+  if (field === 'release') return cardReleases.get(c.id) ?? [];
   const f = field.replace(/^card\./, '');
   if (f.startsWith('data.')) return c.data[f.slice(5)];
   return (c as unknown as Record<string, unknown>)[f];
@@ -1021,6 +1023,89 @@ on('DELETE', '/shortcuts/{id}', ({ p }) => {
   const i = shortcutRows.findIndex((x) => x.id === p[0]);
   if (i >= 0) shortcutRows.splice(i, 1);
   return done();
+});
+type DashRow = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  owner_id: string | null;
+  widgets: Json[];
+  created_at: string;
+  updated_at: string;
+};
+const dashRows: DashRow[] = [];
+const withIds = (ws: unknown): Json[] =>
+  ((ws as Json[]) ?? []).map((w) => ({
+    ...w,
+    id: w.id || crypto.randomUUID(),
+  }));
+on('GET', '/workspaces/{id}/dashboards', () => ok(dashRows));
+on('POST', '/workspaces/{id}/dashboards', ({ p, b }) => {
+  const name = String(b.name ?? '').trim();
+  if (!name) return bad('name is required');
+  const now = new Date().toISOString();
+  const d: DashRow = {
+    id: crypto.randomUUID(),
+    workspace_id: p[0],
+    name,
+    owner_id: null,
+    widgets: withIds(b.widgets),
+    created_at: now,
+    updated_at: now,
+  };
+  dashRows.push(d);
+  return ok(d);
+});
+on('PATCH', '/dashboards/{id}', ({ p, b }) => {
+  const d = dashRows.find((x) => x.id === p[0]);
+  if (!d) return notFound();
+  if (typeof b.name === 'string' && b.name.trim()) d.name = b.name.trim();
+  if (Array.isArray(b.widgets)) d.widgets = withIds(b.widgets);
+  return ok(d);
+});
+on('DELETE', '/dashboards/{id}', ({ p }) => {
+  const i = dashRows.findIndex((x) => x.id === p[0]);
+  if (i >= 0) dashRows.splice(i, 1);
+  return done();
+});
+on('POST', '/projects/{id}/issues/stats', ({ b }) => {
+  const found = issueQuery(String(b.query ?? ''));
+  if (!Array.isArray(found)) return found;
+  const counts = new Map<string, number>();
+  const label = (c: CardOut): (string | null)[] => {
+    switch (b.group_by) {
+      case 'type':
+        return [cardTypes.find((t) => t.id === c.card_type_id)?.name ?? null];
+      case 'list':
+        return c.lists.map(
+          (l) => db.lists.find((x) => x.id === l.list_id)?.name ?? null,
+        );
+      case 'component':
+      case 'release': {
+        const ids =
+          (b.group_by === 'component' ? cardComponents : cardReleases).get(
+            c.id,
+          ) ?? [];
+        const rows = b.group_by === 'component' ? componentRows : releaseRows;
+        const names = ids.map(
+          (i) => rows.find((r) => r.id === i)?.name ?? null,
+        );
+        return names.length ? names : [null];
+      }
+      default:
+        return c.lists.map(
+          (l) => db.stages.find((s) => s.id === l.list_stage_id)?.name ?? null,
+        );
+    }
+  };
+  for (const c of found)
+    for (const l of label(c))
+      counts.set(l ?? '', (counts.get(l ?? '') ?? 0) + 1);
+  const buckets = [...counts]
+    .map(([l, count]) => ({ label: l || null, count }))
+    .sort((a, b2) => b2.count - a.count)
+    .slice(0, 20);
+  return ok({ buckets, total: found.length });
 });
 type GoalRow = {
   id: string;

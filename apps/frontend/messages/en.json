@@ -843,7 +843,11 @@
     "issueType": "Issue type",
     "createdAt": "Created",
     "updatedAt": "Updated",
-    "oldIssuesSearch": "See all in search"
+    "oldIssuesSearch": "See all in search",
+    "component": "Component",
+    "release": "Release",
+    "allComponents": "All components",
+    "allReleases": "All releases"
   },
   "workspace": {
     "lists": "Boards",
@@ -1316,6 +1320,7 @@
     "components": "Components",
     "forms": "Forms",
     "goals": "Goals",
+    "dashboards": "Dashboards",
     "docs": "Docs",
     "shortcuts": "Shortcuts",
     "manageShortcuts": "Shortcuts – manage"
@@ -3466,6 +3471,56 @@
       "off_track": "Off track",
       "achieved": "Achieved"
     }
+  },
+  "dashboards": {
+    "title": "Dashboards",
+    "intro": "Your own pages of tiles: each asks the issues a question in the query language. Visible to everybody in the project, and the numbers are always current.",
+    "dashboard": "Dashboard",
+    "new": "New dashboard",
+    "newTitle": "New dashboard",
+    "create": "Create",
+    "name": "Name",
+    "rename": "Rename",
+    "delete": "Delete",
+    "confirmDelete": "Delete dashboard {name}?",
+    "more": "More",
+    "addWidget": "Add tile",
+    "add": "Add",
+    "edit": "Edit",
+    "remove": "Remove",
+    "empty": "This project has no dashboard yet.",
+    "emptyAdmin": "No dashboard yet. Start with a selection you can change afterwards.",
+    "noWidgets": "The dashboard is empty. Add a tile.",
+    "starterName": "Overview",
+    "starter": {
+      "create": "Create an overview",
+      "open": "Open issues",
+      "byStatus": "By status",
+      "byComponent": "By component",
+      "recent": "Touched in the last week",
+      "goals": "Goals"
+    },
+    "kindLabel": "Kind",
+    "widgetTitle": "Title",
+    "query": "Query",
+    "groupBy": "Group by",
+    "kind": {
+      "count": "Number",
+      "breakdown": "Breakdown",
+      "list": "List",
+      "goals": "Goals"
+    },
+    "group": {
+      "status": "Status",
+      "type": "Issue type",
+      "list": "Board",
+      "component": "Component",
+      "release": "Release"
+    },
+    "none": "No value",
+    "noIssues": "No issues.",
+    "noGoals": "No goals yet.",
+    "failed": "The query no longer works. Edit the tile."
   },
   "docs": {
     "title": "Docs",

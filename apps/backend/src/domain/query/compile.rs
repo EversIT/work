@@ -163,6 +163,8 @@ pub enum Sys {
     List,
     Space,
     Sprint,
+    Component,
+    Release,
     Parent,
     Created,
     Updated,
@@ -182,6 +184,8 @@ pub const SYSTEM_FIELDS: &[(Sys, &[&str])] = &[
     (Sys::List, &["list", "board", "liste"]),
     (Sys::Space, &["space", "bereich"]),
     (Sys::Sprint, &["sprint"]),
+    (Sys::Component, &["component", "komponente"]),
+    (Sys::Release, &["release", "fixVersion", "version"]),
     (Sys::Parent, &["parent", "eltern"]),
     (Sys::Created, &["created", "createdDate", "erstellt"]),
     (Sys::Updated, &["updated", "updatedDate", "aktualisiert"]),
@@ -743,6 +747,41 @@ impl<'a> Compiler<'a> {
         Ok(out)
     }
 
+    fn releases(&self, values: &[&Value]) -> Result<Vec<Uuid>, QueryError> {
+        let mut out = vec![];
+        for v in values {
+            match v {
+                Value::Func { name, args, span } => {
+                    let released = match name.to_ascii_lowercase().as_str() {
+                        "releasedreleases" => true,
+                        "unreleasedreleases" => false,
+                        _ => return Err(err(*span, format!("{name}() does not give releases"))),
+                    };
+                    if !args.is_empty() {
+                        return Err(err(*span, format!("{name}() takes no argument")));
+                    }
+                    out.extend(
+                        self.cat
+                            .releases
+                            .iter()
+                            .filter(|r| r.released == released)
+                            .map(|r| r.id),
+                    );
+                    // No such release: the condition matches nothing, it is not a mistake.
+                    out.push(Uuid::nil());
+                }
+                other => out.extend(self.named(
+                    &[*other],
+                    "release",
+                    &self.cat.releases,
+                    |r, t| r.name.eq_ignore_ascii_case(t.trim()),
+                    |r| r.id,
+                )?),
+            }
+        }
+        Ok(out)
+    }
+
     fn status_categories(&self, values: &[&Value]) -> Result<Vec<Uuid>, QueryError> {
         let mut out = vec![];
         for v in values {
@@ -935,6 +974,45 @@ impl<'a> Compiler<'a> {
                                     .s(")"),
                             ),
                         };
+                        Ok(membership(negated, m, has_empty, empty))
+                    }
+                    Cond::Cmp(op, _) => Err(unsupported(&format!("`{}`", op.symbol()))),
+                    Cond::Like(..) => Err(unsupported("`~`")),
+                }
+            }
+            Sys::Component | Sys::Release => {
+                let (table, col) = if sys == Sys::Component {
+                    ("card_components", "component_id")
+                } else {
+                    ("card_releases", "release_id")
+                };
+                let empty = Frag::sql(&format!(
+                    "NOT EXISTS (SELECT 1 FROM {table} x WHERE x.card_id = c.id)"
+                ));
+                match cond {
+                    Cond::Empty(negated) => Ok(if negated { empty.not() } else { empty }),
+                    Cond::In {
+                        negated,
+                        values,
+                        empty: has_empty,
+                    } => {
+                        let ids = if sys == Sys::Component {
+                            self.no_func(&values)?;
+                            self.named(
+                                &values,
+                                "component",
+                                &self.cat.components,
+                                |k, t| k.name.eq_ignore_ascii_case(t.trim()),
+                                |k| k.id,
+                            )?
+                        } else {
+                            self.releases(&values)?
+                        };
+                        let m = Frag::sql(&format!(
+                            "EXISTS (SELECT 1 FROM {table} x WHERE x.card_id = c.id AND x.{col} = ANY("
+                        ))
+                        .b(Bind::Uuids(ids))
+                        .s("))");
                         Ok(membership(negated, m, has_empty, empty))
                     }
                     Cond::Cmp(op, _) => Err(unsupported(&format!("`{}`", op.symbol()))),
@@ -1901,6 +1979,22 @@ mod tests {
                 name: "Sprint 1".into(),
                 state: "active".into(),
             }],
+            components: vec![Component {
+                id: id(70),
+                name: "API".into(),
+            }],
+            releases: vec![
+                Release {
+                    id: id(71),
+                    name: "1.0".into(),
+                    released: true,
+                },
+                Release {
+                    id: id(72),
+                    name: "2.0".into(),
+                    released: false,
+                },
+            ],
             users: vec![
                 User {
                     id: id(60),
@@ -1961,6 +2055,9 @@ mod tests {
             "assignee changed from EMPTY to ada@example.org after startOfMonth()",
             "priority changed to Highest",
             "sprint changed",
+            "component = API AND component is not empty",
+            "release in (\"1.0\", releasedReleases()) OR fixVersion in unreleasedReleases() OR release is empty",
+            "component not in (API) AND release != \"2.0\"",
             "ORDER BY priority DESC, key, status, \"Story points\", assignee",
         ] {
             compile(q).unwrap_or_else(|e| panic!("{q}: {e}"));
@@ -1998,6 +2095,11 @@ mod tests {
         fails("created was 2026-01-01", "history of `created` is not kept");
         fails("status was Done from x", "FROM and TO belong to CHANGED");
         fails("sprint in fooSprints()", "does not give sprints");
+        fails("component = Nope", "there is no component");
+        fails("release = 9.9", "there is no release");
+        fails("release in fooReleases()", "does not give releases");
+        fails("component in openSprints()", "cannot be used");
+        fails("release > 1", "cannot be used");
         fails("updated > startOfDay(x)", "expects an offset");
         fails("ORDER BY text", "cannot be sorted by `text`");
         fails("labels > a", "cannot be used with the field `labels`");
