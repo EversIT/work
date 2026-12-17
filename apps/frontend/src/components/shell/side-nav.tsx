@@ -14,7 +14,6 @@ import {
   ExternalLink,
   Link2,
   Building2,
-  LayoutDashboard,
   ClipboardList,
   Target,
   Paperclip,
@@ -32,6 +31,7 @@ import { routes } from '../../lib/routes';
 import { useListShortcuts } from '../../api/generated/shortcuts/shortcuts';
 import { useWorkspaceCtx } from './workspace-context';
 import { ProjectAvatar } from './project-avatar';
+import { DashboardNav, QueryNav } from './side-nav-sections';
 import { BackLink, NavItem, NavLabel, SidebarHeader } from '../ui/nav';
 
 const VIEW_ICON = {
@@ -53,7 +53,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const apps = body(useListAppContributions().data);
   const ctx = useWorkspaceCtx();
   const params = useParams<{ slug?: string }>();
-  const pathname = usePathname();
+  const pathname = usePathname().replace(/\/$/, '');
   const search = useSearchParams();
   const slug = params.slug;
   const brief = ctx.lists.find((l) => l.slug === slug);
@@ -67,7 +67,13 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const base = routes.workspace(wsKey);
   const activeView = search.get('view') ?? list?.views[0]?.id;
   if (!list || !brief || !slug)
-    return <div className="h-full" data-testid="side-nav" />;
+    return (
+      <div className="h-full px-2 py-2" data-testid="side-nav">
+        <BackLink href={base} onClick={onNavigate} testId="back-to-projects">
+          {t('allProjects')}
+        </BackLink>
+      </div>
+    );
 
   const board = routes.project(wsKey, slug);
   return (
@@ -92,6 +98,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           .filter((v) => v.type === 'gantt')
           .map((v) => (
             <NavItem
+              onClick={onNavigate}
               key={v.id}
               href={`${board}?view=${v.id}`}
               active={pathname === board && activeView === v.id}
@@ -103,8 +110,9 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           ))}
         {brief.methodology === 'scrum' && (
           <NavItem
+            onClick={onNavigate}
             href={routes.backlog(wsKey, slug)}
-            active={pathname.endsWith('/backlog')}
+            active={pathname === routes.backlog(wsKey, slug)}
             icon={ListChecks}
             testId="nav-backlog"
           >
@@ -117,6 +125,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
             const Icon = VIEW_ICON[v.type as keyof typeof VIEW_ICON] ?? Table2;
             return (
               <NavItem
+                onClick={onNavigate}
                 key={v.id}
                 href={`${board}?view=${v.id}`}
                 active={pathname === board && activeView === v.id}
@@ -127,73 +136,78 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
               </NavItem>
             );
           })}
+      </nav>
+      <DashboardNav slug={slug} onNavigate={onNavigate} />
+      <QueryNav slug={slug} onNavigate={onNavigate} />
+      <nav aria-label={t('tools')} className="flex flex-col gap-0.5">
+        <NavLabel>{t('tools')}</NavLabel>
         <NavItem
+          onClick={onNavigate}
           href={routes.docs(wsKey, slug)}
-          active={pathname.endsWith('/docs')}
+          active={pathname === routes.docs(wsKey, slug)}
           icon={BookOpen}
           testId="nav-docs"
         >
           {t('docs')}
         </NavItem>
         <NavItem
-          href={routes.dashboards(wsKey, slug)}
-          active={pathname.endsWith('/dashboards')}
-          icon={LayoutDashboard}
-          testId="nav-dashboards"
-        >
-          {t('dashboards')}
-        </NavItem>
-        <NavItem
+          onClick={onNavigate}
           href={routes.goals(wsKey, slug)}
-          active={pathname.endsWith('/goals')}
+          active={pathname === routes.goals(wsKey, slug)}
           icon={Target}
           testId="nav-goals"
         >
           {t('goals')}
         </NavItem>
         <NavItem
+          onClick={onNavigate}
           href={routes.forms(wsKey, slug)}
-          active={pathname.endsWith('/forms')}
+          active={pathname === routes.forms(wsKey, slug)}
           icon={ClipboardList}
           testId="nav-forms"
         >
           {t('forms')}
         </NavItem>
         <NavItem
+          onClick={onNavigate}
           href={routes.components(wsKey, slug)}
-          active={pathname.endsWith('/components')}
+          active={pathname === routes.components(wsKey, slug)}
           icon={Boxes}
           testId="nav-components"
         >
           {t('components')}
         </NavItem>
         <NavItem
+          onClick={onNavigate}
           href={routes.files(wsKey, slug)}
-          active={pathname.endsWith('/files')}
+          active={pathname === routes.files(wsKey, slug)}
           icon={Paperclip}
           testId="nav-files"
         >
           {t('files')}
         </NavItem>
         <NavItem
+          onClick={onNavigate}
           href={routes.archive(wsKey, slug)}
-          active={pathname.endsWith('/archive')}
+          active={pathname === routes.archive(wsKey, slug)}
           icon={Archive}
           testId="nav-archive"
         >
           {t('archive')}
         </NavItem>
         <NavItem
+          onClick={onNavigate}
           href={routes.reports(wsKey, slug)}
-          active={pathname.endsWith('/reports')}
+          active={pathname === routes.reports(wsKey, slug)}
           icon={ChartNoAxesColumn}
           testId="nav-reports"
         >
           {t('reports')}
         </NavItem>
         <NavItem
+          onClick={onNavigate}
           href={routes.releases(wsKey, slug)}
-          active={pathname.endsWith('/releases')}
+          active={pathname === routes.releases(wsKey, slug)}
           icon={Rocket}
           testId="nav-releases"
         >
@@ -209,6 +223,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           <NavLabel>{t('shortcuts')}</NavLabel>
           {shortcuts.map((s) => (
             <NavItem
+              onClick={onNavigate}
               key={s.id}
               href={s.url}
               active={false}
@@ -232,15 +247,17 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
               .map((page) => {
                 const href = routes.projectApp(
                   wsKey,
+                  slug,
                   app.installation_id,
                   page.id,
                 );
                 return (
                   <NavItem
+                    onClick={onNavigate}
                     key={`${app.installation_id}/${page.id}`}
                     href={href}
                     active={
-                      pathname.endsWith('/apps') &&
+                      pathname === `${board}/apps` &&
                       search.get('i') === app.installation_id &&
                       search.get('p') === page.id
                     }
@@ -256,21 +273,24 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
       )}
       <div className="mx-2.5 my-1 border-t border-separator" />
       <NavItem
+        onClick={onNavigate}
         href={routes.shortcuts(wsKey, slug)}
-        active={pathname.endsWith('/shortcuts')}
+        active={pathname === routes.shortcuts(wsKey, slug)}
         icon={Link2}
         testId="nav-manage-shortcuts"
       >
         {t('manageShortcuts')}
       </NavItem>
       <NavItem
+        onClick={onNavigate}
         href={routes.projectSettings(wsKey, slug)}
-        active={pathname.includes('/boards/') && pathname.includes('/settings')}
+        active={pathname.startsWith(routes.projectSettings(wsKey, slug))}
         icon={Settings}
       >
         {t('projectSettings')}
       </NavItem>
       <NavItem
+        onClick={onNavigate}
         href={routes.workspaceSettings(wsKey)}
         active={pathname.startsWith(routes.workspaceSettings(wsKey))}
         icon={Building2}

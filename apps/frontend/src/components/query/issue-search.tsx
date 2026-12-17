@@ -67,7 +67,7 @@ export function IssueSearch() {
   const qc = useQueryClient();
   const catalog = useQueryCatalog(projectId);
 
-  const query = params.get(QUERY_PARAM) ?? '';
+  const jql = params.get(QUERY_PARAM);
   const filterId = params.get('filter');
   const filters =
     body(
@@ -75,6 +75,8 @@ export function IssueSearch() {
         .data,
     ) ?? [];
   const filter = filters.find((f) => f.id === filterId);
+  // A link that names only a saved filter runs that filter's query.
+  const query = jql ?? filter?.query ?? '';
 
   // What is typed follows the address until the user edits it.
   const [edited, setEdited] = useState<{ base: string; text: string } | null>(

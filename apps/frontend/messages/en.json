@@ -1248,6 +1248,11 @@
     "components": "Components"
   },
   "nav": {
+    "tools": "Project",
+    "queries": "Queries",
+    "allQueries": "All queries",
+    "newQuery": "New query",
+    "allDashboards": "All dashboards",
     "apps": "Apps",
     "tasks": "Tasks",
     "servicePortal": "Service portal",

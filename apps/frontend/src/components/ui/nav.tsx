@@ -68,13 +68,27 @@ export function NavItem({
 }
 
 /** The small label above a group of entries. */
-export function NavLabel({ children }: { children: React.ReactNode }) {
+export function NavLabel({
+  children,
+  action,
+}: {
+  children: React.ReactNode;
+  /** A button at the right edge, such as "+". Hidden when only icons show. */
+  action?: React.ReactNode;
+}) {
   const icons = useSidebarIcons();
   if (icons) return <div className="mx-2 my-1.5 border-t border-separator" />;
-  return (
+  const label = (
     <p className="px-2.5 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted/80">
       {children}
     </p>
+  );
+  if (!action) return label;
+  return (
+    <div className="flex items-end justify-between pr-1">
+      {label}
+      {action}
+    </div>
   );
 }
 

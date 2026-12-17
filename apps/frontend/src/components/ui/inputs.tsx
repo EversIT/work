@@ -27,6 +27,7 @@ export function TextInput({
   placeholder,
   defaultValue,
   hideLabel,
+  autoFocus,
 }: {
   label: string;
   name?: string;
@@ -39,6 +40,8 @@ export function TextInput({
   placeholder?: string;
   /** Keep the label for screen readers but do not draw it. */
   hideLabel?: boolean;
+  /** For a field in a popover that was just opened to type into it. */
+  autoFocus?: boolean;
 }) {
   return (
     <TextField
@@ -52,7 +55,8 @@ export function TextInput({
       fullWidth
     >
       <Label className={hideLabel ? 'sr-only' : undefined}>{label}</Label>
-      <Input placeholder={placeholder} />
+      {/* oxlint-disable-next-line jsx-a11y/no-autofocus */}
+      <Input placeholder={placeholder} autoFocus={autoFocus} />
       <FieldError />
     </TextField>
   );
