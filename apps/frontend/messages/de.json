@@ -883,6 +883,18 @@
     "greetEvening": "Guten Abend, {name}"
   },
   "notifications": {
+    "loadOlder": "Ältere laden",
+    "kind": {
+      "mention": "Du wurdest erwähnt",
+      "assigned": "Dir zugewiesen",
+      "unassigned": "Nicht mehr dir zugewiesen",
+      "comment": "Neuer Kommentar",
+      "stage_updated": "Status geändert",
+      "subscription": "Neues bei einem beobachteten Vorgang",
+      "automation": "Automation",
+      "system_announcement": "Mitteilung",
+      "other": "Benachrichtigung"
+    },
     "empty": "Noch keine Benachrichtigungen.",
     "markAll": "Alle als gelesen markieren",
     "title": "Benachrichtigungen",
