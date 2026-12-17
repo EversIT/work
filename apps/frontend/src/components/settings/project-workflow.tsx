@@ -29,7 +29,7 @@ import {
 } from '../issue/issue-ui';
 import { InlinePicker } from '../ui/inline-picker';
 import { SimpleSelect, TextInput } from '../ui/inputs';
-import { EditScope, Panel, Stagger, nth } from '../ui/settings';
+import { EditScope, Panel, Stagger } from '../ui/settings';
 import { SuggestStatuses } from './ai-suggest';
 
 /** The statuses an issue moves through, in order. They are the columns of the board. */
@@ -120,7 +120,6 @@ export function ProjectWorkflow({
               <Fragment key={s.id}>
                 {dragId && dropAt === i && placeholder}
                 <li
-                  style={nth(i)}
                   data-testid={`status-row-${s.name}`}
                   className={`transition-colors hover:bg-surface-secondary ${dragId === s.id ? 'opacity-40' : ''}`}
                 >

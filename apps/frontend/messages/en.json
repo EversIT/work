@@ -1162,6 +1162,11 @@
     "weeks": "{count, plural, one {# week} other {# weeks}}"
   },
   "issue": {
+    "commentPlaceholder": "Add a comment…",
+    "newestFirst": "Newest first",
+    "oldestFirst": "Oldest first",
+    "commentEdit": "Edit",
+    "commentDelete": "Delete",
     "historyField": {
       "status": "Status",
       "sprint": "Sprint",

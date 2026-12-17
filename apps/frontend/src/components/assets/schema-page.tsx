@@ -119,9 +119,16 @@ export function SchemaPage({ schemaKey }: { schemaKey: string }) {
         <span className="text-xs text-muted">{t(`role.${schema.role}`)}</span>
       </div>
       {admin ? (
-        <Tabs selectedKey={tab} onSelectionChange={(k) => setTab(String(k))}>
+        <Tabs
+          variant="secondary"
+          selectedKey={tab}
+          onSelectionChange={(k) => setTab(String(k))}
+        >
           <Tabs.ListContainer>
-            <Tabs.List aria-label={schema.name}>
+            <Tabs.List
+              aria-label={schema.name}
+              className="w-fit min-w-0 *:w-auto"
+            >
               <Tabs.Tab id="objects">
                 {t('objects')}
                 <Tabs.Indicator />

@@ -81,7 +81,7 @@ export function calloutVariant(v: unknown): CalloutVariant {
 
 /** The frame of a callout; its content goes after the icon. */
 export const calloutClass =
-  'my-2 flex gap-3 rounded-[4px] p-4 [&>svg]:size-5 [&>svg]:mt-0.5';
+  'my-2 flex gap-3 rounded-lg p-4 [&>svg]:size-5 [&>svg]:mt-0.5';
 
 export const STATUS_CLASS: Record<StatusColor, string> = {
   neutral: 'bg-surface-tertiary text-foreground',

@@ -65,8 +65,10 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
   const shortcuts = body(useListShortcuts(ctx.workspaceId).data) ?? [];
   const wsKey = ctx.workspace?.key_prefix ?? '';
   const base = routes.workspace(wsKey);
-  const activeView = search.get('view') ?? list?.views[0]?.id;
-  if (!list || !brief || !slug)
+  const views = list?.views ?? [];
+  const activeView = search.get('view') ?? views[0]?.id;
+  // What the board list already knows is drawn at once; only its views wait for the details.
+  if (!brief || !slug)
     return (
       <div className="h-full px-2 py-2" data-testid="side-nav">
         <BackLink href={base} onClick={onNavigate} testId="back-to-projects">
@@ -94,7 +96,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
       />
       <nav aria-label={t('project')} className="flex flex-col gap-0.5">
         <NavLabel>{t('planning')}</NavLabel>
-        {list.views
+        {views
           .filter((v) => v.type === 'gantt')
           .map((v) => (
             <NavItem
@@ -119,7 +121,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
             {t('backlog')}
           </NavItem>
         )}
-        {list.views
+        {views
           .filter((v) => v.type !== 'gantt')
           .map((v) => {
             const Icon = VIEW_ICON[v.type as keyof typeof VIEW_ICON] ?? Table2;

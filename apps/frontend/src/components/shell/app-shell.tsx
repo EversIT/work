@@ -199,12 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Drawer.Content>
                 </Drawer.Backdrop>
               </Drawer>
-              <main className={`${sheet} overflow-y-auto`}>
-                {/* A new page fades in, instead of replacing the old one with a jump. */}
-                <div key={pathname} className="page-enter h-full">
-                  {children}
-                </div>
-              </main>
+              <main className={`${sheet} overflow-y-auto`}>{children}</main>
             </div>,
             true,
           )}

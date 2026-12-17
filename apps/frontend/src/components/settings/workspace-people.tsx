@@ -31,13 +31,7 @@ import { useCurrentUser } from '../../lib/hooks';
 import { UserAvatar } from '../shell/user-avatar';
 import { SimpleSelect } from '../ui/inputs';
 import { InviteDialog } from './invite-dialog';
-import {
-  ConfirmByTyping,
-  Panel,
-  SettingsRow,
-  Stagger,
-  nth,
-} from '../ui/settings';
+import { ConfirmByTyping, Panel, SettingsRow, Stagger } from '../ui/settings';
 import { confirmAction } from '../ui/confirm-bar';
 
 const RANK: Record<string, number> = {
@@ -105,14 +99,13 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
           )}
         </Panel.Header>
         <Stagger as="ul" className="divide-y divide-separator" testId="members">
-          {members.map((m, i) => {
+          {members.map((m) => {
             const mine = m.user_id === me?.id;
             const editable = canManage && !mine && RANK[m.role] < myRank;
             const RoleIcon = ROLE_ICON[m.role as keyof typeof ROLE_ICON] ?? Eye;
             return (
               <li
                 key={m.user_id}
-                style={nth(i)}
                 className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-secondary"
               >
                 <UserAvatar user={m} />

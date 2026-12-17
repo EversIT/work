@@ -140,7 +140,7 @@ function DiagramButton() {
     <ToolbarButton
       tooltip={t('slashDesc.drawio')}
       data-testid="rich-diagram"
-      className="gap-1.5 border border-separator px-2.5 text-foreground"
+      className="gap-1.5 px-2"
       onClick={() => media.openDiagram()}
     >
       <Shapes className="text-[#f08705]" />

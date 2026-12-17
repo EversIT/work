@@ -1041,13 +1041,20 @@ async fn comments_notifications_and_watchers(db: PgPool) {
         .0,
         StatusCode::FORBIDDEN
     );
-    c.ok(
-        "PATCH",
-        &format!("/activities/{aid}"),
-        &w.owner,
-        Some(json!({"content": {"content": "moderated"}})),
-    )
-    .await;
+    // Not even the project's owner rewords what somebody else said.
+    assert_eq!(
+        c.api(
+            "PATCH",
+            &format!("/activities/{aid}"),
+            &w.owner,
+            Some(json!({"content": {"content": "reworded"}}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    c.ok("DELETE", &format!("/activities/{aid}"), &w.owner, None)
+        .await;
     let history = c
         .ok(
             "GET",

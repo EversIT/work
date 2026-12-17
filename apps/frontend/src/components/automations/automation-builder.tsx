@@ -380,10 +380,7 @@ function BuilderInner({
             {t('ruleSettings')}
           </Button>
           {dirty && (
-            <span
-              className="text-xs text-muted settings-enter"
-              data-testid="builder-dirty"
-            >
+            <span className="text-xs text-muted" data-testid="builder-dirty">
               {t('unsavedRule')}
             </span>
           )}
@@ -431,7 +428,7 @@ function BuilderInner({
       {error && (
         <p
           role="alert"
-          className="bg-danger/10 px-6 py-2 text-sm text-danger settings-enter"
+          className="bg-danger/10 px-6 py-2 text-sm text-danger"
           data-testid="builder-error"
         >
           {error}
@@ -571,7 +568,6 @@ function BuilderInner({
                   }
                   removeLabel={t('removeStep')}
                   testId={`node-step-${i}`}
-                  animate
                 />
               </div>
             ))}
@@ -607,7 +603,7 @@ function BuilderInner({
           className="overflow-y-auto border-l border-separator bg-surface p-4"
           data-testid="builder-panel"
         >
-          <div key={String(sel)} className="settings-enter flex flex-col gap-4">
+          <div key={String(sel)} className="flex flex-col gap-4">
             {sel === 'rule' && (
               <>
                 <PanelTitle icon={Zap} title={t('ruleSettings')} />
@@ -768,7 +764,6 @@ function FlowNode({
   onRemove,
   removeLabel,
   testId,
-  animate,
 }: {
   tone: 'accent' | 'success';
   label: string;
@@ -784,7 +779,6 @@ function FlowNode({
   onRemove?: () => void;
   removeLabel?: string;
   testId: string;
-  animate?: boolean;
 }) {
   const edge = tone === 'accent' ? 'border-l-accent' : 'border-l-success';
   const tint =
@@ -798,7 +792,7 @@ function FlowNode({
         selected
           ? 'border-accent ring-2 ring-accent/30'
           : 'border-separator hover:shadow-md'
-      } ${isDragging ? 'scale-[0.98] opacity-40' : ''} ${animate ? 'settings-enter' : ''}`}
+      } ${isDragging ? 'scale-[0.98] opacity-40' : ''} `}
     >
       {draggable ? (
         <span
@@ -897,7 +891,7 @@ function Connector({
       {/* The drop hint sits on top of the button instead of replacing it, so the element the
           pointer is over stays put for the whole drag. */}
       {active && (
-        <span className="pointer-events-none absolute z-20 rounded-lg border-2 border-dashed border-accent bg-accent-soft px-4 py-1 text-xs font-medium text-accent settings-enter">
+        <span className="pointer-events-none absolute z-20 rounded-lg border-2 border-dashed border-accent bg-accent-soft px-4 py-1 text-xs font-medium text-accent">
           {t('dropHere')}
         </span>
       )}

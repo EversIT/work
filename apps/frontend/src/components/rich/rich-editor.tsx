@@ -25,7 +25,7 @@ const NO_PEOPLE: People = () => [];
 
 /** The frame of an editor: quiet border, soft ring while typing in it. */
 export const editorFrameClass =
-  'rounded-lg border border-border bg-surface shadow-xs transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/15';
+  'rounded-xl border border-border bg-surface shadow-xs transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/15';
 
 /**
  * An editor inside its frame: the bar on top, the text below, the bar over selected text. Shared by
@@ -40,6 +40,7 @@ export function EditorFrame({
   uploadImage,
   people,
   testId,
+  autoFocus,
   onBlur,
   status,
   placeholder,
@@ -52,6 +53,7 @@ export function EditorFrame({
   uploadImage?: UploadImage;
   people?: People;
   testId?: string;
+  autoFocus?: boolean;
   onBlur?: () => void;
   /** Shown at the end of a page's toolbar: who else is editing, and whether it is saved. */
   status?: ReactNode;
@@ -139,6 +141,8 @@ export function EditorFrame({
                   onBlur={onBlur}
                   {...fileDrop}
                   placeholder={placeholder}
+                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- only when the reader asked to write
+                  autoFocus={autoFocus}
                   className="rich-prose min-h-24 px-4 py-3"
                 />
               </EditorContainer>
@@ -162,6 +166,7 @@ export function RichEditor({
   testId,
   people,
   uploadImage,
+  autoFocus,
 }: {
   label: string;
   value: unknown;
@@ -170,6 +175,8 @@ export function RichEditor({
   /** Offers these people after `@`. */
   people?: People;
   uploadImage?: UploadImage;
+  /** The cursor starts in the field: for one that was just asked for. */
+  autoFocus?: boolean;
 }) {
   const t = useTranslations('rich');
   const editor = usePlateEditor({
@@ -198,6 +205,8 @@ export function RichEditor({
         people={people}
         uploadImage={uploadImage}
         testId={testId}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- passed on to the field
+        autoFocus={autoFocus}
         placeholder={people ? t('placeholderMention') : t('placeholder')}
       />
     </Plate>
