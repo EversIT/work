@@ -474,6 +474,12 @@ body {
 .rich-prose ol {
   list-style: decimal;
 }
+/* A table of contents is a list of links, not of bullets. */
+.rich-prose nav[data-toc] ul {
+  list-style: none;
+  padding-left: 0;
+  margin: 0;
+}
 .rich-prose li + li {
   margin-top: 0.2em;
 }
@@ -481,15 +487,14 @@ body {
   color: var(--muted);
 }
 .rich-prose blockquote {
-  border-left: 2px solid var(--border);
+  border-left: 3px solid var(--border);
   color: var(--muted);
-  font-style: italic;
-  padding-left: 1.25em;
+  padding-left: 1em;
 }
 .rich-prose pre {
   background: var(--surface-secondary);
   border: 1px solid var(--separator);
-  border-radius: 0.5rem;
+  border-radius: 4px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
   line-height: 1.6;
@@ -498,7 +503,7 @@ body {
 }
 .rich-prose :not(pre) > code {
   background: var(--surface-tertiary);
-  border-radius: 0.375rem;
+  border-radius: 3px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
   padding: 0.15em 0.35em;
@@ -544,7 +549,7 @@ body {
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
-  --table-radius: 10px;
+  --table-radius: 4px;
 }
 .rich-prose .rich-table table[data-auto-cols] :is(td, th) {
   max-width: none !important;
@@ -555,13 +560,33 @@ body {
   border: 0;
   border-right: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  padding: 0.5rem 0.75rem;
+  padding: 0.4rem 0.625rem;
   text-align: left;
   vertical-align: top;
 }
 .rich-prose .rich-table:not(.slate-table) th {
-  background: var(--surface-secondary);
+  background: color-mix(in oklab, var(--foreground) 6%, var(--background));
   font-weight: 600;
+}
+/* Jira-style cells: compact text, no extra air from the paragraphs inside. */
+.rich-prose .rich-table :is(td, th) {
+  font-size: 0.925em;
+  line-height: 1.5;
+}
+.rich-prose .rich-table :is(td, th) > * + * {
+  margin-top: 0.35em;
+}
+.rich-prose .rich-table :is(td, th) p {
+  min-height: 0;
+  margin: 0;
+}
+/* A table too wide for the page scrolls inside itself, with a quiet scrollbar. */
+.rich-prose .rich-table:not(.slate-table) {
+  scrollbar-width: thin;
+}
+/* The row under the pointer, as in the Atlassian editor. */
+.rich-prose .rich-table:not(.slate-table) tbody tr:hover > td {
+  background: color-mix(in oklab, var(--accent) 4%, transparent);
 }
 .rich-prose .rich-table:not(.slate-table) tr > :first-child {
   border-left: 1px solid var(--border);

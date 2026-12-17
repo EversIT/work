@@ -76,3 +76,28 @@ describe('headings', () => {
     ).toEqual([{ level: 2, text: 'Setup' }]);
   });
 });
+
+describe('headings in columns', () => {
+  it('lists the headings of columns in reading order, and none from a table or callout', () => {
+    const h = (level: number, text: string) => ({
+      type: `h${level}`,
+      children: [{ text }],
+    });
+    const col = (...children: unknown[]) => ({ type: 'column', children });
+    const doc = [
+      h(1, 'First'),
+      {
+        type: 'column_group',
+        children: [col(h(2, 'Left')), col(h(2, 'Right'), p('text'))],
+      },
+      { type: 'callout', children: [h(2, 'Not listed')] },
+      h(1, 'Last'),
+    ];
+    expect(headings(doc).map((x) => x.text)).toEqual([
+      'First',
+      'Left',
+      'Right',
+      'Last',
+    ]);
+  });
+});

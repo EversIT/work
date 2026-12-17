@@ -1,5 +1,5 @@
 // Pure helpers of the wiki, kept apart from its components so they can be tested.
-import { plainText, toDoc, type RichElement } from './rich';
+import { isElement, plainText, toDoc, type RichElement } from './rich';
 
 export type BlockChange = {
   op: 'same' | 'added' | 'removed';
@@ -109,7 +109,14 @@ export function suggestKey(name: string): string {
 
 /** A page heading for the outline: its level and text. */
 export function headings(doc: unknown): { level: number; text: string }[] {
-  return toDoc(doc)
+  // Columns sit side by side but read as one text: their headings count, in reading order.
+  const walk = (nodes: RichElement[]): RichElement[] =>
+    nodes.flatMap((n) =>
+      n.type === 'column_group' || n.type === 'column'
+        ? walk(n.children.filter(isElement))
+        : [n],
+    );
+  return walk(toDoc(doc))
     .filter((n) => /^h[1-6]$/.test(n.type))
     .map((n) => ({
       level: Number(n.type.slice(1)),

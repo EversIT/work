@@ -766,16 +766,18 @@ on('GET', '/home/activity', ({ q }) => {
     };
   };
   const before = q.get('before');
+  const app = q.get('app');
   const limit = Number(q.get('limit') ?? 30);
+  const spaceId = q.get('space_id');
   const feed = [
-    ...db.cards.map((c) => ({
+    ...(spaceId ? [] : db.cards).map((c) => ({
       ...base(c.id),
       kind: 'issue_created',
       at: c.created_at,
       actor_id: c.created_by ?? null,
       actor_name: name(c.created_by),
     })),
-    ...db.activities
+    ...(spaceId ? [] : db.activities)
       .filter((a) => a.type === 'comment' && issue(a.card_id))
       .map((a) => ({
         ...base(a.card_id),
@@ -784,8 +786,11 @@ on('GET', '/home/activity', ({ q }) => {
         actor_id: a.created_by ?? null,
         actor_name: name(a.created_by),
       })),
-    ...wikiFeed(),
+    ...wikiFeed(spaceId),
   ]
+    .filter(
+      (e) => !app || e.kind.startsWith(app === 'wiki' ? 'page_' : 'issue_'),
+    )
     .filter((e) => !before || e.at < before)
     .sort((a, b) => b.at.localeCompare(a.at));
   return ok(feed.slice(0, limit));

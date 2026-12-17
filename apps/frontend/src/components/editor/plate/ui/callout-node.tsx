@@ -29,7 +29,7 @@ export function CalloutElement({
       attributes={{ ...props.attributes, 'data-panel': variant } as never}
     >
       <Icon
-        className="mt-[0.2em] size-4 shrink-0"
+        className="mt-0.5 size-5 shrink-0"
         contentEditable={false}
         aria-hidden
       />

@@ -96,6 +96,11 @@ const OWN_PROPS: Record<string, string[]> = {
   date: ['date'],
   status: ['label', 'color'],
   properties_report: ['label', 'columns'],
+  toc: [],
+  child_pages: [],
+  // Columns side by side: a group holds columns, each takes a share (`width`, such as "40%").
+  column_group: [],
+  column: ['width'],
 };
 
 const NO_BLOCK_PROPS = new Set(['tr', 'td', 'th', 'code_line']);
@@ -116,6 +121,8 @@ const VOID = new Set([
   'img',
   'legacy_macro',
   'properties_report',
+  'toc',
+  'child_pages',
   'mention',
   'date',
   'status',

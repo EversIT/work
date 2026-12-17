@@ -15,6 +15,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  FolderPlus,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -45,6 +46,9 @@ import { WikiSpaceProvider } from './properties-report';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { useCreatePage } from './create-page';
+import { FolderView } from './folder-view';
+import { PagePresence } from './page-presence';
+import { PageReactions, StarButton } from './reactions';
 import { RestrictionsDialog } from './restrictions-dialog';
 import { SpaceAvatar } from './space-avatar';
 import {
@@ -132,6 +136,10 @@ export function WikiPage({
       </div>
     );
   }
+  if (page.kind === 'folder')
+    return (
+      <FolderView page={page} spaceKey={spaceKey} spaceName={space.name} />
+    );
   return (
     <PageLayout
       page={page}
@@ -209,7 +217,9 @@ function PageLayout({
     );
   return (
     <div className="flex w-full gap-10 px-6 pt-8 pb-16 md:px-10">
-      <WikiSpaceProvider value={{ spaceId: page.space_id, spaceKey }}>
+      <WikiSpaceProvider
+        value={{ spaceId: page.space_id, spaceKey, pageId: page.id }}
+      >
         <article className="min-w-0 flex-1" data-testid="wiki-page">
           <Breadcrumbs page={page} spaceName={spaceName} spaceKey={spaceKey} />
           <Header
@@ -474,6 +484,8 @@ function Header({
           </h1>
         )}
         <div className="flex shrink-0 items-center gap-1">
+          <PagePresence pageId={page.id} editing={editing} />
+          <StarButton pageId={page.id} />
           {page.can_edit &&
             (editing ? (
               <Button
@@ -510,6 +522,8 @@ function Header({
                   if (key === 'history')
                     router.push(routes.wikiHistory(spaceKey, page.number));
                   else if (key === 'child') void createPage.create(page.id);
+                  else if (key === 'folder')
+                    void createPage.create(page.id, 'folder');
                   else if (key === 'delete') void moveToTrash();
                   else if (key === 'restrictions') setDialog('restrictions');
                   else if (key === 'template') void saveAsTemplate();
@@ -526,6 +540,16 @@ function Header({
                     >
                       <Plus size={14} />
                       {t('newChildPage')}
+                    </Dropdown.Item>
+                  ),
+                  page.can_edit && (
+                    <Dropdown.Item
+                      key="folder"
+                      id="folder"
+                      textValue={t('newFolder')}
+                    >
+                      <FolderPlus size={14} />
+                      {t('newFolder')}
                     </Dropdown.Item>
                   ),
                   !editing && (
@@ -627,6 +651,7 @@ function Header({
           </span>
         )}
       </div>
+      <PageReactions pageId={page.id} />
       <PageLabels page={page} />
       {dialog === 'restrictions' && (
         <RestrictionsDialog page={page} onClose={() => setDialog(null)} />
@@ -694,9 +719,14 @@ function readMinutes(doc: unknown): number {
 function headingElements(): HTMLElement[] {
   return Array.from(
     document.querySelectorAll<HTMLElement>(
-      '[data-testid="wiki-page"] .rich-prose > :is(.rich-h1, .rich-h2, .rich-h3, .rich-h4, .rich-h5, .rich-h6)',
+      '[data-testid="wiki-page"] .rich-prose :is(.rich-h1, .rich-h2, .rich-h3, .rich-h4, .rich-h5, .rich-h6)',
     ),
-  ).filter((el) => el.textContent?.trim());
+  ).filter(
+    // Those of the text itself, in its columns too; not what sits in a table, quote or callout.
+    (el) =>
+      el.textContent?.trim() &&
+      !el.parentElement?.closest('table, blockquote, details, [data-panel]'),
+  );
 }
 
 /** "On this page": jumps to a heading, and marks the section being read. */

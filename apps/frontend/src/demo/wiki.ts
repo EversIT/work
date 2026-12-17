@@ -64,7 +64,7 @@ type Page = {
   position: number;
   title: string;
   body: unknown;
-  kind: 'page' | 'blog';
+  kind: 'page' | 'blog' | 'folder';
   versions: {
     title: string;
     body: unknown;
@@ -477,14 +477,31 @@ const bad = (error: string): Result => ({ status: 400, data: { error } });
 /** Files attached to each page, by page id. */
 const attachments = new Map<string, AttachmentOut[]>();
 
+/** Who reacted to a page with what, and the pages the demo user starred. */
+const reactions = new Map<
+  string,
+  { user: string; emoji: string; at: number }[]
+>([
+  [
+    uid(9100),
+    [
+      { user: people[1].id, emoji: '👍', at: 1 },
+      { user: people[2].id, emoji: '👍', at: 2 },
+      { user: people[1].id, emoji: '🎉', at: 3 },
+    ],
+  ],
+]);
+const starred = new Map<string, number>();
+const REACTIONS = ['👍', '👏', '❤️', '🎉', '😄', '😮', '🙏', '🚀', '👀', '✅'];
+
 /** What happened in the demo wiki, for Home's feed: each page's creation and its last edit. */
-export function wikiFeed(): HomeActivity[] {
+export function wikiFeed(spaceId?: string | null): HomeActivity[] {
   const name = (id: string | null | undefined) => {
     const p = people.find((x) => x.id === id);
     return p ? `${p.first} ${p.last}` : null;
   };
   return pages
-    .filter((p) => !p.deleted_at)
+    .filter((p) => !p.deleted_at && (!spaceId || p.space_id === spaceId))
     .flatMap((p) => {
       const space = spaces.find((x) => x.id === p.space_id);
       if (!space) return [];
@@ -612,6 +629,7 @@ export function wikiRoutes(on: On) {
     );
     x.id = crypto.randomUUID();
     x.parent_id = parent;
+    if (b.kind === 'folder' || b.kind === 'blog') x.kind = b.kind;
     x.versions = [
       {
         title: x.title,
@@ -832,6 +850,104 @@ export function wikiRoutes(on: On) {
     );
     return ok({ ok: true });
   });
+  const reactionsOf = (id: string) => {
+    const all = reactions.get(id) ?? [];
+    return [...new Set(all.map((r) => r.emoji))].map((emoji) => {
+      const who = all.filter((r) => r.emoji === emoji);
+      return {
+        emoji,
+        count: who.length,
+        mine: who.some((r) => r.user === ME),
+        names: who
+          .slice(0, 10)
+          .map((r) => {
+            const p = people.find((x) => x.id === r.user);
+            return p ? `${p.first} ${p.last}` : '';
+          })
+          .filter(Boolean),
+      };
+    });
+  };
+  on('GET', '/pages/{id}/reactions', ({ p: [id] }) => ok(reactionsOf(id)));
+  on('PUT', '/pages/{id}/reactions', ({ p: [id], b }) => {
+    const emoji = String(b.emoji);
+    if (!REACTIONS.includes(emoji))
+      return bad('emoji is not one of the offered');
+    const rest = (reactions.get(id) ?? []).filter(
+      (r) => !(r.user === ME && r.emoji === emoji),
+    );
+    reactions.set(
+      id,
+      b.on ? [...rest, { user: ME, emoji, at: Date.now() }] : rest,
+    );
+    return ok(reactionsOf(id));
+  });
+  // Two colleagues have pages open: one reads, one edits (now and then), so the demo shows both.
+  on('PUT', '/pages/{id}/viewing', () =>
+    ok([
+      {
+        user_id: people[1].id,
+        name: `${people[1].first} ${people[1].last}`,
+        editing: Math.floor(Date.now() / 30_000) % 2 === 0,
+      },
+      {
+        user_id: people[2].id,
+        name: `${people[2].first} ${people[2].last}`,
+        editing: false,
+      },
+    ]),
+  );
+  on('DELETE', '/pages/{id}/viewing', () => ok({ ok: true }));
+  // In a folder, two colleagues are on the first two entries (one of them editing, now and then).
+  on('GET', '/wiki/spaces/{id}/viewing', ({ p: [id], q }) => {
+    const items = children(id, q.get('parent_id'));
+    return ok(
+      [1, 2].flatMap((n) =>
+        items[n - 1]
+          ? [
+              {
+                item_id: items[n - 1].id,
+                user_id: people[n].id,
+                name: `${people[n].first} ${people[n].last}`,
+                editing: n === 1 && Math.floor(Date.now() / 30_000) % 2 === 0,
+              },
+            ]
+          : [],
+      ),
+    );
+  });
+  on('GET', '/pages/{id}/star', ({ p: [id] }) =>
+    ok({ starred: starred.has(id) }),
+  );
+  on('PUT', '/pages/{id}/star', ({ p: [id], b }) => {
+    if (b.starred) starred.set(id, Date.now());
+    else starred.delete(id);
+    return ok({ starred: !!b.starred });
+  });
+  on('GET', '/workspaces/{id}/wiki/starred', () =>
+    ok(
+      [...starred]
+        .sort((a, b) => b[1] - a[1])
+        .flatMap(([id, at]) => {
+          const x = pages.find((p) => p.id === id && alive(p));
+          const space = spaces.find((s) => s.id === x?.space_id);
+          return x && space
+            ? [
+                {
+                  id: x.id,
+                  number: numberOf(x),
+                  title: x.title,
+                  kind: x.kind,
+                  space_id: space.id,
+                  space_key: space.key,
+                  space_name: space.name,
+                  starred_at: new Date(at).toISOString(),
+                },
+              ]
+            : [];
+        }),
+    ),
+  );
   on('GET', '/pages/{id}/labels', ({ p: [id] }) =>
     ok({ labels: labels.get(id) ?? [] }),
   );
@@ -849,9 +965,20 @@ export function wikiRoutes(on: On) {
   on('GET', '/workspaces/{id}/wiki/search', ({ q }) => {
     const words = (q.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean);
     const label = q.get('label')?.trim().toLowerCase();
-    if (!words.length && !label) return bad('q must be 1-200 characters');
+    const title = q.get('title')?.trim().toLowerCase();
+    const space = q.get('space_id');
+    const person = q.get('contributor');
+    if (!words.length && !label && !title)
+      return bad('q must be 1-200 characters');
     const hits: SearchHit[] = pages
       .filter(alive)
+      // Folders are found by their title only.
+      .filter((x) => title || x.kind !== 'folder')
+      .filter((x) => !title || x.title.toLowerCase().includes(title))
+      .filter((x) => !space || x.space_id === space)
+      .filter(
+        (x) => !person || x.created_by === person || x.updated_by === person,
+      )
       .map((x) => ({ x, body: plainText(x.body).replace(/\s+/g, ' ') }))
       .filter(({ x, body }) =>
         words.every((w) => `${x.title} ${body}`.toLowerCase().includes(w)),
@@ -867,6 +994,7 @@ export function wikiRoutes(on: On) {
           number: numberOf(x),
           space_id: x.space_id,
           title: x.title,
+          kind: x.kind,
           excerpt: body.slice(at, at + 200),
           updated_at: x.updated_at,
         };

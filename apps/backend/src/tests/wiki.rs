@@ -562,6 +562,119 @@ async fn restrictions_hide_subtrees_and_protect_pages_but_never_lock_out_admins(
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn people_react_to_pages_and_star_them(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DOCS", "public").await);
+    let page = f.page(&f.member, &s, "Handbook", None, "read me").await;
+    let react = |who: &str, emoji: &str, on: bool| {
+        let c = &f.c;
+        let path = format!("/pages/{page}/reactions");
+        let who = who.to_owned();
+        let body = json!({"emoji": emoji, "on": on});
+        async move { c.api("PUT", &path, &who, Some(body)).await }
+    };
+    // A reader may react; a stranger may not; only the offered emojis.
+    let (st, list) = react(&f.viewer, "👍", true).await;
+    assert_eq!(st, StatusCode::OK, "{list}");
+    assert_eq!(react(&f.member, "👍", true).await.0, StatusCode::OK);
+    let (_, list) = react(&f.member, "🎉", true).await;
+    let thumbs = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["emoji"] == "👍")
+        .unwrap();
+    assert_eq!(thumbs["count"], 2);
+    assert_eq!(thumbs["mine"], true);
+    assert_eq!(thumbs["names"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        react(&f.stranger, "👍", true).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        react(&f.member, "💩", true).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    // Reacting twice counts once; taking it back removes it.
+    let (_, list) = react(&f.member, "👍", true).await;
+    assert_eq!(list[0]["count"], 2);
+    let (_, list) = react(&f.viewer, "👍", false).await;
+    let mine = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["emoji"] == "👍")
+        .unwrap();
+    assert_eq!(
+        (mine["count"].clone(), mine["mine"].clone()),
+        (json!(1), json!(false))
+    );
+
+    // Stars are one's own, and only pages one may still open are listed.
+    let star = |who: &str, on: bool| {
+        let c = &f.c;
+        let path = format!("/pages/{page}/star");
+        let who = who.to_owned();
+        async move {
+            c.api("PUT", &path, &who, Some(json!({"starred": on})))
+                .await
+        }
+    };
+    assert_eq!(star(&f.viewer, true).await.0, StatusCode::OK);
+    let starred = |who: &str| {
+        let c = &f.c;
+        let path = format!("/workspaces/{}/wiki/starred", f.ws);
+        let who = who.to_owned();
+        async move { c.ok("GET", &path, &who, None).await }
+    };
+    assert_eq!(starred(&f.viewer).await[0]["title"], "Handbook");
+    assert_eq!(starred(&f.viewer).await[0]["space_key"], "DOCS");
+    assert!(starred(&f.member).await.as_array().unwrap().is_empty());
+    assert_eq!(star(&f.viewer, false).await.0, StatusCode::OK);
+    assert!(starred(&f.viewer).await.as_array().unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn people_on_a_page_see_each_other_reading_or_editing(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DOCS", "public").await);
+    let page = f.page(&f.member, &s, "Handbook", None, "read me").await;
+    let path = format!("/pages/{page}/viewing");
+    // Alone, nobody else is listed.
+    let (st, list) =
+        f.c.api("PUT", &path, &f.member, Some(json!({"editing": true})))
+            .await;
+    assert_eq!(st, StatusCode::OK, "{list}");
+    assert!(list.as_array().unwrap().is_empty());
+    // A reader sees the editor, and the editor sees the reader.
+    let (_, list) =
+        f.c.api("PUT", &path, &f.viewer, Some(json!({"editing": true})))
+            .await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["editing"], true);
+    let (_, list) =
+        f.c.api("PUT", &path, &f.member, Some(json!({"editing": true})))
+            .await;
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    // The viewer has no edit access, so they only count as reading.
+    assert_eq!(list[0]["editing"], false);
+    // A stranger cannot see a page they may not open; leaving removes the caller.
+    assert_eq!(
+        f.c.api("PUT", &path, &f.stranger, Some(json!({"editing": false})))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    f.c.api("DELETE", &path, &f.viewer, None).await;
+    let (_, list) =
+        f.c.api("PUT", &path, &f.member, Some(json!({"editing": false})))
+            .await;
+    assert!(list.as_array().unwrap().is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn search_finds_words_in_pages_the_caller_may_see(db: PgPool) {
     let f = fixture(db).await;
     let s = id(&f.space(&f.member, "DOCS", "public").await);
@@ -635,6 +748,95 @@ async fn search_finds_words_in_pages_the_caller_may_see(db: PgPool) {
         )
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+/// A folder holds pages in the tree, is found by its title only, and pages can have columns.
+async fn folders_hold_pages_and_are_found_by_title_and_columns_are_saved(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DOCS", "public").await);
+    let folder = id(&f
+        .c
+        .ok(
+            "POST",
+            &format!("/wiki/spaces/{s}/pages"),
+            &f.member,
+            Some(json!({"title": "Runbooks", "kind": "folder"})),
+        )
+        .await);
+    f.page(&f.member, &s, "Restore", Some(&folder), "run the restore")
+        .await;
+    assert_eq!(f.children(&f.member, &s, Some(&folder)).await, ["Restore"]);
+    let tree =
+        f.c.ok("GET", &format!("/wiki/spaces/{s}/pages"), &f.member, None)
+            .await;
+    let entry = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["title"] == "Runbooks")
+        .unwrap();
+    assert_eq!(entry["kind"], "folder");
+    assert_eq!(entry["has_children"], true);
+
+    let get = |q: &str| {
+        let path = format!("/workspaces/{}/wiki/search?{q}", f.ws);
+        let c = &f.c;
+        let who = f.member.clone();
+        async move {
+            let hits = c.ok("GET", &path, &who, None).await;
+            hits.as_array()
+                .unwrap()
+                .iter()
+                .map(|h| h["title"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        }
+    };
+    // Words never find a folder; its title does.
+    assert_eq!(get("q=runbooks").await, Vec::<String>::new());
+    assert_eq!(get("title=runb").await, ["Runbooks"]);
+    assert_eq!(get(&format!("title=rest&space_id={s}")).await.len(), 1);
+    let (_, me) = f.c.api("GET", "/me", &f.member, None).await;
+    assert_eq!(
+        get(&format!(
+            "title=restore&contributor={}",
+            me["id"].as_str().unwrap()
+        ))
+        .await,
+        ["Restore"]
+    );
+    assert!(
+        get(&format!("title=restore&contributor={}", Uuid::new_v4()))
+            .await
+            .is_empty()
+    );
+    let (st, _) =
+        f.c.api(
+            "POST",
+            &format!("/wiki/spaces/{s}/pages"),
+            &f.member,
+            Some(json!({"title": "x", "kind": "drawer"})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    // Columns are saved and the page's properties are found in them.
+    let cell = |ty: &str, t: &str| json!({"type": ty, "children": [{"type": "p", "children": [{"text": t}]}]});
+    let body = json!([{"type": "column_group", "id": "g", "children": [
+        {"type": "column", "id": "a", "width": "50%", "children": [{"type": "toc", "children": [{"text": ""}]}]},
+        {"type": "column", "id": "b", "width": "50%", "children": [{"type": "table", "children": [
+            {"type": "tr", "children": [cell("th", "Owner"), cell("td", "Ada")]}]}]},
+    ]}]);
+    let (st, out) =
+        f.c.api(
+            "POST",
+            &format!("/wiki/spaces/{s}/pages"),
+            &f.member,
+            Some(json!({"title": "Columns", "body": body})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::OK, "{out}");
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -995,4 +1197,86 @@ async fn a_properties_report_lists_the_facts_of_labelled_pages(db: PgPool) {
         Some(json!({"title": "Service overview", "body": report})),
     )
     .await;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_folder_shows_who_is_on_its_pages_and_below(db: PgPool) {
+    let f = fixture(db).await;
+    let space = id(&f.space(&f.owner, "FLD", "public").await);
+    let folder = id(&f
+        .c
+        .ok(
+            "POST",
+            &format!("/wiki/spaces/{space}/pages"),
+            &f.owner,
+            Some(json!({"title": "Team", "kind": "folder"})),
+        )
+        .await);
+    let sub = id(&f
+        .c
+        .ok(
+            "POST",
+            &format!("/wiki/spaces/{space}/pages"),
+            &f.owner,
+            Some(json!({"title": "Deep", "kind": "folder", "parent_id": folder})),
+        )
+        .await);
+    let a = f.page(&f.owner, &space, "A", Some(&folder), "a").await;
+    let b = f.page(&f.owner, &space, "B", Some(&sub), "b").await;
+    // The member edits B (below the subfolder), the viewer reads A, the owner reads A too.
+    f.c.ok(
+        "PUT",
+        &format!("/pages/{b}/viewing"),
+        &f.member,
+        Some(json!({"editing": true})),
+    )
+    .await;
+    f.c.ok(
+        "PUT",
+        &format!("/pages/{a}/viewing"),
+        &f.viewer,
+        Some(json!({"editing": false})),
+    )
+    .await;
+    f.c.ok(
+        "PUT",
+        &format!("/pages/{a}/viewing"),
+        &f.owner,
+        Some(json!({"editing": false})),
+    )
+    .await;
+    let path = format!("/wiki/spaces/{space}/viewing?parent_id={folder}");
+    let seen = f.c.ok("GET", &path, &f.owner, None).await;
+    let seen = seen.as_array().unwrap();
+    // The owner is not listed for themself; the member counts for the subfolder, as an editor.
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    let on = |item: &str| seen.iter().find(|v| v["item_id"] == item).unwrap().clone();
+    assert_eq!(on(&sub)["editing"], true);
+    assert_eq!(on(&sub)["name"], "T U");
+    assert_eq!(on(&a)["editing"], false);
+    // From the top of the space, everybody below the folder counts for the folder.
+    let top =
+        f.c.ok(
+            "GET",
+            &format!("/wiki/spaces/{space}/viewing"),
+            &f.viewer,
+            None,
+        )
+        .await;
+    assert!(top
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|v| v["item_id"] == folder.as_str()));
+    assert_eq!(
+        top.as_array().unwrap().len(),
+        2,
+        "the owner and the member, not the viewer"
+    );
+    // Somebody who cannot see the space cannot ask.
+    assert_eq!(
+        f.c.api("GET", &path, &f.stranger, None).await.0,
+        StatusCode::NOT_FOUND
+    );
 }

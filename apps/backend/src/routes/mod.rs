@@ -43,6 +43,7 @@ pub mod version;
 pub mod wiki;
 pub mod wiki_extras;
 pub mod wiki_properties;
+pub mod wiki_social;
 pub mod wiki_templates;
 pub mod workspaces;
 

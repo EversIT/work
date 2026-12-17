@@ -6,7 +6,8 @@ import type { Doc } from './rich';
  */
 export type BuiltInTemplate = {
   id: string;
-  icon: 'notes' | 'decision' | 'howto' | 'retro' | 'requirements';
+  icon:
+    'notes' | 'decision' | 'howto' | 'retro' | 'requirements' | 'architecture';
   name: string;
   description: string;
   body: Doc;
@@ -52,11 +53,92 @@ const table = (head: string[], ...rows: string[][]): Node => {
     ],
   };
 };
+const status = (label: string, color: string): Node => ({
+  type: 'status',
+  label,
+  color,
+  children: [{ text: '' }],
+});
+const toc = (): Node => ({ type: 'toc', children: [{ text: '' }] });
+/** Blocks side by side; the widths are shares of the row, in percent. */
+const columns = (...cols: [number, Node[]][]): Node => ({
+  type: 'column_group',
+  children: cols.map(([width, kids]) => ({
+    type: 'column',
+    width: `${width}%`,
+    children: kids,
+  })),
+});
+/** A two-column table of properties (name, value): the page's properties for a report. */
+const properties = (...rows: [string, Node | string][]): Node => ({
+  type: 'table',
+  children: rows.map(([k, v]) => ({
+    type: 'tr',
+    children: [
+      { type: 'th', children: [p(k)] },
+      {
+        type: 'td',
+        children: [
+          typeof v === 'string'
+            ? p(v)
+            : { type: 'p', children: [{ text: '' }, v, { text: '' }] },
+        ],
+      },
+    ],
+  })),
+});
 const doc = (...parts: (Node | Node[])[]): Doc =>
   parts.flat() as unknown as Doc;
 
 const TEXT = {
   de: {
+    architecture: {
+      name: 'Architekturdokumentation',
+      description:
+        'Eigenschaften, Ziele, Randbedingungen, Lösungsstrategie und Ablauf (nach arc42)',
+      body: doc(
+        columns(
+          [40, [toc()]],
+          [
+            60,
+            [
+              properties(
+                ['Status', status('Plan', 'neutral')],
+                ['Owner', '@Name (SDM / Squadlead)'],
+                ['Datum der letzten Prüfung', ''],
+                ['Beschreibung', ''],
+                ['Mandatsfähig / wiederverwendbar', ''],
+                ['Repository', 'https://'],
+                ['Kundenintegration / -deployments', ''],
+              ),
+            ],
+          ],
+        ),
+        h(1, 'Einführung und Ziele'),
+        h(2, 'Aufgabenstellung'),
+        p(),
+        h(2, 'Qualitätsziele'),
+        p(),
+        h(2, 'Stakeholder'),
+        p(),
+        h(1, 'Randbedingungen'),
+        h(2, 'Technische Randbedingungen'),
+        p(),
+        h(2, 'Organisatorische Randbedingungen'),
+        p(),
+        h(2, 'Konventionen'),
+        p(),
+        h(1, 'Lösungsstrategie'),
+        p(),
+        h(1, 'Beschreibung der Infrastruktur'),
+        callout(
+          'tip',
+          'Ein draw.io-Diagramm einfügen (/Diagramm) oder mit Text beschreiben.',
+        ),
+        h(1, 'Ablauf der Automation'),
+        p('Beschreiben Sie hier den Ablauf Schritt für Schritt.'),
+      ),
+    },
     notes: {
       name: 'Besprechungsnotizen',
       description: 'Teilnehmende, Agenda, Notizen und Aufgaben',
@@ -146,6 +228,53 @@ const TEXT = {
     },
   },
   en: {
+    architecture: {
+      name: 'Architecture documentation',
+      description:
+        'Properties, goals, constraints, solution strategy and flow (after arc42)',
+      body: doc(
+        columns(
+          [40, [toc()]],
+          [
+            60,
+            [
+              properties(
+                ['Status', status('Plan', 'neutral')],
+                ['Owner', '@Name (team lead)'],
+                ['Last reviewed', ''],
+                ['Description', ''],
+                ['Reusable across clients', ''],
+                ['Repository', 'https://'],
+                ['Customer integrations / deployments', ''],
+              ),
+            ],
+          ],
+        ),
+        h(1, 'Introduction and goals'),
+        h(2, 'Task'),
+        p(),
+        h(2, 'Quality goals'),
+        p(),
+        h(2, 'Stakeholders'),
+        p(),
+        h(1, 'Constraints'),
+        h(2, 'Technical constraints'),
+        p(),
+        h(2, 'Organisational constraints'),
+        p(),
+        h(2, 'Conventions'),
+        p(),
+        h(1, 'Solution strategy'),
+        p(),
+        h(1, 'Infrastructure'),
+        callout(
+          'tip',
+          'Insert a draw.io diagram (/Diagram) or describe it in text.',
+        ),
+        h(1, 'Flow of the automation'),
+        p('Describe the flow here, step by step.'),
+      ),
+    },
     notes: {
       name: 'Meeting notes',
       description: 'Attendees, agenda, notes and action items',
@@ -227,7 +356,14 @@ const TEXT = {
   },
 } as const;
 
-const ORDER = ['notes', 'decision', 'howto', 'retro', 'requirements'] as const;
+const ORDER = [
+  'notes',
+  'decision',
+  'howto',
+  'retro',
+  'requirements',
+  'architecture',
+] as const;
 
 export function builtInTemplates(locale: string): BuiltInTemplate[] {
   const text = locale.startsWith('de') ? TEXT.de : TEXT.en;

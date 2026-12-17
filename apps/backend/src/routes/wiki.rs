@@ -636,7 +636,7 @@ pub struct PageBody {
     /// A rich-text document; an empty page without it.
     #[schema(value_type = Option<Vec<Object>>)]
     pub body: Option<Value>,
-    /// `page` (default) or `blog`.
+    /// `page` (default), `blog` or `folder`: a folder only holds other pages.
     pub kind: Option<String>,
 }
 
@@ -668,8 +668,10 @@ pub(crate) async fn create_page_for(
     }
     short(&b.title, 255, "title")?;
     let kind = b.kind.as_deref().unwrap_or("page");
-    if !matches!(kind, "page" | "blog") {
-        return Err(ApiError::BadRequest("kind must be page or blog".into()));
+    if !matches!(kind, "page" | "blog" | "folder") {
+        return Err(ApiError::BadRequest(
+            "kind must be page, blog or folder".into(),
+        ));
     }
     let body = b.body.unwrap_or_else(empty_doc);
     let text = page_body(&body)?;
@@ -1284,6 +1286,10 @@ pub struct SearchQuery {
     pub space_id: Option<Uuid>,
     /// Only pages with this label.
     pub label: Option<String>,
+    /// Only pages whose title contains this text (folders included); `q` may then be left out.
+    pub title: Option<String>,
+    /// Only pages this person created or last changed.
+    pub contributor: Option<Uuid>,
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
@@ -1292,6 +1298,8 @@ pub struct SearchHit {
     pub number: i32,
     pub space_id: Uuid,
     pub title: String,
+    /// `page`, `blog` or `folder`.
+    pub kind: String,
     /// A short excerpt around the match, plain text.
     pub excerpt: String,
     pub updated_at: DateTime<Utc>,
@@ -1326,9 +1334,25 @@ pub(crate) async fn search_for(
         .map(str::trim)
         .filter(|l| !l.is_empty())
         .map(str::to_lowercase);
-    if text.chars().count() > 200 || (text.is_empty() && label.is_none()) {
+    let title = q
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| {
+            format!(
+                "%{}%",
+                t.replace('\\', "\\\\")
+                    .replace('%', "\\%")
+                    .replace('_', "\\_")
+            )
+        });
+    if text.chars().count() > 200
+        || q.title.as_deref().is_some_and(|t| t.chars().count() > 200)
+        || (text.is_empty() && label.is_none() && title.is_none())
+    {
         return Err(ApiError::BadRequest(
-            "q must be 1-200 characters, or a label must be given".into(),
+            "q must be 1-200 characters, or a label or a title must be given".into(),
         ));
     }
     // With words: ranked full-text matches with an excerpt around them. With a label only: the
@@ -1346,11 +1370,14 @@ pub(crate) async fn search_for(
     // Candidates from the spaces the caller can open; page restrictions are checked one by one
     // below, so a few more are fetched than shown.
     let candidates: Vec<SearchHit> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT p.id, p.number, p.space_id, p.title, p.updated_at, {excerpt} AS excerpt
+        "SELECT p.id, p.number, p.space_id, p.title, p.kind, p.updated_at, {excerpt} AS excerpt
            FROM pages p JOIN wiki_spaces ws ON ws.id = p.space_id
           WHERE ws.workspace_id = $1 AND ws.deleted_at IS NULL AND p.deleted_at IS NULL
             AND ($3::uuid IS NULL OR p.space_id = $3)
             AND {matched} AND ($2 = $2)
+            AND ($8::text IS NOT NULL OR p.kind <> 'folder')
+            AND ($8::text IS NULL OR p.title ILIKE $8)
+            AND ($9::uuid IS NULL OR p.created_by = $9 OR p.updated_by = $9)
             AND ($7::text IS NULL OR EXISTS (
                     SELECT 1 FROM page_labels l WHERE l.page_id = p.id AND l.label = $7))
             AND ($4 OR (ws.access_type = 'public' AND NOT $5)
@@ -1366,6 +1393,8 @@ pub(crate) async fn search_for(
     .bind(restricted)
     .bind(user_id)
     .bind(label)
+    .bind(title)
+    .bind(q.contributor)
     .fetch_all(&s.db)
     .await?;
     let mut hits = Vec::with_capacity(MAX_HITS);

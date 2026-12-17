@@ -16,6 +16,7 @@ import { body } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { routes } from '../../lib/routes';
 import { diffBlocks, diffStats } from '../../lib/wiki';
+import { NameAvatar } from './page-extras';
 import { RichView } from '../rich/rich-view';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { refreshWiki, usePageAt, useWikiSpaces } from './wiki-api';
@@ -98,7 +99,7 @@ export function PageHistory({
                   setSelected(v.version);
                   setAgainst(null);
                 }}
-                className={`flex w-full flex-col items-start rounded-sm px-3 py-2 text-left text-sm ${
+                className={`flex w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm ${
                   v.version === shown
                     ? 'bg-accent-soft text-accent'
                     : 'hover:bg-default'
@@ -106,17 +107,24 @@ export function PageHistory({
                 aria-current={v.version === shown ? 'true' : undefined}
                 data-testid={`wiki-version-${v.version}`}
               >
-                <span className="font-medium">
-                  {t('versionN', { n: v.version })}
-                  {v.version === latest && ` · ${t('current')}`}
+                <NameAvatar name={v.author_name} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-center gap-2 font-medium">
+                    {t('versionN', { n: v.version })}
+                    {v.version === latest && (
+                      <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success">
+                        {t('current')}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {v.author_name ?? '—'} ·{' '}
+                    {formatDate(v.created_at, locale, true)}
+                  </span>
+                  {v.message && (
+                    <span className="text-xs text-muted">{v.message}</span>
+                  )}
                 </span>
-                <span className="text-xs text-muted">
-                  {v.author_name ?? '—'} ·{' '}
-                  {formatDate(v.created_at, locale, true)}
-                </span>
-                {v.message && (
-                  <span className="text-xs text-muted">{v.message}</span>
-                )}
               </button>
             </li>
           ))}
@@ -150,6 +158,16 @@ export function PageHistory({
             <span className="text-danger" data-testid="wiki-diff-removed">
               −{stats.removed}
             </span>
+            {shown !== null && shown !== latest && base !== latest && (
+              <button
+                type="button"
+                onClick={() => setAgainst(latest ?? null)}
+                className="text-accent hover:underline"
+                data-testid="wiki-compare-current"
+              >
+                {t('compareWithCurrent')}
+              </button>
+            )}
             <span className="flex-1" />
             {page.can_edit && shown !== null && shown !== latest && (
               <Button

@@ -120,6 +120,73 @@ async fn the_feed_shows_only_what_the_reader_may_open(db: PgPool) {
     ] {
         assert!(mine.contains(&t.to_owned()), "{t} missing in {mine:?}");
     }
+    // One app's entries only.
+    let wiki = titles(&c.ok("GET", "/home/activity?app=wiki", &owner, None).await);
+    assert!(wiki.iter().all(|t| t.starts_with("page_")), "{wiki:?}");
+    assert!(
+        wiki.contains(&"page_created:Onboarding".to_owned()),
+        "{wiki:?}"
+    );
+    let issues = titles(&c.ok("GET", "/home/activity?app=issues", &owner, None).await);
+    assert!(issues.iter().all(|t| t.starts_with("issue_")), "{issues:?}");
+    // One wiki space, or one project: the filter happens before the page limit.
+    let in_docs = titles(
+        &c.ok(
+            "GET",
+            &format!("/home/activity?space_id={docs}"),
+            &owner,
+            None,
+        )
+        .await,
+    );
+    assert!(
+        in_docs.iter().all(|t| t.starts_with("page_")),
+        "{in_docs:?}"
+    );
+    assert!(in_docs.contains(&"page_created:Onboarding".to_owned()));
+    let elsewhere = titles(
+        &c.ok(
+            "GET",
+            &format!("/home/activity?space_id={}", uuid::Uuid::new_v4()),
+            &owner,
+            None,
+        )
+        .await,
+    );
+    assert!(elsewhere.is_empty(), "{elsewhere:?}");
+    let in_project = titles(
+        &c.ok(
+            "GET",
+            &format!("/home/activity?workspace_id={ws}"),
+            &owner,
+            None,
+        )
+        .await,
+    );
+    assert!(in_project.len() >= 4, "{in_project:?}");
+    let other_project = titles(
+        &c.ok(
+            "GET",
+            &format!("/home/activity?workspace_id={}", uuid::Uuid::new_v4()),
+            &owner,
+            None,
+        )
+        .await,
+    );
+    assert!(other_project.is_empty());
+    // Page restrictions still apply inside a space.
+    let member_docs = titles(
+        &c.ok(
+            "GET",
+            &format!("/home/activity?space_id={docs}"),
+            &member,
+            None,
+        )
+        .await,
+    );
+    assert!(!member_docs.contains(&"page_created:Layoffs".to_owned()));
+    let (st, _) = c.api("GET", "/home/activity?app=other", &owner, None).await;
+    assert_eq!(st, axum::http::StatusCode::BAD_REQUEST);
     let theirs = titles(&c.ok("GET", "/home/activity", &member, None).await);
     assert!(
         theirs.contains(&"issue_created:Fix the login".to_owned()),

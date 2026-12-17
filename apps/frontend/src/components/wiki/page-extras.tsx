@@ -1,8 +1,8 @@
 'use client';
 
-import { Button } from '@heroui/react';
+import { Avatar, Button } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, Pencil, Reply, Tag, Trash2, X } from 'lucide-react';
+import { Download, Pencil, Tag, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
@@ -286,7 +286,29 @@ export function PageAttachments({ page }: { page: PageOut }) {
   );
 }
 
-// ---- comments ------------------------------------------------------------------------------
+// ---- comments ----
+
+/** The round initials of someone, as next to a comment in Confluence. */
+export function NameAvatar({
+  name,
+  size = 'sm',
+}: {
+  name: string | null | undefined;
+  size?: 'sm' | 'md';
+}) {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
+  const letters =
+    parts.length > 1
+      ? `${parts[0][0]}${parts[parts.length - 1][0]}`
+      : (parts[0]?.slice(0, 2) ?? '?');
+  return (
+    <Avatar size={size} className="shrink-0">
+      <Avatar.Fallback>{letters.toUpperCase()}</Avatar.Fallback>
+    </Avatar>
+  );
+}
+
+// ---- comments (cont.) ------------------------------------------------------------------------------
 
 /** One comment of a thread, and below it its replies. */
 export function Comment({
@@ -310,97 +332,104 @@ export function Comment({
   const mine = comment.author_id === ctx.me?.id;
   return (
     <div className="flex flex-col gap-2" data-testid="wiki-comment">
-      <div className="py-1">
-        <p className="mb-1 flex items-center gap-2 text-xs text-muted">
-          <span className="font-medium text-foreground">
-            {comment.author_name ?? '—'}
-          </span>
-          <span title={formatDate(comment.created_at, locale, true)}>
-            {relativeTime(comment.created_at, locale)}
-          </span>
-          {comment.updated_at !== comment.created_at && !comment.deleted && (
-            <span>· {t('edited')}</span>
-          )}
-        </p>
-        {comment.deleted ? (
-          <p className="text-sm italic text-muted">{t('commentDeleted')}</p>
-        ) : editing ? (
-          <div className="flex flex-col gap-2">
-            <RichEditor
-              label={t('comment')}
-              value={comment.body}
-              onChange={setDraft}
-              people={people}
-            />
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                onPress={async () => {
-                  if (draft && !isEmptyDoc(draft))
-                    await updateWikiPageComment(comment.id, { body: draft });
-                  setEditing(false);
-                  onChange();
-                }}
-              >
-                {t('save')}
-              </Button>
-              <Button
-                size="sm"
-                variant="tertiary"
-                onPress={() => setEditing(false)}
-              >
-                {t('cancel')}
-              </Button>
+      <div className="flex gap-3 py-1">
+        <NameAvatar name={comment.author_name} />
+        <div className="min-w-0 flex-1">
+          <p className="mb-1 flex items-center gap-2 text-xs text-muted">
+            <span className="text-sm font-semibold text-foreground">
+              {comment.author_name ?? '—'}
+            </span>
+            <span title={formatDate(comment.created_at, locale, true)}>
+              {relativeTime(comment.created_at, locale)}
+            </span>
+            {comment.updated_at !== comment.created_at && !comment.deleted && (
+              <span>· {t('edited')}</span>
+            )}
+          </p>
+          {comment.deleted ? (
+            <p className="text-sm italic text-muted">{t('commentDeleted')}</p>
+          ) : editing ? (
+            <div className="flex flex-col gap-2">
+              <RichEditor
+                label={t('comment')}
+                value={comment.body}
+                onChange={setDraft}
+                people={people}
+              />
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  onPress={async () => {
+                    if (draft && !isEmptyDoc(draft))
+                      await updateWikiPageComment(comment.id, { body: draft });
+                    setEditing(false);
+                    onChange();
+                  }}
+                >
+                  {t('save')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="tertiary"
+                  onPress={() => setEditing(false)}
+                >
+                  {t('cancel')}
+                </Button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <RichView value={comment.body} />
-        )}
-        {!comment.deleted && !editing && (
-          <div className="mt-1 flex gap-3 text-xs text-muted">
-            {page.can_edit && !comment.parent_id && (
-              <button
-                type="button"
-                onClick={() => setReplying((r) => !r)}
-                className="flex items-center gap-1 hover:text-foreground"
-                data-testid="wiki-reply"
-              >
-                <Reply size={12} />
-                {t('reply')}
-              </button>
-            )}
-            {mine && (
-              <button
-                type="button"
-                onClick={() => setEditing(true)}
-                className="flex items-center gap-1 hover:text-foreground"
-              >
-                <Pencil size={12} />
-                {t('edit')}
-              </button>
-            )}
-            {(mine || page.can_admin) && (
-              <button
-                type="button"
-                onClick={async () => {
-                  await deleteWikiPageComment(comment.id);
-                  onChange();
-                }}
-                className="flex items-center gap-1 hover:text-danger"
-                data-testid="wiki-delete-comment"
-              >
-                <Trash2 size={12} />
-                {t('deleteComment')}
-              </button>
-            )}
-          </div>
-        )}
+          ) : (
+            <RichView value={comment.body} />
+          )}
+          {!comment.deleted && !editing && (
+            <div className="mt-1 flex items-center gap-1 text-xs text-muted [&>button+button]:before:mr-2 [&>button+button]:before:content-['·']">
+              {mine && (
+                <button
+                  type="button"
+                  onClick={() => setEditing(true)}
+                  className="flex items-center gap-1 hover:text-foreground"
+                >
+                  <Pencil size={12} />
+                  {t('edit')}
+                </button>
+              )}
+              {(mine || page.can_admin) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await deleteWikiPageComment(comment.id);
+                    onChange();
+                  }}
+                  className="flex items-center gap-1 hover:text-danger"
+                  data-testid="wiki-delete-comment"
+                >
+                  <Trash2 size={12} />
+                  {t('deleteComment')}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
-      {((replies?.length ?? 0) > 0 || replying) && (
-        <div className="ml-6 flex flex-col gap-2 border-l-2 border-separator pl-3">
+      {((replies?.length ?? 0) > 0 ||
+        replying ||
+        (page.can_edit && !comment.parent_id && !comment.deleted)) && (
+        <div className="ml-11 flex flex-col gap-2">
           {replies?.map((r) => (
             <Comment key={r.id} comment={r} page={page} onChange={onChange} />
           ))}
+          {!replying &&
+            page.can_edit &&
+            !comment.parent_id &&
+            !comment.deleted && (
+              <button
+                type="button"
+                onClick={() => setReplying(true)}
+                className="rounded-full border border-field-border px-3 py-1.5 text-left text-sm text-muted hover:border-accent"
+                data-testid="wiki-reply"
+              >
+                {t('replyPlaceholder')}
+              </button>
+            )}
           {replying && (
             <Composer
               page={page}
@@ -442,61 +471,65 @@ export function Composer({
   const [round, setRound] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const me = useWorkspaceCtx().me;
   return (
-    <div className="flex flex-col gap-2" data-testid="wiki-composer">
-      <RichEditor
-        key={round}
-        label={parentId ? t('reply') : t('addComment')}
-        value={null}
-        onChange={setDoc}
-        people={people}
-        testId="wiki-comment-editor"
-      />
-      {error && <p className="text-sm text-danger">{error}</p>}
-      <div>
-        <Button
-          size="sm"
-          isPending={busy}
-          isDisabled={!doc || isEmptyDoc(doc)}
-          data-testid="wiki-post-comment"
-          onPress={async () => {
-            if (!doc) return;
-            setBusy(true);
-            setError(null);
-            try {
-              const id = crypto.randomUUID();
-              await createWikiPageComment(page.id, {
-                id,
-                parent_id: parentId ?? null,
-                body: doc,
-                mentions: mentionedIds(doc),
-                ...(quote !== undefined && {
-                  quote,
-                  occurrence: occurrence ?? 0,
-                }),
-              });
-              setDoc(null);
-              setRound((r) => r + 1);
-              onPosted(id);
-            } catch (e) {
-              setError(serverMessage(e) ?? te(errorKind(e)));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {parentId ? t('reply') : t('postComment')}
-        </Button>
-        {onCancel && (
+    <div className="flex gap-3" data-testid="wiki-composer">
+      <NameAvatar name={me ? `${me.first_name} ${me.last_name}` : null} />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <RichEditor
+          key={round}
+          label={parentId ? t('reply') : t('addComment')}
+          value={null}
+          onChange={setDoc}
+          people={people}
+          testId="wiki-comment-editor"
+        />
+        {error && <p className="text-sm text-danger">{error}</p>}
+        <div>
           <Button
             size="sm"
-            variant="tertiary"
-            className="ml-2"
-            onPress={onCancel}
+            isPending={busy}
+            isDisabled={!doc || isEmptyDoc(doc)}
+            data-testid="wiki-post-comment"
+            onPress={async () => {
+              if (!doc) return;
+              setBusy(true);
+              setError(null);
+              try {
+                const id = crypto.randomUUID();
+                await createWikiPageComment(page.id, {
+                  id,
+                  parent_id: parentId ?? null,
+                  body: doc,
+                  mentions: mentionedIds(doc),
+                  ...(quote !== undefined && {
+                    quote,
+                    occurrence: occurrence ?? 0,
+                  }),
+                });
+                setDoc(null);
+                setRound((r) => r + 1);
+                onPosted(id);
+              } catch (e) {
+                setError(serverMessage(e) ?? te(errorKind(e)));
+              } finally {
+                setBusy(false);
+              }
+            }}
           >
-            {t('cancel')}
+            {parentId ? t('reply') : t('postComment')}
           </Button>
-        )}
+          {onCancel && (
+            <Button
+              size="sm"
+              variant="tertiary"
+              className="ml-2"
+              onPress={onCancel}
+            >
+              {t('cancel')}
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

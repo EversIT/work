@@ -187,6 +187,8 @@ async fn search(s: &AppState, user: &AuthUser, a: &Args) -> ApiResult<Value> {
             q: opt(a, "query")?.unwrap_or("").to_owned(),
             space_id: None,
             label: opt(a, "label")?.map(str::to_owned),
+            title: None,
+            contributor: None,
         },
     )
     .await?;

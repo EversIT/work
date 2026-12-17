@@ -10,10 +10,12 @@ import {
   AlignRightIcon,
   PencilIcon,
 } from 'lucide-react';
+import { Popover } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import {
   PlateElement,
   useEditorRef,
+  useEditorSelector,
   useReadOnly,
   useSelected,
 } from 'platejs/react';
@@ -21,8 +23,22 @@ import {
 import { useMedia } from '@/components/editor/media';
 
 import { cn } from '@/components/editor/plate/lib/utils';
-import { FileImage, LegacyMacro, StatusPill } from '@/components/editor/shared';
-import { PropertiesReport } from '@/components/wiki/properties-report';
+import {
+  FileImage,
+  HeadingsContext,
+  LegacyMacro,
+  STATUS_CLASS,
+  StatusPill,
+  TocList,
+} from '@/components/editor/shared';
+import { headings } from '@/lib/wiki';
+import { columnShare } from '@/components/rich/rich-view';
+import { ChildPages } from '@/components/wiki/child-pages';
+import { STATUS_COLORS, type StatusColor } from '@/lib/rich';
+import {
+  PropertiesReport,
+  useWikiSpace,
+} from '@/components/wiki/properties-report';
 
 /** An uploaded image (`img{fileId}`), loaded through the files API like in the read-only view. */
 export function ImageElement(props: PlateElementProps) {
@@ -252,8 +268,20 @@ function ImageSizeBar({
   );
 }
 
-/** A status lozenge, kept as it was imported. */
+/**
+ * A status lozenge. While writing, a click opens a small card to change its text and colour.
+ */
 export function StatusElement(props: PlateElementProps) {
+  const { element } = props;
+  const editor = useEditorRef();
+  const readOnly = useReadOnly();
+  const t = useTranslations('editor.status');
+  const label = typeof element.label === 'string' ? element.label : '';
+  const color = STATUS_COLORS.includes(element.color as StatusColor)
+    ? (element.color as StatusColor)
+    : 'neutral';
+  const set = (props: { label?: string; color?: StatusColor }) =>
+    editor.tf.setNodes(props, { at: editor.api.findPath(element) });
   return (
     <PlateElement
       {...props}
@@ -261,7 +289,76 @@ export function StatusElement(props: PlateElementProps) {
       className="inline-block align-baseline"
       attributes={{ ...props.attributes, contentEditable: false }}
     >
-      <StatusPill label={props.element.label} color={props.element.color} />
+      {readOnly ? (
+        <StatusPill label={label} color={color} />
+      ) : (
+        <Popover>
+          <Popover.Trigger>
+            <button
+              type="button"
+              className="cursor-pointer"
+              aria-label={t('edit')}
+              data-testid="status-lozenge"
+            >
+              <StatusPill label={label || t('placeholder')} color={color} />
+            </button>
+          </Popover.Trigger>
+          <Popover.Content placement="bottom start">
+            <Popover.Dialog>
+              <div className="flex w-56 flex-col gap-2.5 p-3 text-sm">
+                <input
+                  value={label}
+                  maxLength={100}
+                  placeholder={t('placeholder')}
+                  aria-label={t('text')}
+                  onChange={(e) => set({ label: e.target.value })}
+                  className="h-8 rounded border border-separator bg-transparent px-2"
+                  data-testid="status-text"
+                />
+                <div className="flex gap-1.5">
+                  {STATUS_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={c === color}
+                      aria-label={t(`colors.${c}`)}
+                      onClick={() => set({ color: c })}
+                      className={cn(
+                        'size-6 rounded',
+                        STATUS_CLASS[c],
+                        c === color && 'ring-2 ring-accent ring-offset-1',
+                      )}
+                    />
+                  ))}
+                </div>
+              </div>
+            </Popover.Dialog>
+          </Popover.Content>
+        </Popover>
+      )}
+      {props.children}
+    </PlateElement>
+  );
+}
+
+/** A table of contents of the text it is in, kept up to date while writing. */
+export function TocElement(props: PlateElementProps) {
+  const t = useTranslations('editor');
+  const items = useEditorSelector((e) => headings(e.children), []);
+  return (
+    <PlateElement
+      {...props}
+      attributes={{ ...props.attributes, contentEditable: false }}
+    >
+      {items.length ? (
+        <HeadingsContext.Provider value={items}>
+          <TocList items={items} label={t('toc')} />
+        </HeadingsContext.Provider>
+      ) : (
+        <p className="my-3 rounded-lg border border-dashed border-separator px-4 py-3 text-sm text-muted">
+          {t('tocEmpty')}
+        </p>
+      )}
       {props.children}
     </PlateElement>
   );
@@ -336,6 +433,53 @@ export function PropertiesReportElement(props: PlateElementProps) {
         />
       ) : (
         <p className="py-2 text-sm text-muted">{t('needsLabel')}</p>
+      )}
+      {props.children}
+    </PlateElement>
+  );
+}
+
+/** Columns side by side (on a narrow screen, one below the other). */
+export function ColumnGroupElement(props: PlateElementProps) {
+  return (
+    <PlateElement
+      {...props}
+      className="my-2 flex w-full gap-6 rounded-lg ring-1 ring-separator/60 ring-offset-4 ring-offset-transparent max-md:flex-col"
+      data-testid="column-group"
+    >
+      {props.children}
+    </PlateElement>
+  );
+}
+
+/** One column: its width is a share of the row, in percent. */
+export function ColumnElement(props: PlateElementProps) {
+  return (
+    <PlateElement
+      {...props}
+      className="min-w-0 rounded-md px-1"
+      style={{ flex: `${columnShare(props.element.width)} 1 0` }}
+    >
+      {props.children}
+    </PlateElement>
+  );
+}
+
+/** The pages below this page, as a list. */
+export function ChildPagesElement(props: PlateElementProps) {
+  const t = useTranslations('wiki.children');
+  const space = useWikiSpace();
+  return (
+    <PlateElement
+      {...props}
+      attributes={{ ...props.attributes, contentEditable: false }}
+    >
+      {space?.pageId ? (
+        <ChildPages />
+      ) : (
+        <p className="my-3 rounded-lg border border-dashed border-separator px-4 py-3 text-sm text-muted">
+          {t('needsPage')}
+        </p>
       )}
       {props.children}
     </PlateElement>

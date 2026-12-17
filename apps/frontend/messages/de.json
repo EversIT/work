@@ -2585,7 +2585,54 @@
       "label": "Label",
       "labelPlaceholder": "z. B. dienst",
       "needsLabel": "Gib ein Label an: Der Bericht sammelt dann die erste zweispaltige Tabelle jeder Seite mit diesem Label."
-    }
+    },
+    "untitledFolder": "Unbenannter Ordner",
+    "newFolder": "Neuer Ordner",
+    "rename": "Umbenennen",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Link kopiert.",
+    "linkNotCopied": "Der Link konnte nicht kopiert werden.",
+    "addBelow": "Unter „{title}“ hinzufügen",
+    "actionsFor": "Aktionen für „{title}“",
+    "filterByTitle": "Nach Titel filtern",
+    "clearTitleFilter": "Filter löschen",
+    "folderName": "Ordnername",
+    "folderEmpty": "Dieser Ordner ist leer. Füge eine Seite oder einen Ordner hinzu.",
+    "recentSearches": "Letzte Suchen",
+    "filterSpace": "Bereich",
+    "allSpacesFilter": "Alle Bereiche",
+    "filterContributor": "Beteiligte Person",
+    "anyone": "Alle",
+    "titlesOnly": "Nur Titel",
+    "children": {
+      "caption": "Seiten unter dieser Seite",
+      "empty": "Unter dieser Seite gibt es keine Seiten.",
+      "loading": "Wird geladen…",
+      "needsPage": "Die Liste der Unterseiten erscheint auf einer gespeicherten Wiki-Seite."
+    },
+    "recentActivity": "Zuletzt passiert",
+    "noActivity": "Im Wiki ist noch nichts passiert.",
+    "starred": "Mit Stern",
+    "reactions": {
+      "add": "Reaktion hinzufügen",
+      "pick": "Reaktion auswählen",
+      "summary": "{count, plural, one {# Reaktion} other {# Reaktionen}}: {names}"
+    },
+    "star": {
+      "add": "Seite mit Stern markieren",
+      "remove": "Stern entfernen"
+    },
+    "replyPlaceholder": "Antworten …",
+    "presence": {
+      "editing": "bearbeitet",
+      "viewing": "liest mit",
+      "onThisPage": "{count, plural, one {# weitere Person ist} other {# weitere Personen sind}} auf dieser Seite"
+    },
+    "compareWithCurrent": "Mit aktueller Version vergleichen",
+    "openHomePage": "Startseite öffnen",
+    "pagesHeading": "Seiten",
+    "noPagesYet": "Noch keine weiteren Seiten.",
+    "noDescription": "Noch keine Beschreibung."
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",
@@ -2727,9 +2774,31 @@
       "drawio": "Ein Diagramm mit draw.io zeichnen",
       "callout": "Ein hervorgehobener Kasten",
       "date": "Ein Datum im Text",
-      "propertiesReport": "Tabelle mit den Eigenschaften aller Seiten mit einem Label"
+      "propertiesReport": "Tabelle mit den Eigenschaften aller Seiten mit einem Label",
+      "toc": "Liste der Überschriften dieser Seite",
+      "status": "Farbige Markierung wie IN PRÜFUNG",
+      "columns": "Blöcke nebeneinander anordnen",
+      "childPages": "Eine Liste der Seiten unter dieser Seite"
     },
-    "propertiesReport": "Seiteneigenschaften-Bericht"
+    "toc": "Inhaltsverzeichnis",
+    "tocEmpty": "Das Inhaltsverzeichnis erscheint, sobald die Seite Überschriften hat.",
+    "status": {
+      "label": "Status",
+      "placeholder": "In Arbeit",
+      "edit": "Status ändern",
+      "text": "Statustext",
+      "colors": {
+        "neutral": "Grau",
+        "purple": "Violett",
+        "blue": "Blau",
+        "red": "Rot",
+        "yellow": "Gelb",
+        "green": "Grün"
+      }
+    },
+    "propertiesReport": "Seiteneigenschaften-Bericht",
+    "columns": "{count} Spalten",
+    "childPages": "Unterseiten"
   },
   "apps": {
     "switch": "App wechseln",
