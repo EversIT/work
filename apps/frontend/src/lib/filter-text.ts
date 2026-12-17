@@ -26,6 +26,9 @@ export type ParsedFilter = { rows: FilterRow[]; parts: Part[] };
 
 /** The virtual "fields" the builder offers besides the issue's own: type and the two dates. */
 export const TYPE_FIELD = '__type';
+/** Components and releases of the project: an issue can be in several of each. */
+export const COMPONENT_FIELD = '__component';
+export const RELEASE_FIELD = '__release';
 
 const TYPE_WORDS: Record<string, string[]> = {
   bug: ['bug', 'bugs', 'defect', 'defects', 'fehler'],

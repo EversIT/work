@@ -52,6 +52,7 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(crate::routes::sessions::router())
         .merge(crate::routes::account_mail::router())
         .merge(crate::routes::components::router())
+        .merge(crate::routes::dashboards::router())
         .merge(crate::routes::docs::router())
         .merge(crate::routes::forms::router())
         .merge(crate::routes::goals::router())

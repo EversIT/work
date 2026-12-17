@@ -843,7 +843,11 @@
     "issueType": "Vorgangstyp",
     "createdAt": "Erstellt",
     "updatedAt": "Aktualisiert",
-    "oldIssuesSearch": "Alle in der Suche ansehen"
+    "oldIssuesSearch": "Alle in der Suche ansehen",
+    "component": "Komponente",
+    "release": "Release",
+    "allComponents": "Alle Komponenten",
+    "allReleases": "Alle Releases"
   },
   "workspace": {
     "lists": "Boards",
@@ -1316,6 +1320,7 @@
     "components": "Komponenten",
     "forms": "Formulare",
     "goals": "Ziele",
+    "dashboards": "Dashboards",
     "docs": "Dokumentation",
     "shortcuts": "Kurzbefehle",
     "manageShortcuts": "Kurzbefehle verwalten"
@@ -3466,6 +3471,56 @@
       "off_track": "Verzug",
       "achieved": "Erreicht"
     }
+  },
+  "dashboards": {
+    "title": "Dashboards",
+    "intro": "Eigene Seiten aus Kacheln: jede stellt den Vorgängen eine Frage in der Abfragesprache. Für alle im Projekt sichtbar, die Zahlen sind immer aktuell.",
+    "dashboard": "Dashboard",
+    "new": "Neues Dashboard",
+    "newTitle": "Neues Dashboard",
+    "create": "Erstellen",
+    "name": "Name",
+    "rename": "Umbenennen",
+    "delete": "Löschen",
+    "confirmDelete": "Dashboard {name} löschen?",
+    "more": "Mehr",
+    "addWidget": "Kachel hinzufügen",
+    "add": "Hinzufügen",
+    "edit": "Bearbeiten",
+    "remove": "Entfernen",
+    "empty": "Für dieses Projekt gibt es noch kein Dashboard.",
+    "emptyAdmin": "Noch kein Dashboard. Starte mit einer Auswahl, die du danach anpassen kannst.",
+    "noWidgets": "Das Dashboard ist leer. Füge eine Kachel hinzu.",
+    "starterName": "Übersicht",
+    "starter": {
+      "create": "Übersicht anlegen",
+      "open": "Offene Vorgänge",
+      "byStatus": "Nach Status",
+      "byComponent": "Nach Komponente",
+      "recent": "In der letzten Woche bearbeitet",
+      "goals": "Ziele"
+    },
+    "kindLabel": "Art",
+    "widgetTitle": "Titel",
+    "query": "Abfrage",
+    "groupBy": "Gruppieren nach",
+    "kind": {
+      "count": "Zahl",
+      "breakdown": "Aufteilung",
+      "list": "Liste",
+      "goals": "Ziele"
+    },
+    "group": {
+      "status": "Status",
+      "type": "Vorgangstyp",
+      "list": "Board",
+      "component": "Komponente",
+      "release": "Release"
+    },
+    "none": "Ohne Wert",
+    "noIssues": "Keine Vorgänge.",
+    "noGoals": "Noch keine Ziele.",
+    "failed": "Die Abfrage funktioniert nicht mehr. Bearbeite die Kachel."
   },
   "docs": {
     "title": "Dokumentation",

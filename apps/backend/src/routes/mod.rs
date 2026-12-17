@@ -14,6 +14,7 @@ pub mod card_types;
 pub mod cards;
 pub mod checklists;
 pub mod components;
+pub mod dashboards;
 pub mod docs;
 pub mod extension_credentials;
 pub mod extension_listing;

@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Link2,
   Building2,
+  LayoutDashboard,
   ClipboardList,
   Target,
   Paperclip,
@@ -133,6 +134,14 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           testId="nav-docs"
         >
           {t('docs')}
+        </NavItem>
+        <NavItem
+          href={routes.dashboards(wsKey, slug)}
+          active={pathname.endsWith('/dashboards')}
+          icon={LayoutDashboard}
+          testId="nav-dashboards"
+        >
+          {t('dashboards')}
         </NavItem>
         <NavItem
           href={routes.goals(wsKey, slug)}

@@ -3,6 +3,7 @@
 import { ArchivePage } from '../archive/archive-page';
 import { ShortcutsPage } from '../shortcuts/shortcuts-page';
 import { DocsPage } from '../docs/docs-page';
+import { DashboardsPage } from '../dashboards/dashboards-page';
 import { GoalsPage } from '../goals/goals-page';
 import { FormsPage } from '../forms/forms-page';
 import { ComponentsPage } from '../components-page/components-page';
@@ -51,6 +52,11 @@ export function ShortcutsRoute() {
 export function DocsRoute() {
   const { workspaceId } = useWorkspaceCtx();
   return <DocsPage workspaceId={workspaceId} />;
+}
+
+export function DashboardsRoute() {
+  const { workspaceId } = useWorkspaceCtx();
+  return <DashboardsPage workspaceId={workspaceId} />;
 }
 
 export function GoalsRoute() {

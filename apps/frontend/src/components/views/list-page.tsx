@@ -34,6 +34,8 @@ import { rememberProject, rememberVisit } from '../../lib/recent';
 import { GROUPABLE } from '../../lib/grouping';
 import { fullName } from '../../lib/format';
 import { SelectedIssue } from '../cards/selected-issue';
+import { useListComponents } from '../../api/generated/components/components';
+import { useListReleases } from '../../api/generated/releases/releases';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { BoardSummaryButton } from './ai-reports';
 import { UserAvatar } from '../shell/user-avatar';
@@ -75,6 +77,8 @@ export function ListPage({
   const params = useSearchParams();
   const ctx = useWorkspaceCtx();
   const list = body(useGetListBySlug(workspaceId, slug).data);
+  const components = body(useListComponents(workspaceId).data) ?? [];
+  const releases = body(useListReleases(workspaceId).data) ?? [];
   const scrum = list?.methodology === 'scrum';
   const sprints =
     body(
@@ -104,6 +108,8 @@ export function ListPage({
   const [mine, setMine] = useState(false);
   const [people, setPeople] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
+  const [componentFilter, setComponentFilter] = useState<string | null>(null);
+  const [releaseFilter, setReleaseFilter] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
   // The filter rows follow the view's saved filters until the user edits them; the page number
   // starts over whenever the view, a filter or the search changes. Both are derived, not synchronised.
@@ -180,6 +186,14 @@ export function ListPage({
     extra.push({ field: `data.${assigneeSlug}`, operator: 'in', value: who });
   if (typeFilter)
     extra.push({ field: 'card_type_id', operator: 'eq', value: typeFilter });
+  if (componentFilter)
+    extra.push({
+      field: 'component',
+      operator: 'in',
+      value: [componentFilter],
+    });
+  if (releaseFilter)
+    extra.push({ field: 'release', operator: 'in', value: [releaseFilter] });
   const and = [...(tree?.and ?? []), ...extra];
 
   const search: SearchBody = {
@@ -423,6 +437,38 @@ export function ListPage({
             testId="type-filter"
           />
         </div>
+        {components.length > 0 && (
+          <div className="w-48">
+            <SimpleSelect
+              label={t('component')}
+              hideLabel
+              value={componentFilter ?? '__all'}
+              onChange={(v) =>
+                setComponentFilter(!v || v === '__all' ? null : v)
+              }
+              options={[
+                { value: '__all', label: t('allComponents') },
+                ...components.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+              testId="component-filter"
+            />
+          </div>
+        )}
+        {releases.length > 0 && (
+          <div className="w-48">
+            <SimpleSelect
+              label={t('release')}
+              hideLabel
+              value={releaseFilter ?? '__all'}
+              onChange={(v) => setReleaseFilter(!v || v === '__all' ? null : v)}
+              options={[
+                { value: '__all', label: t('allReleases') },
+                ...releases.map((r) => ({ value: r.id, label: r.name })),
+              ]}
+              testId="release-filter"
+            />
+          </div>
+        )}
         {view?.type === 'board' && (
           <BoardSummaryButton
             listId={list.id}
@@ -460,6 +506,8 @@ export function ListPage({
                   stages={list.stages}
                   members={ctx.members}
                   cardTypes={ctx.cardTypes}
+                  components={components}
+                  releases={releases}
                   meId={ctx.me?.id}
                 />
               </Popover.Dialog>

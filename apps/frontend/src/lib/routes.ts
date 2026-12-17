@@ -45,6 +45,9 @@ export const routes = {
     `${project(key)}/boards/${slug}/shortcuts`,
   /** The wiki spaces and pages that belong to the project. */
   docs: (key: string, slug: string) => `${project(key)}/boards/${slug}/docs`,
+  /** Pages of widgets that put questions to the issues. */
+  dashboards: (key: string, slug: string) =>
+    `${project(key)}/boards/${slug}/dashboards`,
   /** What the project is trying to reach. */
   goals: (key: string, slug: string) => `${project(key)}/boards/${slug}/goals`,
   /** The intake forms of a board. */
