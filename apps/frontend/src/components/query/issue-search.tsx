@@ -87,6 +87,7 @@ export function IssueSearch() {
   const [pageState, setPageState] = useState({ query, start: 0 });
   const start = pageState.query === query ? pageState.start : 0;
   const [saving, setSaving] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const results = useQuery({
     queryKey: ['issue-query', projectId, query, start],
@@ -117,7 +118,8 @@ export function IssueSearch() {
     });
 
   const save = async (data: FormData) => {
-    if (!projectId) return;
+    if (!projectId || creating) return;
+    setCreating(true);
     try {
       const created = body(
         await createSavedFilter(projectId, {
@@ -133,6 +135,8 @@ export function IssueSearch() {
       toast.success(t('saved'));
     } catch (e) {
       fail(e);
+    } finally {
+      setCreating(false);
     }
   };
   const update = async (patch: { query?: string; shared?: boolean }) => {
@@ -281,6 +285,7 @@ export function IssueSearch() {
         onClose={() => setSaving(false)}
         title={t('saveFilter')}
         onSubmit={save}
+        isPending={creating}
       >
         <TextInput name="name" label={t('name')} required maxLength={100} />
         <TextAreaInput
@@ -388,7 +393,7 @@ function FilterSidebar({
                       isIconOnly
                       size="sm"
                       variant="ghost"
-                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                      className="md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
                       aria-label={t('delete')}
                       onPress={() => onDelete(f)}
                     >

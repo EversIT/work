@@ -105,12 +105,15 @@ pub struct DashboardBody {
     pub widgets: Option<Vec<Widget>>,
 }
 
-/// Checks the widgets and gives each an id; every query has to compile for the caller.
+/// Checks the widgets and gives each an id; every new or changed query has to compile for the
+/// caller. A query already `stored` stays as it is, so a tile that has stopped working (its
+/// component was removed, say) does not keep the others from being edited.
 async fn check_widgets(
     s: &AppState,
     user: &AuthUser,
     project: Uuid,
     widgets: Vec<Widget>,
+    stored: &[Widget],
 ) -> ApiResult<Vec<Widget>> {
     if widgets.len() > MAX_WIDGETS {
         return Err(ApiError::BadRequest("too many widgets".into()));
@@ -135,7 +138,7 @@ async fn check_widgets(
         }
         if w.kind == "goals" {
             w.query.clear();
-        } else {
+        } else if !stored.iter().any(|s| s.id == w.id && s.query == w.query) {
             query::compile(&cat, &w.query)?;
         }
         if w.id.is_empty() || w.id.len() > 40 {
@@ -163,7 +166,7 @@ async fn create_dashboard(
         .filter(|n| !n.is_empty())
         .ok_or_else(|| ApiError::BadRequest("name is required".into()))?;
     short(name, 100, "name")?;
-    let widgets = check_widgets(&s, &user, project, b.widgets.unwrap_or_default()).await?;
+    let widgets = check_widgets(&s, &user, project, b.widgets.unwrap_or_default(), &[]).await?;
     let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM dashboards WHERE workspace_id = $1")
         .bind(wid)
         .fetch_one(&s.db)
@@ -202,7 +205,10 @@ async fn update_dashboard(
         short(n.trim(), 100, "name")?;
     }
     let widgets = match b.widgets {
-        Some(w) => Some(check_widgets(&s, &user, scope.project_id, w).await?),
+        Some(w) => {
+            let stored = row(&s, id).await?.widgets.0;
+            Some(check_widgets(&s, &user, scope.project_id, w, &stored).await?)
+        }
         None => None,
     };
     sqlx::query(

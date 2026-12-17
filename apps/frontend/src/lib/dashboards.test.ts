@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barShare, starterWidgets } from './dashboards';
+import { barShare, scopedQuery, starterWidgets } from './dashboards';
 
 describe('dashboards', () => {
   it('scales bars to the largest and keeps small ones visible', () => {
@@ -21,5 +21,23 @@ describe('dashboards', () => {
       w.filter((x) => x.kind === 'breakdown').every((x) => x.group_by),
     ).toBe(true);
     expect(w).toHaveLength(5);
+  });
+});
+
+describe('scopedQuery', () => {
+  it('limits a query to the project and keeps its order', () => {
+    expect(scopedQuery('', 'ACME')).toBe('project = "ACME"');
+    expect(scopedQuery('a = 1 OR b = 2 ORDER BY updated DESC', 'ACME')).toBe(
+      'project = "ACME" AND (a = 1 OR b = 2) ORDER BY updated DESC',
+    );
+    expect(scopedQuery('ORDER BY key', 'ACME')).toBe(
+      'project = "ACME" ORDER BY key',
+    );
+  });
+  it('reads past quoted words and leaves a chosen project alone', () => {
+    expect(scopedQuery('text ~ "order by project"', 'ACME')).toBe(
+      'project = "ACME" AND (text ~ "order by project")',
+    );
+    expect(scopedQuery('project = WEB', 'ACME')).toBe('project = WEB');
   });
 });

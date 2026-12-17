@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Dropdown, Spinner } from '@heroui/react';
+import { Button, Dropdown, Spinner, toast } from '@heroui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   LayoutDashboard,
@@ -28,6 +28,7 @@ import {
   GROUPS,
   WIDGET_KINDS,
   barShare,
+  scopedQuery,
   starterWidgets,
 } from '../../lib/dashboards';
 import { goalProgress } from '../../lib/goals';
@@ -46,9 +47,14 @@ import { Panel } from '../ui/settings';
  */
 export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations('dashboards');
+  const te = useTranslations('errors');
   const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
-  const rows = body(useListDashboards(workspaceId).data);
+  const list = useListDashboards(workspaceId);
+  const rows = body(list.data);
+  const [starting, setStarting] = useState(false);
+  const fail = (e: unknown) =>
+    toast.danger(serverMessage(e) ?? te(errorKind(e)));
   // The open dashboard is named in the address (`?d=`), so the sidebar can link to it.
   const picked = useSearchParams().get('d');
   const router = useRouter();
@@ -64,8 +70,11 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
     w: Widget;
   } | null>(null);
   const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canEdit = role !== 'viewer';
+  const canEdit = !!role && role !== 'viewer';
   const current = rows?.find((d) => d.id === picked) ?? rows?.[0] ?? null;
+  const canDelete =
+    !!current &&
+    (current.owner_id === ctx.me?.id || role === 'admin' || role === 'owner');
   const refresh = () =>
     qc.invalidateQueries({ queryKey: getListDashboardsQueryKey(workspaceId) });
   const save = async (d: DashboardOut, widgets: Widget[]) => {
@@ -146,9 +155,13 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
                           ))
                         )
                           return;
-                        await deleteDashboard(current.id);
-                        setPicked(null);
-                        await refresh();
+                        try {
+                          await deleteDashboard(current.id);
+                          setPicked(null);
+                          await refresh();
+                        } catch (e) {
+                          fail(e);
+                        }
                       }
                     }}
                   >
@@ -158,23 +171,29 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
                         {t('rename')}
                       </span>
                     </Dropdown.Item>
-                    <Dropdown.Item
-                      id="delete"
-                      textValue={t('delete')}
-                      variant="danger"
-                    >
-                      <span className="flex items-center gap-2">
-                        <Trash2 size={14} />
-                        {t('delete')}
-                      </span>
-                    </Dropdown.Item>
+                    {canDelete ? (
+                      <Dropdown.Item
+                        id="delete"
+                        textValue={t('delete')}
+                        variant="danger"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Trash2 size={14} />
+                          {t('delete')}
+                        </span>
+                      </Dropdown.Item>
+                    ) : null}
                   </Dropdown.Menu>
                 </Dropdown.Popover>
               </Dropdown>
             </>
           )}
         </header>
-        {!rows ? (
+        {list.isError ? (
+          <p className="text-sm text-danger">
+            {serverMessage(list.error) ?? te(errorKind(list.error))}
+          </p>
+        ) : !rows ? (
           <div className="flex justify-center py-16">
             <Spinner />
           </div>
@@ -190,21 +209,29 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
             {canEdit && (
               <Button
                 size="sm"
+                isPending={starting}
                 onPress={async () => {
-                  const d = body(
-                    await createDashboard(workspaceId, {
-                      name: t('starterName'),
-                      widgets: starterWidgets({
-                        open: t('starter.open'),
-                        byStatus: t('starter.byStatus'),
-                        byComponent: t('starter.byComponent'),
-                        recent: t('starter.recent'),
-                        goals: t('starter.goals'),
+                  setStarting(true);
+                  try {
+                    const d = body(
+                      await createDashboard(workspaceId, {
+                        name: t('starterName'),
+                        widgets: starterWidgets({
+                          open: t('starter.open'),
+                          byStatus: t('starter.byStatus'),
+                          byComponent: t('starter.byComponent'),
+                          recent: t('starter.recent'),
+                          goals: t('starter.goals'),
+                        }),
                       }),
-                    }),
-                  );
-                  if (d) setPicked(d.id);
-                  await refresh();
+                    );
+                    await refresh();
+                    if (d) setPicked(d.id);
+                  } catch (e) {
+                    fail(e);
+                  } finally {
+                    setStarting(false);
+                  }
                 }}
                 data-testid="dashboard-starter"
               >
@@ -247,7 +274,7 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
                                 await save(
                                   current,
                                   current.widgets.filter((_, j) => j !== i),
-                                );
+                                ).catch(fail);
                             }}
                           >
                             <Dropdown.Item id="edit" textValue={t('edit')}>
@@ -310,32 +337,33 @@ function WidgetBody({ w }: { w: Widget }) {
   const t = useTranslations('dashboards');
   const projectId = ctx.workspace?.project_id ?? '';
   const wsKey = ctx.workspace?.key_prefix ?? '';
+  const query = scopedQuery(w.query ?? '', wsKey);
   const goals = useListGoals(ctx.workspaceId, {
     query: { enabled: w.kind === 'goals' },
   });
   const data = useQuery({
-    queryKey: ['widget', projectId, w.kind, w.query, w.group_by],
+    queryKey: ['widget', projectId, w.kind, query, w.group_by],
     enabled: !!projectId && w.kind !== 'goals',
     queryFn: async () => {
       if (w.kind === 'breakdown')
         return {
           stats: body(
             await issueStats(projectId, {
-              query: w.query ?? '',
+              query,
               group_by: w.group_by ?? 'status',
             }),
           ),
         };
       const limit = w.kind === 'list' ? 8 : 1;
       return {
-        found: body(
-          await queryIssues(projectId, { query: w.query ?? '', limit }),
-        ),
+        found: body(await queryIssues(projectId, { query, limit })),
       };
     },
   });
   if (w.kind === 'goals') {
     const rows = body(goals.data);
+    if (goals.isError)
+      return <p className="text-sm text-danger">{t('goalsFailed')}</p>;
     if (!rows) return <Spinner size="sm" />;
     if (rows.length === 0)
       return <p className="text-sm text-muted">{t('noGoals')}</p>;
