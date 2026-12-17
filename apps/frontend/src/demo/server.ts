@@ -119,6 +119,8 @@ const db = {
     link_type: string;
   }[],
   notifications: seedNotifications(),
+  listFields: {} as Record<string, string[]>,
+  preferences: [] as { channel: string; enabled: boolean; config: unknown }[],
   branding: {
     accent: '#0b66e4',
     title: 'work',
@@ -210,7 +212,7 @@ function listDetail(l: ListRow): ListDetail {
   return {
     ...l,
     role: 'owner',
-    field_ids: fields.map((f) => f.id),
+    field_ids: db.listFields[l.id] ?? fields.map((f) => f.id),
     stages: db.stages
       .filter((s) => s.list_id === l.id)
       .sort((a, b) => a.sort_order - b.sort_order),
@@ -528,7 +530,15 @@ on('GET', '/me/sessions', () =>
     },
   ]),
 );
-on('GET', '/notification-preferences', () => ok([]));
+on('GET', '/notification-preferences', () => ok(db.preferences));
+on('PUT', '/notification-preferences/{channel}', ({ p, b }) => {
+  const preference = { channel: p[0], enabled: !!b.enabled, config: b.config };
+  db.preferences = [
+    ...db.preferences.filter((x) => x.channel !== p[0]),
+    preference,
+  ];
+  return ok(preference);
+});
 on('GET', '/integrations', () => ok({ connected: [], enabled: [] }));
 on('GET', '/automations/catalog', () => ok({ actions: [], triggers: [] }));
 on('GET', '/workspaces/{id}/automations', () => ok(db.automations));
@@ -1540,6 +1550,16 @@ on('POST', '/lists/{id}/sprints', ({ p, b }) => {
 on('GET', '/lists/{id}/views', ({ p }) =>
   ok(db.views.filter((v) => v.list_id === p[0])),
 );
+on('PATCH', '/views/{id}', ({ p, b }) => {
+  const view = db.views.find((v) => v.id === p[0]);
+  return view ? ok(Object.assign(view, b, { updated_at: iso(0) })) : notFound();
+});
+on('PUT', '/lists/{id}/fields', ({ p, b }) => {
+  const list = db.lists.find((l) => l.id === p[0]);
+  if (!list) return notFound();
+  db.listFields[list.id] = b.field_ids as string[];
+  return ok(listDetail(list));
+});
 on('POST', '/lists/{id}/views', ({ p, b }) => {
   const v: ViewOut = {
     id: crypto.randomUUID(),
