@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Chip, Label, Switch, toast } from '@heroui/react';
+import { Button, Chip, Label, Switch, toast, Description } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -146,18 +146,17 @@ export function AppSettings({
         {/* Internal addresses and connecting are about the server of an app; a module has none. */}
         {server && (
           <Switch
-            className="flex flex-row items-start gap-2"
             isSelected={agreed}
             onChange={setAllowPrivate}
             data-testid="app-allow-private"
           >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
             <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
               <Label>{t('allowPrivate')}</Label>
-              <p className="text-xs text-muted">{t('allowPrivateHelp')}</p>
             </Switch.Content>
+            <Description>{t('allowPrivateHelp')}</Description>
           </Switch>
         )}
         <CredentialsPanel

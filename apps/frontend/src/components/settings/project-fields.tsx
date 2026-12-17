@@ -9,6 +9,7 @@ import type { ListDetail } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { EditScope, Panel, Stagger, nth } from '../ui/settings';
 import { SuggestFields } from './ai-suggest';
+import { useBusy } from '../ui/use-busy';
 
 /** Which fields show up on the issues of this project. Summary and description are always on. */
 export function ProjectFields({
@@ -28,6 +29,8 @@ export function ProjectFields({
   const chosen = new Set(list.field_ids);
   const locked = (f: { is_title: boolean; is_description: boolean }) =>
     f.is_title || f.is_description;
+
+  const [busy, run] = useBusy();
 
   const toggle = async (id: string, on: boolean) => {
     const next = new Set(chosen);
@@ -60,14 +63,14 @@ export function ProjectFields({
               >
                 <Checkbox
                   isSelected={chosen.has(f.id) || locked(f)}
-                  isDisabled={locked(f)}
-                  onChange={(v) => void toggle(f.id, v)}
+                  isDisabled={!canEdit || busy || locked(f)}
+                  onChange={(v) => void run(() => toggle(f.id, v))}
                   aria-label={f.name}
                 >
-                  <Checkbox.Control>
-                    <Checkbox.Indicator />
-                  </Checkbox.Control>
                   <Checkbox.Content>
+                    <Checkbox.Control>
+                      <Checkbox.Indicator />
+                    </Checkbox.Control>
                     <Label>{f.name}</Label>
                   </Checkbox.Content>
                 </Checkbox>

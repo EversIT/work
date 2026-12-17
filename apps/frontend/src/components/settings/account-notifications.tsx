@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Checkbox, Label, Switch } from '@heroui/react';
+import { Button, Checkbox, Label, Switch, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import {
@@ -13,9 +13,10 @@ import {
   useGetNotificationPreferences,
   usePutNotificationPreference,
 } from '../../api/generated/notifications/notifications';
-import { body } from '../../lib/api';
+import { body, errorKind, serverMessage } from '../../lib/api';
 import { SimpleSelect } from '../ui/inputs';
 import { Panel } from '../ui/settings';
+import { useBusy } from '../ui/use-busy';
 
 /** Kinds of notification that can come by e-mail; mentions and assignments are on by default. */
 const EMAIL_KINDS = [
@@ -40,26 +41,39 @@ export function AccountNotifications() {
   );
 }
 
+function useFail() {
+  const te = useTranslations('errors');
+  return (e: unknown) => toast.danger(serverMessage(e) ?? te(errorKind(e)));
+}
+
 function NotificationSettings() {
   const t = useTranslations('settings');
   const qc = useQueryClient();
   const prefs = body(useGetNotificationPreferences().data) ?? [];
   const put = usePutNotificationPreference();
   const get = (c: string) => prefs.find((p) => p.channel === c);
+  const fail = useFail();
+  const [busy, run] = useBusy();
   const set = async (
     channel: string,
     enabled: boolean,
     config?: Record<string, unknown>,
   ) => {
-    await put.mutateAsync({
-      channel,
-      data: {
-        enabled,
-        config:
-          config ?? (get(channel)?.config as Record<string, unknown>) ?? {},
-      },
+    await run(async () => {
+      try {
+        await put.mutateAsync({
+          channel,
+          data: {
+            enabled,
+            config:
+              config ?? (get(channel)?.config as Record<string, unknown>) ?? {},
+          },
+        });
+        await qc.invalidateQueries();
+      } catch (e) {
+        fail(e);
+      }
     });
-    await qc.invalidateQueries();
   };
   const configured = (get('email')?.config as { kinds?: string[] } | undefined)
     ?.kinds;
@@ -72,16 +86,16 @@ function NotificationSettings() {
       <Panel.Content className="flex flex-col gap-3">
         {(['in_app', 'email'] as const).map((c) => (
           <Switch
-            className="flex flex-row items-center gap-2"
             key={c}
             isSelected={get(c)?.enabled ?? c === 'in_app'}
+            isDisabled={busy}
             onChange={(v) => set(c, v)}
             data-testid={`pref-${c}`}
           >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
             <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
               <Label>{t(`channel.${c}`)}</Label>
             </Switch.Content>
           </Switch>
@@ -97,6 +111,7 @@ function NotificationSettings() {
               <Checkbox
                 key={k}
                 isSelected={chosen.includes(k)}
+                isDisabled={busy}
                 onChange={(on) =>
                   set('email', true, {
                     ...(get('email')?.config as object),
@@ -105,10 +120,10 @@ function NotificationSettings() {
                 }
                 data-testid={`email-kind-${k}`}
               >
-                <Checkbox.Control>
-                  <Checkbox.Indicator />
-                </Checkbox.Control>
                 <Checkbox.Content>
+                  <Checkbox.Control>
+                    <Checkbox.Indicator />
+                  </Checkbox.Control>
                   <Label>{t(`kind.${k}`)}</Label>
                 </Checkbox.Content>
               </Checkbox>
@@ -137,11 +152,18 @@ function SlackSettings() {
     channelId?: string;
   };
   const put = usePutNotificationPreference();
+  const fail = useFail();
+  const [busy, run] = useBusy();
   if (!slackEnabled) return null;
-  const save = async (enabled: boolean, config: Record<string, unknown>) => {
-    await put.mutateAsync({ channel: 'slack', data: { enabled, config } });
-    await qc.invalidateQueries();
-  };
+  const save = (enabled: boolean, config: Record<string, unknown>) =>
+    run(async () => {
+      try {
+        await put.mutateAsync({ channel: 'slack', data: { enabled, config } });
+        await qc.invalidateQueries();
+      } catch (e) {
+        fail(e);
+      }
+    });
   return (
     <Panel>
       <Panel.Header>
@@ -163,28 +185,28 @@ function SlackSettings() {
           <>
             <p className="text-sm text-muted">{t('slackConnected')}</p>
             <Switch
-              className="flex flex-row items-center gap-2"
               isSelected={slack?.enabled ?? false}
+              isDisabled={busy}
               onChange={(v) => save(v, cfg)}
             >
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
               <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
                 <Label>{t('slackNotifications')}</Label>
               </Switch.Content>
             </Switch>
             <Switch
-              className="flex flex-row items-center gap-2"
               isSelected={cfg.isDmEnabled ?? false}
+              isDisabled={busy}
               onChange={(v) =>
-                save(slack?.enabled ?? true, { ...cfg, isDmEnabled: v })
+                save(slack?.enabled ?? false, { ...cfg, isDmEnabled: v })
               }
             >
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
               <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
                 <Label>{t('slackDm')}</Label>
               </Switch.Content>
             </Switch>
@@ -193,7 +215,7 @@ function SlackSettings() {
               value={cfg.channelId ?? null}
               allowEmpty
               onChange={(v) =>
-                save(slack?.enabled ?? true, {
+                save(slack?.enabled ?? false, {
                   ...cfg,
                   channelId: v === '__none' ? '' : v,
                 })

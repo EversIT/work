@@ -193,7 +193,6 @@ function SpaceCard({
         </div>
         <div className="flex items-center gap-3">
           <Switch
-            className="flex flex-row items-center gap-2"
             isSelected={space.access_type === 'private'}
             onChange={async (v) => {
               try {
@@ -208,10 +207,10 @@ function SpaceCard({
             }}
             data-testid={`private-${space.name}`}
           >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
             <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
               <Label>{t('private')}</Label>
             </Switch.Content>
           </Switch>

@@ -51,15 +51,11 @@ export function CreateSpaceDialog({
       }}
     >
       <TextInput label={t('name')} name="name" required maxLength={100} />
-      <Switch
-        className="flex flex-row items-center gap-2"
-        isSelected={priv}
-        onChange={setPriv}
-      >
-        <Switch.Control>
-          <Switch.Thumb />
-        </Switch.Control>
+      <Switch isSelected={priv} onChange={setPriv}>
         <Switch.Content>
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
           <Label>{t('privateSpace')}</Label>
         </Switch.Content>
       </Switch>

@@ -225,7 +225,7 @@ export function IssueActivity({
               }}
             >
               {serviceRequest && (
-                <div
+                <fieldset
                   aria-label={tr('commentKind')}
                   className="flex gap-1 self-start rounded-lg bg-default p-0.5 text-xs"
                   data-testid="comment-kind"
@@ -253,7 +253,7 @@ export function IssueActivity({
                       {v ? tr('replyToCustomer') : tr('internalNote')}
                     </button>
                   ))}
-                </div>
+                </fieldset>
               )}
               <RichEditor
                 key={editorKey}

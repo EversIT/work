@@ -94,6 +94,7 @@ export function ProjectAccess({
           </Panel.Header>
           <Panel.Content>
             <RadioGroup
+              isDisabled={!canEdit}
               aria-label={t('visibility')}
               value={list.access_type}
               onChange={(v) => void setAccess(v)}
@@ -106,20 +107,22 @@ export function ProjectAccess({
                   <Radio
                     key={v}
                     value={v}
-                    className="flex-row items-start gap-3 rounded-xl border border-separator p-3 transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+                    className="rounded-xl border border-separator transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
                     data-testid={`visibility-${v}`}
                   >
-                    <Radio.Control>
-                      <Radio.Indicator />
-                    </Radio.Control>
-                    <Radio.Content className="flex flex-col">
-                      <Label className="flex items-center gap-2 self-start">
-                        <Icon size={14} />
-                        {t(`visibilityOptions.${v}.title`)}
-                      </Label>
-                      <p className="text-xs text-muted">
-                        {t(`visibilityOptions.${v}.help`)}
-                      </p>
+                    <Radio.Content className="w-full items-start p-3">
+                      <Radio.Control>
+                        <Radio.Indicator />
+                      </Radio.Control>
+                      <span className="flex flex-col gap-1">
+                        <Label className="flex items-center gap-2 self-start">
+                          <Icon size={14} />
+                          {t(`visibilityOptions.${v}.title`)}
+                        </Label>
+                        <span className="text-xs text-muted">
+                          {t(`visibilityOptions.${v}.help`)}
+                        </span>
+                      </span>
                     </Radio.Content>
                   </Radio>
                 );

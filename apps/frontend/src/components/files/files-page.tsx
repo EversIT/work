@@ -118,6 +118,7 @@ export function FilesPage({
                   key={k}
                   size="sm"
                   variant={kind === k ? 'primary' : 'secondary'}
+                  aria-pressed={kind === k}
                   onPress={() => setKind(k)}
                   data-testid={`files-kind-${k}`}
                 >

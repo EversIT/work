@@ -117,15 +117,11 @@ export function FieldInput({
       );
     case 'checkbox':
       return (
-        <Checkbox
-          className="flex flex-row items-center gap-2"
-          isSelected={value === true}
-          onChange={(v) => onChange(v)}
-        >
-          <Checkbox.Control>
-            <Checkbox.Indicator />
-          </Checkbox.Control>
+        <Checkbox isSelected={value === true} onChange={(v) => onChange(v)}>
           <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
             <Label>{name}</Label>
           </Checkbox.Content>
         </Checkbox>

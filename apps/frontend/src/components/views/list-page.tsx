@@ -579,26 +579,26 @@ export function ListPage({
                   />
                 )}
                 <Switch
-                  className="flex flex-row items-center gap-2"
                   isSelected={opts.hideCompleted ?? false}
+                  isDisabled={updateView.isPending}
                   onChange={(v) => saveOptions({ hideCompleted: v })}
                 >
-                  <Switch.Control>
-                    <Switch.Thumb />
-                  </Switch.Control>
                   <Switch.Content>
+                    <Switch.Control>
+                      <Switch.Thumb />
+                    </Switch.Control>
                     <Label>{t('hideCompleted')}</Label>
                   </Switch.Content>
                 </Switch>
                 <Switch
-                  className="flex flex-row items-center gap-2"
                   isSelected={opts.hideChildren ?? false}
+                  isDisabled={updateView.isPending}
                   onChange={(v) => saveOptions({ hideChildren: v })}
                 >
-                  <Switch.Control>
-                    <Switch.Thumb />
-                  </Switch.Control>
                   <Switch.Content>
+                    <Switch.Control>
+                      <Switch.Thumb />
+                    </Switch.Control>
                     <Label>{t('hideChildren')}</Label>
                   </Switch.Content>
                 </Switch>

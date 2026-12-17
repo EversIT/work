@@ -164,8 +164,8 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
                 )}
                 {editable && m.role === 'viewer' && (
                   <Switch
-                    className="flex flex-row items-center gap-2"
                     isSelected={m.restricted}
+                    aria-label={`${tp('limited')}: ${m.email}`}
                     onChange={async (v) => {
                       try {
                         await setRole.mutateAsync({
@@ -180,10 +180,10 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
                     }}
                     data-testid={`limited-${m.email}`}
                   >
-                    <Switch.Control>
-                      <Switch.Thumb />
-                    </Switch.Control>
                     <Switch.Content>
+                      <Switch.Control>
+                        <Switch.Thumb />
+                      </Switch.Control>
                       <Label className="text-xs">{tp('limited')}</Label>
                     </Switch.Content>
                   </Switch>

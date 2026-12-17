@@ -183,7 +183,7 @@ function ListItem({
           <input
             type="checkbox"
             checked={checked}
-            readOnly
+            disabled
             tabIndex={-1}
             className={`col-start-1 row-start-1 size-4 appearance-none rounded-[4px] border shadow-xs ${
               checked ? 'border-pl-primary bg-pl-primary' : 'border-pl-input'

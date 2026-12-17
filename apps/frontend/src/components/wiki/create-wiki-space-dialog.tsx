@@ -90,15 +90,11 @@ export function CreateWikiSpaceDialog({
         />
         <p className="mt-1 text-xs text-muted">{t('keyHint')}</p>
       </div>
-      <Switch
-        className="flex flex-row items-center gap-2"
-        isSelected={priv}
-        onChange={setPriv}
-      >
-        <Switch.Control>
-          <Switch.Thumb />
-        </Switch.Control>
+      <Switch isSelected={priv} onChange={setPriv}>
         <Switch.Content>
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
           <Label>{t('privateSpace')}</Label>
         </Switch.Content>
       </Switch>

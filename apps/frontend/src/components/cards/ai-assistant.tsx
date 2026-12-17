@@ -488,10 +488,12 @@ export function AiAssistant({
                           })
                         }
                       >
-                        <Checkbox.Control>
-                          <Checkbox.Indicator />
-                        </Checkbox.Control>
-                        <Checkbox.Content>{s}</Checkbox.Content>
+                        <Checkbox.Content>
+                          <Checkbox.Control>
+                            <Checkbox.Indicator />
+                          </Checkbox.Control>
+                          {s}
+                        </Checkbox.Content>
                       </Checkbox>
                     </li>
                   ))}

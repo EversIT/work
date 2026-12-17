@@ -118,10 +118,10 @@ export function RestrictionsDialog({
                     onChange={(on) => toggle(view, setView, m.user_id, on)}
                     className="justify-center"
                   >
-                    <Checkbox.Control>
-                      <Checkbox.Indicator />
-                    </Checkbox.Control>
                     <Checkbox.Content>
+                      <Checkbox.Control>
+                        <Checkbox.Indicator />
+                      </Checkbox.Control>
                       <Label className="sr-only">{t('canView')}</Label>
                     </Checkbox.Content>
                   </Checkbox>
@@ -133,10 +133,10 @@ export function RestrictionsDialog({
                     onChange={(on) => toggle(edit, setEdit, m.user_id, on)}
                     className="justify-center"
                   >
-                    <Checkbox.Control>
-                      <Checkbox.Indicator />
-                    </Checkbox.Control>
                     <Checkbox.Content>
+                      <Checkbox.Control>
+                        <Checkbox.Indicator />
+                      </Checkbox.Control>
                       <Label className="sr-only">{t('canEdit')}</Label>
                     </Checkbox.Content>
                   </Checkbox>

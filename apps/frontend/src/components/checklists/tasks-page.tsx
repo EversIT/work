@@ -141,15 +141,11 @@ export function TasksPage() {
         <section aria-label={t('overview')} className="flex flex-col gap-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-semibold">{t('overview')}</h2>
-            <Switch
-              className="flex flex-row items-center gap-2"
-              isSelected={showDone}
-              onChange={setShowDone}
-            >
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
+            <Switch isSelected={showDone} onChange={setShowDone}>
               <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
                 <Label className="text-xs">{t('showDone')}</Label>
               </Switch.Content>
             </Switch>
@@ -218,19 +214,22 @@ function TaskRow({
   const due = dueState(task.due_date, today);
   return (
     <li className="flex items-center gap-3 px-3 py-2">
-      <input
-        type="checkbox"
-        checked={task.done}
-        onChange={(e) => onTick(e.target.checked)}
-        aria-label={task.text}
-        data-testid={`task-${task.text}`}
-        className="size-4 shrink-0 cursor-pointer accent-(--accent)"
-      />
       <div className="min-w-0 flex-1">
-        <p className={`text-sm ${task.done ? 'text-muted line-through' : ''}`}>
-          {task.text}
-        </p>
-        <p className="truncate text-xs text-muted">
+        <label className="flex cursor-pointer items-center gap-3">
+          <input
+            type="checkbox"
+            checked={task.done}
+            onChange={(e) => onTick(e.target.checked)}
+            data-testid={`task-${task.text}`}
+            className="size-4 shrink-0 cursor-pointer accent-(--accent)"
+          />
+          <span
+            className={`text-sm ${task.done ? 'text-muted line-through' : ''}`}
+          >
+            {task.text}
+          </span>
+        </label>
+        <p className="truncate pl-7 text-xs text-muted">
           {task.card_key ? (
             <Link
               href={routes.browse(task.card_key)}

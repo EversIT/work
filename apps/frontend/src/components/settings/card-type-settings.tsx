@@ -143,8 +143,8 @@ export function CardTypeSettings({ workspaceId }: { workspaceId: string }) {
                     </Chip>
                   )}
                   <Switch
-                    className="flex flex-row items-center gap-2"
                     isSelected={f.required}
+                    aria-label={`${t('required')}: ${f.name}`}
                     isDisabled={f.is_title}
                     onChange={async (v) => {
                       try {
@@ -158,10 +158,10 @@ export function CardTypeSettings({ workspaceId }: { workspaceId: string }) {
                       }
                     }}
                   >
-                    <Switch.Control>
-                      <Switch.Thumb />
-                    </Switch.Control>
                     <Switch.Content>
+                      <Switch.Control>
+                        <Switch.Thumb />
+                      </Switch.Control>
                       <Label>{t('required')}</Label>
                     </Switch.Content>
                   </Switch>
@@ -292,28 +292,20 @@ export function CardTypeSettings({ workspaceId }: { workspaceId: string }) {
           />
         )}
         {['dropdown', 'label', 'user', 'asset'].includes(fType ?? '') && (
-          <Switch
-            className="flex flex-row items-center gap-2"
-            isSelected={multiple}
-            onChange={setMultiple}
-          >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
+          <Switch isSelected={multiple} onChange={setMultiple}>
             <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
               <Label>{t('multiple')}</Label>
             </Switch.Content>
           </Switch>
         )}
-        <Switch
-          className="flex flex-row items-center gap-2"
-          isSelected={required}
-          onChange={setRequired}
-        >
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
+        <Switch isSelected={required} onChange={setRequired}>
           <Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
             <Label>{t('required')}</Label>
           </Switch.Content>
         </Switch>

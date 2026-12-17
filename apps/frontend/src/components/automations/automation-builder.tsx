@@ -1,7 +1,14 @@
 'use client';
 
 import { routes } from '../../lib/routes';
-import { Button, Dropdown, Switch, buttonVariants, toast } from '@heroui/react';
+import {
+  Button,
+  Dropdown,
+  Switch,
+  buttonVariants,
+  toast,
+  Label,
+} from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
@@ -380,16 +387,12 @@ function BuilderInner({
               {t('unsavedRule')}
             </span>
           )}
-          <Switch
-            isSelected={enabled}
-            onChange={setEnabled}
-            className="flex flex-row items-center gap-2"
-          >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
+          <Switch isSelected={enabled} onChange={setEnabled}>
             <Switch.Content>
-              <span className="text-sm">{enabled ? t('on') : t('off')}</span>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
+              <Label>{t('enabled')}</Label>
             </Switch.Content>
           </Switch>
           <Button
