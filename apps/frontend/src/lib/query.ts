@@ -23,6 +23,7 @@ const path = (q: Query) =>
 /** Everything derived from issues: boards and lists, issue pages, searches, sprints, activity. */
 const CARD_DATA = [
   /^cards$/, // useCards: the issues of a list view
+  /^(widget|issue-query)$/, // dashboard tiles and the issue search
   /^\/api\/v1\/cards\//, // an issue, its children, activity, links
   /^\/api\/v1\/issues\//, // an issue by key
   /^\/api\/v1\/workspaces\/[^/]+\/(cards\/|issues\/mine|activities|ai\/catch-up)/,

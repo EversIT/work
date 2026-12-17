@@ -9,6 +9,24 @@ export const GROUPS = [
   'release',
 ] as const;
 
+/**
+ * A tile's query limited to the dashboard's project, as the search itself covers every project
+ * of the organisation. A query that names projects itself is left as it is.
+ */
+export function scopedQuery(query: string, projectKey: string): string {
+  // Quoted text is blanked, so that words inside it are not read as part of the query.
+  const bare = query.replace(/"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/g, (s) =>
+    '_'.repeat(s.length),
+  );
+  if (!projectKey || /\bproje[ck]t\b/i.test(bare)) return query;
+  const order = /\border\s+by\b/i.exec(bare)?.index ?? query.length;
+  const where = query.slice(0, order).trim();
+  const scope = `project = "${projectKey}"`;
+  return [where ? `${scope} AND (${where})` : scope, query.slice(order)]
+    .join(' ')
+    .trim();
+}
+
 /** Width of a bar as a share of the largest one, in whole percent (never invisible when > 0). */
 export function barShare(count: number, max: number): number {
   if (count <= 0 || max <= 0) return 0;

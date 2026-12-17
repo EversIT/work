@@ -3069,7 +3069,7 @@
     "unfavourite": "Unstar",
     "shared": "Shared",
     "sharedBy": "Shared by {name}",
-    "shareWithProject": "Share with the board",
+    "shareWithProject": "Share with the whole project",
     "save": "Save",
     "saveAs": "Save as…",
     "saveFilter": "Save filter",
@@ -3478,6 +3478,7 @@
     }
   },
   "dashboards": {
+    "goalsFailed": "Goals could not be loaded.",
     "title": "Dashboards",
     "intro": "Your own pages of tiles: each asks the issues a question in the query language. Visible to everybody in the project, and the numbers are always current.",
     "dashboard": "Dashboard",

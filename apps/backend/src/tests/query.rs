@@ -813,6 +813,59 @@ async fn queries_filter_by_component_and_release(db: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn a_stale_tile_does_not_lock_the_dashboard(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let a = card(&c, &w.owner, &w.list, json!({"title": "Login"})).await;
+    let ws = a["workspace_id"].as_str().unwrap().to_owned();
+    let api = id(&c
+        .ok(
+            "POST",
+            &format!("/workspaces/{ws}/components"),
+            &w.owner,
+            Some(json!({"name": "API"})),
+        )
+        .await);
+    let d = c
+        .ok(
+            "POST",
+            &format!("/workspaces/{ws}/dashboards"),
+            &w.owner,
+            Some(json!({"name": "D", "widgets": [
+                {"kind": "count", "title": "api", "query": "component = API"},
+            ]})),
+        )
+        .await;
+    c.ok("DELETE", &format!("/components/{api}"), &w.owner, None)
+        .await;
+    let path = format!("/dashboards/{}", id(&d));
+    let stale = d["widgets"][0].clone();
+    // The stored query stays; a tile can be added next to it.
+    c.ok(
+        "PATCH",
+        &path,
+        &w.owner,
+        Some(json!({"widgets": [stale, {"kind": "count", "title": "all", "query": ""}]})),
+    )
+    .await;
+    // Changing it is checked as before.
+    let mut changed = d["widgets"][0].clone();
+    changed["query"] = json!("component = API AND status = x");
+    assert_eq!(
+        c.api(
+            "PATCH",
+            &path,
+            &w.owner,
+            Some(json!({"widgets": [changed]}))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn dashboards_keep_checked_widgets_and_stats_group_the_issues(db: PgPool) {
     let c = Client::new(db);
     let w = world(&c).await;

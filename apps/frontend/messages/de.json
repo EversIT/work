@@ -3069,7 +3069,7 @@
     "unfavourite": "Aus Favoriten entfernen",
     "shared": "Geteilt",
     "sharedBy": "Geteilt von {name}",
-    "shareWithProject": "Mit dem Board teilen",
+    "shareWithProject": "Mit dem ganzen Projekt teilen",
     "save": "Speichern",
     "saveAs": "Speichern unter …",
     "saveFilter": "Filter speichern",
@@ -3478,6 +3478,7 @@
     }
   },
   "dashboards": {
+    "goalsFailed": "Die Ziele konnten nicht geladen werden.",
     "title": "Dashboards",
     "intro": "Eigene Seiten aus Kacheln: jede stellt den Vorgängen eine Frage in der Abfragesprache. Für alle im Projekt sichtbar, die Zahlen sind immer aktuell.",
     "dashboard": "Dashboard",
