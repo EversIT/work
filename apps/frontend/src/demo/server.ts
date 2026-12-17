@@ -52,6 +52,7 @@ type Ctx = { p: string[]; q: URLSearchParams; b: Json };
 const ok = (data: unknown): Result => ({ status: 200, data });
 const done = () => ok({ ok: true });
 const notFound = (): Result => ({ status: 404, data: { error: 'not found' } });
+const bad = (error: string): Result => ({ status: 400, data: { error } });
 const conflict = (): Result => ({ status: 409, data: { error: 'conflict' } });
 
 // ---- the in-memory "database" -------------------------------------------------------------
@@ -849,6 +850,246 @@ on('PATCH', '/lists/{id}', ({ p, b }) => {
 });
 on('POST', '/lists/{id}/cards/search', ({ p, b }) => ok(searchCards(p[0], b)));
 on('POST', '/lists/{id}/cards', ({ p, b }) => ok(createCard(p[0], b)));
+// releases
+type ReleaseRow = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  description: string;
+  starts_on: string | null;
+  due_on: string | null;
+  released_at: string | null;
+  created_at: string;
+};
+const day = (n: number) => iso(n).slice(0, 10);
+const releaseRows: ReleaseRow[] = [
+  {
+    id: uid(7001),
+    workspace_id: WORKSPACE,
+    name: '1.0',
+    description: 'First public release.',
+    starts_on: day(-40),
+    due_on: day(-12),
+    released_at: iso(-11),
+    created_at: iso(-45),
+  },
+  {
+    id: uid(7002),
+    workspace_id: WORKSPACE,
+    name: '1.1',
+    description: 'Mobile app and reporting.',
+    starts_on: day(-10),
+    due_on: day(12),
+    released_at: null,
+    created_at: iso(-12),
+  },
+  {
+    id: uid(7003),
+    workspace_id: WORKSPACE,
+    name: '1.2',
+    description: '',
+    starts_on: day(14),
+    due_on: day(45),
+    released_at: null,
+    created_at: iso(-5),
+  },
+];
+/** Which issues are in which release (card id -> release ids). */
+const cardReleases = new Map<string, string[]>();
+const stageDone = (c: CardOut) =>
+  c.lists.some(
+    (l) => db.stages.find((s) => s.id === l.list_stage_id)?.is_completed,
+  );
+const releaseOut = (r: ReleaseRow) => {
+  const cards = db.cards.filter((c) => cardReleases.get(c.id)?.includes(r.id));
+  return {
+    ...r,
+    issue_count: cards.length,
+    done_count: cards.filter(stageDone).length,
+  };
+};
+// A few issues start out in releases, so the page has something to show.
+for (const [i, c] of db.cards.entries()) {
+  const done = stageDone(c);
+  if (done) cardReleases.set(c.id, [releaseRows[i % 2 === 0 ? 0 : 1].id]);
+  else if (i % 3 === 0) cardReleases.set(c.id, [releaseRows[1].id]);
+  else if (i % 7 === 0) cardReleases.set(c.id, [releaseRows[2].id]);
+}
+on('GET', '/workspaces/{id}/releases', () =>
+  ok(
+    [...releaseRows]
+      .sort(
+        (a, b) =>
+          Number(!!a.released_at) - Number(!!b.released_at) ||
+          (a.due_on ?? '9').localeCompare(b.due_on ?? '9'),
+      )
+      .map(releaseOut),
+  ),
+);
+on('POST', '/workspaces/{id}/releases', ({ p, b }) => {
+  const name = String(b.name ?? '').trim();
+  if (!name) return bad('name is required');
+  if (releaseRows.some((r) => r.name.toLowerCase() === name.toLowerCase()))
+    return conflict();
+  const r: ReleaseRow = {
+    id: crypto.randomUUID(),
+    workspace_id: p[0],
+    name,
+    description: String(b.description ?? ''),
+    starts_on: (b.starts_on as string | null) ?? null,
+    due_on: (b.due_on as string | null) ?? null,
+    released_at: null,
+    created_at: new Date().toISOString(),
+  };
+  releaseRows.push(r);
+  return ok(releaseOut(r));
+});
+on('PATCH', '/releases/{id}', ({ p, b }) => {
+  const r = releaseRows.find((x) => x.id === p[0]);
+  if (!r) return notFound();
+  if (b.name !== undefined) r.name = String(b.name).trim();
+  if (b.description !== undefined) r.description = String(b.description);
+  r.starts_on = b.clear_starts_on
+    ? null
+    : ((b.starts_on as string) ?? r.starts_on);
+  r.due_on = b.clear_due_on ? null : ((b.due_on as string) ?? r.due_on);
+  return ok(releaseOut(r));
+});
+on('DELETE', '/releases/{id}', ({ p }) => {
+  const i = releaseRows.findIndex((x) => x.id === p[0]);
+  if (i >= 0) releaseRows.splice(i, 1);
+  for (const [k, v] of cardReleases)
+    cardReleases.set(
+      k,
+      v.filter((x) => x !== p[0]),
+    );
+  return done();
+});
+on('GET', '/releases/{id}/issues', ({ p }) => {
+  const issues = db.cards.filter((c) => cardReleases.get(c.id)?.includes(p[0]));
+  return ok({ issues, done: issues.filter(stageDone).map((c) => c.id) });
+});
+on('POST', '/releases/{id}/ship', ({ p, b }) => {
+  const r = releaseRows.find((x) => x.id === p[0]);
+  if (!r) return notFound();
+  if (b.shipped === false) r.released_at = null;
+  else {
+    const to = b.carry_over_to as string | null | undefined;
+    if (to) {
+      for (const c of db.cards) {
+        const ids = cardReleases.get(c.id);
+        if (!ids?.includes(r.id) || stageDone(c)) continue;
+        cardReleases.set(c.id, [...ids.filter((x) => x !== r.id), to]);
+      }
+    }
+    r.released_at ??= new Date().toISOString();
+  }
+  return ok(releaseOut(r));
+});
+on('GET', '/cards/{id}/releases', ({ p }) =>
+  ok({ release_ids: cardReleases.get(p[0]) ?? [] }),
+);
+on('PUT', '/cards/{id}/releases', ({ p, b }) => {
+  cardReleases.set(p[0], (b.release_ids as string[]) ?? []);
+  return ok({ release_ids: cardReleases.get(p[0]) });
+});
+/** Flow figures for the reports page: a plausible, steady board, made from the day numbers. */
+on('GET', '/lists/{id}/metrics', ({ q }) => {
+  const days = Math.min(365, Math.max(14, Number(q.get('days') ?? 90) || 90));
+  const day = (off: number) => iso(off).slice(0, 10);
+  const monday = (off: number) => {
+    const d = new Date(`${day(off)}T00:00:00Z`);
+    return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  };
+  let open = 6;
+  const flow = Array.from({ length: days }, (_, i) => {
+    const off = i - days + 1;
+    const created = (i * 7) % 5 === 0 ? 2 : i % 3 === 0 ? 1 : 0;
+    const done = i % 4 === 0 ? 1 : i % 9 === 0 ? 2 : 0;
+    open = Math.max(0, open + created - done);
+    return { date: day(off), created, done, open };
+  });
+  const weeks: { week_start: string; done: number; points: number }[] = [];
+  for (const f of flow) {
+    const w = monday(
+      Math.round((Date.parse(f.date) - Date.parse(day(0))) / 86_400_000),
+    );
+    const last = weeks[weeks.length - 1];
+    if (last?.week_start === w) {
+      last.done += f.done;
+      last.points += f.done * 3;
+    } else weeks.push({ week_start: w, done: f.done, points: f.done * 3 });
+  }
+  const finished = flow
+    .filter((f) => f.done > 0)
+    .flatMap((f, i) =>
+      Array.from({ length: f.done }, (_, k) => ({
+        card_id: `demo-${f.date}-${k}`,
+        key: `ACME-${100 + i * 2 + k}`,
+        title: `Finished issue ${i * 2 + k + 1}`,
+        done_on: f.date,
+        lead_days: 2 + ((i * 5 + k * 3) % 17),
+        cycle_days: 1 + ((i * 3 + k) % 9),
+      })),
+    )
+    .reverse();
+  const spread = (v: number[]) => {
+    const s = [...v].sort((a, b) => a - b);
+    const at = (r: number) =>
+      s[Math.min(s.length - 1, Math.ceil(s.length * r) - 1)];
+    return s.length
+      ? {
+          count: s.length,
+          median: s[Math.floor(s.length / 2)],
+          p85: at(0.85),
+          average:
+            Math.round((s.reduce((a, b) => a + b, 0) / s.length) * 10) / 10,
+        }
+      : { count: 0, median: null, p85: null, average: null };
+  };
+  const total = 28;
+  const span = 14;
+  return ok({
+    days,
+    flow,
+    weeks,
+    lead: spread(finished.map((f) => f.lead_days)),
+    cycle: spread(finished.map((f) => f.cycle_days)),
+    finished: finished.slice(0, 300),
+    sprints: [
+      {
+        id: 's0',
+        name: 'Sprint 1',
+        state: 'completed',
+        committed: 24,
+        done: 21,
+        issues: 9,
+        issues_done: 8,
+      },
+      {
+        id: 's1',
+        name: 'Sprint 2',
+        state: 'active',
+        committed: total,
+        done: 12,
+        issues: 8,
+        issues_done: 3,
+      },
+    ],
+    burndown: {
+      sprint_id: 's1',
+      name: 'Sprint 2',
+      total,
+      days: Array.from({ length: span + 1 }, (_, i) => ({
+        date: day(i - 7),
+        ideal: Math.round(total * (1 - i / span) * 10) / 10,
+        remaining: i <= 7 ? total - Math.round((i / 7) * 16) : null,
+      })),
+    },
+  });
+});
 on('GET', '/lists/{id}/sprints', ({ p }) =>
   ok(db.sprints.filter((s) => s.list_id === p[0]).map(sprintOut)),
 );
@@ -997,6 +1238,58 @@ on('PATCH', '/cards/{id}', ({ p, b }) => {
   c.updated_at = new Date().toISOString();
   return ok(c);
 });
+on('GET', '/lists/{id}/files', ({ p }) =>
+  ok(
+    db.cards
+      .filter((c) => c.lists.some((l) => l.list_id === p[0]))
+      .slice(0, 4)
+      .flatMap((c, i) => [
+        {
+          id: `demo-file-${i}-a`,
+          name: i % 2 ? 'screenshot.png' : 'spec.pdf',
+          content_type: i % 2 ? 'image/png' : 'application/pdf',
+          size: 180_000 + i * 52_000,
+          added_at: iso(-i - 1),
+          added_by: 'Alex Rivera',
+          card_id: c.id,
+          key: c.key,
+          title: String((c.data as Record<string, unknown>).title ?? ''),
+        },
+      ]),
+  ),
+);
+const archived = new Map<
+  string,
+  { at: string; card: (typeof db.cards)[number] }
+>();
+on('POST', '/cards/{id}/archive', ({ p }) => {
+  const c = db.cards.find((x) => x.id === p[0]);
+  if (!c) return notFound();
+  archived.set(c.id, { at: new Date().toISOString(), card: c });
+  db.cards = db.cards.filter((x) => x.id !== c.id);
+  return done();
+});
+on('POST', '/cards/{id}/restore', ({ p }) => {
+  const a = archived.get(p[0]);
+  if (!a) return notFound();
+  db.cards.push(a.card);
+  archived.delete(p[0]);
+  return done();
+});
+on('GET', '/lists/{id}/archived', ({ p }) =>
+  ok(
+    [...archived.values()]
+      .filter((a) => a.card.lists.some((l) => l.list_id === p[0]))
+      .map((a) => ({
+        card_id: a.card.id,
+        key: a.card.key,
+        title: String((a.card.data as Record<string, unknown>).title ?? ''),
+        stage: 'Done',
+        archived_at: a.at,
+        archived_by: 'Demo User',
+      })),
+  ),
+);
 on('DELETE', '/cards/{id}', ({ p }) => {
   db.cards = db.cards.filter((c) => c.id !== p[0]);
   return done();

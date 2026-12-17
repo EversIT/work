@@ -1,5 +1,9 @@
 'use client';
 
+import { ArchivePage } from '../archive/archive-page';
+import { FilesPage } from '../files/files-page';
+import { ReleasesPage } from '../releases/releases-page';
+import { ReportsPage } from '../reports/reports-page';
 import { Spinner } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import { useResolveIssue } from '../../api/generated/cards/cards';
@@ -32,6 +36,26 @@ export function ListRoute({ slug }: { slug: string }) {
 export function BacklogRoute({ slug }: { slug: string }) {
   const { workspaceId } = useWorkspaceCtx();
   return <BacklogPage workspaceId={workspaceId} slug={slug} />;
+}
+
+export function FilesRoute({ slug }: { slug: string }) {
+  const { workspaceId } = useWorkspaceCtx();
+  return <FilesPage workspaceId={workspaceId} slug={slug} />;
+}
+
+export function ArchiveRoute({ slug }: { slug: string }) {
+  const { workspaceId } = useWorkspaceCtx();
+  return <ArchivePage workspaceId={workspaceId} slug={slug} />;
+}
+
+export function ReportsRoute({ slug }: { slug: string }) {
+  const { workspaceId } = useWorkspaceCtx();
+  return <ReportsPage workspaceId={workspaceId} slug={slug} />;
+}
+
+export function ReleasesRoute() {
+  const { workspaceId } = useWorkspaceCtx();
+  return <ReleasesPage workspaceId={workspaceId} />;
 }
 
 export function WorkspaceSettingsRoute({ segment }: { segment?: string }) {

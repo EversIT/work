@@ -6205,6 +6205,49 @@
         ]
       }
     },
+    "/cards/{id}/archive": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Puts the issue and its sub-issues into the archive.",
+        "operationId": "archiveCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/cards/{id}/attachments": {
       "get": {
         "tags": [
@@ -6910,6 +6953,142 @@
           },
           {
             "name": "list_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/cards/{id}/releases": {
+      "get": {
+        "tags": [
+          "releases"
+        ],
+        "operationId": "getCardReleases",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardReleases"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "releases"
+        ],
+        "summary": "Replaces the releases of an issue (they must belong to the issue's project).",
+        "operationId": "putCardReleases",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardReleases"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardReleases"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/cards/{id}/restore": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Brings an archived issue back, with the sub-issues that were archived with it. An issue whose\nparent is still hidden comes back without a parent.",
+        "operationId": "restoreCard",
+        "parameters": [
+          {
+            "name": "id",
             "in": "path",
             "required": true,
             "schema": {
@@ -8432,6 +8611,49 @@
         ]
       }
     },
+    "/lists/{id}/archived": {
+      "get": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "The archived issues of a board the caller may see, newest first.",
+        "operationId": "listArchivedIssues",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ArchivedIssue"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/lists/{id}/cards": {
       "post": {
         "tags": [
@@ -8583,6 +8805,49 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/lists/{id}/files": {
+      "get": {
+        "tags": [
+          "lists"
+        ],
+        "summary": "Every file attached to the issues of a board that the caller may see, newest first.",
+        "operationId": "listBoardFiles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BoardFile"
+                  }
+                }
+              }
+            }
           },
           "404": {
             "description": "Not Found"
@@ -9001,6 +9266,56 @@
           },
           "429": {
             "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/lists/{id}/metrics": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Lead time, cycle time, throughput, the flow of issues in and out, sprint velocity and the\nburndown of the active sprint, for the issues of the board the caller may see.",
+        "operationId": "getListMetrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "14 to 365, default 90",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Metrics"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
           }
         },
         "security": [
@@ -15518,6 +15833,199 @@
         ]
       }
     },
+    "/releases/{id}": {
+      "delete": {
+        "tags": [
+          "releases"
+        ],
+        "operationId": "deleteRelease",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "releases"
+        ],
+        "operationId": "updateRelease",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/releases/{id}/issues": {
+      "get": {
+        "tags": [
+          "releases"
+        ],
+        "operationId": "listReleaseIssues",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseIssues"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/releases/{id}/ship": {
+      "post": {
+        "tags": [
+          "releases"
+        ],
+        "summary": "Marks the release as shipped now (or open again), and carries its unfinished issues over.",
+        "operationId": "shipRelease",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShipBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/service-desk/mailboxes/{id}": {
       "delete": {
         "tags": [
@@ -19070,6 +19578,104 @@
         ]
       }
     },
+    "/workspaces/{id}/releases": {
+      "get": {
+        "tags": [
+          "releases"
+        ],
+        "operationId": "listReleases",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ReleaseOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "releases"
+        ],
+        "operationId": "createRelease",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/workspaces/{id}/spaces": {
       "post": {
         "tags": [
@@ -20788,6 +21394,42 @@
           }
         }
       },
+      "ArchivedIssue": {
+        "type": "object",
+        "required": [
+          "card_id",
+          "key",
+          "title",
+          "stage",
+          "archived_at"
+        ],
+        "properties": {
+          "archived_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "archived_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "description": "The column it was in when it was archived."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AssertionResponse": {
         "type": "object",
         "required": [
@@ -21499,6 +22141,57 @@
           }
         }
       },
+      "BoardFile": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "content_type",
+          "size",
+          "added_at",
+          "card_id",
+          "key",
+          "title"
+        ],
+        "properties": {
+          "added_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "added_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "content_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The file's id, for `/files/{id}`."
+          },
+          "key": {
+            "type": "string",
+            "description": "Key of the issue the file is on, such as `ACME-12`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "BoardImportBody": {
         "type": "object",
         "required": [
@@ -21645,6 +22338,59 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "BurnDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "ideal"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "ideal": {
+            "type": "number",
+            "format": "double"
+          },
+          "remaining": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "`null` for days that have not happened yet."
+          }
+        }
+      },
+      "Burndown": {
+        "type": "object",
+        "required": [
+          "sprint_id",
+          "name",
+          "total",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BurnDay"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "sprint_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "total": {
+            "type": "number",
+            "format": "double"
           }
         }
       },
@@ -21893,6 +22639,21 @@
           "total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "CardReleases": {
+        "type": "object",
+        "required": [
+          "release_ids"
+        ],
+        "properties": {
+          "release_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -23637,6 +24398,71 @@
           "url": {
             "type": "string",
             "description": "Same-origin download URL (requires the Authorization header)."
+          }
+        }
+      },
+      "Finished": {
+        "type": "object",
+        "required": [
+          "card_id",
+          "key",
+          "title",
+          "done_on",
+          "lead_days"
+        ],
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cycle_days": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "done_on": {
+            "type": "string",
+            "format": "date"
+          },
+          "key": {
+            "type": "string"
+          },
+          "lead_days": {
+            "type": "number",
+            "format": "double"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "FlowDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "created",
+          "done",
+          "open"
+        ],
+        "properties": {
+          "created": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Issues created and not yet finished at the end of that day."
           }
         }
       },
@@ -25832,6 +26658,65 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            }
+          }
+        }
+      },
+      "Metrics": {
+        "type": "object",
+        "required": [
+          "days",
+          "flow",
+          "weeks",
+          "lead",
+          "cycle",
+          "finished",
+          "sprints"
+        ],
+        "properties": {
+          "burndown": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Burndown"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cycle": {
+            "$ref": "#/components/schemas/Spread"
+          },
+          "days": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finished": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Finished"
+            },
+            "description": "Issues finished in the window, newest first."
+          },
+          "flow": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlowDay"
+            }
+          },
+          "lead": {
+            "$ref": "#/components/schemas/Spread"
+          },
+          "sprints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SprintStat"
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Week"
             }
           }
         }
@@ -28102,6 +28987,132 @@
           }
         }
       },
+      "ReleaseBody": {
+        "type": "object",
+        "properties": {
+          "clear_due_on": {
+            "type": "boolean"
+          },
+          "clear_starts_on": {
+            "type": "boolean",
+            "description": "With a patch: remove the start date (otherwise an absent one keeps it)."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        }
+      },
+      "ReleaseIssues": {
+        "type": "object",
+        "required": [
+          "issues",
+          "done"
+        ],
+        "properties": {
+          "done": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Those of them in a completed stage."
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardOut"
+            },
+            "description": "The issues of the release the caller may see."
+          }
+        }
+      },
+      "ReleaseOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "workspace_id",
+          "name",
+          "description",
+          "created_at",
+          "issue_count",
+          "done_count"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "description": {
+            "type": "string"
+          },
+          "done_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of those, the ones in a completed stage."
+          },
+          "due_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issue_count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Issues in the release the caller may see."
+          },
+          "name": {
+            "type": "string"
+          },
+          "released_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Set once the release has shipped."
+          },
+          "starts_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "ReportCell": {
         "type": "object",
         "required": [
@@ -29090,6 +30101,23 @@
           }
         }
       },
+      "ShipBody": {
+        "type": "object",
+        "properties": {
+          "carry_over_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Where the unfinished issues go (another open release of the project); without it they stay."
+          },
+          "shipped": {
+            "type": "boolean",
+            "description": "`false` takes the release back (it is open again)."
+          }
+        }
+      },
       "SigningSecretOut": {
         "type": "object",
         "required": [
@@ -29258,6 +30286,41 @@
             }
           }
         ]
+      },
+      "Spread": {
+        "type": "object",
+        "description": "How long something takes, in days. All `null` when nothing was measured.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "average": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "median": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "p85": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Eight in ten were finished within this many days."
+          }
+        }
       },
       "SprintAssign": {
         "type": "object",
@@ -29437,6 +30500,46 @@
             ],
             "format": "double",
             "description": "Average points finished per sprint over the last completed sprints; `null` without history."
+          }
+        }
+      },
+      "SprintStat": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "state",
+          "committed",
+          "done",
+          "issues",
+          "issues_done"
+        ],
+        "properties": {
+          "committed": {
+            "type": "number",
+            "format": "double"
+          },
+          "done": {
+            "type": "number",
+            "format": "double"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issues": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "issues_done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
           }
         }
       },
@@ -31010,6 +32113,29 @@
           "path": {
             "type": "string",
             "description": "Path to POST to, relative to the site origin. It contains the secret and is shown only once."
+          }
+        }
+      },
+      "Week": {
+        "type": "object",
+        "required": [
+          "week_start",
+          "done",
+          "points"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "points": {
+            "type": "number",
+            "format": "double"
+          },
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "description": "The Monday of the week."
           }
         }
       },

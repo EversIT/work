@@ -16,8 +16,10 @@ import {
   ListChecks,
   MoreHorizontal,
   Plus,
+  Search,
   X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import {
@@ -28,7 +30,13 @@ import {
 } from '../../api/generated/lists/lists';
 import type { CardOut, StageOut } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
-import { moveColumn, orderWithNew, splitOld } from '../../lib/board';
+import {
+  moveColumn,
+  olderQuery,
+  orderWithNew,
+  splitOld,
+} from '../../lib/board';
+import { routes } from '../../lib/routes';
 import { stageOf } from '../../lib/cards';
 import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
 import {
@@ -465,6 +473,17 @@ export function BoardView({
                     )}
                     {t('oldIssues', { count: old.length })}
                   </Button>
+                  <Link
+                    href={routes.issues(
+                      ctx.workspace?.key_prefix ?? '',
+                      olderQuery(list.name, stage.name),
+                    )}
+                    className="mt-0.5 flex items-center gap-1.5 rounded-lg px-3 py-1 text-xs text-muted hover:bg-default hover:text-foreground"
+                    data-testid={`old-issues-search-${stage.name}`}
+                  >
+                    <Search size={12} />
+                    {t('oldIssuesSearch')}
+                  </Link>
                   {oldOpen && (
                     <div className="flex flex-col gap-1.5 opacity-80">
                       {old.map((card) => cardButton(card, stage.id))}

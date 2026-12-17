@@ -842,7 +842,8 @@
     "describeNone": "Aus diesem Satz ließ sich keine Bedingung machen. Versuche Vorgangstypen, Personen, Prioritäten, Status oder Zeiträume.",
     "issueType": "Vorgangstyp",
     "createdAt": "Erstellt",
-    "updatedAt": "Aktualisiert"
+    "updatedAt": "Aktualisiert",
+    "oldIssuesSearch": "Alle in der Suche ansehen"
   },
   "workspace": {
     "lists": "Boards",
@@ -1236,7 +1237,10 @@
     "editComment": "Kommentar bearbeiten",
     "similarIssues": "Ähnliche Vorgänge",
     "possibleDuplicate": "Mögliches Duplikat",
-    "childSummary": "{progress} in Arbeit · {todo} offen"
+    "childSummary": "{progress} in Arbeit · {todo} offen",
+    "releases": "Releases",
+    "archive": "Archivieren",
+    "archived": "Vorgang archiviert."
   },
   "nav": {
     "apps": "Apps",
@@ -1303,7 +1307,11 @@
     },
     "wiki": "Wiki",
     "version": "Version {version}",
-    "switchApp": "App wechseln"
+    "switchApp": "App wechseln",
+    "releases": "Releases",
+    "reports": "Berichte",
+    "archive": "Archiv",
+    "files": "Dateien"
   },
   "apiTokens": {
     "confirmRevoke": "Dieses Token widerrufen? Integrationen, die es nutzen, hören sofort auf zu funktionieren.",
@@ -3232,6 +3240,57 @@
       }
     }
   },
+  "releases": {
+    "title": "Releases",
+    "intro": "Plane, was wann erscheint, sieh, wie weit jedes Release ist, und liefere es aus, mit allem Offenen übertragen.",
+    "new": "Neues Release",
+    "newTitle": "Neues Release",
+    "editTitle": "{name} bearbeiten",
+    "create": "Anlegen",
+    "name": "Name",
+    "description": "Beschreibung (optional)",
+    "start": "Start",
+    "due": "Fällig",
+    "datesOrder": "Der Start darf nicht nach dem Fälligkeitsdatum liegen.",
+    "nameTaken": "Ein Release mit diesem Namen gibt es schon.",
+    "loading": "Releases werden geladen",
+    "empty": "Noch keine Releases",
+    "emptyHint": "Ein Release bündelt die Issues, die zusammen erscheinen. Lege eins an und ordne ihm Issues in der Issue-Ansicht zu.",
+    "open": "Offen",
+    "shipped": "Ausgeliefert",
+    "nothingOpen": "Keine offenen Releases.",
+    "timeline": "Release-Zeitleiste",
+    "today": "Heute",
+    "state": {
+      "shipped": "Ausgeliefert",
+      "overdue": "Überfällig",
+      "ready": "Bereit zum Ausliefern",
+      "active": "In Arbeit",
+      "planned": "Geplant"
+    },
+    "shippedOn": "Ausgeliefert am {date}",
+    "dueOn": "Fällig am {date}",
+    "startsOn": "Start {date}",
+    "noDate": "Kein Fälligkeitsdatum",
+    "progress": "{done} von {total} erledigt",
+    "ship": "Ausliefern",
+    "shipTitle": "{name} ausliefern",
+    "shipAllDone": "Alle {count} Issues sind erledigt.",
+    "shipUnfinished": "{unfinished} von {total} Issues sind noch nicht erledigt.",
+    "carryOver": "Offene Issues verschieben nach",
+    "carryStay": "In diesem Release lassen",
+    "reopen": "Wieder öffnen",
+    "more": "Weitere Aktionen für {name}",
+    "edit": "Bearbeiten",
+    "delete": "Löschen",
+    "confirmDelete": "Das Release {name} löschen? Die Issues bleiben bestehen und verlassen nur das Release.",
+    "noIssues": "Noch keine Issues in diesem Release. Ordne sie in der Issue-Ansicht zu.",
+    "copyNotes": "Release Notes kopieren",
+    "notesCopied": "Release Notes kopiert",
+    "notesNotCopied": "Release Notes konnten nicht kopiert werden",
+    "notesNothing": "Noch nichts erledigt.",
+    "notesUnfinished": "Nicht erledigt"
+  },
   "settingsScope": {
     "name": {
       "account": "Konto",
@@ -3252,5 +3311,67 @@
       "ops": "Gilt für Alarme, Bereitschaft und Vorfälle dieses Projekts."
     },
     "others": "Weitere Einstellungen"
+  },
+  "flow": {
+    "title": "Berichte",
+    "intro": "Wie Arbeit durch dieses Board fließt: wie lange sie dauert, wie viel fertig wird und wie die Sprints liefen. Alles wird aus den Bewegungen der Vorgänge berechnet, du musst nichts pflegen.",
+    "window": "Zeitraum",
+    "lastDays": "Letzte {n} Tage",
+    "days": "{n, plural, one {# Tag} other {# Tage}}",
+    "leadMedian": "Durchlaufzeit (Median)",
+    "leadHint": "Von der Erstellung bis erledigt. 85 % schaffen es in {p}.",
+    "cycleMedian": "Bearbeitungszeit (Median)",
+    "cycleHint": "Vom Start der Arbeit bis erledigt. 85 % in {p}.",
+    "finished": "Erledigt",
+    "perWeek": "{n} pro Woche",
+    "velocity": "Velocity",
+    "velocityHint": "Punkte pro abgeschlossenem Sprint, im Schnitt",
+    "empty": "In diesem Zeitraum gibt es noch nichts auszuwerten. Sobald Vorgänge erstellt und erledigt werden, erscheinen hier die Diagramme.",
+    "leadChart": "Durchlaufzeit je Vorgang",
+    "leadChartHelp": "Jeder Punkt ist ein erledigter Vorgang: wann er fertig wurde und wie lange er insgesamt brauchte.",
+    "median": "Median",
+    "p85": "85 % schneller",
+    "none": "Kein Vorgang wurde in diesem Zeitraum erledigt.",
+    "throughput": "Durchsatz pro Woche",
+    "throughputHelp": "Wie viele Vorgänge pro Woche fertig wurden.",
+    "issues": "Vorgänge",
+    "flow": "Offene Arbeit",
+    "flowHelp": "Vorgänge, die erstellt und noch nicht erledigt sind. Steigt die Linie dauerhaft, kommt mehr hinzu als fertig wird.",
+    "open": "Offen",
+    "sprints": "Sprints",
+    "sprintsHelp": "Geplante und erledigte Punkte der letzten Sprints.",
+    "committed": "Geplant",
+    "doneLegend": "Erledigt",
+    "noSprints": "Noch keine Sprints.",
+    "burndown": "Burndown",
+    "burndownHelp": "Verbleibende Punkte im aktiven Sprint gegen die ideale Linie.",
+    "remaining": "Übrig",
+    "ideal": "Ideal",
+    "noActive": "Kein Sprint ist aktiv.",
+    "note": "Ein Vorgang zählt, solange er in einer abgeschlossenen Spalte steht. Sprint-Zahlen nutzen die Vorgänge, die jetzt im Sprint sind; bei Abschluss übertragene Vorgänge zählen nicht mehr dazu."
+  },
+  "archive": {
+    "title": "Archiv",
+    "intro": "Hier liegen Vorgänge, die weggeräumt wurden. Sie sind sonst nirgends zu sehen, aber nicht gelöscht: Wiederherstellen bringt sie mit ihren Unteraufgaben zurück.",
+    "empty": "Noch nichts archiviert. Archivieren findest du im Menü eines Vorgangs.",
+    "meta": "Archiviert aus „{stage}“ am {date} von {who}",
+    "someone": "jemandem",
+    "restore": "Wiederherstellen",
+    "restored": "{key} ist wieder da."
+  },
+  "boardFiles": {
+    "title": "Dateien",
+    "intro": "Alle Anhänge der Vorgänge dieses Boards.",
+    "summary": "{count, plural, one {# Datei} other {# Dateien}} · {size}",
+    "empty": "An den Vorgängen dieses Boards hängt noch keine Datei. Anhänge fügst du im Vorgang hinzu.",
+    "search": "Dateien suchen",
+    "noMatch": "Keine Datei passt.",
+    "download": "Herunterladen",
+    "kind": {
+      "all": "Alle",
+      "image": "Bilder",
+      "document": "Dokumente",
+      "other": "Sonstige"
+    }
   }
 }

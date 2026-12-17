@@ -842,7 +842,8 @@
     "describeNone": "Nothing in that sentence could be turned into a condition. Try issue types, people, priorities, statuses or periods.",
     "issueType": "Issue type",
     "createdAt": "Created",
-    "updatedAt": "Updated"
+    "updatedAt": "Updated",
+    "oldIssuesSearch": "See all in search"
   },
   "workspace": {
     "lists": "Boards",
@@ -1236,7 +1237,10 @@
     "editComment": "Edit comment",
     "similarIssues": "Similar issues",
     "possibleDuplicate": "Possible duplicate",
-    "childSummary": "{progress} in progress · {todo} to do"
+    "childSummary": "{progress} in progress · {todo} to do",
+    "releases": "Releases",
+    "archive": "Archive",
+    "archived": "Issue archived."
   },
   "nav": {
     "apps": "Apps",
@@ -1303,7 +1307,11 @@
     },
     "wiki": "Wiki",
     "version": "Version {version}",
-    "switchApp": "Switch app"
+    "switchApp": "Switch app",
+    "releases": "Releases",
+    "reports": "Reports",
+    "archive": "Archive",
+    "files": "Files"
   },
   "apiTokens": {
     "confirmRevoke": "Revoke this token? Integrations using it stop working immediately.",
@@ -3232,6 +3240,57 @@
       }
     }
   },
+  "releases": {
+    "title": "Releases",
+    "intro": "Plan what ships when, see how far each release is, and ship it with what is left carried over.",
+    "new": "New release",
+    "newTitle": "New release",
+    "editTitle": "Edit {name}",
+    "create": "Create",
+    "name": "Name",
+    "description": "Description (optional)",
+    "start": "Start",
+    "due": "Due",
+    "datesOrder": "The start must not be after the due date.",
+    "nameTaken": "A release with this name exists already.",
+    "loading": "Loading releases",
+    "empty": "No releases yet",
+    "emptyHint": "A release groups the issues that ship together. Create one, then add issues to it from the issue view.",
+    "open": "Open",
+    "shipped": "Shipped",
+    "nothingOpen": "No open releases.",
+    "timeline": "Release timeline",
+    "today": "Today",
+    "state": {
+      "shipped": "Shipped",
+      "overdue": "Overdue",
+      "ready": "Ready to ship",
+      "active": "In progress",
+      "planned": "Planned"
+    },
+    "shippedOn": "Shipped on {date}",
+    "dueOn": "Due {date}",
+    "startsOn": "starts {date}",
+    "noDate": "No due date",
+    "progress": "{done} of {total} done",
+    "ship": "Ship",
+    "shipTitle": "Ship {name}",
+    "shipAllDone": "All {count} issues are done.",
+    "shipUnfinished": "{unfinished} of {total} issues are not done yet.",
+    "carryOver": "Move unfinished issues to",
+    "carryStay": "Leave them in this release",
+    "reopen": "Reopen",
+    "more": "More actions for {name}",
+    "edit": "Edit",
+    "delete": "Delete",
+    "confirmDelete": "Delete the release {name}? Its issues stay, they just leave the release.",
+    "noIssues": "No issues in this release yet. Add them from the issue view.",
+    "copyNotes": "Copy release notes",
+    "notesCopied": "Release notes copied",
+    "notesNotCopied": "Could not copy the release notes",
+    "notesNothing": "Nothing finished yet.",
+    "notesUnfinished": "Not finished"
+  },
   "settingsScope": {
     "name": {
       "account": "Account",
@@ -3252,5 +3311,67 @@
       "ops": "Applies to alerts, on-call and incidents of this project."
     },
     "others": "Other settings"
+  },
+  "flow": {
+    "title": "Reports",
+    "intro": "How work flows through this board: how long it takes, how much gets finished and how sprints went. Everything is worked out from the moves of the issues; there is nothing to maintain.",
+    "window": "Period",
+    "lastDays": "Last {n} days",
+    "days": "{n, plural, one {# day} other {# days}}",
+    "leadMedian": "Lead time (median)",
+    "leadHint": "From creation to done. 85% are done within {p}.",
+    "cycleMedian": "Cycle time (median)",
+    "cycleHint": "From the start of work to done. 85% within {p}.",
+    "finished": "Finished",
+    "perWeek": "{n} per week",
+    "velocity": "Velocity",
+    "velocityHint": "Points per completed sprint, on average",
+    "empty": "There is nothing to analyse in this period yet. Once issues are created and finished, the charts appear here.",
+    "leadChart": "Lead time per issue",
+    "leadChartHelp": "Each dot is a finished issue: when it was done and how long it took in all.",
+    "median": "Median",
+    "p85": "85% faster",
+    "none": "No issue was finished in this period.",
+    "throughput": "Throughput per week",
+    "throughputHelp": "How many issues were finished each week.",
+    "issues": "issues",
+    "flow": "Open work",
+    "flowHelp": "Issues that were created and are not finished. If the line keeps rising, more arrives than gets done.",
+    "open": "Open",
+    "sprints": "Sprints",
+    "sprintsHelp": "Planned and finished points of the latest sprints.",
+    "committed": "Planned",
+    "doneLegend": "Finished",
+    "noSprints": "No sprints yet.",
+    "burndown": "Burndown",
+    "burndownHelp": "Points left in the active sprint against the ideal line.",
+    "remaining": "Left",
+    "ideal": "Ideal",
+    "noActive": "No sprint is active.",
+    "note": "An issue counts while it sits in a completed column. Sprint figures use the issues that are in the sprint now; issues carried over when a sprint closed no longer count."
+  },
+  "archive": {
+    "title": "Archive",
+    "intro": "Issues that were put away. They show up nowhere else but are not deleted: restoring brings them back with their sub-issues.",
+    "empty": "Nothing archived yet. You find Archive in an issue's menu.",
+    "meta": "Archived from \"{stage}\" on {date} by {who}",
+    "someone": "someone",
+    "restore": "Restore",
+    "restored": "{key} is back."
+  },
+  "boardFiles": {
+    "title": "Files",
+    "intro": "Every attachment of the issues on this board.",
+    "summary": "{count, plural, one {# file} other {# files}} · {size}",
+    "empty": "No file is attached to the issues of this board yet. Add attachments in an issue.",
+    "search": "Search files",
+    "noMatch": "No file matches.",
+    "download": "Download",
+    "kind": {
+      "all": "All",
+      "image": "Images",
+      "document": "Documents",
+      "other": "Other"
+    }
   }
 }
