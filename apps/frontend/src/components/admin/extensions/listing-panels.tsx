@@ -32,7 +32,7 @@ function Header({
         <p className="truncate text-lg font-semibold text-foreground">{name}</p>
         {line && <p className="truncate text-sm text-muted">{line}</p>}
       </div>
-      <PanelCloseButton onPress={onClose} />
+      <PanelCloseButton onClose={onClose} />
     </div>
   );
 }
