@@ -40,6 +40,17 @@ export const routes = {
   project: (key: string, slug: string) => `${project(key)}/boards/${slug}`,
   backlog: (key: string, slug: string) =>
     `${project(key)}/boards/${slug}/backlog`,
+  /** Every file attached to an issue of a board. */
+  files: (key: string, slug: string) => `${project(key)}/boards/${slug}/files`,
+  /** The issues put away on a board. */
+  archive: (key: string, slug: string) =>
+    `${project(key)}/boards/${slug}/archive`,
+  /** How work flows through a board: times, throughput, sprints. */
+  reports: (key: string, slug: string) =>
+    `${project(key)}/boards/${slug}/reports`,
+  /** The releases of the project, shown inside one of its boards. */
+  releases: (key: string, slug: string) =>
+    `${project(key)}/boards/${slug}/releases`,
   projectSettings: (key: string, slug: string, section?: string) =>
     `${project(key)}/boards/${slug}/settings${section ? `/${section}` : ''}`,
   workspaceSettings: (key: string, section?: string) =>

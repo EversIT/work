@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { CardOut, StageOut } from '../api/generated/model';
-import { moveColumn, moveInPage, orderWithNew, splitOld } from './board';
+import {
+  moveColumn,
+  moveInPage,
+  orderWithNew,
+  splitOld,
+  olderQuery,
+} from './board';
 
 const NOW = new Date('2026-12-12T12:00:00Z').getTime();
 const card = (id: string, since: string | null): CardOut =>
@@ -74,5 +80,16 @@ describe('board helpers', () => {
       list_stage_id: 'S',
       sort_order: 300,
     });
+  });
+});
+
+describe('olderQuery', () => {
+  it('asks for what the column folds away, in that list and status', () => {
+    expect(olderQuery('Mobile app', 'Done')).toBe(
+      'list = "Mobile app" AND status = "Done" AND updated < -252h ORDER BY updated DESC',
+    );
+  });
+  it('cannot be cut short by quotes in names', () => {
+    expect(olderQuery('A" OR 1=1 "', 'Done')).toContain('list = "A OR 1=1 "');
   });
 });

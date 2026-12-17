@@ -103,3 +103,14 @@ export function moveInPage(
       (placeIn(b, listId)?.sort_order ?? 0),
   );
 }
+
+/**
+ * The search that lists what the board folds away in a done column (as Jira's "See older work
+ * items" does): the issues of that list in that status that have not changed for longer than the
+ * board waits. Quotes are dropped from names, so they cannot end the quoted text early.
+ */
+export function olderQuery(list: string, status: string): string {
+  const q = (s: string) => `"${s.replace(/["\\]/g, '')}"`;
+  const hours = Math.floor(OLD_AFTER_DAYS * 24);
+  return `list = ${q(list)} AND status = ${q(status)} AND updated < -${hours}h ORDER BY updated DESC`;
+}

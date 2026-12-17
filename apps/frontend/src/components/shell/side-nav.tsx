@@ -7,7 +7,11 @@ import {
   KanbanSquare,
   List as ListIcon,
   ListChecks,
+  Rocket,
+  Archive,
   Building2,
+  Paperclip,
+  ChartNoAxesColumn,
   Settings,
   Table2,
 } from 'lucide-react';
@@ -114,6 +118,38 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
               </NavItem>
             );
           })}
+        <NavItem
+          href={routes.files(wsKey, slug)}
+          active={pathname.endsWith('/files')}
+          icon={Paperclip}
+          testId="nav-files"
+        >
+          {t('files')}
+        </NavItem>
+        <NavItem
+          href={routes.archive(wsKey, slug)}
+          active={pathname.endsWith('/archive')}
+          icon={Archive}
+          testId="nav-archive"
+        >
+          {t('archive')}
+        </NavItem>
+        <NavItem
+          href={routes.reports(wsKey, slug)}
+          active={pathname.endsWith('/reports')}
+          icon={ChartNoAxesColumn}
+          testId="nav-reports"
+        >
+          {t('reports')}
+        </NavItem>
+        <NavItem
+          href={routes.releases(wsKey, slug)}
+          active={pathname.endsWith('/releases')}
+          icon={Rocket}
+          testId="nav-releases"
+        >
+          {t('releases')}
+        </NavItem>
       </nav>
       {/* The pages that installed apps add to the project. */}
       {(apps ?? []).some((a) =>

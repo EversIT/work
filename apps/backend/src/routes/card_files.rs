@@ -13,7 +13,9 @@ use super::OkOut;
 use crate::{
     error::{ApiError, ApiResult},
     security::auth::AuthUser,
-    security::authz::{require_card_role, Role},
+    security::authz::{
+        require_card_role, require_list_role, require_role, visible_cards_sql, Role,
+    },
     services::events::{emit, Event},
     state::AppState,
 };
@@ -22,6 +24,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_attachments, add_attachment))
         .routes(routes!(remove_attachment))
+        .routes(routes!(list_board_files))
 }
 
 const ROW: &str = "SELECT f.id, f.name, f.content_type, f.size, a.added_by, a.added_at
@@ -152,4 +155,55 @@ async fn remove_attachment(
         );
     }
     Ok(Json(OkOut { ok: true }))
+}
+
+const MAX_BOARD_FILES: i64 = 1000;
+
+#[derive(serde::Serialize, utoipa::ToSchema, sqlx::FromRow)]
+pub struct BoardFile {
+    /// The file's id, for `/files/{id}`.
+    pub id: Uuid,
+    pub name: String,
+    pub content_type: String,
+    pub size: i64,
+    pub added_at: chrono::DateTime<chrono::Utc>,
+    pub added_by: Option<String>,
+    pub card_id: Uuid,
+    /// Key of the issue the file is on, such as `ACME-12`.
+    pub key: String,
+    pub title: String,
+}
+
+/// Every file attached to the issues of a board that the caller may see, newest first.
+#[utoipa::path(get, operation_id = "listBoardFiles", path = "/lists/{id}/files", tag = "lists",
+    params(("id" = Uuid, Path)), responses((status = 200, body = Vec<BoardFile>), (status = 404)),
+    security(("bearer" = [])))]
+async fn list_board_files(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Vec<BoardFile>>> {
+    let scope = require_list_role(&s.db, user.id, id, Role::Viewer).await?;
+    let admin = require_role(&s.db, user.id, scope.project_id, Role::Viewer).await? >= Role::Admin;
+    let vis = visible_cards_sql("c", 3, 2);
+    let sql = format!(
+        "SELECT f.id, f.name, f.content_type, f.size, a.added_at,
+                (SELECT u.first_name || ' ' || u.last_name FROM users u WHERE u.id = a.added_by) AS added_by,
+                c.id AS card_id,
+                (SELECT w.key_prefix || '-' || c.number FROM workspaces w WHERE w.id = c.workspace_id) AS key,
+                COALESCE((SELECT c.data ->> tf.slug FROM fields tf WHERE (tf.card_type_id = c.card_type_id OR tf.card_type_id IS NULL) AND tf.is_title AND tf.deleted_at IS NULL LIMIT 1), '') AS title
+           FROM card_attachments a
+           JOIN files f ON f.id = a.file_id
+           JOIN cards c ON c.id = a.card_id AND c.deleted_at IS NULL
+           JOIN card_lists cl ON cl.card_id = c.id AND cl.list_id = $1
+          WHERE {vis}
+          ORDER BY a.added_at DESC, f.name LIMIT {MAX_BOARD_FILES}"
+    );
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(id)
+        .bind(user.id)
+        .bind(admin)
+        .fetch_all(&s.db)
+        .await?;
+    Ok(Json(rows))
 }

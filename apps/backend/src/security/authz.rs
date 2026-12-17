@@ -334,6 +334,26 @@ pub async fn require_card_role(
     card_id: Uuid,
     min: Role,
 ) -> ApiResult<Scope> {
+    card_role(db, user_id, card_id, min, false).await
+}
+
+/// `require_card_role` for an issue that may be archived (to restore it).
+pub async fn require_card_role_archived(
+    db: &PgPool,
+    user_id: Uuid,
+    card_id: Uuid,
+    min: Role,
+) -> ApiResult<Scope> {
+    card_role(db, user_id, card_id, min, true).await
+}
+
+async fn card_role(
+    db: &PgPool,
+    user_id: Uuid,
+    card_id: Uuid,
+    min: Role,
+    archived_too: bool,
+) -> ApiResult<Scope> {
     // Roles as ranks, so the best of several can be taken: viewer 1 ... owner 4.
     let rank = |col: &str| {
         format!(
@@ -358,7 +378,7 @@ pub async fn require_card_role(
            FROM cards c
            JOIN workspaces w ON w.id = c.workspace_id
            LEFT JOIN project_members m ON m.project_id = w.project_id AND m.user_id = $2
-          WHERE c.id = $1 AND c.deleted_at IS NULL"
+          WHERE c.id = $1 AND (c.deleted_at IS NULL OR ({archived_too} AND c.archived_at IS NOT NULL))"
     );
     let row: Option<CardAccessRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(card_id)

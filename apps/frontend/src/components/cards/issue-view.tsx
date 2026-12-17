@@ -14,6 +14,7 @@ import {
   invalidatePath,
 } from '../../lib/query';
 import {
+  Archive,
   ChevronRight,
   Eye,
   EyeOff,
@@ -27,6 +28,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import {
   useCreateCard,
+  useArchiveCard,
   useDeleteCard,
   useGetCard,
   useGetCardChildren,
@@ -37,6 +39,13 @@ import {
 import type { FieldSuggestion } from '../../api/generated/model';
 import { useGetList } from '../../api/generated/lists/lists';
 import { useListSprints } from '../../api/generated/sprints/sprints';
+import {
+  getGetCardReleasesQueryKey,
+  getListReleasesQueryKey,
+  putCardReleases,
+  useGetCardReleases,
+  useListReleases,
+} from '../../api/generated/releases/releases';
 import {
   useAddWatcher,
   useIsWatching,
@@ -124,6 +133,7 @@ export function IssueView({
   const canWrite =
     ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
   const del = useDeleteCard();
+  const archive = useArchiveCard();
   // Values suggested for empty fields, shown under the field until accepted.
   const [suggested, setSuggested] = useState<FieldSuggestion[]>([]);
   const putList = usePutCardList();
@@ -151,6 +161,13 @@ export function IssueView({
     cardId,
     list?.type === 'service_desk',
   );
+  const releases =
+    body(
+      useListReleases(card?.workspace_id ?? '', {
+        query: { enabled: !!card },
+      }).data,
+    ) ?? [];
+  const cardReleases = body(useGetCardReleases(cardId).data)?.release_ids ?? [];
   const sprints =
     body(
       useListSprints(primary?.list_id ?? '', {
@@ -488,6 +505,34 @@ export function IssueView({
                   )}
                 </DetailRow>
               ))}
+              <DetailRow label={t('releases')}>
+                <InlinePicker
+                  label={t('releases')}
+                  multiple
+                  value={cardReleases}
+                  onChange={async (v) => {
+                    try {
+                      await putCardReleases(card.id, { release_ids: v });
+                      await Promise.all([
+                        qc.invalidateQueries({
+                          queryKey: getGetCardReleasesQueryKey(card.id),
+                        }),
+                        qc.invalidateQueries({
+                          queryKey: getListReleasesQueryKey(card.workspace_id),
+                        }),
+                      ]);
+                    } catch (e) {
+                      fail(e);
+                    }
+                  }}
+                  options={releases
+                    .filter(
+                      (r) => !r.released_at || cardReleases.includes(r.id),
+                    )
+                    .map((r) => ({ value: r.id, label: r.name }))}
+                  testId="release-select"
+                />
+              </DetailRow>
               {primary && list?.methodology === 'scrum' && (
                 <DetailRow label={t('sprint')}>
                   <InlinePicker
@@ -602,6 +647,17 @@ export function IssueView({
           <Dropdown.Menu
             aria-label={t('more')}
             onAction={async (key) => {
+              if (key === 'archive') {
+                try {
+                  await archive.mutateAsync({ id: card.id });
+                  await invalidateCards(qc);
+                  toast.success(t('archived'));
+                  onClose();
+                } catch (e) {
+                  fail(e);
+                }
+                return;
+              }
               if (key !== 'delete') return;
               if (!(await confirmAction(t('confirmDelete')))) return;
               try {
@@ -613,6 +669,15 @@ export function IssueView({
               }
             }}
           >
+            <Dropdown.Item id="archive" textValue={t('archive')}>
+              <span
+                className="flex items-center gap-2"
+                data-testid="archive-card"
+              >
+                <Archive size={14} />
+                {t('archive')}
+              </span>
+            </Dropdown.Item>
             <Dropdown.Item id="delete" textValue={t('delete')} variant="danger">
               <span
                 className="flex items-center gap-2"

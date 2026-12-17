@@ -20,6 +20,7 @@ mod ops;
 mod passkeys;
 mod query;
 mod realtime;
+mod releases;
 mod security;
 mod service_desk;
 mod sso;
