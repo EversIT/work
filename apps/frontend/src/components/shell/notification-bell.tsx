@@ -80,11 +80,12 @@ export function NotificationBell({ unread }: { unread: number }) {
     <Popover isOpen={open} onOpenChange={setOpen}>
       <Badge.Anchor>
         <Popover.Trigger
-          className={buttonVariants({
+          // The trigger is a `div`: a button's look alone does not centre the icon in it.
+          className={`${buttonVariants({
             variant: 'ghost',
             size: 'sm',
             isIconOnly: true,
-          })}
+          })} inline-flex items-center justify-center`}
           aria-label={t('title')}
           data-testid="bell"
         >
