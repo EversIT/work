@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  Badge,
-  Button,
-  Popover,
-  Spinner,
-  buttonVariants,
-  toast,
-} from '@heroui/react';
+import { Badge, Button, Popover, Spinner, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
@@ -79,18 +72,15 @@ export function NotificationBell({ unread }: { unread: number }) {
   return (
     <Popover isOpen={open} onOpenChange={setOpen}>
       <Badge.Anchor>
-        <Popover.Trigger
-          // The trigger is a `div`: a button's look alone does not centre the icon in it.
-          className={`${buttonVariants({
-            variant: 'ghost',
-            size: 'sm',
-            isIconOnly: true,
-          })} inline-flex items-center justify-center`}
+        <Button
+          isIconOnly
+          variant="ghost"
+          size="sm"
           aria-label={t('title')}
           data-testid="bell"
         >
           <Bell size={18} />
-        </Popover.Trigger>
+        </Button>
         {unread > 0 && (
           <Badge color="danger" size="sm" data-testid="unread-count">
             {unread > 9 ? '9+' : unread}
