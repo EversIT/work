@@ -70,9 +70,7 @@ export function OnCallPage() {
     <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 md:px-8">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">
-            {t('title')}
-          </h1>
+          <h1 className="text-2xl font-bold text-foreground">{t('title')}</h1>
           <p className="text-sm text-muted">{t('subtitle')}</p>
         </div>
         {isAdmin && workspace && (

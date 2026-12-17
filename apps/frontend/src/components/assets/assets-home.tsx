@@ -68,7 +68,7 @@ export function AssetsHome() {
             <Boxes size={22} />
           </span>
           <h1
-            className="text-4xl font-bold tracking-tight"
+            className="text-2xl font-bold text-foreground tracking-tight"
             data-testid="assets-title"
           >
             {t('title')}

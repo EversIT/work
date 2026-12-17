@@ -94,7 +94,7 @@ export function TasksPage() {
           <ListTodo size={20} />
         </span>
         <div>
-          <h1 className="text-xl font-semibold">{t('myTasks')}</h1>
+          <h1 className="text-2xl font-bold text-foreground">{t('myTasks')}</h1>
           <p className="text-sm text-muted">{t('myTasksHelp')}</p>
         </div>
       </header>
