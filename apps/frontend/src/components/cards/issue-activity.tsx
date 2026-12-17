@@ -74,7 +74,7 @@ export function IssueActivity({
   const moderator = me?.role === 'admin' || me?.role === 'owner';
   const [tab, setTab] = useState<Tab>('all');
   const [composing, setComposing] = useState(false);
-  const [newestFirst, setNewestFirst] = useState(false);
+  const [newestFirst, setNewestFirst] = useState(true);
   const [doc, setDoc] = useState<unknown>(null);
   // Internal by default, so nothing reaches a customer by mistake.
   const [reply, setReply] = useState(false);
