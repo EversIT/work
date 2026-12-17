@@ -2482,10 +2482,13 @@ on('GET', '/watchers/is-watching', () => ok({ watching: false }));
 // notifications
 on('GET', '/notifications', ({ q }) => {
   const read = q.get('is_read');
+  const limit = Number(q.get('limit') ?? 50);
+  const from = (Number(q.get('page') ?? 1) - 1) * limit;
   return ok(
     db.notifications
       .filter((n) => read === null || n.is_read === (read === 'true'))
-      .sort((a, b2) => (a.created_at < b2.created_at ? 1 : -1)),
+      .sort((a, b2) => (a.created_at < b2.created_at ? 1 : -1))
+      .slice(from, from + limit),
   );
 });
 on('POST', '/notifications/read-all', () => {

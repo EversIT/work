@@ -883,6 +883,7 @@
     "greetEvening": "Guten Abend, {name}"
   },
   "notifications": {
+    "loadOlder": "Ältere laden",
     "kind": {
       "mention": "Du wurdest erwähnt",
       "assigned": "Dir zugewiesen",

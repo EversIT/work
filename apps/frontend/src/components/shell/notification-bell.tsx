@@ -1,7 +1,7 @@
 'use client';
 
 import { Badge, Button, Popover, Spinner, toast } from '@heroui/react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRightLeft,
   AtSign,
@@ -20,7 +20,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { getCard } from '../../api/generated/cards/cards';
 import {
-  useListNotifications,
+  listNotifications,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
 } from '../../api/generated/notifications/notifications';
@@ -42,6 +42,9 @@ const DIGEST_TYPES = {
   automation: 1,
   system_announcement: 1,
 };
+
+/** How many notifications one load brings. */
+const PAGE = 50;
 
 /** The kinds of notification with their own icon and title; anything else is just an update. */
 const ICONS = {
@@ -105,8 +108,19 @@ function Inbox({ onNavigate }: { onNavigate: () => void }) {
   const locale = useLocale();
   const qc = useQueryClient();
   const router = useRouter();
-  const list = useListNotifications({ limit: 100 });
-  const items = body(list.data);
+  const list = useInfiniteQuery({
+    // Starts like the generated keys, so marking as read and new events reload it.
+    queryKey: ['/api/v1/notifications', 'inbox'],
+    queryFn: async ({ pageParam }) =>
+      body(await listNotifications({ page: pageParam, limit: PAGE })) ?? [],
+    initialPageParam: 1,
+    getNextPageParam: (last, pages) =>
+      last.length === PAGE ? pages.length + 1 : undefined,
+  });
+  // A notification that arrives between two loads shifts the pages; show each one once.
+  const items = list.data && [
+    ...new Map(list.data.pages.flat().map((n) => [n.id, n])).values(),
+  ];
   const markAll = useMarkAllNotificationsRead();
   const markOne = useMarkNotificationRead();
   const ai = useAiStatus();
@@ -249,7 +263,7 @@ function Inbox({ onNavigate }: { onNavigate: () => void }) {
             </ul>
           </section>
         )}
-        {list.isError ? (
+        {list.isError && !items ? (
           <p className="p-4 text-sm text-danger">
             {serverMessage(list.error) ?? te(errorKind(list.error))}
           </p>
@@ -312,6 +326,23 @@ function Inbox({ onNavigate }: { onNavigate: () => void }) {
             );
           })}
         </ul>
+        {list.hasNextPage && (
+          <div className="border-t border-separator p-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              fullWidth
+              isPending={list.isFetchingNextPage}
+              onPress={async () => {
+                const next = await list.fetchNextPage();
+                if (next.isFetchNextPageError) fail(next.error);
+              }}
+              data-testid="notifications-older"
+            >
+              {t('loadOlder')}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );
