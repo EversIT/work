@@ -40,7 +40,7 @@ import {
   type ReleaseState,
 } from '../../lib/releases';
 import { routes } from '../../lib/routes';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { confirmAction } from '../ui/confirm-bar';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
@@ -80,14 +80,12 @@ const BAR: Record<ReleaseState, string> = {
  */
 export function ReleasesPage({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations('releases');
-  const ctx = useWorkspaceCtx();
   const today = useToday();
   const q = useListReleases(workspaceId);
   const releases = body(q.data) ?? [];
   const [editing, setEditing] = useState<ReleaseOut | 'new' | null>(null);
   const [shipping, setShipping] = useState<ReleaseOut | null>(null);
-  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canEdit = role !== 'viewer';
+  const canEdit = useCanEdit();
   const open = releases.filter((r) => !r.released_at);
   const shipped = releases.filter((r) => r.released_at);
   return (

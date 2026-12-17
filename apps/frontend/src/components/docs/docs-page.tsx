@@ -15,7 +15,7 @@ import {
 import { searchWiki, useListWikiSpaces } from '../../api/generated/wiki/wiki';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { routes } from '../../lib/routes';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useCanEdit } from '../shell/workspace-context';
 import { AsyncPicker } from '../ui/async-picker';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect } from '../ui/inputs';
@@ -28,12 +28,10 @@ import { Panel } from '../ui/settings';
  */
 export function DocsPage({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations('docs');
-  const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   const rows = body(useListDocs(workspaceId).data);
   const [adding, setAdding] = useState(false);
-  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canEdit = role !== 'viewer';
+  const canEdit = useCanEdit();
   const refresh = () =>
     qc.invalidateQueries({ queryKey: getListDocsQueryKey(workspaceId) });
   return (

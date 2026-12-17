@@ -13,7 +13,7 @@ import { restoreCard } from '../../api/generated/cards/cards';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { invalidateCards } from '../../lib/query';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useCanEdit } from '../shell/workspace-context';
 import { GlowPage } from '../ui/page';
 import { Panel } from '../ui/settings';
 
@@ -32,14 +32,12 @@ export function ArchivePage({
   const te = useTranslations('errors');
   const locale = useLocale();
   const qc = useQueryClient();
-  const ctx = useWorkspaceCtx();
   const list = body(useGetListBySlug(workspaceId, slug).data);
   const q = useListArchivedIssues(list?.id ?? '', {
     query: { enabled: !!list },
   });
   const rows = body(q.data);
-  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canRestore = role !== 'viewer';
+  const canRestore = useCanEdit();
   return (
     <GlowPage>
       <div

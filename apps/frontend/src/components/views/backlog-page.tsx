@@ -38,7 +38,7 @@ import {
 import { StatusPicker } from '../issue/status-picker';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { UserAvatar } from '../shell/user-avatar';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { CompleteSprintDialog, StartSprintDialog } from './sprint-dialogs';
 import { invalidateCards, prefetchCard } from '../../lib/query';
 import { confirmAction } from '../ui/confirm-bar';
@@ -80,8 +80,7 @@ export function BacklogPage({
   const openKey = params.get(SELECTED_ISSUE);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
-  const canWrite =
-    ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
+  const canWrite = useCanEdit();
 
   if (!list)
     return (

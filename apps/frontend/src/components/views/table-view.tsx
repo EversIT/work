@@ -8,7 +8,7 @@ import { FieldValue } from '../cards/field-value';
 import { IssueTypeIcon, PriorityIcon } from '../issue/issue-ui';
 import { StatusPicker } from '../issue/status-picker';
 import { UserAvatar } from '../shell/user-avatar';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { groupCards } from '../../lib/grouping';
 import { Grouped } from './grouped';
 import type { ViewOptions, ViewProps } from './types';
@@ -26,8 +26,7 @@ export function TableView({
 }: ViewProps) {
   const t = useTranslations('views');
   const ctx = useWorkspaceCtx();
-  const canWrite =
-    ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
+  const canWrite = useCanEdit();
   const opts = (view.options ?? {}) as ViewOptions;
   const shown = fields.filter(
     (f) =>

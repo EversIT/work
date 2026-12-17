@@ -15,7 +15,7 @@ import {
 import type { ShortcutOut } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { hostOf } from '../../lib/shortcuts';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useCanEdit } from '../shell/workspace-context';
 import { FormDialog } from '../ui/form-dialog';
 import { TextInput } from '../ui/inputs';
 import { GlowPage } from '../ui/page';
@@ -24,12 +24,10 @@ import { Panel } from '../ui/settings';
 /** Named links to the places the team works in outside the app, shown in the side navigation. */
 export function ShortcutsPage({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations('shortcuts');
-  const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   const rows = body(useListShortcuts(workspaceId).data);
   const [editing, setEditing] = useState<ShortcutOut | 'new' | null>(null);
-  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canEdit = role !== 'viewer';
+  const canEdit = useCanEdit();
   const refresh = () =>
     qc.invalidateQueries({ queryKey: getListShortcutsQueryKey(workspaceId) });
   return (

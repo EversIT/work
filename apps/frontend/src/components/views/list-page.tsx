@@ -36,7 +36,7 @@ import { fullName } from '../../lib/format';
 import { SelectedIssue } from '../cards/selected-issue';
 import { useListComponents } from '../../api/generated/components/components';
 import { useListReleases } from '../../api/generated/releases/releases';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { BoardSummaryButton } from './ai-reports';
 import { UserAvatar } from '../shell/user-avatar';
 import { FormDialog } from '../ui/form-dialog';
@@ -251,8 +251,7 @@ export function ListPage({
     }
   };
 
-  const canWrite =
-    ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
+  const canWrite = useCanEdit();
   const saveQuery = async (text: string) => {
     if (!canWrite || text.trim() === saved.trim()) return;
     try {

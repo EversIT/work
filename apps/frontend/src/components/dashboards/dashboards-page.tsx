@@ -34,7 +34,7 @@ import {
 import { goalProgress } from '../../lib/goals';
 import { issueTitle } from '../../lib/issue';
 import { routes } from '../../lib/routes';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { confirmAction } from '../ui/confirm-bar';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
@@ -70,7 +70,7 @@ export function DashboardsPage({ workspaceId }: { workspaceId: string }) {
     w: Widget;
   } | null>(null);
   const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canEdit = !!role && role !== 'viewer';
+  const canEdit = useCanEdit();
   const current = rows?.find((d) => d.id === picked) ?? rows?.[0] ?? null;
   const canDelete =
     !!current &&
