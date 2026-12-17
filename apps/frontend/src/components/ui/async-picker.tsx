@@ -76,7 +76,7 @@ export function AsyncPicker({
   return (
     <div className="relative flex flex-col gap-1" data-testid={testId}>
       <Label className={hideLabel ? 'sr-only' : undefined}>{label}</Label>
-      <div className="flex min-h-9 flex-wrap items-center gap-1 rounded-lg border border-border bg-field px-2 py-1 focus-within:border-accent">
+      <div className="flex min-h-9 flex-wrap items-center gap-1 rounded-field border border-field-border bg-field px-2 py-1 shadow-field focus-within:border-field-border-focus">
         {value.map((id) => (
           <Chip key={id} size="sm">
             <Chip.Label>{name(id)}</Chip.Label>

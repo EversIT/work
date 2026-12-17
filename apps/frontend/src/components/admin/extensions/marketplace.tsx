@@ -328,10 +328,10 @@ function InstallDialog({
           onChange={setAgreed}
           data-testid="install-agree"
         >
-          <Checkbox.Control>
-            <Checkbox.Indicator />
-          </Checkbox.Control>
           <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
             <Label>{t('install.agree')}</Label>
           </Checkbox.Content>
         </Checkbox>

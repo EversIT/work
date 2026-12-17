@@ -157,10 +157,10 @@ export function CreateIssueDialog({
             onChange={setAnother}
             className="mr-auto"
           >
-            <Checkbox.Control>
-              <Checkbox.Indicator />
-            </Checkbox.Control>
             <Checkbox.Content>
+              <Checkbox.Control>
+                <Checkbox.Indicator />
+              </Checkbox.Control>
               <Label>{t('createAnother')}</Label>
             </Checkbox.Content>
           </Checkbox>
@@ -221,13 +221,12 @@ export function CreateIssueDialog({
             <div
               key={f.id}
               className={
-                f.is_title
-                  ? 'sm:col-span-2 [&_input]:rounded-none [&_input]:border-0 [&_input]:border-b [&_input]:border-border [&_input]:bg-transparent [&_input]:px-0 [&_input]:text-xl [&_input]:font-medium [&_input]:shadow-none'
-                  : f.is_description ||
-                      f.type === 'rich' ||
-                      f.type === 'text_area'
-                    ? 'sm:col-span-2'
-                    : undefined
+                f.is_title ||
+                f.is_description ||
+                f.type === 'rich' ||
+                f.type === 'text_area'
+                  ? 'sm:col-span-2'
+                  : undefined
               }
             >
               <FieldInput
