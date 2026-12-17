@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  Badge,
   Button,
   Dropdown,
   Tooltip,
@@ -10,7 +9,7 @@ import {
 } from '@heroui/react';
 import { routes } from '../../lib/routes';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, ChevronDown, Menu, Plus, Search, Settings } from 'lucide-react';
+import { ChevronDown, Menu, Plus, Search, Settings } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter } from 'next/navigation';
@@ -26,6 +25,7 @@ import { fullName } from '../../lib/format';
 import { useCurrentUser } from '../../lib/hooks';
 import { useCreateIssue } from './create-issue-context';
 import { SearchBox } from './search-box';
+import { NotificationBell } from './notification-bell';
 import { UserAvatar } from './user-avatar';
 import { AppSwitcher, AppTitle } from './app-switcher';
 import { appOf } from '../../lib/apps';
@@ -338,26 +338,7 @@ export function TopNav({
             <Search size={18} />
           </Button>
         )}
-        <Tooltip>
-          <Tooltip.Trigger>
-            <Badge.Anchor>
-              <Link
-                href="/notifications"
-                aria-label={t('notifications')}
-                className={iconLink}
-                data-testid="bell"
-              >
-                <Bell size={18} />
-              </Link>
-              {unread.length > 0 && (
-                <Badge color="danger" size="sm" data-testid="unread-count">
-                  {unread.length > 9 ? '9+' : unread.length}
-                </Badge>
-              )}
-            </Badge.Anchor>
-          </Tooltip.Trigger>
-          <Tooltip.Content>{t('notifications')}</Tooltip.Content>
-        </Tooltip>
+        <NotificationBell unread={unread.length} />
         {/* The gear leads to the settings of the app you are in. */}
         <Tooltip>
           <Tooltip.Trigger>

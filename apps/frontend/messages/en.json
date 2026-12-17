@@ -883,6 +883,17 @@
     "greetEvening": "Good evening, {name}"
   },
   "notifications": {
+    "kind": {
+      "mention": "You were mentioned",
+      "assigned": "Assigned to you",
+      "unassigned": "No longer assigned to you",
+      "comment": "New comment",
+      "stage_updated": "Status changed",
+      "subscription": "Update on something you watch",
+      "automation": "Automation",
+      "system_announcement": "Announcement",
+      "other": "Notification"
+    },
     "empty": "No notifications yet.",
     "markAll": "Mark all as read",
     "title": "Notifications",
