@@ -81,17 +81,19 @@ export function RemoveApp({
             <Radio
               key={v}
               value={v}
-              className="flex-row items-start gap-3 rounded-xl border border-separator p-3 transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+              className="rounded-xl border border-separator transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
               data-testid={`remove-data-${v}`}
             >
-              <Radio.Control>
-                <Radio.Indicator />
-              </Radio.Control>
-              <Radio.Content>
-                <Label>{t(v === 'keep' ? 'keepData' : 'deleteData')}</Label>
-                <p className="text-xs text-muted">
-                  {t(v === 'keep' ? 'keepDataHelp' : 'deleteDataHelp')}
-                </p>
+              <Radio.Content className="w-full items-start p-3">
+                <Radio.Control>
+                  <Radio.Indicator />
+                </Radio.Control>
+                <span className="flex flex-col gap-1">
+                  <Label>{t(v === 'keep' ? 'keepData' : 'deleteData')}</Label>
+                  <span className="text-xs text-muted">
+                    {t(v === 'keep' ? 'keepDataHelp' : 'deleteDataHelp')}
+                  </span>
+                </span>
               </Radio.Content>
             </Radio>
           ))}

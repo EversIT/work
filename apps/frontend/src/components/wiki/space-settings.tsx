@@ -318,20 +318,22 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
                 <Radio
                   key={v}
                   value={v}
-                  className="flex-row items-start gap-3 rounded-xl border border-separator p-3 transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+                  className="rounded-xl border border-separator transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
                   data-testid={`wiki-visibility-${v}`}
                 >
-                  <Radio.Control>
-                    <Radio.Indicator />
-                  </Radio.Control>
-                  <Radio.Content className="flex flex-col">
-                    <Label className="flex items-center gap-2 self-start">
-                      <Icon size={14} />
-                      {t(`access.${v}.title`)}
-                    </Label>
-                    <p className="text-xs text-muted">
-                      {t(`access.${v}.help`)}
-                    </p>
+                  <Radio.Content className="w-full items-start p-3">
+                    <Radio.Control>
+                      <Radio.Indicator />
+                    </Radio.Control>
+                    <span className="flex flex-col gap-1">
+                      <Label className="flex items-center gap-2 self-start">
+                        <Icon size={14} />
+                        {t(`access.${v}.title`)}
+                      </Label>
+                      <span className="text-xs text-muted">
+                        {t(`access.${v}.help`)}
+                      </span>
+                    </span>
                   </Radio.Content>
                 </Radio>
               );

@@ -27,6 +27,7 @@ import { EmptyState } from '../ui/page';
 import { Panel } from '../ui/settings';
 import { PRIORITIES, useOpsRole } from './ops-common';
 import { useFail } from './ops-settings';
+import { useBusy } from '../ui/use-busy';
 
 /** The address monitoring tools send to: Opsgenie's API, on this instance. */
 function apiUrl(): string {
@@ -111,6 +112,7 @@ function IntegrationRow({
   const locale = useLocale();
   const qc = useQueryClient();
   const fail = useFail();
+  const [busy, run] = useBusy();
   const update = async (patch: Partial<IntegrationBody>) => {
     try {
       await updateOpsIntegration(i.id, {
@@ -148,14 +150,15 @@ function IntegrationRow({
           </p>
         </div>
         <Switch
-          className="flex flex-row items-center gap-2"
           isSelected={i.enabled}
-          onChange={(enabled) => update({ enabled })}
+          aria-label={`${t('integrations.enabled')}: ${i.name}`}
+          isDisabled={busy}
+          onChange={(enabled) => void run(() => update({ enabled }))}
         >
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
           <Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
             <Label>{t('integrations.enabled')}</Label>
           </Switch.Content>
         </Switch>

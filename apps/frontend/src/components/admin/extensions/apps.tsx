@@ -221,17 +221,16 @@ function AppRow({ app }: { app: AppOut }) {
           </Chip.Label>
         </Chip>
         <Switch
-          className="flex flex-row items-center gap-2"
           isSelected={app.status === 'enabled'}
           isDisabled={busy || revoked}
           onChange={(v) => void toggle(v)}
-          aria-label={t('apps.enable', { name: app.name })}
+          aria-label={`${t('apps.enabled')}: ${app.name}`}
           data-testid={`app-enabled-${app.ext_id}`}
         >
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
           <Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
             <Label>{t('apps.enabled')}</Label>
           </Switch.Content>
         </Switch>

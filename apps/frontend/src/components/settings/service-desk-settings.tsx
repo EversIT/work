@@ -8,6 +8,7 @@ import {
   RadioGroup,
   Switch,
   toast,
+  Description,
 } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -134,18 +135,22 @@ function PortalPanel({ desk }: { desk: DeskSettings }) {
               <Radio
                 key={v}
                 value={v}
-                className="flex-row items-start gap-3 rounded-xl border border-separator p-3 transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+                className="rounded-xl border border-separator transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
                 data-testid={`portal-access-${v}`}
               >
-                <Radio.Control>
-                  <Radio.Indicator />
-                </Radio.Control>
-                <Radio.Content className="flex flex-col">
-                  <Label className="flex items-center gap-2 self-start">
-                    <Icon size={14} />
-                    {t(`access.${v}.title`)}
-                  </Label>
-                  <p className="text-xs text-muted">{t(`access.${v}.help`)}</p>
+                <Radio.Content className="w-full items-start p-3">
+                  <Radio.Control>
+                    <Radio.Indicator />
+                  </Radio.Control>
+                  <span className="flex flex-col gap-1">
+                    <Label className="flex items-center gap-2 self-start">
+                      <Icon size={14} />
+                      {t(`access.${v}.title`)}
+                    </Label>
+                    <span className="text-xs text-muted">
+                      {t(`access.${v}.help`)}
+                    </span>
+                  </span>
                 </Radio.Content>
               </Radio>
             );
@@ -247,18 +252,17 @@ function EmailPanel({
         </section>
 
         <Switch
-          className="flex flex-row items-start gap-2"
           isSelected={desk.email_open}
           onChange={(v) => void save({ email_open: v })}
           data-testid="email-open"
         >
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
           <Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
             <Label>{t('emailOpen')}</Label>
-            <p className="text-xs text-muted">{t('emailOpenHelp')}</p>
           </Switch.Content>
+          <Description>{t('emailOpenHelp')}</Description>
         </Switch>
 
         {canEdit && <Mailboxes desk={desk} />}
@@ -342,8 +346,9 @@ function Mailboxes({ desk }: { desk: DeskSettings }) {
                 </p>
               </div>
               <Switch
-                aria-label={t('mailboxEnabled')}
+                aria-label={`${t('mailboxEnabled')}: ${m.address}`}
                 isSelected={m.enabled}
+                isDisabled={update.isPending}
                 onChange={async (v) => {
                   try {
                     await update.mutateAsync({
@@ -356,9 +361,11 @@ function Mailboxes({ desk }: { desk: DeskSettings }) {
                   }
                 }}
               >
-                <Switch.Control>
-                  <Switch.Thumb />
-                </Switch.Control>
+                <Switch.Content>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
+                </Switch.Content>
               </Switch>
               <Button
                 isIconOnly
@@ -438,15 +445,11 @@ function Mailboxes({ desk }: { desk: DeskSettings }) {
               defaultValue="993"
             />
           </div>
-          <Switch
-            className="flex flex-row items-center gap-2"
-            isSelected={tls}
-            onChange={setTls}
-          >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
+          <Switch isSelected={tls} onChange={setTls}>
             <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
               <Label>{t('tls')}</Label>
             </Switch.Content>
           </Switch>

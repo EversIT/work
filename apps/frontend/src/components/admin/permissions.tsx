@@ -56,15 +56,14 @@ export function Permissions() {
         </Panel.Header>
         <Panel.Content className="flex flex-col gap-3">
           <Switch
-            className="flex flex-row items-center gap-3"
             isSelected={policy.registration_enabled}
             onChange={(v) => void save({ registration_enabled: v })}
             data-testid="registration-enabled"
           >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
             <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
               <Label>{t('registrationOpen')}</Label>
             </Switch.Content>
           </Switch>
@@ -107,18 +106,22 @@ export function Permissions() {
               <Radio
                 key={id}
                 value={id}
-                className="flex-row items-start gap-3 rounded-xl border border-separator p-3 transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
+                className="rounded-xl border border-separator transition-colors data-[selected=true]:border-accent data-[selected=true]:bg-accent-soft"
                 data-testid={`workspace-creation-${id}`}
               >
-                <Radio.Control>
-                  <Radio.Indicator />
-                </Radio.Control>
-                <Radio.Content className="flex flex-col">
-                  <Label className="flex items-center gap-2 self-start">
-                    <Icon size={14} />
-                    {t(`mode.${id}.title`)}
-                  </Label>
-                  <p className="text-xs text-muted">{t(`mode.${id}.help`)}</p>
+                <Radio.Content className="w-full items-start p-3">
+                  <Radio.Control>
+                    <Radio.Indicator />
+                  </Radio.Control>
+                  <span className="flex flex-col gap-1">
+                    <Label className="flex items-center gap-2 self-start">
+                      <Icon size={14} />
+                      {t(`mode.${id}.title`)}
+                    </Label>
+                    <span className="text-xs text-muted">
+                      {t(`mode.${id}.help`)}
+                    </span>
+                  </span>
                 </Radio.Content>
               </Radio>
             ))}

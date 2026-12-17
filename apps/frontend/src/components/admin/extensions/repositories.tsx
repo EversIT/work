@@ -164,7 +164,6 @@ function RepositoryRow({ repo }: { repo: RepositoryOut }) {
           </Chip.Label>
         </Chip>
         <Switch
-          className="flex flex-row items-center gap-2"
           isSelected={repo.enabled}
           isDisabled={busy}
           onChange={(v) =>
@@ -172,12 +171,12 @@ function RepositoryRow({ repo }: { repo: RepositoryOut }) {
               setExtensionRepositoryEnabled(repo.id, { enabled: v }),
             )
           }
-          aria-label={t('repos.enable', { name: repo.name })}
+          aria-label={`${t('repos.use')}: ${repo.name}`}
         >
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
           <Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
             <Label>{t('repos.use')}</Label>
           </Switch.Content>
         </Switch>

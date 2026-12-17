@@ -367,7 +367,6 @@ export function BacklogAssistant({
                     {dialog.data.picks.map((p) => (
                       <li key={p.card_id}>
                         <Checkbox
-                          className="flex flex-row items-center gap-2"
                           isSelected={!skipped.has(p.card_id)}
                           onChange={(on) =>
                             setSkipped((s) => {
@@ -378,10 +377,10 @@ export function BacklogAssistant({
                             })
                           }
                         >
-                          <Checkbox.Control>
-                            <Checkbox.Indicator />
-                          </Checkbox.Control>
                           <Checkbox.Content>
+                            <Checkbox.Control>
+                              <Checkbox.Indicator />
+                            </Checkbox.Control>
                             <span className="text-xs text-muted">{p.key}</span>{' '}
                             {p.title}
                             <span className="ml-2 text-xs text-muted">

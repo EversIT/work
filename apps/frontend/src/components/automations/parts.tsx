@@ -465,15 +465,14 @@ export function StepConfig({
             }}
           />
           <Switch
-            className="flex flex-row items-center gap-2"
             isSelected={c.raw === true}
             onChange={(v) => onChange({ ...c, raw: v || undefined })}
             data-testid="webhook-raw"
           >
-            <Switch.Control>
-              <Switch.Thumb />
-            </Switch.Control>
             <Switch.Content>
+              <Switch.Control>
+                <Switch.Thumb />
+              </Switch.Control>
               <Label>{t('rawBody')}</Label>
             </Switch.Content>
           </Switch>

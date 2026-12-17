@@ -349,16 +349,15 @@ function SchedulePanel({
           <Panel.Description>{t('schedule.help')}</Panel.Description>
         </div>
         <Switch
-          className="flex flex-row items-center gap-2"
           isSelected={data.enabled}
           isDisabled={saving}
           onChange={(v) => void save(v, utc ?? data.at_minute)}
           data-testid="backup-schedule-enabled"
         >
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
           <Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
             <Label>{t('schedule.daily')}</Label>
           </Switch.Content>
         </Switch>
@@ -475,14 +474,14 @@ function TargetRow({
             : t('targets.keepAll')}
         </span>
         <Switch
-          className="flex flex-row items-center gap-2"
           isSelected={target.scheduled}
+          aria-label={`${t('targets.scheduled')}: ${target.name}`}
           onChange={(v) => void toggleScheduled(v)}
         >
-          <Switch.Control>
-            <Switch.Thumb />
-          </Switch.Control>
           <Switch.Content>
+            <Switch.Control>
+              <Switch.Thumb />
+            </Switch.Control>
             <Label className="text-xs">{t('targets.scheduled')}</Label>
           </Switch.Content>
         </Switch>

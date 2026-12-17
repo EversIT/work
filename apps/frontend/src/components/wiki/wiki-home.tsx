@@ -173,13 +173,12 @@ export function WikiHome() {
             <Switch
               isSelected={titlesOnly}
               onChange={setTitlesOnly}
-              className="flex flex-row items-center gap-2"
               data-testid="wiki-filter-titles"
             >
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
               <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
                 <Label>{t('titlesOnly')}</Label>
               </Switch.Content>
             </Switch>

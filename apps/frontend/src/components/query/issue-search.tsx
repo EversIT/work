@@ -1,6 +1,14 @@
 'use client';
 
-import { Button, Label, Spinner, Switch, Table, toast } from '@heroui/react';
+import {
+  Button,
+  Label,
+  Spinner,
+  Switch,
+  Table,
+  toast,
+  Checkbox,
+} from '@heroui/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, Star, Trash2, Users } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -205,15 +213,14 @@ export function IssueSearch() {
           <div className="flex items-center gap-2">
             {filter?.mine && (
               <Switch
-                className="flex flex-row items-center gap-2"
                 isSelected={filter.shared}
                 onChange={(v) => update({ shared: v })}
                 data-testid="filter-shared"
               >
-                <Switch.Control>
-                  <Switch.Thumb />
-                </Switch.Control>
                 <Switch.Content>
+                  <Switch.Control>
+                    <Switch.Thumb />
+                  </Switch.Control>
                   <Label>{t('shareWithProject')}</Label>
                 </Switch.Content>
               </Switch>
@@ -279,14 +286,14 @@ export function IssueSearch() {
           label={t('description')}
           maxLength={1000}
         />
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="shared"
-            data-testid="filter-shared-new"
-          />
-          {t('shareWithProject')}
-        </label>
+        <Checkbox name="shared" data-testid="filter-shared-new">
+          <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
+            <Label>{t('shareWithProject')}</Label>
+          </Checkbox.Content>
+        </Checkbox>
         <code className="rounded bg-surface-secondary p-2 font-mono text-xs">
           {draft}
         </code>

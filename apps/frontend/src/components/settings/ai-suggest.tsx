@@ -238,7 +238,6 @@ export function SuggestFields({
                   {tpl.fields.map((f, i) => (
                     <Checkbox
                       key={key(tpl, i)}
-                      className="flex flex-row items-center gap-2"
                       isSelected={!skipped.has(key(tpl, i))}
                       onChange={(on) =>
                         setSkipped((s) => {
@@ -249,10 +248,10 @@ export function SuggestFields({
                         })
                       }
                     >
-                      <Checkbox.Control>
-                        <Checkbox.Indicator />
-                      </Checkbox.Control>
                       <Checkbox.Content>
+                        <Checkbox.Control>
+                          <Checkbox.Indicator />
+                        </Checkbox.Control>
                         <Label>
                           {label(f.name, locale)}
                           {f.items && (

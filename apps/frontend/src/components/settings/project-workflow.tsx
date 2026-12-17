@@ -194,14 +194,15 @@ export function ProjectWorkflow({
                       />
                     </div>
                     <Switch
-                      className="flex flex-row items-center gap-2"
                       isSelected={s.is_completed}
+                      aria-label={`${ts('completes')}: ${s.name}`}
+                      isDisabled={!canEdit}
                       onChange={(v) => void patch(s.id, { is_completed: v })}
                     >
-                      <Switch.Control>
-                        <Switch.Thumb />
-                      </Switch.Control>
                       <Switch.Content>
+                        <Switch.Control>
+                          <Switch.Thumb />
+                        </Switch.Control>
                         <Label>{ts('completes')}</Label>
                       </Switch.Content>
                     </Switch>

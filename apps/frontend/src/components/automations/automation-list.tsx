@@ -241,8 +241,9 @@ export function AutomationList({
                     )}
                     <Table.Cell>
                       <Switch
-                        aria-label={t('enabled')}
+                        aria-label={`${t('enabled')}: ${a.name}`}
                         isSelected={a.is_enabled}
+                        isDisabled={update.isPending}
                         onChange={async (v) => {
                           try {
                             await update.mutateAsync({
@@ -255,9 +256,11 @@ export function AutomationList({
                           }
                         }}
                       >
-                        <Switch.Control>
-                          <Switch.Thumb />
-                        </Switch.Control>
+                        <Switch.Content>
+                          <Switch.Control>
+                            <Switch.Thumb />
+                          </Switch.Control>
+                        </Switch.Content>
                       </Switch>
                     </Table.Cell>
                     <Table.Cell>

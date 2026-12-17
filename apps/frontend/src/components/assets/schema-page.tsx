@@ -927,28 +927,20 @@ function Settings({
             placeholder={t('anyType')}
           />
         )}
-        <Checkbox
-          isSelected={required}
-          onChange={setRequired}
-          className="flex flex-row items-center gap-2"
-        >
-          <Checkbox.Control>
-            <Checkbox.Indicator />
-          </Checkbox.Control>
+        <Checkbox isSelected={required} onChange={setRequired}>
           <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
             <Label>{t('required')}</Label>
           </Checkbox.Content>
         </Checkbox>
         {['select', 'user', 'reference', 'issue'].includes(attrType ?? '') && (
-          <Checkbox
-            isSelected={multiple}
-            onChange={setMultiple}
-            className="flex flex-row items-center gap-2"
-          >
-            <Checkbox.Control>
-              <Checkbox.Indicator />
-            </Checkbox.Control>
+          <Checkbox isSelected={multiple} onChange={setMultiple}>
             <Checkbox.Content>
+              <Checkbox.Control>
+                <Checkbox.Indicator />
+              </Checkbox.Control>
               <Label>{t('multipleValues')}</Label>
             </Checkbox.Content>
           </Checkbox>
