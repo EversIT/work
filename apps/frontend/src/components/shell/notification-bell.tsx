@@ -89,7 +89,7 @@ export function NotificationBell({ unread }: { unread: number }) {
       </Badge.Anchor>
       <Popover.Content
         placement="bottom end"
-        className="w-[26rem] max-w-[calc(100vw-1rem)]"
+        className="w-[26rem] max-w-[calc(100vw-1rem)] overflow-hidden"
       >
         <Popover.Dialog aria-label={t('title')} className="p-0">
           <Inbox onNavigate={() => setOpen(false)} />
