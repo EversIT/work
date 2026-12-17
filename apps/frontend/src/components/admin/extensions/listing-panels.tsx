@@ -11,25 +11,28 @@ import {
 } from '../../../api/generated/extensions/extensions';
 import type { AppOut, CatalogItem } from '../../../api/generated/model';
 import { body } from '../../../lib/api';
-import { PanelDialog } from '../../ui/panel-dialog';
+import { PanelCloseButton, PanelDialog } from '../../ui/panel-dialog';
 import { AppIcon, ListingView } from './store';
 
 function Header({
   icon,
   name,
   line,
+  onClose,
 }: {
   icon: string | null;
   name: string;
   line?: string | null;
+  onClose: () => void;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <AppIcon url={icon} name={name} size={56} />
-      <div className="min-w-0">
+    <div className="flex min-w-0 items-center gap-4 border-b border-separator px-5 py-5">
+      <AppIcon url={icon} name={name} size={64} />
+      <div className="min-w-0 flex-1">
         <p className="truncate text-lg font-semibold text-foreground">{name}</p>
         {line && <p className="truncate text-sm text-muted">{line}</p>}
       </div>
+      <PanelCloseButton onPress={onClose} />
     </div>
   );
 }
@@ -58,6 +61,7 @@ export function CatalogPanel({
       testId="store-detail"
       header={
         <Header
+          onClose={onClose}
           icon={item.has_icon ? media('icon') : null}
           name={item.name}
           line={
@@ -127,6 +131,7 @@ export function AppPanel({
       testId="app-detail"
       header={
         <Header
+          onClose={onClose}
           icon={app.has_icon ? media('icon') : null}
           name={app.name}
           line={`${app.version} · ${t('apps.from', { source: app.source })}`}

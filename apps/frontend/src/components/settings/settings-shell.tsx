@@ -61,7 +61,13 @@ export function SettingsShell({
   activeId: string;
   /** Breadcrumb above the page title. */
   trail: string;
-  page: { icon: LucideIcon; title: string; description: string };
+  page: {
+    icon: LucideIcon;
+    title: string;
+    description: string;
+    /** For a page of tiles, which needs more room than a form. */
+    wide?: boolean;
+  };
   ready?: boolean;
   children: React.ReactNode;
 }) {
@@ -118,7 +124,7 @@ export function SettingsShell({
           ))}
         </nav>
 
-        <div className="mx-auto max-w-3xl">
+        <div className={`mx-auto ${page.wide ? 'max-w-5xl' : 'max-w-3xl'}`}>
           {!ready ? (
             <SettingsSkeleton />
           ) : (
