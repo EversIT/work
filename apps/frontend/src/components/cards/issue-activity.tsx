@@ -4,7 +4,7 @@ import { Button, Chip, toast, Tabs } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowDownUp, Paperclip } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getListCardActivitiesQueryKey,
   useCreateCardActivity,
@@ -44,9 +44,12 @@ import {
   useActivityStream,
 } from '../../lib/activity-live';
 import { newId } from '../../lib/ids';
+import { readDraft, writeDraft } from '../../lib/drafts';
 
 type Member = { user_id: string; first_name: string; last_name: string };
 type Tab = 'all' | 'comments' | 'history';
+type Attached = { id: string; name: string; content_type: string };
+type Draft = { doc: unknown; files: Attached[] };
 
 /** The activity section: tabs (All / Comments / History) and a comment composer. */
 export function IssueActivity({
@@ -75,14 +78,21 @@ export function IssueActivity({
   const [tab, setTab] = useState<Tab>('all');
   const [composing, setComposing] = useState(false);
   const [newestFirst, setNewestFirst] = useState(true);
-  const [doc, setDoc] = useState<unknown>(null);
+  const draftKey = `comment.${ctx.me?.id}.${cardId}`;
+  const [kept] = useState(() => readDraft<Draft>(draftKey));
+  const [doc, setDoc] = useState<unknown>(kept?.doc ?? null);
   // Internal by default, so nothing reaches a customer by mistake.
   const [reply, setReply] = useState(false);
   const tr = useTranslations('serviceRequest');
   const [editorKey, setEditorKey] = useState(0);
-  const [files, setFiles] = useState<
-    { id: string; name: string; content_type: string }[]
-  >([]);
+  const [files, setFiles] = useState<Attached[]>(kept?.files ?? []);
+  // Cancelling and sending empty the field, which forgets the draft too.
+  useEffect(() => {
+    const empty = isEmptyDoc(doc) && files.length === 0;
+    writeDraft(draftKey, empty ? null : { doc, files });
+  }, [draftKey, doc, files]);
+  // A second Ctrl+Enter must not send the same comment again.
+  const sending = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
@@ -108,18 +118,16 @@ export function IssueActivity({
   const [dropping, setDropping] = useState(false);
   const who = (id?: string | null) => members.find((m) => m.user_id === id);
 
-  const shown = [...acts]
-    .reverse()
-    .filter((a) =>
-      tab === 'all'
-        ? true
-        : tab === 'comments'
-          ? a.type === 'comment'
-          : a.type === 'update',
-    );
-
-  if (newestFirst) shown.reverse();
-  const writing = composing || files.length > 0;
+  // The server lists them oldest first.
+  const filtered = acts.filter((a) =>
+    tab === 'all'
+      ? true
+      : tab === 'comments'
+        ? a.type === 'comment'
+        : a.type === 'update',
+  );
+  const shown = newestFirst ? [...filtered].reverse() : filtered;
+  const writing = composing || files.length > 0 || !isEmptyDoc(doc);
 
   // Live: other people's comments appear while the issue is open.
   useActivityStream(cardId);
@@ -130,7 +138,8 @@ export function IssueActivity({
    * If sending fails, the comment disappears again and the draft comes back.
    */
   const post = async () => {
-    if (isEmptyDoc(doc) && files.length === 0) return;
+    if (sending.current || (isEmptyDoc(doc) && files.length === 0)) return;
+    sending.current = true;
     const id = newId();
     const content = {
       content: isEmptyDoc(doc) ? '' : doc,
@@ -175,6 +184,13 @@ export function IssueActivity({
       setComposing(true);
       setEditorKey((k) => k + 1);
       fail(e);
+    }
+  };
+  const send = async () => {
+    try {
+      await post();
+    } finally {
+      sending.current = false;
     }
   };
 
@@ -293,8 +309,10 @@ export function IssueActivity({
                   testId="comment-editor"
                   people={people}
                   uploadImage={uploadToComment}
+                  compact
+                  onSubmit={send}
                   // oxlint-disable-next-line jsx-a11y/no-autofocus -- only after the reader asked to write
-                  autoFocus
+                  autoFocus={composing}
                 />
               )}
               {composing && isEmptyDoc(doc) && (
@@ -319,7 +337,7 @@ export function IssueActivity({
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
-                    onPress={post}
+                    onPress={send}
                     isPending={create.isPending}
                     data-testid="post-comment"
                   >
@@ -336,6 +354,9 @@ export function IssueActivity({
                   >
                     {t('cancel')}
                   </Button>
+                  <span className="text-xs text-muted max-sm:hidden">
+                    {t('sendShortcut')}
+                  </span>
                   <ToneCheck
                     doc={doc}
                     onUse={(d) => {
@@ -464,6 +485,13 @@ function ActivityItem({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  const saveEdit = async () => {
+    if (saving || isEmptyDoc(draft)) return;
+    setSaving(true);
+    const done = await onSave(draft);
+    setSaving(false);
+    if (done) setEditing(false);
+  };
   const tr = useTranslations('serviceRequest');
   const c = a.content as Record<string, unknown>;
   // A customer's comment (portal or mail) names its author itself: they are no project member.
@@ -523,6 +551,8 @@ function ActivityItem({
               value={draft}
               onChange={setDraft}
               testId="comment-edit-editor"
+              compact
+              onSubmit={saveEdit}
               people={people}
             />
             <div className="flex gap-2">
@@ -531,12 +561,7 @@ function ActivityItem({
                 isPending={saving}
                 isDisabled={isEmptyDoc(draft)}
                 data-testid="comment-edit-save"
-                onPress={async () => {
-                  setSaving(true);
-                  const done = await onSave(draft);
-                  setSaving(false);
-                  if (done) setEditing(false);
-                }}
+                onPress={saveEdit}
               >
                 {t('save')}
               </Button>

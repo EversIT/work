@@ -1803,7 +1803,7 @@ on('GET', '/cards/{id}/activities', ({ p }) =>
   ok(
     db.activities
       .filter((a) => a.card_id === p[0])
-      .sort((a, b2) => (a.created_at < b2.created_at ? 1 : -1)),
+      .sort((a, b2) => (a.created_at > b2.created_at ? 1 : -1)),
   ),
 );
 on('POST', '/cards/{id}/activities', ({ p, b }) => {

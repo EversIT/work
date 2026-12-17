@@ -4,6 +4,7 @@ import {
   BaselineIcon,
   BoldIcon,
   Code2Icon,
+  Ellipsis,
   HighlighterIcon,
   ImagePlusIcon,
   ItalicIcon,
@@ -157,15 +158,60 @@ export function FixedToolbarButtons({
   history,
   uploadImage,
   extra,
+  compact = false,
 }: {
   history: boolean;
+  /** Only what a comment usually needs; the rest opens with "more". */
+  compact?: boolean;
   uploadImage?: UploadImage;
   /** More controls at the end (the AI writing menu). */
   extra?: ReactNode;
 }) {
   const t = useTranslations('editor');
   const readOnly = useEditorReadOnly();
+  const [all, setAll] = useState(false);
   if (readOnly) return null;
+  const more = compact && (
+    <ToolbarButton
+      tooltip={t('moreTools')}
+      pressed={all}
+      data-testid="rich-more"
+      onClick={() => setAll((v) => !v)}
+    >
+      <Ellipsis />
+    </ToolbarButton>
+  );
+  if (compact && !all)
+    return (
+      <div className="flex w-full flex-wrap items-center">
+        <ToolbarGroup>
+          <MarkToolbarButton
+            nodeType={KEYS.bold}
+            tooltip={`${t('bold')} (Ctrl+B)`}
+            data-testid="rich-bold"
+          >
+            <BoldIcon />
+          </MarkToolbarButton>
+          <MarkToolbarButton
+            nodeType={KEYS.italic}
+            tooltip={`${t('italic')} (Ctrl+I)`}
+            data-testid="rich-italic"
+          >
+            <ItalicIcon />
+          </MarkToolbarButton>
+        </ToolbarGroup>
+        <ToolbarGroup>
+          <BulletedListToolbarButton />
+          <NumberedListToolbarButton />
+        </ToolbarGroup>
+        <ToolbarGroup>
+          <LinkToolbarButton />
+          {uploadImage && <ImageButton upload={uploadImage} />}
+          {more}
+        </ToolbarGroup>
+        {extra && <ToolbarGroup>{extra}</ToolbarGroup>}
+      </div>
+    );
   return (
     <div className="flex w-full flex-wrap items-center">
       {history && (
@@ -202,6 +248,7 @@ export function FixedToolbarButtons({
         <DiagramButton />
       </ToolbarGroup>
       {extra && <ToolbarGroup>{extra}</ToolbarGroup>}
+      {more}
     </div>
   );
 }

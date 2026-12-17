@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { KEYS } from 'platejs';
 import { Plate, usePlateEditor, type PlateEditor } from 'platejs/react';
 import { LinkPlugin } from '@platejs/link/react';
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
@@ -41,6 +42,8 @@ export function EditorFrame({
   people,
   testId,
   autoFocus,
+  compact,
+  onSubmit,
   onBlur,
   status,
   placeholder,
@@ -54,6 +57,8 @@ export function EditorFrame({
   people?: People;
   testId?: string;
   autoFocus?: boolean;
+  compact?: boolean;
+  onSubmit?: () => void;
   onBlur?: () => void;
   /** Shown at the end of a page's toolbar: who else is editing, and whether it is saved. */
   status?: ReactNode;
@@ -78,10 +83,22 @@ export function EditorFrame({
       e.stopPropagation();
     }
   };
+  // Ctrl/⌘+Enter sends, before the editor turns it into a new line. Inside a code block it keeps
+  // its meaning there (leave the block), so a second press sends.
+  const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!onSubmit || e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+    if (e.shiftKey || e.repeat) return;
+    if (editor.api.some({ match: { type: editor.getType(KEYS.codeBlock) } }))
+      return;
+    e.preventDefault();
+    e.stopPropagation();
+    onSubmit();
+  };
   const fileDrop = useFileDrop(uploadImage);
   const buttons = (
     <FixedToolbarButtons
       history={history}
+      compact={compact}
       uploadImage={uploadImage}
       extra={<AiWriting editor={editor} />}
     />
@@ -127,6 +144,7 @@ export function EditorFrame({
               className={`${editorFrameClass} overflow-hidden`}
               data-testid={testId}
               onKeyDown={onKeyDown}
+              onKeyDownCapture={onKeyDownCapture}
             >
               <FixedToolbar className="static rounded-none border-separator bg-transparent px-1.5 py-1">
                 {buttons}
@@ -167,6 +185,8 @@ export function RichEditor({
   people,
   uploadImage,
   autoFocus,
+  compact,
+  onSubmit,
 }: {
   label: string;
   value: unknown;
@@ -177,6 +197,10 @@ export function RichEditor({
   uploadImage?: UploadImage;
   /** The cursor starts in the field: for one that was just asked for. */
   autoFocus?: boolean;
+  /** A short toolbar, the rest behind "more": for comments. */
+  compact?: boolean;
+  /** Ctrl/⌘+Enter in the text. */
+  onSubmit?: () => void;
 }) {
   const t = useTranslations('rich');
   const editor = usePlateEditor({
@@ -207,6 +231,8 @@ export function RichEditor({
         testId={testId}
         // oxlint-disable-next-line jsx-a11y/no-autofocus -- passed on to the field
         autoFocus={autoFocus}
+        compact={compact}
+        onSubmit={onSubmit}
         placeholder={people ? t('placeholderMention') : t('placeholder')}
       />
     </Plate>

@@ -1162,6 +1162,7 @@
     "weeks": "{count, plural, one {# week} other {# weeks}}"
   },
   "issue": {
+    "sendShortcut": "Ctrl/⌘ + Enter to send",
     "commentPlaceholder": "Add a comment…",
     "newestFirst": "Newest first",
     "oldestFirst": "Oldest first",
@@ -2689,6 +2690,7 @@
     "checkOff": "Not checked (WORK_UPDATE_CHECK=false)"
   },
   "editor": {
+    "moreTools": "More tools",
     "todo": "Task",
     "paragraph": "Text",
     "heading1": "Heading 1",
