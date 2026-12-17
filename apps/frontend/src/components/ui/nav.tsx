@@ -21,6 +21,7 @@ export function NavItem({
   onClick,
   trailing,
   compact = false,
+  external = false,
 }: {
   href: string;
   active: boolean;
@@ -32,11 +33,14 @@ export function NavItem({
   trailing?: React.ReactNode;
   /** Same height on touch screens too (strips that scroll sideways). */
   compact?: boolean;
+  /** A link out of the app: opens in a new tab, without handing over the opener. */
+  external?: boolean;
 }) {
   const icons = useSidebarIcons();
   return (
     <Link
       href={href}
+      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       onClick={onClick}
       data-testid={testId}
       aria-current={active ? 'page' : undefined}

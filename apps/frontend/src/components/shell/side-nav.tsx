@@ -9,7 +9,13 @@ import {
   ListChecks,
   Rocket,
   Archive,
+  BookOpen,
+  Boxes,
+  ExternalLink,
+  Link2,
   Building2,
+  ClipboardList,
+  Target,
   Paperclip,
   ChartNoAxesColumn,
   Settings,
@@ -22,6 +28,7 @@ import { useListAppContributions } from '../../api/generated/extensions/extensio
 import { body } from '../../lib/api';
 import { pickText } from '../../lib/extensions';
 import { routes } from '../../lib/routes';
+import { useListShortcuts } from '../../api/generated/shortcuts/shortcuts';
 import { useWorkspaceCtx } from './workspace-context';
 import { ProjectAvatar } from './project-avatar';
 import { BackLink, NavItem, NavLabel, SidebarHeader } from '../ui/nav';
@@ -54,6 +61,7 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
       query: { enabled: !!slug },
     }).data,
   );
+  const shortcuts = body(useListShortcuts(ctx.workspaceId).data) ?? [];
   const wsKey = ctx.workspace?.key_prefix ?? '';
   const base = routes.workspace(wsKey);
   const activeView = search.get('view') ?? list?.views[0]?.id;
@@ -119,6 +127,38 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
             );
           })}
         <NavItem
+          href={routes.docs(wsKey, slug)}
+          active={pathname.endsWith('/docs')}
+          icon={BookOpen}
+          testId="nav-docs"
+        >
+          {t('docs')}
+        </NavItem>
+        <NavItem
+          href={routes.goals(wsKey, slug)}
+          active={pathname.endsWith('/goals')}
+          icon={Target}
+          testId="nav-goals"
+        >
+          {t('goals')}
+        </NavItem>
+        <NavItem
+          href={routes.forms(wsKey, slug)}
+          active={pathname.endsWith('/forms')}
+          icon={ClipboardList}
+          testId="nav-forms"
+        >
+          {t('forms')}
+        </NavItem>
+        <NavItem
+          href={routes.components(wsKey, slug)}
+          active={pathname.endsWith('/components')}
+          icon={Boxes}
+          testId="nav-components"
+        >
+          {t('components')}
+        </NavItem>
+        <NavItem
           href={routes.files(wsKey, slug)}
           active={pathname.endsWith('/files')}
           icon={Paperclip}
@@ -151,6 +191,26 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
           {t('releases')}
         </NavItem>
       </nav>
+      {shortcuts.length > 0 && (
+        <nav
+          aria-label={t('shortcuts')}
+          className="flex flex-col gap-0.5"
+          data-testid="nav-shortcuts"
+        >
+          <NavLabel>{t('shortcuts')}</NavLabel>
+          {shortcuts.map((s) => (
+            <NavItem
+              key={s.id}
+              href={s.url}
+              active={false}
+              icon={ExternalLink}
+              external
+            >
+              {s.name}
+            </NavItem>
+          ))}
+        </nav>
+      )}
       {/* The pages that installed apps add to the project. */}
       {(apps ?? []).some((a) =>
         a.pages.some((p) => p.kind === 'projectPage'),
@@ -186,6 +246,14 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
         </nav>
       )}
       <div className="mx-2.5 my-1 border-t border-separator" />
+      <NavItem
+        href={routes.shortcuts(wsKey, slug)}
+        active={pathname.endsWith('/shortcuts')}
+        icon={Link2}
+        testId="nav-manage-shortcuts"
+      >
+        {t('manageShortcuts')}
+      </NavItem>
       <NavItem
         href={routes.projectSettings(wsKey, slug)}
         active={pathname.includes('/boards/') && pathname.includes('/settings')}

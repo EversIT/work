@@ -40,6 +40,18 @@ export const routes = {
   project: (key: string, slug: string) => `${project(key)}/boards/${slug}`,
   backlog: (key: string, slug: string) =>
     `${project(key)}/boards/${slug}/backlog`,
+  /** Named links to places outside the app. */
+  shortcuts: (key: string, slug: string) =>
+    `${project(key)}/boards/${slug}/shortcuts`,
+  /** The wiki spaces and pages that belong to the project. */
+  docs: (key: string, slug: string) => `${project(key)}/boards/${slug}/docs`,
+  /** What the project is trying to reach. */
+  goals: (key: string, slug: string) => `${project(key)}/boards/${slug}/goals`,
+  /** The intake forms of a board. */
+  forms: (key: string, slug: string) => `${project(key)}/boards/${slug}/forms`,
+  /** The parts of the product issues belong to. */
+  components: (key: string, slug: string) =>
+    `${project(key)}/boards/${slug}/components`,
   /** Every file attached to an issue of a board. */
   files: (key: string, slug: string) => `${project(key)}/boards/${slug}/files`,
   /** The issues put away on a board. */

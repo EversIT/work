@@ -47,6 +47,13 @@ import {
   useListReleases,
 } from '../../api/generated/releases/releases';
 import {
+  getGetCardComponentsQueryKey,
+  getListComponentsQueryKey,
+  putCardComponents,
+  useGetCardComponents,
+  useListComponents,
+} from '../../api/generated/components/components';
+import {
   useAddWatcher,
   useIsWatching,
   useRemoveWatcher,
@@ -168,6 +175,14 @@ export function IssueView({
       }).data,
     ) ?? [];
   const cardReleases = body(useGetCardReleases(cardId).data)?.release_ids ?? [];
+  const components =
+    body(
+      useListComponents(card?.workspace_id ?? '', {
+        query: { enabled: !!card },
+      }).data,
+    ) ?? [];
+  const cardComponents =
+    body(useGetCardComponents(cardId).data)?.component_ids ?? [];
   const sprints =
     body(
       useListSprints(primary?.list_id ?? '', {
@@ -505,6 +520,35 @@ export function IssueView({
                   )}
                 </DetailRow>
               ))}
+              <DetailRow label={t('components')}>
+                <InlinePicker
+                  label={t('components')}
+                  multiple
+                  value={cardComponents}
+                  onChange={async (v) => {
+                    try {
+                      await putCardComponents(card.id, { component_ids: v });
+                      await Promise.all([
+                        qc.invalidateQueries({
+                          queryKey: getGetCardComponentsQueryKey(card.id),
+                        }),
+                        qc.invalidateQueries({
+                          queryKey: getListComponentsQueryKey(
+                            card.workspace_id,
+                          ),
+                        }),
+                      ]);
+                    } catch (e) {
+                      fail(e);
+                    }
+                  }}
+                  options={components.map((c) => ({
+                    value: c.id,
+                    label: c.name,
+                  }))}
+                  testId="component-select"
+                />
+              </DetailRow>
               <DetailRow label={t('releases')}>
                 <InlinePicker
                   label={t('releases')}

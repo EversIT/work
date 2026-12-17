@@ -527,7 +527,41 @@ export function wikiFeed(spaceId?: string | null): HomeActivity[] {
     });
 }
 
+type DocLink = { id: string; space_id: string; page_id: string | null };
+const docLinks: DocLink[] = [];
+
 export function wikiRoutes(on: On) {
+  const docOut = (d: DocLink) => {
+    const sp = spaces.find((x) => x.id === d.space_id);
+    const page = d.page_id ? byId(d.page_id) : undefined;
+    const home = sp?.homepage_id ? byId(sp.homepage_id) : undefined;
+    return {
+      id: d.id,
+      space_id: d.space_id,
+      space_key: sp?.key ?? '',
+      space_name: sp?.name ?? '',
+      page_id: d.page_id,
+      page_number: page ? numberOf(page) : home ? numberOf(home) : null,
+      page_title: page?.title ?? null,
+    };
+  };
+  on('GET', '/workspaces/{id}/docs', () => ok(docLinks.map(docOut)));
+  on('POST', '/workspaces/{id}/docs', ({ b }) => {
+    const spaceId = String(b.space_id ?? '');
+    const pageId = (b.page_id as string | null | undefined) ?? null;
+    if (!spaces.some((x) => x.id === spaceId))
+      return { status: 400, data: { error: 'unknown wiki space' } };
+    if (docLinks.some((d) => d.space_id === spaceId && d.page_id === pageId))
+      return { status: 409, data: { error: 'conflict' } };
+    const d = { id: crypto.randomUUID(), space_id: spaceId, page_id: pageId };
+    docLinks.push(d);
+    return ok(docOut(d));
+  });
+  on('DELETE', '/docs/{id}', ({ p }) => {
+    const i = docLinks.findIndex((d) => d.id === p[0]);
+    if (i >= 0) docLinks.splice(i, 1);
+    return ok({ ok: true });
+  });
   on('GET', '/workspaces/{id}/wiki/spaces', () => ok(spaces.map(spaceOut)));
   on('POST', '/workspaces/{id}/wiki/spaces', ({ b }) => {
     const key = String(b.key ?? '').toUpperCase();
