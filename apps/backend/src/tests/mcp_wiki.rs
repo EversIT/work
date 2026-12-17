@@ -164,3 +164,48 @@ async fn an_agent_reads_and_writes_the_wiki_within_its_owners_rights(db: PgPool)
     assert!(err);
     let _ = member_id;
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_agent_finds_tools_and_uses_them_within_its_owners_rights(db: PgPool) {
+    let c = Client::new(db);
+    let (owner, _, _) = c.register("owner@example.test").await;
+    let project = c.first_project(&owner).await;
+    let ws = c
+        .ok(
+            "POST",
+            &format!("/projects/{project}/workspaces"),
+            &owner,
+            Some(json!({"name": "Main"})),
+        )
+        .await;
+    let key = ws["key_prefix"].as_str().unwrap().to_owned();
+    let write = token(&c, &owner, "write").await;
+
+    let task = ok(
+        &c,
+        &write,
+        "change_with_tool",
+        json!({"name": "add_task", "arguments": {"text": "Renew the certificate"}}),
+    )
+    .await;
+    let mine = ok(&c, &write, "use_tool", json!({"name": "list_my_tasks"})).await;
+    assert_eq!(mine[0]["id"], task["task_id"]);
+
+    ok(
+        &c,
+        &write,
+        "create_alert",
+        json!({"workspace": key, "message": "Disk full"}),
+    )
+    .await;
+    let alerts = ok(&c, &write, "list_alerts", json!({"workspace": key})).await;
+    assert_eq!(alerts["alerts"][0]["message"], "Disk full");
+    assert!(alerts["alerts"][0]["id"].is_null(), "addressed by number");
+
+    // Somebody outside the project gets nothing.
+    let (other, _, _) = c.register("other@example.test").await;
+    let theirs = token(&c, &other, "write").await;
+    let (err, _) = tool(&c, &theirs, "list_alerts", json!({"workspace": key})).await;
+    assert!(err);
+}

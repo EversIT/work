@@ -71,7 +71,7 @@ async fn sprint_list(s: &AppState, id: Uuid) -> ApiResult<(Uuid, String)> {
 
 #[utoipa::path(get, operation_id = "listSprints", path = "/lists/{id}/sprints", tag = "sprints",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<SprintOut>), (status = 404)), security(("bearer" = [])))]
-async fn list_sprints(
+pub(super) async fn list_sprints(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,

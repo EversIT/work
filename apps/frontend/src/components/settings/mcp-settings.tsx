@@ -7,23 +7,24 @@ import { useSyncExternalStore } from 'react';
 import { ReadonlyField } from '../ui/inputs';
 import { Panel } from '../ui/settings';
 
-const TOOLS = [
-  ['list_projects', false],
-  ['list_lists', false],
-  ['search_issues', false],
-  ['get_issue', false],
-  ['find_related_issues', false],
-  ['create_issue', true],
-  ['update_issue', true],
-  ['transition_issue', true],
-  ['add_comment', true],
-] as const;
+/** What the server offers, by area; the names are what an agent calls. */
+const AREAS = {
+  issues:
+    'list_projects, list_lists, issue_fields, search_issues, query_issues, get_issue, find_related_issues, create_issue, update_issue, transition_issue, add_comment, link_issues',
+  wiki: 'list_wiki_spaces, list_wiki_pages, search_wiki, get_wiki_page, list_wiki_comments, create_wiki_page, update_wiki_page, add_wiki_comment, set_wiki_labels',
+  assets:
+    'search_assets, get_asset, list_asset_types, create_asset, update_asset',
+  operations:
+    'list_alerts, get_alert, create_alert, acknowledge_alert, close_alert, add_alert_note, list_incidents, get_incident, create_incident, update_incident, post_incident_update, who_is_on_call',
+  planning:
+    'list_sprints, move_to_sprint, list_my_tasks, add_task, set_task_done, list_attachments, list_notifications',
+} as const;
 
 const subscribe = () => () => {};
 
 /**
- * The MCP server: how an AI agent (Claude Code, Cursor, any MCP client) works with the issues of
- * this instance. It uses a personal API token, so the agent can do what the token's owner can do,
+ * The MCP server: how an AI agent (Claude Code, Cursor, any MCP client) works with this
+ * instance. It uses a personal API token, so the agent can do what the token's owner can do,
  * and a read-only token cannot change anything. The server needs no language model and is on
  * whether or not the AI features are.
  */
@@ -103,13 +104,10 @@ export function McpSettings() {
             className="divide-y divide-separator text-sm"
             data-testid="mcp-tools"
           >
-            {TOOLS.map(([name, writes]) => (
-              <li key={name} className="flex items-baseline gap-3 py-1.5">
-                <code className="w-44 shrink-0 text-xs">{name}</code>
-                <span className="flex-1 text-muted">{t(`tool.${name}`)}</span>
-                <span className="text-xs text-muted">
-                  {writes ? t('writes') : t('reads')}
-                </span>
+            {(Object.keys(AREAS) as (keyof typeof AREAS)[]).map((area) => (
+              <li key={area} className="flex flex-col gap-1 py-2">
+                <span className="font-medium">{t(`area.${area}`)}</span>
+                <code className="text-xs text-muted">{AREAS[area]}</code>
               </li>
             ))}
           </ul>

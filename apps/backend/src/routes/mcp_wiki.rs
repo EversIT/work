@@ -26,6 +26,8 @@ use crate::{
 /// What an agent's change is called in the page history.
 const AGENT_MESSAGE: &str = "Changed through MCP";
 const MAX_MARKDOWN: usize = 200_000;
+/// How much of a page one call returns.
+const PAGE_CHARS: usize = 20_000;
 
 pub(super) fn tools() -> Vec<Value> {
     let ws = json!({"type": "string", "description": "Workspace key prefix, e.g. WORK"});
@@ -63,7 +65,7 @@ pub(super) fn tools() -> Vec<Value> {
             "Read a wiki page",
             "A wiki page as Markdown, with its breadcrumbs, labels, child pages and version.",
             true,
-            json!({"page_id": page}),
+            json!({"page_id": page, "offset": {"type": "integer", "description": "To read on in a long page"}}),
             &["page_id"],
         ),
         tool(
@@ -211,8 +213,13 @@ async fn get_page(s: &AppState, user: &AuthUser, a: &Args) -> ApiResult<Value> {
             .bind(id)
             .fetch_all(&s.db)
             .await?;
+    let text = rich::to_markdown(&page.body);
+    let from = a.get("offset").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let piece: String = text.chars().skip(from).take(PAGE_CHARS).collect();
+    let more = (text.chars().count() > from.saturating_add(PAGE_CHARS)).then(|| from + PAGE_CHARS);
     Ok(json!({
         "id": page.id,
+        "next_offset": more,
         "title": page.title,
         "version": page.version,
         "updated_at": page.updated_at,
@@ -220,7 +227,7 @@ async fn get_page(s: &AppState, user: &AuthUser, a: &Args) -> ApiResult<Value> {
         "labels": labels,
         "children": children.iter().map(|c| json!({"id": c.id, "title": c.title})).collect::<Vec<_>>(),
         "can_edit": page.can_edit,
-        "markdown": rich::to_markdown(&page.body),
+        "markdown": piece,
     }))
 }
 

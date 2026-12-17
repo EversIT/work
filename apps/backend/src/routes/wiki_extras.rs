@@ -88,7 +88,7 @@ const MAX_QUOTE: usize = 2_000;
 /// The comments of a page, oldest first. Deleted comments only appear while they have replies.
 #[utoipa::path(get, operation_id = "listWikiPageComments", path = "/pages/{id}/comments", tag = "wiki",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<PageCommentOut>), (status = 404)), security(("bearer" = [])))]
-async fn list_comments(
+pub(super) async fn list_comments(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -415,7 +415,7 @@ pub struct AttachmentOut {
 
 #[utoipa::path(get, operation_id = "listWikiPageAttachments", path = "/pages/{id}/attachments", tag = "wiki",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<AttachmentOut>), (status = 404)), security(("bearer" = [])))]
-async fn list_attachments(
+pub(super) async fn list_attachments(
     State(s): State<AppState>,
     user: AuthUser,
     Path(page): Path<Uuid>,
@@ -536,7 +536,7 @@ async fn get_labels(
 #[utoipa::path(put, operation_id = "putWikiPageLabels", path = "/pages/{id}/labels", tag = "wiki",
     params(("id" = Uuid, Path)), request_body = Labels,
     responses((status = 200, body = Labels), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn put_labels(
+pub(super) async fn put_labels(
     State(s): State<AppState>,
     user: AuthUser,
     Path(page): Path<Uuid>,

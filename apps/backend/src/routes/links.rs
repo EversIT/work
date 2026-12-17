@@ -112,7 +112,7 @@ pub struct CreateLinkBody {
     params(("id" = Uuid, Path)), request_body = CreateLinkBody,
     responses((status = 200, body = CardLinkOut), (status = 400), (status = 403), (status = 404), (status = 409)),
     security(("bearer" = [])))]
-async fn create_link(
+pub(super) async fn create_link(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,

@@ -77,4 +77,4 @@ objects an AQL query finds:
 Assets live in their own database schema (`assets`) of the instance's PostgreSQL, behind a store
 interface in the backend: they scale with the backend instances like everything else and are part
 of every [backup](./operate.md). The API is under `/api/v1/assets/…` and
-`/api/v1/projects/{id}/assets/…`; the MCP server offers `search_assets` and `get_asset`.
+`/api/v1/projects/{id}/assets/…`; the MCP server offers `search_assets`, `get_asset`, `list_asset_types`, `create_asset` and `update_asset`.

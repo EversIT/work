@@ -1254,7 +1254,7 @@ pub struct SprintAssign {
 #[utoipa::path(put, operation_id = "putCardSprint", path = "/cards/{id}/sprint", tag = "cards",
     params(("id" = Uuid, Path)), request_body = SprintAssign,
     responses((status = 200, body = CardOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn put_card_sprint(
+pub(super) async fn put_card_sprint(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,

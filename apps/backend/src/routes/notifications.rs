@@ -63,7 +63,7 @@ pub struct NotificationQuery {
 #[utoipa::path(get, operation_id = "listNotifications", path = "/notifications", tag = "notifications",
     params(("workspace_id" = Option<Uuid>, Query), ("is_read" = Option<bool>, Query), ("page" = Option<i64>, Query), ("limit" = Option<i64>, Query)),
     responses((status = 200, body = Vec<NotificationOut>)), security(("bearer" = [])))]
-async fn list_notifications(
+pub(super) async fn list_notifications(
     State(s): State<AppState>,
     user: AuthUser,
     Query(q): Query<NotificationQuery>,
