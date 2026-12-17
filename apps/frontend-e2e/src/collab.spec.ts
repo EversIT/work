@@ -26,7 +26,7 @@ test('invite by link, assignment notifies in realtime, private spaces stay hidde
   await owner.getByTestId('new-space').click();
   const d = owner.getByRole('dialog');
   await d.getByLabel('Name').fill('Secret');
-  await d.getByText('Private space').click();
+  await d.getByText('Private group').click();
   await d.getByRole('button', { name: 'Create' }).click();
   await expect(
     owner.getByText('Secret', { exact: true }).first(),
