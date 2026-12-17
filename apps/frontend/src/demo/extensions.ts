@@ -34,11 +34,16 @@ type Release = {
   size: number;
   scopes: Scope[];
   egress: string[];
+  categories: string[];
+  details: string;
 };
 
 const releases: Release[] = [
   {
     id: 'com.example.hello-panel',
+    categories: ['Issue view'],
+    details:
+      'A small panel on every issue.\n\n- Greets whoever opens the issue\n- Remembers the greeting you chose',
     name: 'Hello panel',
     summary: 'Shows a greeting and the issue key on every issue.',
     version: '1.0.0',
@@ -58,6 +63,9 @@ const releases: Release[] = [
   },
   {
     id: 'com.example.issue-echo',
+    categories: ['Integrations'],
+    details:
+      'Sends issue events to an endpoint of your own.\n\n- Signed requests\n- Only the hosts you agree to',
     name: 'Issue echo',
     summary: 'Receives issue events and posts them to your own endpoint.',
     version: '1.1.0',
@@ -74,6 +82,9 @@ const releases: Release[] = [
   },
   {
     id: 'com.example.stale-bot',
+    categories: ['Automation'],
+    details:
+      'Adds an automation action for issues nobody touched.\n\n- Sets a stale label\n- Runs inside work',
     name: 'Stale bot',
     summary: 'Adds an action to automations that flags issues nobody touched.',
     version: '0.4.0',
@@ -182,7 +193,7 @@ export function extensionRoutes(on: On) {
               name: r.name,
               summary: r.summary,
               has_icon: false,
-              categories: [],
+              categories: r.categories,
               repository_id: REPO,
               repository_name: 'Example repository',
               version: r.version,
@@ -268,38 +279,32 @@ export function extensionRoutes(on: On) {
     a.enabled = b.enabled === true;
     return done();
   });
-  const listingOf = (
-    name: string,
-    summary: string,
-    version: string | null,
-  ) => ({
-    id: name,
-    name,
-    summary,
-    details: null,
-    categories: [],
+  const listingOf = (r: Release, version: string | null) => ({
+    id: r.id,
+    name: r.name,
+    summary: r.summary,
+    details: r.details,
+    categories: r.categories,
     has_icon: false,
     screenshots: [],
     homepage: null,
     support: null,
     privacy: null,
     source: null,
-    license: null,
-    publisher: 'Example repository',
+    license: r.license,
+    publisher: r.author,
     publisher_url: null,
     version,
-    scopes: [],
+    scopes: r.scopes.map((s) => s.scope),
     releases: [],
   });
   on('GET', '/admin/extensions/catalog/{r}/{id}', ({ p }) => {
     const r = releases.find((x) => x.id === p[1]);
-    return r ? ok(listingOf(r.name, r.summary, r.version)) : notFound();
+    return r ? ok(listingOf(r, r.version)) : notFound();
   });
   on('GET', '/admin/extensions/apps/{id}/listing', ({ p }) => {
     const a = installed.find((i) => i.id === p[0]);
-    return a
-      ? ok(listingOf(a.release.name, a.release.summary, a.version))
-      : notFound();
+    return a ? ok(listingOf(a.release, a.version)) : notFound();
   });
   on('GET', '/admin/extensions/leftovers', () => ok([]));
   on('DELETE', '/admin/extensions/apps/{id}', ({ p }) => {

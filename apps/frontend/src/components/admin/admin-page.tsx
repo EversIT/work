@@ -149,6 +149,7 @@ export function AdminPage({ segment }: { segment?: string }) {
         }`}
         ready={!appPage || !!apps}
         page={{
+          wide: !appPage && section === 'marketplace',
           icon: section === 'overview' ? Activity : ICON[section],
           title:
             appPage && openPage

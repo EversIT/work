@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Checkbox, Chip, Label, Spinner, toast } from '@heroui/react';
+import { Button, Checkbox, Label, Spinner, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Download, RefreshCw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
@@ -27,6 +27,13 @@ import { ScopeList } from './scope-list';
 import { AppIcon } from './store';
 import { getCatalogMediaUrl } from '../../../api/generated/extensions/extensions';
 
+type Filter = 'all' | 'updates' | 'installed';
+const FILTERS: Record<Filter, (i: CatalogItem) => boolean> = {
+  all: () => true,
+  updates: (i) => i.update_available,
+  installed: (i) => !!i.installed_version,
+};
+
 /** What the repositories offer. Installing asks for consent to exactly what the package asks for. */
 export function Marketplace() {
   const t = useTranslations('extensions');
@@ -35,6 +42,8 @@ export function Marketplace() {
   const [query, setQuery] = useState('');
   const [installing, setInstalling] = useState<CatalogItem | null>(null);
   const [viewing, setViewing] = useState<CatalogItem | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [category, setCategory] = useState<string | null>(null);
   if (!catalog || !repos) return null;
 
   if (repos.length === 0) {
@@ -53,41 +62,89 @@ export function Marketplace() {
     );
   }
   const q = query.trim().toLowerCase();
+  const count: Record<Filter, number> = {
+    all: catalog.length,
+    updates: catalog.filter(FILTERS.updates).length,
+    installed: catalog.filter(FILTERS.installed).length,
+  };
+  const categories = [...new Set(catalog.flatMap((i) => i.categories))].sort();
   const shown = catalog.filter(
     (i) =>
-      !q ||
-      i.name.toLowerCase().includes(q) ||
-      i.summary.toLowerCase().includes(q) ||
-      i.id.toLowerCase().includes(q),
+      FILTERS[filter](i) &&
+      (!category || i.categories.includes(category)) &&
+      (!q ||
+        i.name.toLowerCase().includes(q) ||
+        i.summary.toLowerCase().includes(q) ||
+        i.id.toLowerCase().includes(q)),
   );
   return (
-    <div className="flex flex-col gap-4" data-testid="admin-marketplace">
-      <SearchBox
-        label={t('market.search')}
-        value={query}
-        onChange={setQuery}
-        testId="market-search"
-        className="w-72"
-      />
-      <Panel>
-        {shown.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-muted">{t('market.none')}</p>
-        ) : (
-          <ul
-            className="grid gap-px bg-separator sm:grid-cols-2 xl:grid-cols-3"
-            data-testid="market-grid"
-          >
-            {shown.map((i) => (
-              <ItemRow
-                key={`${i.repository_id}/${i.id}`}
-                item={i}
-                onView={() => setViewing(i)}
-                onInstall={() => setInstalling(i)}
-              />
-            ))}
-          </ul>
-        )}
-      </Panel>
+    <div className="flex flex-col gap-5" data-testid="admin-marketplace">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex gap-1 rounded-full bg-default p-1">
+          {(Object.keys(FILTERS) as Filter[]).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={filter === k}
+              onClick={() => setFilter(k)}
+              data-testid={`market-filter-${k}`}
+              className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                filter === k
+                  ? 'bg-surface text-foreground shadow-xs'
+                  : 'text-muted hover:text-foreground'
+              }`}
+            >
+              {t(`market.filter.${k}`)}{' '}
+              <span className="text-muted tabular-nums">{count[k]}</span>
+            </button>
+          ))}
+        </div>
+        <SearchBox
+          label={t('market.search')}
+          value={query}
+          onChange={setQuery}
+          testId="market-search"
+          className="w-64"
+        />
+      </div>
+      {categories.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {categories.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={category === c}
+              onClick={() => setCategory(category === c ? null : c)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                category === c
+                  ? 'border-foreground bg-foreground text-background'
+                  : 'border-separator text-muted hover:border-foreground hover:text-foreground'
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-separator px-6 py-10 text-center text-sm text-muted">
+          {t('market.none')}
+        </p>
+      ) : (
+        <ul
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          data-testid="market-grid"
+        >
+          {shown.map((i) => (
+            <ItemTile
+              key={`${i.repository_id}/${i.id}`}
+              item={i}
+              onView={() => setViewing(i)}
+              onInstall={() => setInstalling(i)}
+            />
+          ))}
+        </ul>
+      )}
       {viewing && (
         <CatalogPanel
           item={viewing}
@@ -105,7 +162,8 @@ export function Marketplace() {
   );
 }
 
-function ItemRow({
+/** One app on offer: a large icon on a quiet stage, what it does, and the one thing to do next. */
+function ItemTile({
   item,
   onView,
   onInstall,
@@ -116,47 +174,61 @@ function ItemRow({
 }) {
   const t = useTranslations('extensions');
   const installed = !!item.installed_version;
+  const state = item.installed_elsewhere
+    ? { text: t('market.elsewhere'), dot: 'bg-warning' }
+    : item.update_available
+      ? { text: t('market.updateAvailable'), dot: 'bg-accent' }
+      : installed
+        ? { text: t('market.installed'), dot: 'bg-success' }
+        : null;
   return (
     <li
       data-testid={`market-${item.id}`}
-      className="flex flex-col gap-3 bg-surface p-4"
+      className="flex flex-col overflow-hidden rounded-3xl border border-separator bg-surface transition-shadow hover:shadow-lg"
     >
       <button
         type="button"
         onClick={onView}
         aria-label={t('store.openDetails', { name: item.name })}
         data-testid={`market-open-${item.id}`}
-        className="flex min-w-0 flex-1 items-start gap-3 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex min-w-0 flex-1 flex-col text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
-        <AppIcon
-          url={
-            item.has_icon
-              ? getCatalogMediaUrl(item.repository_id, item.id, 'icon')
-              : null
-          }
-          name={item.name}
-        />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-foreground">
-            {item.name}{' '}
-            {item.version && (
-              <span className="font-normal text-muted">{item.version}</span>
-            )}
+        <span className="flex h-36 w-full items-center justify-center bg-default/50">
+          <AppIcon
+            url={
+              item.has_icon
+                ? getCatalogMediaUrl(item.repository_id, item.id, 'icon')
+                : null
+            }
+            name={item.name}
+            size={72}
+          />
+        </span>
+        <span className="flex w-full min-w-0 flex-col gap-1 px-5 pt-4">
+          <span className="truncate text-base font-semibold text-foreground">
+            {item.name}
           </span>
-          <span className="line-clamp-2 text-sm text-muted">
+          <span className="line-clamp-2 min-h-10 text-sm text-muted">
             {item.summary}
           </span>
-          <span className="mt-1 block truncate text-xs text-muted">
-            {[...item.categories.slice(0, 2), item.repository_name].join(' · ')}
+          <span className="truncate text-xs text-muted">
+            {[item.version, item.repository_name].filter(Boolean).join(' · ')}
           </span>
         </span>
       </button>
-      <div className="flex justify-end">
-        {item.installed_elsewhere ? (
-          <Chip size="sm" variant="soft" color="warning">
-            <Chip.Label>{t('market.elsewhere')}</Chip.Label>
-          </Chip>
-        ) : item.update_available ? (
+      <div className="flex min-h-16 items-center justify-between gap-3 px-5 py-4">
+        <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
+          {state && (
+            <>
+              <span
+                aria-hidden
+                className={`size-2 shrink-0 rounded-full ${state.dot}`}
+              />
+              <span className="truncate">{state.text}</span>
+            </>
+          )}
+        </span>
+        {item.installed_elsewhere ? null : item.update_available ? (
           <Button
             size="sm"
             onPress={onInstall}
@@ -165,15 +237,12 @@ function ItemRow({
             <RefreshCw size={14} />
             {t('market.update', { version: item.version ?? '' })}
           </Button>
-        ) : installed ? (
-          <Chip size="sm" variant="soft" color="success">
-            <Chip.Label>{t('market.installed')}</Chip.Label>
-          </Chip>
-        ) : item.version ? (
+        ) : installed ? null : item.version ? (
           <Button
             size="sm"
             onPress={onInstall}
             data-testid={`market-install-${item.id}`}
+            className="bg-foreground text-background hover:opacity-85"
           >
             <Download size={14} />
             {t('market.install')}

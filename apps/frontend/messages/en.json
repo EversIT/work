@@ -1667,6 +1667,12 @@
       "confirmKeys": "I compared the fingerprints and trust this repository"
     },
     "market": {
+      "filter": {
+        "all": "All",
+        "updates": "Updates",
+        "installed": "Installed"
+      },
+      "updateAvailable": "Update available",
       "noRepos": "Add a repository first: apps come from the repositories you trust.",
       "addRepo": "Add a repository",
       "search": "Search apps",

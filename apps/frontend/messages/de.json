@@ -1667,6 +1667,12 @@
       "confirmKeys": "Ich habe die Fingerabdrücke verglichen und vertraue diesem Repository"
     },
     "market": {
+      "filter": {
+        "all": "Alle",
+        "updates": "Updates",
+        "installed": "Installiert"
+      },
+      "updateAvailable": "Update verfügbar",
       "noRepos": "Fügen Sie zuerst ein Repository hinzu: Apps kommen aus den Repositories, denen Sie vertrauen.",
       "addRepo": "Repository hinzufügen",
       "search": "Apps suchen",
