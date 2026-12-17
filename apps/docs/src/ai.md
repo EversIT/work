@@ -109,24 +109,20 @@ claude mcp add --transport http work https://work.example.com/api/v1/mcp \
 
 Keep the token in an environment variable or your client's secret store, not in a file you commit.
 
-| Tool                  | Changes data | What it does                                                       |
-| --------------------- | ------------ | ------------------------------------------------------------------ |
-| `list_projects`       | no           | Your projects, their workspaces and issue key prefixes.            |
-| `list_lists`          | no           | Spaces and lists of a workspace, with each list's statuses.        |
-| `search_issues`       | no           | Issues whose title or key contains a text, newest change first.    |
-| `get_issue`           | no           | Description (Markdown), fields, status, child issues and comments. |
-| `find_related_issues` | no           | Likely duplicates and related issues.                              |
-| `create_issue`        | yes          | New issue in a list, optionally as a child of another issue.       |
-| `update_issue`        | yes          | Title, description (Markdown) and other fields.                    |
-| `transition_issue`    | yes          | Move an issue to another status by name.                           |
-| `add_comment`         | yes          | Comment (Markdown).                                                |
-| `list_wiki_spaces`    | no           | The wiki spaces of a workspace you can see.                        |
-| `list_wiki_pages`     | no           | One level of a space's page tree.                                  |
-| `search_wiki`         | no           | Full-text search over pages you can read, by words and/or label.   |
-| `get_wiki_page`       | no           | A page as Markdown, with breadcrumbs, labels and child pages.      |
-| `create_wiki_page`    | yes          | New page from Markdown, at the top of a space or below a page.     |
-| `update_wiki_page`    | yes          | New title or text; always a new version that people can undo.      |
-| `add_wiki_comment`    | yes          | Comment (Markdown) below a page.                                   |
+To keep an agent's context small, the server lists only the common reading tools (`list_projects`,
+`list_lists`, `search_issues`, `get_issue`, `search_wiki`, `get_wiki_page`) and three more: `find_tools`
+describes the other tools for a task, `use_tool` runs one that reads and `change_with_tool` one that changes
+something. A client can so allow reading without asking and still ask before a change. To list every tool with
+its schema instead, add `?tools=all` to the address. Answers are compact JSON, lists come 20 at a time, long
+wiki pages in pieces.
+
+| Area                      | Reads                                                                                                              | Changes                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Issues                    | `list_projects`, `list_lists`, `issue_fields`, `search_issues`, `query_issues`, `get_issue`, `find_related_issues` | `create_issue`, `update_issue`, `transition_issue`, `add_comment`, `link_issues`                                                   |
+| Wiki                      | `list_wiki_spaces`, `list_wiki_pages`, `search_wiki`, `get_wiki_page`, `list_wiki_comments`                        | `create_wiki_page`, `update_wiki_page`, `add_wiki_comment`, `set_wiki_labels`                                                      |
+| Assets                    | `search_assets`, `get_asset`, `list_asset_types`                                                                   | `create_asset`, `update_asset`                                                                                                     |
+| Operations                | `list_alerts`, `get_alert`, `list_incidents`, `get_incident`, `who_is_on_call`                                     | `create_alert`, `acknowledge_alert`, `close_alert`, `add_alert_note`, `create_incident`, `update_incident`, `post_incident_update` |
+| Planning, tasks and files | `list_sprints`, `list_my_tasks`, `list_attachments`, `list_notifications`                                          | `move_to_sprint`, `add_task`, `set_task_done`                                                                                      |
 
 There is deliberately no delete tool. Wiki changes made through MCP are marked _Changed through MCP_ in the page
 history, so people can tell them apart and restore an earlier version. Page restrictions apply to agents exactly as

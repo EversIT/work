@@ -143,18 +143,18 @@ async fn remove(
 }
 
 #[derive(Serialize, ToSchema, sqlx::FromRow)]
-struct MemberOut {
-    user_id: Uuid,
-    first_name: String,
-    last_name: String,
-    email: String,
+pub(super) struct MemberOut {
+    pub(super) user_id: Uuid,
+    pub(super) first_name: String,
+    pub(super) last_name: String,
+    pub(super) email: String,
     role: String,
     /// Limited access: sees only the lists and spaces they were explicitly added to.
     restricted: bool,
 }
 
 #[utoipa::path(operation_id="listProjectMembers", get, path="/projects/{id}/members", tag="projects", params(("id"=Uuid,Path)), responses((status=200, body=Vec<MemberOut>), (status=404)), security(("bearer" = [])))]
-async fn members(
+pub(super) async fn members(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,

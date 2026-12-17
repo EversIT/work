@@ -88,7 +88,7 @@ async fn object_role(
 
 #[utoipa::path(get, operation_id = "listAssetSchemas", path = "/projects/{id}/assets/schemas", tag = "assets",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<SchemaOut>), (status = 404)), security(("bearer" = [])))]
-async fn list_schemas(
+pub(super) async fn list_schemas(
     State(s): State<AppState>,
     user: AuthUser,
     Path(project): Path<Uuid>,
@@ -219,7 +219,7 @@ async fn remove_grant(
 
 #[utoipa::path(get, operation_id = "listAssetTypes", path = "/assets/schemas/{id}/types", tag = "assets",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<ObjectTypeOut>), (status = 404)), security(("bearer" = [])))]
-async fn list_types(
+pub(super) async fn list_types(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -373,7 +373,7 @@ async fn detail(
 #[utoipa::path(post, operation_id = "createAssetObject", path = "/assets/types/{id}/objects", tag = "assets",
     params(("id" = Uuid, Path)), request_body = ObjectBody,
     responses((status = 200, body = ObjectOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn create_object(
+pub(super) async fn create_object(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -411,7 +411,7 @@ pub(crate) async fn object_by_key(
 #[utoipa::path(patch, operation_id = "updateAssetObject", path = "/assets/objects/{id}", tag = "assets",
     params(("id" = Uuid, Path)), request_body = ObjectPatch,
     responses((status = 200, body = ObjectOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn update_object(
+pub(super) async fn update_object(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,

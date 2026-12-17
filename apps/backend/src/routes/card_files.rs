@@ -29,7 +29,7 @@ const ROW: &str = "SELECT f.id, f.name, f.content_type, f.size, a.added_by, a.ad
 
 #[utoipa::path(get, operation_id = "listCardAttachments", path = "/cards/{id}/attachments", tag = "cards",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<AttachmentOut>), (status = 404)), security(("bearer" = [])))]
-async fn list_attachments(
+pub(super) async fn list_attachments(
     State(s): State<AppState>,
     user: AuthUser,
     Path(card): Path<Uuid>,

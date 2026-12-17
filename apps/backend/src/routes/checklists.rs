@@ -200,7 +200,7 @@ async fn insert_list(
 
 #[utoipa::path(get, operation_id = "listCardChecklists", path = "/cards/{id}/checklists", tag = "checklists",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<ChecklistOut>), (status = 404)), security(("bearer" = [])))]
-async fn card_checklists(
+pub(super) async fn card_checklists(
     State(s): State<AppState>,
     user: AuthUser,
     Path(card): Path<Uuid>,
@@ -212,7 +212,7 @@ async fn card_checklists(
 #[utoipa::path(post, operation_id = "createCardChecklist", path = "/cards/{id}/checklists", tag = "checklists",
     params(("id" = Uuid, Path)), request_body = ChecklistBody,
     responses((status = 200, body = ChecklistOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn create_card_checklist(
+pub(super) async fn create_card_checklist(
     State(s): State<AppState>,
     user: AuthUser,
     Path(card): Path<Uuid>,
@@ -226,7 +226,7 @@ async fn create_card_checklist(
 
 #[utoipa::path(get, operation_id = "listMyChecklists", path = "/me/checklists", tag = "checklists",
     responses((status = 200, body = Vec<ChecklistOut>)), security(("bearer" = [])))]
-async fn my_checklists(
+pub(super) async fn my_checklists(
     State(s): State<AppState>,
     user: AuthUser,
 ) -> ApiResult<Json<Vec<ChecklistOut>>> {
@@ -235,7 +235,7 @@ async fn my_checklists(
 
 #[utoipa::path(post, operation_id = "createMyChecklist", path = "/me/checklists", tag = "checklists",
     request_body = ChecklistBody, responses((status = 200, body = ChecklistOut), (status = 400)), security(("bearer" = [])))]
-async fn create_my_checklist(
+pub(super) async fn create_my_checklist(
     State(s): State<AppState>,
     user: AuthUser,
     Json(b): Json<ChecklistBody>,
@@ -299,7 +299,7 @@ pub struct ItemBody {
 #[utoipa::path(post, operation_id = "createChecklistItem", path = "/checklists/{id}/items", tag = "checklists",
     params(("id" = Uuid, Path)), request_body = ItemBody,
     responses((status = 200, body = ChecklistItemOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn create_item(
+pub(super) async fn create_item(
     State(s): State<AppState>,
     user: AuthUser,
     Path(list): Path<Uuid>,
@@ -369,7 +369,7 @@ async fn item_list(s: &AppState, item: Uuid) -> ApiResult<Uuid> {
 #[utoipa::path(patch, operation_id = "updateChecklistItem", path = "/checklist-items/{id}", tag = "checklists",
     params(("id" = Uuid, Path)), request_body = ItemPatch,
     responses((status = 200, body = ChecklistItemOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn update_item(
+pub(super) async fn update_item(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -490,7 +490,7 @@ pub struct TaskOut {
 /// What someone has to do: the items of their own lists, and the items of issues given to them.
 #[utoipa::path(get, operation_id = "listMyTasks", path = "/me/tasks", tag = "checklists",
     params(TasksQuery), responses((status = 200, body = Vec<TaskOut>)), security(("bearer" = [])))]
-async fn my_tasks(
+pub(super) async fn my_tasks(
     State(s): State<AppState>,
     user: AuthUser,
     Query(q): Query<TasksQuery>,

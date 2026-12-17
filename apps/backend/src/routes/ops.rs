@@ -580,7 +580,7 @@ pub struct OnCallOut {
 /// Who is on call right now, schedule by schedule.
 #[utoipa::path(get, operation_id = "whoIsOnCall", path = "/workspaces/{id}/ops/on-call", tag = "operations",
     params(("id" = Uuid, Path)), responses((status = 200, body = Vec<OnCallOut>), (status = 404)), security(("bearer" = [])))]
-async fn who_is_on_call(
+pub(super) async fn who_is_on_call(
     State(s): State<AppState>,
     user: AuthUser,
     Path(ws): Path<Uuid>,

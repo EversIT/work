@@ -126,7 +126,7 @@ pub struct AlertPage {
 
 #[utoipa::path(get, operation_id = "listOpsAlerts", path = "/workspaces/{id}/ops/alerts", tag = "operations",
     params(("id" = Uuid, Path), AlertQuery), responses((status = 200, body = AlertPage), (status = 400), (status = 404)), security(("bearer" = [])))]
-async fn list_alerts(
+pub(super) async fn list_alerts(
     State(s): State<AppState>,
     user: AuthUser,
     Path(ws): Path<Uuid>,
@@ -212,7 +212,7 @@ pub struct CreateAlertBody {
 /// An alert raised by hand.
 #[utoipa::path(post, operation_id = "createOpsAlert", path = "/workspaces/{id}/ops/alerts", tag = "operations",
     params(("id" = Uuid, Path)), request_body = CreateAlertBody, responses((status = 200, body = AlertOut), (status = 400), (status = 403)), security(("bearer" = [])))]
-async fn create_alert(
+pub(super) async fn create_alert(
     State(s): State<AppState>,
     user: AuthUser,
     Path(ws): Path<Uuid>,
@@ -308,7 +308,7 @@ async fn alert_detail(s: &AppState, id: Uuid) -> ApiResult<AlertDetail> {
 
 #[utoipa::path(get, operation_id = "getOpsAlert", path = "/ops/alerts/{id}", tag = "operations",
     params(("id" = Uuid, Path)), responses((status = 200, body = AlertDetail), (status = 404)), security(("bearer" = [])))]
-async fn get_alert(
+pub(super) async fn get_alert(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -319,7 +319,7 @@ async fn get_alert(
 
 #[utoipa::path(get, operation_id = "getOpsAlertByNumber", path = "/workspaces/{id}/ops/alerts/by-number/{number}", tag = "operations",
     params(("id" = Uuid, Path), ("number" = i32, Path)), responses((status = 200, body = AlertDetail), (status = 404)), security(("bearer" = [])))]
-async fn alert_by_number(
+pub(super) async fn alert_by_number(
     State(s): State<AppState>,
     user: AuthUser,
     Path((ws, number)): Path<(Uuid, i32)>,
@@ -410,7 +410,7 @@ pub struct NoteBody {
 
 #[utoipa::path(post, operation_id = "acknowledgeOpsAlert", path = "/ops/alerts/{id}/acknowledge", tag = "operations",
     params(("id" = Uuid, Path)), request_body = NoteBody, responses((status = 200, body = AlertDetail), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn acknowledge_alert(
+pub(super) async fn acknowledge_alert(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -435,7 +435,7 @@ async fn unacknowledge_alert(
 
 #[utoipa::path(post, operation_id = "closeOpsAlert", path = "/ops/alerts/{id}/close", tag = "operations",
     params(("id" = Uuid, Path)), request_body = NoteBody, responses((status = 200, body = AlertDetail), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn close_alert(
+pub(super) async fn close_alert(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -475,7 +475,7 @@ pub struct OpsTextBody {
 
 #[utoipa::path(post, operation_id = "noteOpsAlert", path = "/ops/alerts/{id}/notes", tag = "operations",
     params(("id" = Uuid, Path)), request_body = OpsTextBody, responses((status = 200, body = AlertDetail), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn note_alert(
+pub(super) async fn note_alert(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -522,7 +522,7 @@ pub struct IncidentQuery {
 
 #[utoipa::path(get, operation_id = "listOpsIncidents", path = "/workspaces/{id}/ops/incidents", tag = "operations",
     params(("id" = Uuid, Path), IncidentQuery), responses((status = 200, body = Vec<IncidentOut>), (status = 400), (status = 404)), security(("bearer" = [])))]
-async fn list_incidents(
+pub(super) async fn list_incidents(
     State(s): State<AppState>,
     user: AuthUser,
     Path(ws): Path<Uuid>,
@@ -714,7 +714,7 @@ async fn open_incident(s: &AppState, ws: Uuid, actor: Uuid, b: IncidentBody) -> 
 
 #[utoipa::path(post, operation_id = "createOpsIncident", path = "/workspaces/{id}/ops/incidents", tag = "operations",
     params(("id" = Uuid, Path)), request_body = IncidentBody, responses((status = 200, body = IncidentDetail), (status = 400), (status = 403)), security(("bearer" = [])))]
-async fn create_incident(
+pub(super) async fn create_incident(
     State(s): State<AppState>,
     user: AuthUser,
     Path(ws): Path<Uuid>,
@@ -846,7 +846,7 @@ async fn incident_detail(s: &AppState, id: Uuid) -> ApiResult<IncidentDetail> {
 
 #[utoipa::path(get, operation_id = "getOpsIncident", path = "/ops/incidents/{id}", tag = "operations",
     params(("id" = Uuid, Path)), responses((status = 200, body = IncidentDetail), (status = 404)), security(("bearer" = [])))]
-async fn get_incident(
+pub(super) async fn get_incident(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -857,7 +857,7 @@ async fn get_incident(
 
 #[utoipa::path(get, operation_id = "getOpsIncidentByNumber", path = "/workspaces/{id}/ops/incidents/by-number/{number}", tag = "operations",
     params(("id" = Uuid, Path), ("number" = i32, Path)), responses((status = 200, body = IncidentDetail), (status = 404)), security(("bearer" = [])))]
-async fn incident_by_number(
+pub(super) async fn incident_by_number(
     State(s): State<AppState>,
     user: AuthUser,
     Path((ws, number)): Path<(Uuid, i32)>,
@@ -888,7 +888,7 @@ pub struct IncidentPatch {
 
 #[utoipa::path(patch, operation_id = "updateOpsIncident", path = "/ops/incidents/{id}", tag = "operations",
     params(("id" = Uuid, Path)), request_body = IncidentPatch, responses((status = 200, body = IncidentDetail), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn update_incident(
+pub(super) async fn update_incident(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
@@ -961,7 +961,7 @@ async fn update_incident(
 /// An update for stakeholders: it goes on the timeline and to everyone following the incident.
 #[utoipa::path(post, operation_id = "postOpsIncidentUpdate", path = "/ops/incidents/{id}/updates", tag = "operations",
     params(("id" = Uuid, Path)), request_body = OpsTextBody, responses((status = 200, body = IncidentDetail), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
-async fn post_incident_update(
+pub(super) async fn post_incident_update(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
