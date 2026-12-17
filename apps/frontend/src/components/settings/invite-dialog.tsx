@@ -21,6 +21,7 @@ export function InviteDialog({
   mailEnabled,
   onLink,
   onEmail,
+  onAdd,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -32,6 +33,8 @@ export function InviteDialog({
     uses: number;
   }) => Promise<{ token: string; expires_at: string }>;
   onEmail: (o: { email: string; role: string }) => Promise<void>;
+  /** Adds somebody who already has an account at once, with no invitation to accept. */
+  onAdd?: (o: { email: string; role: string }) => Promise<void>;
 }) {
   const t = useTranslations('project');
   const te = useTranslations('errors');
@@ -43,12 +46,14 @@ export function InviteDialog({
     null,
   );
   const [mailInvited, setMailInvited] = useState(false);
+  const [added, setAdded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const close = () => {
     setLink(null);
     setMailInvited(false);
+    setAdded(false);
     setError(null);
     onClose();
   };
@@ -58,14 +63,33 @@ export function InviteDialog({
       isOpen={isOpen}
       onClose={close}
       title={t('invite')}
-      submitLabel={link || mailInvited ? t('close') : t('createInvite')}
+      submitLabel={
+        link || mailInvited || added ? t('close') : t('createInvite')
+      }
       error={error}
       isPending={pending}
       onSubmit={async (f) => {
-        if (link || mailInvited) return close();
+        if (link || mailInvited || added) return close();
         setError(null);
         setPending(true);
         try {
+          const account = String(f.get('account') ?? '').trim();
+          if (account && onAdd) {
+            try {
+              await onAdd({ email: account, role: role ?? 'member' });
+            } catch (e) {
+              setError(
+                errorKind(e) === 'notFound'
+                  ? t('noAccount')
+                  : errorKind(e) === 'conflict'
+                    ? t('alreadyMember')
+                    : (serverMessage(e) ?? te(errorKind(e))),
+              );
+              return;
+            }
+            setAdded(true);
+            return;
+          }
           const email = String(f.get('email') ?? '').trim();
           if (email) {
             await onEmail({ email, role: role ?? 'member' });
@@ -114,12 +138,29 @@ export function InviteDialog({
           </div>
           <p className="text-xs text-muted">{t('inviteOnce')}</p>
         </div>
+      ) : added ? (
+        <p className="text-sm" data-testid="member-added">
+          {t('memberAdded')}
+        </p>
       ) : mailInvited ? (
         <p className="text-sm" data-testid="mail-invited">
           {t('mailSent')}
         </p>
       ) : (
         <>
+          {onAdd && (
+            <div className="rounded-lg bg-surface-secondary p-3">
+              <TextInput
+                label={t('addExisting')}
+                name="account"
+                type="email"
+                placeholder={t('inviteEmailHint')}
+              />
+              <p className="mt-1 text-xs text-muted">
+                {t('addExistingExplain')}
+              </p>
+            </div>
+          )}
           <SimpleSelect
             label={t('role')}
             value={role}

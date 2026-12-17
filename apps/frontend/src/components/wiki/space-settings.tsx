@@ -85,6 +85,7 @@ export function WikiSpaceSettings({
   ];
   return (
     <SettingsShell
+      scope="space"
       back={{
         href: routes.wikiSpace(spaceKey),
         label: t('back'),

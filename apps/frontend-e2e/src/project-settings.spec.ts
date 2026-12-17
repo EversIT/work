@@ -16,7 +16,7 @@ test('a project has its own settings, and someone invited to one project sees on
   await register(owner);
   await createWorkspaceSpaceList(owner, { ws: 'Acme', list: 'Backlog' });
   await owner.getByTestId('projects-menu').click();
-  await owner.getByRole('menuitem', { name: 'Create project' }).click();
+  await owner.getByRole('menuitem', { name: 'Create board' }).click();
   await createProject(owner, 'Other');
 
   // The settings of the project, not of the whole workspace.
@@ -24,7 +24,7 @@ test('a project has its own settings, and someone invited to one project sees on
   await owner.getByRole('menuitem', { name: /Backlog/ }).click();
   // Wait for that project's sidebar; until then the last project's is still shown.
   await expect(owner.getByTestId('side-list-name')).toHaveText('Backlog');
-  await owner.getByRole('link', { name: 'Project settings' }).click();
+  await owner.getByRole('link', { name: 'Board settings' }).click();
   await expect(owner).toHaveURL(/\/boards\/backlog\/settings$/);
   await expect(owner.getByRole('heading', { name: 'Details' })).toBeVisible();
   await owner.getByTestId('ptab-access').click();
@@ -32,11 +32,11 @@ test('a project has its own settings, and someone invited to one project sees on
 
   // Visibility can be switched; private projects no longer list "everyone".
   const people = owner.getByTestId('project-access-list');
-  await expect(people).toContainText('Everyone in the workspace');
+  await expect(people).toContainText('Everyone in the project');
   await owner.getByTestId('visibility-private').click();
-  await expect(people).not.toContainText('Everyone in the workspace');
+  await expect(people).not.toContainText('Everyone in the project');
   await owner.getByTestId('visibility-public').click();
-  await expect(people).toContainText('Everyone in the workspace');
+  await expect(people).toContainText('Everyone in the project');
 
   // Invite somebody to this one project.
   await owner.getByTestId('invite-to-project').click();
@@ -79,5 +79,5 @@ test('a project has its own settings, and someone invited to one project sees on
   // The owner sees the guest with a "only this project" mark.
   await owner.reload();
   await expect(people).toContainText(g.last);
-  await expect(people).toContainText('Only this project');
+  await expect(people).toContainText('Only this board');
 });

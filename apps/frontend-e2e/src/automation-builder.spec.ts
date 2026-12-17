@@ -65,7 +65,7 @@ test('rules are built on their own page: drag actions in, re-order them, scope t
   await createWorkspaceSpaceList(page, { ws: 'Acme', list: 'Backlog' });
 
   // Automation lives with the project: its settings, its own section.
-  await page.getByRole('link', { name: 'Project settings' }).click();
+  await page.getByRole('link', { name: 'Board settings' }).click();
   await page.getByTestId('ptab-automations').click();
   await expect(page).toHaveURL(/\/boards\/backlog\/settings\/automations$/);
   await page.getByTestId('new-automation').first().click();

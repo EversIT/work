@@ -83,7 +83,7 @@ test('sign-up needs the confirmation link when e-mail verification is on', async
   await confirmSignUp(page, { ...u, password: 'password1234' }, link);
   await expect(page.getByText('too common')).toBeVisible();
   await confirmSignUp(page, u, link);
-  await expect(page.getByText('Create your first workspace')).toBeVisible();
+  await expect(page.getByText('Welcome to work')).toBeVisible();
 
   // The link works once.
   const again = await page.context().newPage();
@@ -158,16 +158,14 @@ test('two-factor authentication: set up, sign in with a code, recovery code', as
   // The code that enabled MFA is spent, the next time step is accepted.
   await fresh.getByTestId('mfa-code').fill(totp(secret, Date.now() + 30_000));
   await fresh.getByTestId('mfa-submit').click();
-  await expect(fresh.getByText('Create your first workspace')).toBeVisible();
+  await expect(fresh.getByText('Welcome to work')).toBeVisible();
 
   // A recovery code works once.
   const viaRecovery = await (await browser.newContext()).newPage();
   await login(viaRecovery, u);
   await viaRecovery.getByTestId('mfa-code').fill(codes[0]);
   await viaRecovery.getByTestId('mfa-submit').click();
-  await expect(
-    viaRecovery.getByText('Create your first workspace'),
-  ).toBeVisible();
+  await expect(viaRecovery.getByText('Welcome to work')).toBeVisible();
   const reuse = await (await browser.newContext()).newPage();
   await login(reuse, u);
   await reuse.getByTestId('mfa-code').fill(codes[0]);
@@ -206,7 +204,7 @@ test('passkeys: add one in the settings and sign in with it, no password typed',
   await page.goto('/login');
   await page.waitForLoadState('networkidle');
   await page.getByTestId('passkey-login').click();
-  await expect(page.getByText('Create your first workspace')).toBeVisible();
+  await expect(page.getByText('Welcome to work')).toBeVisible();
   await page.goto('/settings/security');
   await expect(page.getByTestId('passkey-list')).toContainText('used');
 });

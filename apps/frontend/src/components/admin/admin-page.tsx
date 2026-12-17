@@ -128,6 +128,7 @@ export function AdminPage({ segment }: { segment?: string }) {
   return (
     <div className="h-full" data-testid="admin-page">
       <SettingsShell
+        scope="admin"
         back={{ href: routes.home(), label: t('back'), testId: 'admin-back' }}
         identity={{
           initials: brand.title.slice(0, 1).toUpperCase(),

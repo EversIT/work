@@ -91,6 +91,7 @@ export function OpsSettingsShell({ segment }: { segment?: string }) {
   ];
   return (
     <SettingsShell
+      scope="ops"
       back={{
         href: routes.opsOnCall(key),
         label: t('back'),

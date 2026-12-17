@@ -52,6 +52,7 @@ type Ctx = { p: string[]; q: URLSearchParams; b: Json };
 const ok = (data: unknown): Result => ({ status: 200, data });
 const done = () => ok({ ok: true });
 const notFound = (): Result => ({ status: 404, data: { error: 'not found' } });
+const conflict = (): Result => ({ status: 409, data: { error: 'conflict' } });
 
 // ---- the in-memory "database" -------------------------------------------------------------
 
@@ -580,6 +581,25 @@ on('GET', '/projects/{id}', ({ p }) => {
   return x ? ok(x) : notFound();
 });
 on('GET', '/projects/{id}/members', () => ok(db.members));
+on('POST', '/projects/{id}/members', ({ b }) => {
+  const email = String(b.email ?? '').toLowerCase();
+  if (db.members.some((m) => m.email === email)) return conflict();
+  const known: Record<string, [string, string]> = {
+    'robin@example.com': ['Robin', 'Keller'],
+  };
+  const name = known[email];
+  if (!name) return notFound();
+  const m = {
+    user_id: `demo-${email}`,
+    first_name: name[0],
+    last_name: name[1],
+    email,
+    role: String(b.role ?? 'member'),
+    restricted: false,
+  };
+  db.members.push(m);
+  return ok(m);
+});
 on('PATCH', '/projects/{id}/members/{id}', ({ p, b }) => {
   const m = db.members.find((x) => x.user_id === p[1]);
   if (!m) return notFound();
@@ -1107,6 +1127,8 @@ on('PUT', '/cards/{id}/lists/{id}', ({ p, b }) => {
     });
   }
   if (link) {
+    if (link.list_stage_id !== stage)
+      link.stage_since = new Date().toISOString();
     link.list_stage_id = stage;
     link.sort_order = at;
   } else {

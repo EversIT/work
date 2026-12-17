@@ -103,6 +103,7 @@ export function ProjectSettingsShell({
 
   return (
     <SettingsShell
+      scope="project"
       back={{ href: base, label: t('back'), testId: 'back-to-project' }}
       identity={{
         initials: name.slice(0, 2).toUpperCase(),

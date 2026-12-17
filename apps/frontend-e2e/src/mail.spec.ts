@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, newUser, register } from './helpers';
+import { login, newUser, register, startWorkspace } from './helpers';
 
 // These tests read the messages the backend sends through a local Mailpit (the dev stack and CI
 // start one). Without it they skip themselves.
@@ -92,7 +92,7 @@ test('forgot password: e-mail link, single use, old sessions are signed out', as
 
   // New password works; the other browser's session is gone.
   await login(page, { email: u.email, password: next });
-  await expect(page.getByText('Create your first workspace')).toBeVisible();
+  await expect(page.getByText('Welcome to work')).toBeVisible();
   await other.reload();
   await expect(other).toHaveURL(/\/login/);
 });
@@ -104,8 +104,9 @@ test('invitation by e-mail only works for the invited address', async ({
   test.skip(!(await mailpitUp(request)), 'Mailpit is not running');
   const owner = await (await browser.newContext()).newPage();
   await register(owner);
-  await owner.getByLabel('Workspace name').fill('Acme');
-  await owner.getByRole('button', { name: 'Create workspace' }).click();
+  await startWorkspace(owner);
+  await owner.getByLabel('Project name').fill('Acme');
+  await owner.getByRole('button', { name: 'Create project' }).click();
   await expect(owner.getByTestId('workspace-title')).toHaveText('Acme');
   await owner.getByTestId('workspace-settings-link').click();
   await owner.getByTestId('tab-people').click();

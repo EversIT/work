@@ -10,7 +10,7 @@ test('scrum: backlog, sprint planning by drag and drop, start and complete a spr
     { ws: 'Acme', space: 'Eng', list: 'Platform' },
     'Scrum (backlog and sprints)',
   );
-  await expect(page.getByTestId('side-nav')).toContainText('Scrum project');
+  await expect(page.getByTestId('side-nav')).toContainText('Scrum board');
 
   // The board of a scrum project needs a running sprint.
   await expect(page.getByTestId('sprint-banner')).toContainText(

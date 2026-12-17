@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createWorkspaceSpaceList, register } from './helpers';
+import { createWorkspaceSpaceList, register, startWorkspace } from './helpers';
 
 test('the bar shows the app you are in, its gear leads to its settings, and the app switcher lists every app per workspace', async ({
   page,
@@ -30,8 +30,9 @@ test('the bar shows the app you are in, its gear leads to its settings, and the 
   // A second workspace, made from the app switcher.
   await page.getByTestId('app-switcher').click();
   await page.getByTestId('workspace-create').click();
-  await page.getByLabel('Workspace name').fill('Beta');
-  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await startWorkspace(page);
+  await page.getByLabel('Project name').fill('Beta');
+  await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByTestId('workspace-title')).toHaveText('Beta');
 
   // With two workspaces, every app is listed once per workspace

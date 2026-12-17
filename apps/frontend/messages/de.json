@@ -78,7 +78,7 @@
       "chooseFile": "Datei wählen…",
       "title": "Backup wiederherstellen",
       "source": "Backup: {what}",
-      "warning": "ALLE Daten dieser Instanz werden durch die des Backups ersetzt: jeder Workspace, jedes Issue, jede Wiki-Seite, Datei, jedes Konto und jede Sitzung. Alles seit dem Backup geht verloren. Danach müssen sich alle, auch du, mit den Konten aus dem Backup neu anmelden. Geht etwas schief, bleibt alles unverändert.",
+      "warning": "ALLE Daten dieser Instanz werden durch die des Backups ersetzt: jedes Projekt, jedes Issue, jede Wiki-Seite, Datei, jedes Konto und jede Sitzung. Alles seit dem Backup geht verloren. Danach müssen sich alle, auch du, mit den Konten aus dem Backup neu anmelden. Geht etwas schief, bleibt alles unverändert.",
       "type": "Zum Bestätigen RESTORE eingeben",
       "confirm": "Wiederherstellen",
       "mismatch": "Gib genau RESTORE ein.",
@@ -144,7 +144,11 @@
       "closed": "Geschlossen",
       "all": "Alle"
     },
-    "incidentTab": { "open": "Offen", "closed": "Geschlossen", "all": "Alle" },
+    "incidentTab": {
+      "open": "Offen",
+      "closed": "Geschlossen",
+      "all": "Alle"
+    },
     "state": {
       "waiting": "Unbestätigt",
       "acknowledged": "Bestätigt",
@@ -279,8 +283,11 @@
     "settings": {
       "title": "Operations-Einstellungen",
       "back": "Zurück zur Bereitschaft",
-      "adminOnly": "Nur Workspace-Admins können diese Einstellungen ändern.",
-      "group": { "people": "Personen", "alerting": "Alarmierung" },
+      "adminOnly": "Nur Projekt-Admins können diese Einstellungen ändern.",
+      "group": {
+        "people": "Personen",
+        "alerting": "Alarmierung"
+      },
       "nav": {
         "teams": "Teams",
         "schedules": "Bereitschaftspläne",
@@ -375,7 +382,7 @@
         "new": "Neue Integration",
         "edit": "Integration bearbeiten",
         "empty": "Noch keine Integrationen.",
-        "adminOnly": "Nur Workspace-Admins sehen die Integrationen.",
+        "adminOnly": "Nur Projekt-Admins sehen die Integrationen.",
         "enabled": "Aktiv",
         "rotate": "Neuer Schlüssel",
         "confirmRotate": "Neuen Schlüssel für {name} erzeugen? Der alte gilt sofort nicht mehr.",
@@ -405,7 +412,10 @@
   },
   "serviceRequest": {
     "title": "Melder",
-    "channel": { "portal": "Portal", "email": "E-Mail" },
+    "channel": {
+      "portal": "Portal",
+      "email": "E-Mail"
+    },
     "noAccount": "Kein Konto: Antworten gehen per E-Mail raus.",
     "openInPortal": "So sieht es der Kunde",
     "commentKind": "Art des Kommentars",
@@ -489,18 +499,19 @@
   },
   "home": {
     "title": "Projekte",
-    "empty": "Du bist noch in keinem Projekt Mitglied.",
+    "empty": "Du bist noch Mitglied in keinem Projekt.",
     "role": "Rolle: {role}",
     "signOut": "Abmelden",
     "loading": "Lädt…",
     "welcome": "Willkommen bei work",
-    "createFirst": "Erstelle deinen ersten Workspace, um loszulegen.",
-    "workspaceName": "Name des Workspace",
-    "createWorkspace": "Workspace erstellen",
-    "notFound": "Diesen Workspace gibt es nicht, oder du kannst ihn nicht öffnen.",
-    "newWorkspace": "Neuer Workspace",
-    "newWorkspaceHelp": "Ein eigener Ort für ein weiteres Team oder Vorhaben, mit eigenen Projekten und eigenem Wiki.",
-    "waitForInvite": "Du bist noch in keinem Workspace. Workspaces legen die Administratoren an; bitte lass dich von jemandem einladen."
+    "createFirst": "Erstelle dein erstes Projekt, um loszulegen.",
+    "workspaceName": "Name des Projekts",
+    "createWorkspace": "Projekt erstellen",
+    "notFound": "Dieses Projekt gibt es nicht, oder du kannst es nicht öffnen.",
+    "newWorkspace": "Neues Projekt",
+    "newWorkspaceHelp": "Ein eigener Ort für ein weiteres Team oder Vorhaben, mit eigenen Boards und eigenem Wiki.",
+    "waitForInvite": "Du bist noch in keinem Projekt. Bitte eine Eigentümerin oder einen Admin eines bestehenden Projekts, dich hinzuzufügen. Danach erscheint es hier.",
+    "orStartOwn": "Oder starte ein eigenes Projekt, wenn es noch keines für dich gibt."
   },
   "notFound": {
     "title": "Seite nicht gefunden",
@@ -541,32 +552,32 @@
     "generic": "Etwas ist schiefgelaufen. Bitte erneut versuchen."
   },
   "shell": {
-    "chooseWorkspace": "Workspace wählen",
+    "chooseWorkspace": "Projekt wählen",
     "menu": "Menü",
     "notifications": "Benachrichtigungen",
     "account": "Konto",
     "settings": "Einstellungen",
     "signOut": "Abmelden",
-    "spaces": "Spaces",
-    "newSpace": "Neuer Space",
-    "newList": "Neue Liste",
+    "spaces": "Gruppen",
+    "newSpace": "Neue Gruppe",
+    "newList": "Neues Board",
     "private": "Privat",
-    "workspaceSettings": "Workspace-Einstellungen",
+    "workspaceSettings": "Projekteinstellungen",
     "create": "Erstellen",
     "name": "Name",
-    "privateSpace": "Privater Space (nur für freigegebene Personen)",
-    "privateList": "Private Liste (nur für freigegebene Personen)",
+    "privateSpace": "Private Gruppe (nur für freigegebene Personen)",
+    "privateList": "Privates Board (nur für freigegebene Personen)",
     "cardType": "Issue-Typ",
     "kanban": "Kanban (Board)",
     "scrum": "Scrum (Backlog und Sprints)",
     "serviceDesk": "Servicedesk (Anfragen per Portal und E-Mail)",
     "template": "Vorlage",
-    "newProject": "Projekt erstellen",
-    "projectName": "Projektname",
+    "newProject": "Board erstellen",
+    "projectName": "Board-Name",
     "defaultSpace": "Allgemein",
-    "space": "Space",
-    "newSpaceOption": "Neuer Space…",
-    "spaceName": "Name des neuen Spaces"
+    "space": "Gruppe",
+    "newSpaceOption": "Neue Gruppe…",
+    "spaceName": "Name der neuen Gruppe"
   },
   "settings": {
     "dragToReorder": "Ziehen zum Sortieren",
@@ -595,16 +606,16 @@
     "completes": "Schließt ab",
     "confirmDeleteCardType": "Diesen Issue-Typ löschen?",
     "confirmDeleteField": "Dieses Feld löschen? Vorhandene Kartendaten bleiben erhalten, werden aber ausgeblendet.",
-    "confirmDeleteList": "Diese Liste löschen?",
-    "confirmDeleteSpace": "Diesen Space samt Listen löschen?",
-    "confirmDeleteWorkspace": "Diesen Workspace mit allen Inhalten löschen?",
+    "confirmDeleteList": "Dieses Board löschen?",
+    "confirmDeleteSpace": "Diese Gruppe samt Boards löschen?",
+    "confirmDeleteWorkspace": "Dieses Projekt mit allen Inhalten löschen?",
     "connectSlack": "Slack verbinden",
     "connectingSlack": "Slack wird verbunden…",
     "create": "Erstellen",
     "currentPassword": "Aktuelles Passwort",
     "dangerZone": "Gefahrenbereich",
     "deleteAccount": "Konto löschen",
-    "deleteBlocked": "Du bist alleiniger Eigentümer eines Projekts mit weiteren Mitgliedern. Übertrage oder lösche es zuerst.",
+    "deleteBlocked": "Du bist alleiniger Eigentümer eines Boards mit weiteren Mitgliedern. Übertrage oder lösche es zuerst.",
     "deleteCardType": "Issue-Typ löschen",
     "deleteConfirm": "Dein Konto wird endgültig gelöscht. Gib zur Bestätigung dein Passwort ein.",
     "deleteExplain": "Beim Löschen deines Kontos werden dein Zugang und deine persönlichen Daten entfernt.",
@@ -612,10 +623,10 @@
     "myDataExplain": "Alles, was über dich gespeichert ist, als eine Datei (JSON): Konto, Anmeldungen, Mitgliedschaften, was du erstellt und geschrieben hast.",
     "downloadMyData": "Meine Daten herunterladen",
     "deleteField": "Feld löschen",
-    "deleteList": "Liste löschen",
-    "deleteSpace": "Space löschen",
+    "deleteList": "Board löschen",
+    "deleteSpace": "Gruppe löschen",
     "deleteStage": "Stufe löschen",
-    "deleteWorkspace": "Workspace löschen",
+    "deleteWorkspace": "Projekt löschen",
     "disconnect": "Trennen",
     "email": "E-Mail",
     "objectType": "Objekttyp",
@@ -658,9 +669,9 @@
     "newCardType": "Neuer Issue-Typ",
     "newField": "Neues Feld",
     "newPassword": "Neues Passwort",
-    "newSpace": "Neuer Space",
+    "newSpace": "Neue Gruppe",
     "newStage": "Neue Stufe",
-    "noSpaces": "Noch keine Spaces.",
+    "noSpaces": "Noch keine Gruppen.",
     "notifications": "Benachrichtigungen",
     "options": "Optionen",
     "optionsHint": "Kommagetrennt, z. B. niedrig, mittel, hoch",
@@ -670,7 +681,7 @@
     "person": "Person",
     "private": "Privat",
     "profile": "Profil",
-    "projectMembers": "Projektmitglieder",
+    "projectMembers": "Board-Mitglieder",
     "public": "Öffentlich",
     "required": "Pflichtfeld",
     "revoke": "Entziehen",
@@ -688,9 +699,9 @@
     "slackDm": "Direktnachrichten senden",
     "slackFailed": "Die Slack-Verbindung ist fehlgeschlagen. Bitte erneut versuchen.",
     "slackNotifications": "In Slack benachrichtigen",
-    "spacesAndLists": "Spaces & Listen",
-    "spacesExplain": "Spaces gruppieren Projekte wie Ordner. Projekte lassen sich auch ohne Space anlegen; bei Bedarf wird einer für Sie erstellt.",
-    "stageInUse": "Verschiebe zuerst die Karten aus dieser Stufe (eine Liste braucht außerdem mindestens eine Stufe).",
+    "spacesAndLists": "Gruppen & Boards",
+    "spacesExplain": "Gruppen ordnen Boards wie Ordner. Boards lassen sich auch ohne Gruppe anlegen; bei Bedarf wird eine für dich erstellt.",
+    "stageInUse": "Verschiebe zuerst die Karten aus dieser Stufe (ein Board braucht außerdem mindestens eine Stufe).",
     "stageName": "Name der Stufe",
     "stages": "Stufen",
     "theme": "Design",
@@ -700,8 +711,8 @@
     "title": "Einstellungen",
     "titleField": "Titel",
     "type": "Typ",
-    "workspaceName": "Name des Workspace",
-    "workspaceSettings": "Workspace-Einstellungen",
+    "workspaceName": "Name des Projekts",
+    "workspaceSettings": "Projekteinstellungen",
     "wrongPassword": "Das Passwort ist falsch.",
     "languageHelp": "Die Sprache der App. Sie wird in diesem Browser gespeichert.",
     "appearanceHelp": "Hell, dunkel oder dem Gerät folgen."
@@ -757,7 +768,7 @@
     "filters": "Filter",
     "hideChildren": "Unterkarten ausblenden",
     "hideCompleted": "Erledigte ausblenden",
-    "lastView": "Eine Liste braucht mindestens eine Ansicht.",
+    "lastView": "Ein Board braucht mindestens eine Ansicht.",
     "loading": "Lädt…",
     "manualOrder": "Manuelle Reihenfolge",
     "needsDateFields": "Füge ein Start- oder Fälligkeitsfeld hinzu, um die Zeitleiste zu nutzen.",
@@ -818,7 +829,7 @@
     "noActiveSprint": "Es gibt keinen aktiven Sprint.",
     "onlyMine": "Nur meine Issues",
     "priority": "Priorität",
-    "projects": "Projekte",
+    "projects": "Boards",
     "status": "Status",
     "summary": "Zusammenfassung",
     "viewSettings": "Ansichtseinstellungen",
@@ -834,29 +845,29 @@
     "updatedAt": "Aktualisiert"
   },
   "workspace": {
-    "lists": "Listen",
+    "lists": "Boards",
     "myTasks": "Meine offenen Aufgaben",
-    "noLists": "Noch keine Listen. Erstelle in der Seitenleiste einen Space und eine Liste.",
+    "noLists": "Noch keine Boards. Erstelle in der Seitenleiste eine Gruppe und ein Board.",
     "noTasks": "Dir sind keine offenen Aufgaben zugewiesen.",
     "assignedToMe": "Mir zugewiesen",
     "kanban": "Kanban",
     "noAssigned": "Dir ist nichts zugewiesen. Genieß die Ruhe.",
-    "projects": "Projekte",
+    "projects": "Boards",
     "scrum": "Scrum",
-    "createProject": "Projekt erstellen",
-    "projectsTitle": "Projekte",
-    "searchProjects": "Projekte suchen",
+    "createProject": "Board erstellen",
+    "projectsTitle": "Boards",
+    "searchProjects": "Boards suchen",
     "colName": "Name",
-    "colSpace": "Space",
+    "colSpace": "Gruppe",
     "colType": "Typ",
     "colAccess": "Zugriff",
     "public": "Alle",
     "private": "Eingeschränkt",
-    "emptyTitle": "Erstellen Sie Ihr erstes Projekt",
-    "emptyText": "Ein Projekt enthält Ihre Vorgänge, das Board und das Backlog. Projekte lassen sich später in Spaces gruppieren.",
-    "noMatch": "Kein Projekt gefunden.",
-    "forYou": "Deine Arbeit und Projekte auf einen Blick.",
-    "recommended": "Empfohlene Projekte",
+    "emptyTitle": "Erstelle dein erstes Board",
+    "emptyText": "Ein Board enthält deine Vorgänge, die Ansichten und das Backlog. Boards lassen sich später in Gruppen ordnen.",
+    "noMatch": "Kein Board gefunden.",
+    "forYou": "Deine Arbeit und Boards auf einen Blick.",
+    "recommended": "Empfohlene Boards",
     "catchNothing": "Seit deinem letzten Besuch gibt es nichts Neues.",
     "catchMentioned": "Du wurdest erwähnt bei",
     "catchCommented": "{count, plural, one {# neuer Kommentar bei} other {# neue Kommentare bei}}",
@@ -923,7 +934,12 @@
     "inviteEmail": "Oder per E-Mail einladen",
     "inviteEmailExplain": "Wir senden einen Einmal-Link, der nur für diese Adresse funktioniert.",
     "inviteEmailHint": "name@firma.de",
-    "mailSent": "Einladung gesendet."
+    "mailSent": "Einladung gesendet.",
+    "addExisting": "Vorhandenes Konto direkt hinzufügen",
+    "addExistingExplain": "Hat die Person schon ein Konto auf dieser Instanz, wird sie sofort hinzugefügt, ohne Einladung und ohne E-Mail.",
+    "noAccount": "Zu dieser Adresse gibt es kein Konto. Lade die Person per Link oder E-Mail ein.",
+    "alreadyMember": "Diese Person gehört schon dazu.",
+    "memberAdded": "Die Person wurde hinzugefügt und sieht das Projekt sofort."
   },
   "automations": {
     "rawBody": "Payload unverändert senden (z. B. Discord oder Slack)",
@@ -943,8 +959,8 @@
     "actionLabel": "Aktion",
     "add": "Hinzufügen",
     "addStep": "Schritt hinzufügen",
-    "adminOnly": "Automatisierungen laufen ohne Rechteprüfung pro Liste, deshalb dürfen nur Projekt-Admins sie verwalten.",
-    "allLists": "Alle Listen",
+    "adminOnly": "Automatisierungen laufen ohne Rechteprüfung pro Board, deshalb dürfen nur Board-Admins sie verwalten.",
+    "allLists": "Alle Boards",
     "cardTitle": "Issue-Titel",
     "comment": "Kommentar",
     "confirmDelete": "Diese Automatisierung löschen?",
@@ -962,7 +978,7 @@
     "enabled": "Aktiv",
     "field": "Feld",
     "from": "Von",
-    "list": "Liste",
+    "list": "Board",
     "manage": "Verwalten",
     "name": "Name",
     "new": "Neue Automatisierung",
@@ -1022,12 +1038,12 @@
     "addAction": "Aktion hinzufügen",
     "end": "Ende der Regel",
     "ruleSettings": "Regel",
-    "scopeHelp": "Eine Regel für ein Projekt läuft nur für Vorgänge in diesem Projekt. Ohne Projekt läuft sie für den ganzen Workspace.",
+    "scopeHelp": "Eine Regel für ein Board läuft nur für Vorgänge in diesem Board. Ohne Board läuft sie für das ganze Projekt.",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "emptyTitle": "Noch keine Regeln",
-    "emptyProject": "Regeln für dieses Projekt laufen, wenn etwas mit seinen Vorgängen passiert: Sie verschieben, weisen zu, kommentieren oder benachrichtigen.",
-    "workspaceWide": "{count, plural, one {# weitere Regel gilt} other {# weitere Regeln gelten}} für alle Projekte des Workspaces. Du findest sie in den Workspace-Einstellungen.",
+    "emptyProject": "Regeln für dieses Board laufen, wenn etwas mit seinen Vorgängen passiert: Sie verschieben, weisen zu, kommentieren oder benachrichtigen.",
+    "workspaceWide": "{count, plural, one {# weitere Regel gilt} other {# weitere Regeln gelten}} für alle Boards des Projekts. Du findest sie in den Projekteinstellungen.",
     "describeRule": "Beschreibe deine Regel",
     "describePlaceholder": "wenn ein Vorgang erstellt wird, weise ihn Anna zu und kommentiere \"Willkommen\"",
     "draftRule": "Regel entwerfen",
@@ -1088,11 +1104,11 @@
       "request": "Der Empfänger des Webhooks hat den Aufruf nicht angenommen. Prüfe, ob er läuft und mit einem Erfolgsstatus antwortet.",
       "large": "Die an den Webhook gesendeten Daten sind zu groß. Sende weniger Felder.",
       "noMail": "Diese Instanz kann noch keine E-Mails senden. Ein Administrator muss SMTP einrichten.",
-      "recipient": "Der E-Mail-Empfänger ist kein Mitglied dieses Projekts. Wähle ein Mitglied.",
+      "recipient": "Der E-Mail-Empfänger ist kein Mitglied dieses Boards. Wähle ein Mitglied.",
       "mailLong": "Der E-Mail-Text ist zu lang. Kürze ihn.",
       "owner": "Wer die Regel angelegt hat, hat keinen Zugriff mehr. Öffne die Regel und speichere sie als jemand mit Zugriff erneut.",
       "needsCard": "Diese Aktion braucht einen Vorgang. Startet die Regel per Webhook, sende die ID des Vorgangs als card_id mit.",
-      "stageList": "Der Status gehört zu einem anderen Projekt als der Vorgang. Wähle einen Status des Projekts des Vorgangs.",
+      "stageList": "Der Status gehört zu einem anderen Board als der Vorgang. Wähle einen Status des Boards des Vorgangs.",
       "noAssignee": "Der Vorgangstyp hat kein Bearbeiter-Feld, deshalb kann niemand zugewiesen werden.",
       "needs": "Der Aktion fehlt eine Einstellung: {what}. Öffne die Aktion und fülle sie aus.",
       "unknown": "unbekannter Fehler",
@@ -1102,7 +1118,7 @@
     }
   },
   "backlog": {
-    "alreadyActive": "In diesem Projekt läuft bereits ein Sprint. Schließe ihn zuerst ab.",
+    "alreadyActive": "In diesem Board läuft bereits ein Sprint. Schließe ihn zuerst ab.",
     "backlog": "Backlog",
     "complete": "Sprint abschließen",
     "completeSprint": "{name} abschließen",
@@ -1119,8 +1135,8 @@
     "issuesInSprint": "{count, plural, one {# Issue} other {# Issues}} in diesem Sprint.",
     "loading": "Lädt…",
     "moveOpenTo": "Offene Issues verschieben nach",
-    "notScrum": "Dieses Projekt ist ein Kanban-Projekt und hat weder Backlog noch Sprints.",
-    "projects": "Projekte",
+    "notScrum": "Dieses Board ist ein Kanban-Board und hat weder Backlog noch Sprints.",
+    "projects": "Boards",
     "sprintMenu": "Sprint-Aktionen",
     "start": "Sprint starten",
     "startDate": "Startdatum",
@@ -1134,7 +1150,7 @@
       "sprint": "Sprint",
       "parent": "Übergeordnet",
       "attachment": "Anhang",
-      "list": "Liste"
+      "list": "Board"
     },
     "activity": "Aktivität",
     "addChild": "Untergeordnetes Issue hinzufügen",
@@ -1177,8 +1193,8 @@
     "linkCopied": "Link kopiert",
     "loading": "Lädt…",
     "more": "Weitere Aktionen",
-    "noTransitions": "Der Workflow erlaubt von hier aus keinen anderen Status",
-    "project": "Projekt",
+    "noTransitions": "Von hier geht es laut Workflow nicht weiter.",
+    "project": "Board",
     "requiredHint": "Pflichtfelder sind mit einem Stern * markiert",
     "save": "Speichern",
     "someone": "Jemand",
@@ -1220,8 +1236,7 @@
     "editComment": "Kommentar bearbeiten",
     "similarIssues": "Ähnliche Vorgänge",
     "possibleDuplicate": "Mögliches Duplikat",
-    "childSummary": "{progress} in Arbeit · {todo} offen",
-    "noTransitions": "Von hier geht es laut Workflow nicht weiter."
+    "childSummary": "{progress} in Arbeit · {todo} offen"
   },
   "nav": {
     "apps": "Apps",
@@ -1232,36 +1247,36 @@
     "collapseSidebar": "Nur Icons zeigen",
     "expandSidebar": "Sidebar ausklappen",
     "resizeSidebar": "Sidebar-Breite ändern",
-    "allProjects": "Alle Projekte",
+    "allProjects": "Alle Boards",
     "backlog": "Backlog",
-    "chooseWorkspace": "Workspace wählen",
+    "chooseWorkspace": "Projekt wählen",
     "create": "Erstellen",
-    "kanbanProject": "Kanban-Projekt",
+    "kanbanProject": "Kanban-Board",
     "main": "Hauptnavigation",
     "menu": "Menü",
-    "newList": "Neues Projekt",
-    "newSpace": "Neuer Space",
-    "noProjects": "Noch keine Projekte",
+    "newList": "Neues Board",
+    "newSpace": "Neue Gruppe",
+    "noProjects": "Noch keine Boards",
     "noResults": "Keine passenden Issues",
     "notifications": "Benachrichtigungen",
     "planning": "Planung",
     "private": "Privat",
-    "project": "Projektnavigation",
-    "projectSettings": "Projekteinstellungen",
-    "projects": "Projekte",
-    "scrumProject": "Scrum-Projekt",
+    "project": "Board-Navigation",
+    "projectSettings": "Board-Einstellungen",
+    "projects": "Boards",
+    "scrumProject": "Scrum-Board",
     "search": "Suchen",
     "settings": "Einstellungen",
     "signOut": "Abmelden",
-    "spaces": "Spaces",
-    "workspace": "Workspace",
-    "workspaceSettings": "Workspace-Einstellungen",
+    "spaces": "Gruppen",
+    "workspace": "Projekt",
+    "workspaceSettings": "Projekteinstellungen",
     "yourWork": "Deine Arbeit",
     "filters": "Filter",
-    "viewAllProjects": "Alle Projekte anzeigen",
-    "createProject": "Projekt erstellen",
+    "viewAllProjects": "Alle Boards anzeigen",
+    "createProject": "Board erstellen",
     "recent": "Zuletzt",
-    "workspaces": "Workspaces",
+    "workspaces": "Projekte",
     "admin": "Administration",
     "askRow": "Fragen: „{q}“",
     "askUnderstood": "Verstanden als",
@@ -1598,7 +1613,7 @@
       "runtime": "Läuft",
       "settings": "Einstellungen",
       "secretExpired": "Secret abgelaufen",
-      "secretExpiring": "Secret l\u00e4uft bald ab"
+      "secretExpiring": "Secret läuft bald ab"
     },
     "leftovers": {
       "title": "Daten entfernter Apps",
@@ -1613,8 +1628,8 @@
       "save": "Speichern",
       "saved": "Gespeichert.",
       "secretSet": "Gesetzt. Leer lassen, um es zu behalten.",
-      "expires": "L\u00e4uft ab am (optional)",
-      "expired": "Abgelaufen: die App bekommt dieses Secret nicht mehr, bis du ein neues eintr\u00e4gst.",
+      "expires": "Läuft ab am (optional)",
+      "expired": "Abgelaufen: die App bekommt dieses Secret nicht mehr, bis du ein neues einträgst.",
       "allowPrivate": "Server an einer internen Adresse erlauben",
       "allowPrivateHelp": "work ruft dann Adressen in deinem Netz im Auftrag dieser App auf. Nur zustimmen, wenn du der App und dem Server vertraust.",
       "connected": "Verbunden",
@@ -1729,9 +1744,9 @@
       "disabledUsers": "Deaktiviert",
       "usersWithMfa": "Mit Zwei-Faktor",
       "usersWithPasskeys": "Mit Passkeys",
-      "projects": "Projekte",
-      "workspaces": "Workspaces",
-      "lists": "Listen",
+      "projects": "Organisationen",
+      "workspaces": "Projekte",
+      "lists": "Boards",
       "cards": "Vorgänge",
       "comments": "Kommentare",
       "files": "Dateien",
@@ -1757,7 +1772,7 @@
       "name": "Benutzer",
       "signIn": "Anmeldemethoden",
       "status": "Status",
-      "projects": "Projekte",
+      "projects": "Organisationen",
       "joined": "Beigetreten",
       "actions": "Aktionen",
       "none": "Keine Benutzer gefunden.",
@@ -1774,10 +1789,10 @@
       "enable": "Konto aktivieren",
       "unlock": "Sperre aufheben",
       "guard": "Nicht möglich: Eine Instanz behält immer einen Administrator, und Sie können sich nicht selbst ändern.",
-      "createsWorkspaces": "Darf Workspaces anlegen",
-      "toggleCreator": "Workspace-Recht",
-      "grantCreator": "Darf Workspaces anlegen",
-      "revokeCreator": "Recht auf Workspaces entziehen",
+      "createsWorkspaces": "Darf Projekte anlegen",
+      "toggleCreator": "Projekt-Recht",
+      "grantCreator": "Darf Projekte anlegen",
+      "revokeCreator": "Recht auf Projekte entziehen",
       "filter": "Filter",
       "filters": {
         "all": "Alle",
@@ -1803,18 +1818,18 @@
         "eraseConfirm": "Gib {email} zur Bestätigung ein",
         "cancel": "Abbrechen",
         "erased": "Konto gelöscht.",
-        "eraseBlocked": "Nicht möglich: Die Person ist einzige Inhaberin eines Projekts, das andere nutzen, oder der letzte Admin. Übertrage das zuerst."
+        "eraseBlocked": "Nicht möglich: Die Person ist einzige Inhaberin einer Organisation, die andere nutzen, oder der letzte Admin. Übertrage das zuerst."
       }
     },
     "projects": {
-      "name": "Projekt",
+      "name": "Organisation",
       "owner": "Eigentümer",
       "members": "Mitglieder",
-      "workspaces": "Workspaces",
+      "workspaces": "Projekte",
       "cards": "Vorgänge",
       "files": "Dateien",
       "created": "Erstellt",
-      "none": "Keine Projekte."
+      "none": "Keine Organisationen."
     },
     "audit": {
       "when": "Wann",
@@ -1874,12 +1889,12 @@
       "registrationOpen": "Neue Leute dürfen sich registrieren",
       "registrationFromConfig": "Gilt aus der Konfiguration der Instanz (WORK_REGISTRATION_ENABLED).",
       "registrationSetHere": "Hier festgelegt; die Konfiguration sagt {value, select, true {offen} other {geschlossen}}.",
-      "workspaceCreation": "Workspaces anlegen",
-      "workspaceCreationHelp": "Wer neue Workspaces (und Organisationen) starten darf. Administratoren dürfen es immer.",
+      "workspaceCreation": "Projekte anlegen",
+      "workspaceCreationHelp": "Wer neue Projekte (und Organisationen) starten darf. Administratoren dürfen es immer.",
       "mode": {
         "admins": {
           "title": "Nur Administratoren",
-          "help": "Alle anderen werden in bestehende Workspaces eingeladen."
+          "help": "Alle anderen werden in bestehende Projekte eingeladen."
         },
         "granted": {
           "title": "Bestimmte Personen",
@@ -1887,7 +1902,7 @@
         },
         "everyone": {
           "title": "Alle",
-          "help": "Jedes Konto darf eigene Workspaces anlegen."
+          "help": "Jedes Konto darf eigene Projekte anlegen."
         }
       },
       "fromConfig": "Gilt aus der Konfiguration der Instanz (WORK_WORKSPACE_CREATION).",
@@ -1903,10 +1918,10 @@
       "apps": "Apps"
     },
     "intro": {
-      "overview": "Wie es der Instanz geht: Aktivität der letzten 30 Tage, Dienste, aktive Workspaces und letzte Änderungen.",
+      "overview": "Wie es der Instanz geht: Aktivität der letzten 30 Tage, Dienste, aktive Projekte und letzte Änderungen.",
       "users": "Alle Konten: Anmeldemethoden, Rollen, Sperren und Sitzungen.",
       "permissions": "Was Personen auf dieser Instanz tun dürfen.",
-      "projects": "Organisationen mit ihren Workspaces, Mitgliedern und Speicher.",
+      "projects": "Organisationen mit ihren Projekten, Mitgliedern und Speicher.",
       "ai": "Das eigene Sprachmodell für Zusammenfassungen, Vorschläge und den Assistenten.",
       "appearance": "Name, Beschreibung, Akzentfarbe und Logo der Instanz.",
       "system": "Was gerade läuft: Versionen, Laufzeit, Datenbank, Migrationen und eingerichtete Dienste.",
@@ -1926,7 +1941,7 @@
       "total": "{count} gesamt",
       "active7": "Aktiv in 7 Tagen",
       "active30": "Aktiv in 30 Tagen",
-      "workspaces": "Aktivste Workspaces",
+      "workspaces": "Aktivste Projekte",
       "workspacesHelp": "Nach neuen Issues der letzten 30 Tage.",
       "workspaceLine": "{members} Mitgl. · {issues} Issues · {recent} neu",
       "changes": "Letzte Änderungen",
@@ -2022,10 +2037,10 @@
     "mismatch": "Der Name stimmt nicht überein."
   },
   "wsettings": {
-    "title": "Workspace-Einstellungen",
-    "back": "Zurück zum Workspace",
+    "title": "Projekteinstellungen",
+    "back": "Zurück zum Projekt",
     "group": {
-      "workspace": "Workspace",
+      "workspace": "Projekt",
       "work": "Vorgänge",
       "structure": "Struktur",
       "automation": "Automatisierung"
@@ -2034,29 +2049,29 @@
       "details": "Details",
       "people": "Personen",
       "issue-types": "Vorgangstypen",
-      "spaces": "Bereiche",
+      "spaces": "Gruppen",
       "automations": "Automatisierungen"
     },
     "page": {
       "details": {
         "title": "Details",
-        "description": "Name und Kürzel dieses Workspaces. Hier änderst du sie, alles andere zieht nach."
+        "description": "Name und Kürzel dieses Projekts. Hier änderst du sie, alles andere zieht nach."
       },
       "people": {
         "title": "Personen",
-        "description": "Alle, die zu diesem Workspace gehören, und was sie dürfen. Wer nur ein einzelnes Projekt sehen soll, wird stattdessen in den Einstellungen dieses Projekts hinzugefügt."
+        "description": "Alle, die zu diesem Projekt gehören, und was sie dürfen. Wer nur ein einzelnes Board sehen soll, wird stattdessen in den Einstellungen dieses Boards hinzugefügt."
       },
       "issue-types": {
         "title": "Vorgangstypen",
-        "description": "Welche Arten von Arbeit eure Teams verfolgen und welche Felder jede Art hat. Alle Projekte des Workspaces teilen sie."
+        "description": "Welche Arten von Arbeit eure Teams verfolgen und welche Felder jede Art hat. Alle Boards des Projekts teilen sie."
       },
       "spaces": {
-        "title": "Bereiche",
-        "description": "Fasse Projekte in Bereichen zusammen und lege fest, wer einen Bereich sehen darf. Jedes Projekt hat eigene Einstellungen."
+        "title": "Gruppen",
+        "description": "Ordne Boards in Gruppen und lege fest, wer eine Gruppe sehen darf. Jedes Board hat eigene Einstellungen."
       },
       "automations": {
         "title": "Automatisierungen",
-        "description": "Lass den Workspace selbst reagieren: verschieben, zuweisen, kommentieren, Webhook oder E-Mail senden."
+        "description": "Lass das Projekt selbst reagieren: verschieben, zuweisen, kommentieren, Webhook oder E-Mail senden."
       }
     },
     "name": "Name",
@@ -2065,16 +2080,16 @@
     "keyHelp": "Das Präfix jedes Vorgangsschlüssels, etwa {key}-12. Es lässt sich nicht ändern.",
     "created": "Erstellt",
     "dangerTitle": "Gefahrenbereich",
-    "deleteTitle": "Diesen Workspace löschen",
-    "deleteHelp": "Löscht alle Projekte, Vorgänge und Einstellungen darin endgültig. Das lässt sich nicht rückgängig machen.",
-    "deleteButton": "Workspace löschen",
-    "deleteProjectHelp": "Löscht das gesamte Team-Konto mit allen Workspaces und Daten endgültig. Das lässt sich nicht rückgängig machen.",
+    "deleteTitle": "Dieses Projekt löschen",
+    "deleteHelp": "Löscht alle Boards, Vorgänge und Einstellungen darin endgültig. Das lässt sich nicht rückgängig machen.",
+    "deleteButton": "Projekt löschen",
+    "deleteProjectHelp": "Löscht das gesamte Team-Konto mit allen Projekten und Daten endgültig. Das lässt sich nicht rückgängig machen.",
     "confirmTitle": "{name} löschen?",
     "confirmHelp": "Das löscht alles darin endgültig. Gib zur Bestätigung den Namen ein.",
     "people": "{count, plural, one {# Person} other {# Personen}}",
     "roleChanged": "Rolle geändert",
     "rolesTitle": "Was die Rollen bedeuten",
-    "rolesHelp": "Eine Rolle gilt für alles im Projekt, solange kein privater Bereich oder keine private Liste etwas anderes festlegt.",
+    "rolesHelp": "Eine Rolle gilt für alles im Projekt, solange keine private Gruppe oder kein privates Board etwas anderes festlegt.",
     "roleHelp": {
       "viewer": "Darf alles ansehen, aber nichts ändern.",
       "member": "Darf Vorgänge erstellen, bearbeiten und kommentieren.",
@@ -2082,18 +2097,18 @@
       "owner": "Volle Kontrolle, auch über das Löschen des Projekts."
     },
     "limited": "Eingeschränkter Zugriff",
-    "limitedHelp": "Sieht nur die Projekte, zu denen die Person hinzugefügt wurde.",
-    "noProjects": "In diesem Bereich gibt es noch keine Projekte.",
-    "openProject": "Projekt öffnen",
-    "projectSettings": "Projekteinstellungen",
+    "limitedHelp": "Sieht nur die Boards, zu denen die Person hinzugefügt wurde.",
+    "noProjects": "In dieser Gruppe gibt es noch keine Boards.",
+    "openProject": "Board öffnen",
+    "projectSettings": "Board-Einstellungen",
     "scrum": "Scrum",
     "kanban": "Kanban"
   },
   "psettings": {
-    "title": "Projekteinstellungen",
-    "back": "Zurück zum Projekt",
+    "title": "Board-Einstellungen",
+    "back": "Zurück zum Board",
     "group": {
-      "project": "Projekt",
+      "project": "Board",
       "work": "Arbeit"
     },
     "nav": {
@@ -2107,11 +2122,11 @@
     "page": {
       "details": {
         "title": "Details",
-        "description": "Der Name dieses Projekts, seine Vorlage und der Vorgangstyp, mit dem neue Vorgänge beginnen."
+        "description": "Der Name dieses Boards, seine Vorlage und der Vorgangstyp, mit dem neue Vorgänge beginnen."
       },
       "access": {
         "title": "Zugriff",
-        "description": "Wer dieses Projekt öffnen darf. Füge Personen aus dem Workspace hinzu oder lade jemanden ein, der nur dieses Projekt sehen soll."
+        "description": "Wer dieses Board öffnen darf. Füge Personen aus dem Projekt hinzu oder lade jemanden ein, der nur dieses Board sehen soll."
       },
       "workflow": {
         "title": "Workflow",
@@ -2119,18 +2134,18 @@
       },
       "fields": {
         "title": "Felder",
-        "description": "Wähle, welche Felder bei den Vorgängen dieses Projekts erscheinen."
+        "description": "Wähle, welche Felder bei den Vorgängen dieses Boards erscheinen."
       },
       "automations": {
         "title": "Automatisierung",
-        "description": "Regeln, die laufen, wenn in diesem Projekt etwas passiert."
+        "description": "Regeln, die laufen, wenn in diesem Board etwas passiert."
       },
       "service-desk": {
         "title": "Servicedesk",
         "description": "Wer im Portal Anfragen stellen kann, wie Anfragen per E-Mail ankommen und wer die Rolle Portal-Kunde hat."
       }
     },
-    "adminOnly": "Du kannst diese Einstellungen ansehen, ändern dürfen sie aber nur Projekt-Admins.",
+    "adminOnly": "Du kannst diese Einstellungen ansehen, ändern dürfen sie aber nur Board-Admins.",
     "name": "Name",
     "nameHelp": "Wird in der Seitenleiste, der Kopfzeile und in Links angezeigt.",
     "template": "Vorlage",
@@ -2139,14 +2154,14 @@
     "kanban": "Kanban (board)",
     "serviceDesk": "Servicedesk",
     "defaultType": "Standard-Vorgangstyp",
-    "defaultTypeHelp": "Neue Vorgänge in diesem Projekt beginnen mit diesem Typ.",
+    "defaultTypeHelp": "Neue Vorgänge in diesem Board beginnen mit diesem Typ.",
     "address": "Adresse",
-    "addressHelp": "Der Teil der URL, der dieses Projekt benennt.",
+    "addressHelp": "Der Teil der URL, der dieses Board benennt.",
     "saved": "Gespeichert",
     "dangerTitle": "Gefahrenbereich",
-    "deleteTitle": "Dieses Projekt löschen",
-    "deleteHelp": "Löscht das Projekt mit seinen Status und Ansichten endgültig. Vorgänge bleiben im Workspace, wenn sie zu einem anderen Projekt gehören.",
-    "deleteButton": "Projekt löschen",
+    "deleteTitle": "Dieses Board löschen",
+    "deleteHelp": "Löscht das Board mit seinen Status und Ansichten endgültig. Vorgänge bleiben im Projekt, wenn sie zu einem anderen Board gehören.",
+    "deleteButton": "Board löschen",
     "confirmTitle": "{name} löschen?",
     "confirmHelp": "Das lässt sich nicht rückgängig machen. Gib zur Bestätigung den Namen ein.",
     "statuses": "Status",
@@ -2162,31 +2177,31 @@
       "teal": "Türkis"
     },
     "fieldsTitle": "Felder an Vorgängen",
-    "fieldsHelp": "Zusammenfassung und Beschreibung sind immer da. Felder werden pro Vorgangstyp in den Workspace-Einstellungen festgelegt.",
+    "fieldsHelp": "Zusammenfassung und Beschreibung sind immer da. Felder werden pro Vorgangstyp in den Projekteinstellungen festgelegt.",
     "visibility": "Sichtbarkeit",
-    "visibilityHelp": "Lege fest, wer im Workspace dieses Projekt finden und öffnen kann.",
+    "visibilityHelp": "Lege fest, wer im Projekt dieses Board finden und öffnen kann.",
     "visibilityOptions": {
       "public": {
-        "title": "Offen für den Workspace",
-        "help": "Alle im Workspace können es öffnen, außer Personen mit eingeschränktem Zugriff."
+        "title": "Offen für das Projekt",
+        "help": "Alle im Projekt können es öffnen, außer Personen mit eingeschränktem Zugriff."
       },
       "private": {
         "title": "Privat",
-        "help": "Nur die unten hinzugefügten Personen und Workspace-Admins sehen es. Alle anderen wissen nicht einmal, dass es existiert."
+        "help": "Nur die unten hinzugefügten Personen und Projekt-Admins sehen es. Alle anderen wissen nicht einmal, dass es existiert."
       }
     },
     "people": "Personen",
     "peopleCount": "{count, plural, one {# Person} other {# Personen}} mit ausdrücklichem Zugriff",
     "invite": "Einladen",
-    "everyone": "Alle im Workspace",
-    "everyoneHelp": "Mit ihrer Rolle im Workspace. Personen mit eingeschränktem Zugriff müssen unten hinzugefügt werden.",
-    "workspaceAdmin": "Workspace admin",
-    "onlyThisProject": "Nur dieses Projekt",
+    "everyone": "Alle im Projekt",
+    "everyoneHelp": "Mit ihrer Rolle im Projekt. Personen mit eingeschränktem Zugriff müssen unten hinzugefügt werden.",
+    "workspaceAdmin": "Projekt-Admin",
+    "onlyThisProject": "Nur dieses Board",
     "removeAccess": "Zugriff entfernen",
-    "addPerson": "Person aus dem Workspace hinzufügen",
+    "addPerson": "Person aus dem Projekt hinzufügen",
     "add": "Hinzufügen",
     "added": "Hinzugefügt",
-    "aiDescribe": "Beschreibe dein Team oder Projekt",
+    "aiDescribe": "Beschreibe dein Team oder Board",
     "aiSuggest": "Vorschlagen",
     "aiStatusesTitle": "Status vorschlagen",
     "aiStatusesHelp": "Beschreibe, wie dein Team arbeitet, und wähle einen Ablauf als Ausgangspunkt. Vorhandene Status werden übersprungen.",
@@ -2194,7 +2209,7 @@
     "aiStatusesAdd": "Status hinzufügen",
     "aiStatusesAdded": "{count, plural, one {# Status} other {# Status}} hinzugefügt.",
     "aiFieldsTitle": "Felder vorschlagen",
-    "aiFieldsHelp": "Beschreibe das Projekt und hake die Felder an, die angelegt und aktiviert werden sollen. Vorhandene Felder werden wiederverwendet.",
+    "aiFieldsHelp": "Beschreibe das Board und hake die Felder an, die angelegt und aktiviert werden sollen. Vorhandene Felder werden wiederverwendet.",
     "aiFieldsExample": "Fehlerverfolgung für eine mobile App",
     "aiFieldsCreate": "Anlegen und aktivieren",
     "aiFieldsAdded": "{count, plural, one {# Feld} other {# Felder}} aktiviert.",
@@ -2283,9 +2298,9 @@
         }
       },
       "memberships": "Wo du dabei bist",
-      "membershipsHelp": "{count, plural, =0 {Noch in keinem Workspace.} one {Ein Workspace.} other {# Workspaces.}}",
+      "membershipsHelp": "{count, plural, =0 {Noch in keinem Projekt.} one {Ein Projekt.} other {# Projekte.}}",
       "guest": "Gast",
-      "noMemberships": "Lass dich in einen Workspace einladen."
+      "noMemberships": "Lass dich in ein Projekt einladen."
     }
   },
   "ai": {
@@ -2739,8 +2754,8 @@
       "description": "Objekte, Typen und Beziehungen deiner Organisation"
     },
     "guest": "Gast",
-    "search": "App oder Workspace suchen …",
-    "createWorkspace": "Workspace erstellen",
+    "search": "App oder Projekt suchen …",
+    "createWorkspace": "Projekt erstellen",
     "shortcut": "Schnell öffnen:"
   },
   "wikiSettings": {
@@ -2772,7 +2787,7 @@
       },
       "spaces": {
         "title": "Bereiche",
-        "description": "Alle Wiki-Bereiche dieses Workspaces, mit dem Weg zu ihren Einstellungen."
+        "description": "Alle Wiki-Bereiche dieses Projekts, mit dem Weg zu ihren Einstellungen."
       }
     },
     "adminOnly": "Du kannst diese Einstellungen ansehen, ändern können sie nur Admins des Bereichs.",
@@ -2789,24 +2804,24 @@
     "deleteButton": "Bereich löschen",
     "confirmDelete": "„{name}“ mit allen Seiten löschen?",
     "visibility": "Sichtbarkeit",
-    "visibilityHelp": "Ob der ganze Workspace den Bereich sieht oder nur die Personen, die du hier hinzufügst.",
+    "visibilityHelp": "Ob das ganze Projekt den Bereich sieht oder nur die Personen, die du hier hinzufügst.",
     "access": {
       "public": {
-        "title": "Offen für den Workspace",
-        "help": "Alle im Workspace können lesen; Mitglieder können schreiben.",
+        "title": "Offen für das Projekt",
+        "help": "Alle im Projekt können lesen; Mitglieder können schreiben.",
         "short": "Offen"
       },
       "private": {
         "title": "Privat",
-        "help": "Nur die Personen unten und Workspace-Admins sehen den Bereich.",
+        "help": "Nur die Personen unten und Projekt-Admins sehen den Bereich.",
         "short": "Privat"
       }
     },
     "people": "Personen",
-    "peopleHelp": "Wer hier zusätzlich zum Workspace Rechte hat, und welche.",
-    "everyone": "Alle im Workspace",
+    "peopleHelp": "Wer hier zusätzlich zum Projekt Rechte hat, und welche.",
+    "everyone": "Alle im Projekt",
     "everyoneHelp": "Lesen alles; Mitglieder dürfen schreiben.",
-    "workspaceAdmin": "Workspace-Admin",
+    "workspaceAdmin": "Projekt-Admin",
     "remove": "Zugriff entfernen",
     "addPerson": "Person hinzufügen",
     "add": "Hinzufügen",
@@ -2832,7 +2847,7 @@
     "greetDay": "Hallo, {name}",
     "greetEvening": "Guten Abend, {name}",
     "apps": "Deine Apps",
-    "projectsStat": "{projects, plural, one {# Projekt} other {# Projekte}} · {assigned} dir zugewiesen",
+    "projectsStat": "{projects, plural, one {# Board} other {# Boards}} · {assigned} dir zugewiesen",
     "wikiStat": "{spaces, plural, one {# Bereich} other {# Bereiche}}",
     "assetsStat": "{schemas, plural, =0 {Noch keine Objektschemas} one {# Objektschema} other {# Objektschemas}}",
     "recent": "Zuletzt geöffnet",
@@ -2854,9 +2869,9 @@
       "page_comment": "<b>{who}</b> hat <b>{title}</b> kommentiert"
     },
     "memberships": "Wo du dabei bist",
-    "projects": "Projekte",
+    "projects": "Boards",
     "spaces": "Wiki-Bereiche",
-    "emptyWorkspace": "Noch keine Projekte oder Bereiche.",
+    "emptyWorkspace": "Noch keine Boards oder Wiki-Bereiche.",
     "guest": "Gast"
   },
   "serviceDesk": {
@@ -2865,7 +2880,7 @@
     "add": "Hinzufügen",
     "addressTaken": "Ein anderer Servicedesk verwendet diese Adresse bereits.",
     "portal": "Portal",
-    "portalHelp": "Angemeldete Benutzer stellen hier Anfragen und verfolgen ihre eigenen Anfragen. Bearbeiter sind die Mitglieder dieses Projekts.",
+    "portalHelp": "Angemeldete Benutzer stellen hier Anfragen und verfolgen ihre eigenen Anfragen. Bearbeiter sind die Mitglieder dieses Boards.",
     "openPortal": "Portal öffnen",
     "portalAccess": "Wer das Portal nutzen darf",
     "access": {
@@ -2960,7 +2975,7 @@
     "unfavourite": "Aus Favoriten entfernen",
     "shared": "Geteilt",
     "sharedBy": "Geteilt von {name}",
-    "shareWithProject": "Mit dem Projekt teilen",
+    "shareWithProject": "Mit dem Board teilen",
     "save": "Speichern",
     "saveAs": "Speichern unter …",
     "saveFilter": "Filter speichern",
@@ -3147,5 +3162,26 @@
         "howTo": "Jede Tabelle: Asana (Exportieren → CSV), Monday (Board nach Excel exportieren, als CSV speichern), ClickUp, Notion oder Excel (Speichern unter → CSV). Nach der Auswahl legst du fest, welche Spalte Titel, Status und den Rest enthält."
       }
     }
+  },
+  "settingsScope": {
+    "name": {
+      "account": "Konto",
+      "admin": "Administration",
+      "workspace": "Projekt",
+      "project": "Board",
+      "wiki": "Wiki",
+      "space": "Wiki-Bereich",
+      "ops": "Operations"
+    },
+    "applies": {
+      "account": "Gilt nur für dich.",
+      "admin": "Gilt für die ganze Instanz und alle Personen darauf.",
+      "workspace": "Gilt für alle Boards, Vorgänge und Mitglieder dieses Projekts.",
+      "project": "Gilt nur für dieses Board: Workflow, Felder und Zugriff.",
+      "wiki": "Gilt für das Wiki dieses Projekts und alle seine Bereiche.",
+      "space": "Gilt nur für diesen Wiki-Bereich.",
+      "ops": "Gilt für Alarme, Bereitschaft und Vorfälle dieses Projekts."
+    },
+    "others": "Weitere Einstellungen"
   }
 }

@@ -1,13 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { register } from './helpers';
+import { register, startWorkspace } from './helpers';
 
 test('API tokens: created once, work with Bearer and Basic auth, read-only and revocable', async ({
   page,
   request,
 }) => {
   const u = await register(page);
-  await page.getByLabel('Workspace name').fill('Home');
-  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await startWorkspace(page);
+  await page.getByLabel('Project name').fill('Home');
+  await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByTestId('workspace-title')).toHaveText('Home');
   await page.goto('/settings/api-tokens');
 
