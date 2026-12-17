@@ -94,7 +94,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   /** The sheet the content lies on: rounded, lifted a little off the ground. */
   const sheet =
-    'min-h-0 min-w-0 flex-1 rounded-xl border border-separator bg-surface shadow-[0_1px_2px_rgb(9_30_66/0.06)]';
+    'relative min-h-0 min-w-0 flex-1 rounded-xl border border-separator bg-surface shadow-[0_1px_2px_rgb(9_30_66/0.06)]';
 
   const chrome = (inner: React.ReactNode, hasMenu = false) => (
     // The app's ground; the content lies on a rounded sheet on it (see `sheet`). As high as the
@@ -199,12 +199,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   </Drawer.Content>
                 </Drawer.Backdrop>
               </Drawer>
-              <main className={`${sheet} overflow-y-auto`}>
-                {/* A new page fades in, instead of replacing the old one with a jump. */}
-                <div key={pathname} className="page-enter h-full">
-                  {children}
-                </div>
-              </main>
+              <main className={`${sheet} overflow-y-auto`}>{children}</main>
             </div>,
             true,
           )}

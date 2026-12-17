@@ -249,10 +249,17 @@ async fn create_activity(
     Ok(Json(row))
 }
 
+#[derive(PartialEq)]
+enum Change {
+    Edit,
+    Delete,
+}
+
 async fn writable_activity(
     s: &AppState,
     user: &AuthUser,
     activity_id: Uuid,
+    change: Change,
 ) -> ApiResult<(Uuid, String, crate::security::authz::Scope)> {
     let row: Option<(Uuid, String, Option<Uuid>)> =
         sqlx::query_as("SELECT card_id, type, created_by FROM card_activities WHERE id = $1")
@@ -264,13 +271,14 @@ async fn writable_activity(
     if ty == "update" {
         return Err(ApiError::Forbidden);
     } // system history is immutable
-      // Authors can edit their own entries; project admins can moderate.
-    if creator != Some(user.id)
-        && require_role(&s.db, user.id, scope.project_id, Role::Admin)
+    if creator != Some(user.id) {
+        // What somebody said is theirs to reword, nobody else's. Project admins can take it away.
+        if change == Change::Edit && ty == "comment" {
+            return Err(ApiError::Forbidden);
+        }
+        require_role(&s.db, user.id, scope.project_id, Role::Admin)
             .await
-            .is_err()
-    {
-        return Err(ApiError::Forbidden);
+            .map_err(|_| ApiError::Forbidden)?;
     }
     Ok((card_id, ty, scope))
 }
@@ -290,9 +298,9 @@ async fn update_activity(
     Path(id): Path<Uuid>,
     Json(b): Json<ActivityPatch>,
 ) -> ApiResult<Json<ActivityOut>> {
-    let (card_id, ty, scope) = writable_activity(&s, &user, id).await?;
+    let (card_id, ty, scope) = writable_activity(&s, &user, id, Change::Edit).await?;
     check_content(&s, scope.project_id, &ty, &b.content).await?;
-    // An edit (an admin moderating a customer's comment) keeps who wrote it.
+    // An edit keeps who wrote it (a comment that came by mail or from the portal names them).
     let row: ActivityOut = sqlx::query_as(
         "UPDATE card_activities SET content = $2 || jsonb_strip_nulls(jsonb_build_object('author', content->'author', 'via', content->'via'))
           WHERE id = $1 RETURNING id, card_id, type, content, created_by, created_by_type, created_at",
@@ -325,7 +333,7 @@ async fn delete_activity(
     user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<OkOut>> {
-    let (card_id, ty, scope) = writable_activity(&s, &user, id).await?;
+    let (card_id, ty, scope) = writable_activity(&s, &user, id, Change::Delete).await?;
     let gone: Option<(SqlJson<Value>,)> =
         sqlx::query_as("DELETE FROM card_activities WHERE id = $1 RETURNING content")
             .bind(id)

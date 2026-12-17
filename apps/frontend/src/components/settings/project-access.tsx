@@ -20,7 +20,7 @@ import { fullName } from '../../lib/format';
 import { useMembers, useWorkspace } from '../../lib/hooks';
 import { UserAvatar } from '../shell/user-avatar';
 import { SimpleSelect } from '../ui/inputs';
-import { EditScope, Panel, Stagger, nth } from '../ui/settings';
+import { EditScope, Panel, Stagger } from '../ui/settings';
 import { InviteDialog } from './invite-dialog';
 
 const ROLES = ['viewer', 'member', 'admin'];
@@ -156,10 +156,7 @@ export function ProjectAccess({
             testId="project-access-list"
           >
             {!isPrivate && (
-              <li
-                style={nth(0)}
-                className="flex items-center gap-3 px-5 py-3 text-sm"
-              >
+              <li className="flex items-center gap-3 px-5 py-3 text-sm">
                 <span className="flex size-8 items-center justify-center rounded-full bg-default text-muted">
                   <Globe size={14} />
                 </span>
@@ -169,12 +166,8 @@ export function ProjectAccess({
                 </div>
               </li>
             )}
-            {admins.map((m, i) => (
-              <li
-                key={m.user_id}
-                style={nth(i + 1)}
-                className="flex items-center gap-3 px-5 py-3"
-              >
+            {admins.map((m) => (
+              <li key={m.user_id} className="flex items-center gap-3 px-5 py-3">
                 <UserAvatar user={m} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{fullName(m)}</p>
@@ -185,10 +178,9 @@ export function ProjectAccess({
                 </Chip>
               </li>
             ))}
-            {granted.map(({ g, m }, i) => (
+            {granted.map(({ g, m }) => (
               <li
                 key={g.user_id}
-                style={nth(i + admins.length + 1)}
                 className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-secondary"
               >
                 <UserAvatar user={m!} />

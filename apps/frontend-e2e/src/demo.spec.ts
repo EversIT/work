@@ -131,8 +131,21 @@ test('a comment can be edited, and the edit keeps its place', async ({
 }) => {
   await page.goto(BURNDOWN);
   const comments = page.getByTestId('activities');
+  // Only the author rewords a comment: somebody else's has no such action.
+  const theirs = comments.locator('li', {
+    hasText: 'I would start with the ideal line',
+  });
+  await expect(theirs).toBeVisible();
+  await expect(theirs.getByTestId('edit-comment')).toHaveCount(0);
+
+  await page.getByTestId('add-comment').click();
+  await page
+    .getByTestId('comment-editor')
+    .locator('[contenteditable="true"]')
+    .fill('Mine: a first draft');
+  await page.getByTestId('post-comment').click();
   await comments
-    .locator('li', { hasText: 'I would start with the ideal line' })
+    .locator('li', { hasText: 'Mine: a first draft' })
     .getByTestId('edit-comment')
     .click();
   // Only one comment is in edit mode, so the editor needs no text to be found by.
@@ -143,7 +156,7 @@ test('a comment can be edited, and the edit keeps its place', async ({
   await comments.getByTestId('comment-edit-save').click();
   await expect(comments.getByTestId('comment-edit')).toBeHidden();
   await expect(comments).toContainText('Edited: start with the ideal line');
-  await expect(comments).not.toContainText('I would start with the ideal line');
+  await expect(comments).not.toContainText('Mine: a first draft');
 
   // Cancel leaves the text alone.
   await comments

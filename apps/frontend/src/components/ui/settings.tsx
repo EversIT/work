@@ -116,7 +116,7 @@ export function SettingsRow({
   );
 }
 
-/** Rows that fade in one after another. Put the rows directly inside. */
+/** A list of settings rows. Put the rows directly inside. */
 export function Stagger({
   children,
   className,
@@ -129,15 +129,11 @@ export function Stagger({
   testId?: string;
 }) {
   return (
-    <Tag data-testid={testId} className={cx('settings-stagger', className)}>
+    <Tag data-testid={testId} className={className}>
       {children}
     </Tag>
   );
 }
-
-/** `style` for the n-th child of a `Stagger`. */
-export const nth = (i: number) =>
-  ({ '--i': Math.min(i, 12) }) as React.CSSProperties;
 
 /** Page title with a tinted icon tile, as at the top of every settings page. */
 export function PageHeader({

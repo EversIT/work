@@ -30,7 +30,7 @@ function View() {
     );
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-6">
-      <h1 className="text-xl font-semibold text-foreground">
+      <h1 className="text-2xl font-bold text-foreground">
         {pickText(page.title, locale)}
       </h1>
       <AppPanel

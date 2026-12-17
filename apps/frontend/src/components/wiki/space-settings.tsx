@@ -42,7 +42,6 @@ import {
   SettingsRow,
   Stagger,
   UnsavedBar,
-  nth,
 } from '../ui/settings';
 import { refreshWiki, useWikiSpaces } from './wiki-api';
 import { WIKI_SPACE_SECTIONS } from '../../lib/sections';
@@ -377,10 +376,7 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
           />
           <Stagger as="ul" className="divide-y divide-separator">
             {space.access_type === 'public' && (
-              <li
-                style={nth(0)}
-                className="flex items-center gap-3 px-5 py-3 text-sm"
-              >
+              <li className="flex items-center gap-3 px-5 py-3 text-sm">
                 <span className="flex size-8 items-center justify-center rounded-full bg-default text-muted">
                   <Globe size={14} />
                 </span>
@@ -390,12 +386,8 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
                 </div>
               </li>
             )}
-            {admins.map((m, i) => (
-              <li
-                key={m.user_id}
-                style={nth(i + 1)}
-                className="flex items-center gap-3 px-5 py-3"
-              >
+            {admins.map((m) => (
+              <li key={m.user_id} className="flex items-center gap-3 px-5 py-3">
                 <UserAvatar user={m} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{fullName(m)}</p>
@@ -406,10 +398,9 @@ function Permissions({ space }: { space: WikiSpaceOut }) {
                 </Chip>
               </li>
             ))}
-            {granted.map(({ g, m }, i) => (
+            {granted.map(({ g, m }) => (
               <li
                 key={g.user_id}
-                style={nth(i + admins.length + 1)}
                 className="flex items-center gap-3 px-5 py-3"
                 data-testid="wiki-grant"
               >
@@ -523,10 +514,9 @@ function Templates({ space }: { space: WikiSpaceOut }) {
           <p className="px-5 py-6 text-sm text-muted">{t('noTemplates')}</p>
         ) : (
           <Stagger as="ul" className="divide-y divide-separator">
-            {own.map((tpl, i) => (
+            {own.map((tpl) => (
               <li
                 key={tpl.id}
-                style={nth(i)}
                 className="flex items-center gap-3 px-5 py-3"
                 data-testid={`wiki-space-template-${tpl.name}`}
               >

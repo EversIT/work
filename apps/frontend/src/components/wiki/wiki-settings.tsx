@@ -16,7 +16,7 @@ import { routes } from '../../lib/routes';
 import { builtInTemplates } from '../../lib/wiki-templates';
 import { SettingsShell, type NavGroup } from '../settings/settings-shell';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { Panel, Stagger, nth } from '../ui/settings';
+import { Panel, Stagger } from '../ui/settings';
 import { CreateWikiSpaceDialog } from './create-wiki-space-dialog';
 import { SpaceAvatar } from './space-avatar';
 import { useWikiSpaces } from './wiki-api';
@@ -92,12 +92,8 @@ function Spaces() {
         </Button>
       </Panel.Header>
       <Stagger as="ul" className="divide-y divide-separator">
-        {spaces.map((s, i) => (
-          <li
-            key={s.id}
-            style={nth(i)}
-            className="flex items-center gap-3 px-5 py-3"
-          >
+        {spaces.map((s) => (
+          <li key={s.id} className="flex items-center gap-3 px-5 py-3">
             <SpaceAvatar spaceKey={s.key} className="size-9 text-xs" />
             <div className="min-w-0 flex-1">
               <Link

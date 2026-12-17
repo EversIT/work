@@ -7,7 +7,7 @@ import { useSetListFields } from '../../api/generated/lists/lists';
 import { useListFields } from '../../api/generated/fields/fields';
 import type { ListDetail } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
-import { EditScope, Panel, Stagger, nth } from '../ui/settings';
+import { EditScope, Panel, Stagger } from '../ui/settings';
 import { SuggestFields } from './ai-suggest';
 import { useBusy } from '../ui/use-busy';
 
@@ -55,10 +55,9 @@ export function ProjectFields({
             </div>
           </Panel.Header>
           <Stagger as="ul" className="divide-y divide-separator">
-            {fields.map((f, i) => (
+            {fields.map((f) => (
               <li
                 key={f.id}
-                style={nth(i)}
                 className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-secondary"
               >
                 <Checkbox

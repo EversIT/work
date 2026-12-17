@@ -451,6 +451,7 @@ export function IssueView({
             listId={primary?.list_id}
           />
           <IssueActivity
+            key={card.id}
             cardId={card.id}
             projectId={ctx.workspace?.project_id}
             serviceRequest={!!serviceRequest}

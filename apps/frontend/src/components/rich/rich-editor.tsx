@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { KEYS } from 'platejs';
 import { Plate, usePlateEditor, type PlateEditor } from 'platejs/react';
 import { LinkPlugin } from '@platejs/link/react';
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
@@ -25,7 +26,7 @@ const NO_PEOPLE: People = () => [];
 
 /** The frame of an editor: quiet border, soft ring while typing in it. */
 export const editorFrameClass =
-  'rounded-lg border border-border bg-surface shadow-xs transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/15';
+  'rounded-field border border-field-border bg-field shadow-field transition-[border-color,box-shadow] focus-within:border-field-border-focus focus-within:ring-2 focus-within:ring-focus';
 
 /**
  * An editor inside its frame: the bar on top, the text below, the bar over selected text. Shared by
@@ -40,6 +41,9 @@ export function EditorFrame({
   uploadImage,
   people,
   testId,
+  autoFocus,
+  compact,
+  onSubmit,
   onBlur,
   status,
   placeholder,
@@ -52,6 +56,9 @@ export function EditorFrame({
   uploadImage?: UploadImage;
   people?: People;
   testId?: string;
+  autoFocus?: boolean;
+  compact?: boolean;
+  onSubmit?: () => void;
   onBlur?: () => void;
   /** Shown at the end of a page's toolbar: who else is editing, and whether it is saved. */
   status?: ReactNode;
@@ -76,10 +83,22 @@ export function EditorFrame({
       e.stopPropagation();
     }
   };
+  // Ctrl/⌘+Enter sends, before the editor turns it into a new line. Inside a code block it keeps
+  // its meaning there (leave the block), so a second press sends.
+  const onKeyDownCapture = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (!onSubmit || e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
+    if (e.shiftKey || e.repeat) return;
+    if (editor.api.some({ match: { type: editor.getType(KEYS.codeBlock) } }))
+      return;
+    e.preventDefault();
+    e.stopPropagation();
+    onSubmit();
+  };
   const fileDrop = useFileDrop(uploadImage);
   const buttons = (
     <FixedToolbarButtons
       history={history}
+      compact={compact}
       uploadImage={uploadImage}
       extra={<AiWriting editor={editor} />}
     />
@@ -125,8 +144,9 @@ export function EditorFrame({
               className={`${editorFrameClass} overflow-hidden`}
               data-testid={testId}
               onKeyDown={onKeyDown}
+              onKeyDownCapture={onKeyDownCapture}
             >
-              <FixedToolbar className="static rounded-none border-separator bg-surface-secondary/60 px-1.5 py-1">
+              <FixedToolbar className="static rounded-none border-separator bg-transparent px-1.5 py-1">
                 {buttons}
               </FixedToolbar>
               <EditorContainer
@@ -139,6 +159,8 @@ export function EditorFrame({
                   onBlur={onBlur}
                   {...fileDrop}
                   placeholder={placeholder}
+                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- only when the reader asked to write
+                  autoFocus={autoFocus}
                   className="rich-prose min-h-24 px-4 py-3"
                 />
               </EditorContainer>
@@ -162,6 +184,9 @@ export function RichEditor({
   testId,
   people,
   uploadImage,
+  autoFocus,
+  compact,
+  onSubmit,
 }: {
   label: string;
   value: unknown;
@@ -170,6 +195,12 @@ export function RichEditor({
   /** Offers these people after `@`. */
   people?: People;
   uploadImage?: UploadImage;
+  /** The cursor starts in the field: for one that was just asked for. */
+  autoFocus?: boolean;
+  /** A short toolbar, the rest behind "more": for comments. */
+  compact?: boolean;
+  /** Ctrl/⌘+Enter in the text. */
+  onSubmit?: () => void;
 }) {
   const t = useTranslations('rich');
   const editor = usePlateEditor({
@@ -198,6 +229,10 @@ export function RichEditor({
         people={people}
         uploadImage={uploadImage}
         testId={testId}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- passed on to the field
+        autoFocus={autoFocus}
+        compact={compact}
+        onSubmit={onSubmit}
         placeholder={people ? t('placeholderMention') : t('placeholder')}
       />
     </Plate>

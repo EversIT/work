@@ -139,7 +139,7 @@ export function SettingsShell({
           {!ready ? (
             <SettingsSkeleton />
           ) : (
-            <div key={activeId} className="settings-enter">
+            <div key={activeId}>
               <p className="mb-3 flex items-center gap-2 text-xs text-muted">
                 <ScopeChip scope={scope} />
                 {trail}

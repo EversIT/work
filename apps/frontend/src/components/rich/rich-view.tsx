@@ -1,6 +1,5 @@
 'use client';
 
-import { CheckIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   Fragment,
@@ -32,6 +31,7 @@ import {
   HeadingsContext,
   TocList,
 } from '../editor/shared';
+import { TodoCheckbox } from '../editor/todo-checkbox';
 import { ChildPages } from '../wiki/child-pages';
 import { PropertiesReport } from '../wiki/properties-report';
 
@@ -169,6 +169,7 @@ function ListItem({
   number: number;
   level: number;
 }) {
+  const t = useTranslations('editor');
   const inner = (
     <Block block={{ ...block, listStyleType: undefined, indent: undefined }} />
   );
@@ -178,24 +179,7 @@ function ListItem({
     const checked = block.checked === true;
     return (
       <div className="relative" style={place} data-list data-checked={checked}>
-        {/* Drawn like the editor's checkbox; it can only be ticked while editing. */}
-        <span className="absolute top-1 -left-6 grid size-4 place-content-center">
-          <input
-            type="checkbox"
-            checked={checked}
-            disabled
-            tabIndex={-1}
-            className={`col-start-1 row-start-1 size-4 appearance-none rounded-[4px] border shadow-xs ${
-              checked ? 'border-pl-primary bg-pl-primary' : 'border-pl-input'
-            }`}
-          />
-          {checked && (
-            <CheckIcon
-              className="pointer-events-none col-start-1 row-start-1 size-3.5 place-self-center text-pl-primary-foreground"
-              aria-hidden
-            />
-          )}
-        </span>
+        <TodoCheckbox label={t('todo')} checked={checked} />
         <div className={checked ? 'text-pl-muted-foreground line-through' : ''}>
           {inner}
         </div>

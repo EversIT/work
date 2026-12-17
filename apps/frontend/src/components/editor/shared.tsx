@@ -81,7 +81,7 @@ export function calloutVariant(v: unknown): CalloutVariant {
 
 /** The frame of a callout; its content goes after the icon. */
 export const calloutClass =
-  'my-2 flex gap-3 rounded-[4px] p-4 [&>svg]:size-5 [&>svg]:mt-0.5';
+  'my-2 flex gap-3 rounded-2xl p-4 [&>svg]:size-5 [&>svg]:mt-0.5';
 
 export const STATUS_CLASS: Record<StatusColor, string> = {
   neutral: 'bg-surface-tertiary text-foreground',
@@ -105,7 +105,7 @@ export function StatusPill({
     : 'neutral';
   return (
     <span
-      className={`rounded px-1 text-[0.8em] font-semibold uppercase ${STATUS_CLASS[c]}`}
+      className={`rounded-2xl px-2 text-[0.8em] font-medium ${STATUS_CLASS[c]}`}
     >
       {typeof label === 'string' ? label : ''}
     </span>
@@ -168,7 +168,7 @@ export function FileImage({
     align === 'center' ? 'text-center' : align === 'right' ? 'text-right' : '';
   if (!fileId || failed)
     return (
-      <p className="rounded-md border border-dashed border-separator px-3 py-2 text-xs text-muted">
+      <p className="rounded-xl border border-dashed border-separator px-3 py-2 text-xs text-muted">
         {alt || 'image'}
       </p>
     );
@@ -180,7 +180,7 @@ export function FileImage({
       width={sized ? width : undefined}
       // Without a size of its own an image stays within the screen: a tall screenshot
       // would otherwise be the whole page.
-      className={`rich-image inline-block h-auto max-w-full rounded-md align-top${sized ? '' : ' max-h-[70vh] w-auto'}${diagram ? ' rich-diagram' : ''}`}
+      className={`rich-image inline-block h-auto max-w-full rounded-xl align-top${sized ? '' : ' max-h-[70vh] w-auto'}${diagram ? ' rich-diagram' : ''}`}
     />
   );
   return src ? (
@@ -207,7 +207,7 @@ export function FileImage({
     </div>
   ) : (
     <div
-      className="h-24 animate-pulse rounded-md bg-surface-secondary"
+      className="h-24 animate-pulse rounded-xl bg-surface-secondary"
       aria-busy
     />
   );
@@ -218,7 +218,7 @@ export function LegacyMacro({ name }: { name: unknown }) {
   const t = useTranslations('rich');
   return (
     <div
-      className="rounded-md border border-dashed border-separator px-3 py-2 text-xs text-muted"
+      className="rounded-xl border border-dashed border-separator px-3 py-2 text-xs text-muted"
       data-testid="rich-legacy-macro"
     >
       {t('legacyMacro', { name: typeof name === 'string' ? name : '?' })}

@@ -26,7 +26,7 @@ export function WikiTrash({ spaceKey }: { spaceKey: string }) {
   const items = body(q.data);
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-6 py-6 md:px-10">
-      <h1 className="text-2xl font-semibold">{t('trash')}</h1>
+      <h1 className="text-2xl font-bold text-foreground">{t('trash')}</h1>
       {q.isError ? (
         <p className="text-muted" data-testid="wiki-trash-forbidden">
           {errorKind(q.error) === 'forbidden'

@@ -82,7 +82,7 @@ export function PageHistory({
         <ArrowLeft size={14} />
         {page.title}
       </Link>
-      <h1 className="text-2xl font-semibold">
+      <h1 className="text-2xl font-bold text-foreground">
         {t('historyOf', { title: page.title })}
       </h1>
       <div className="flex flex-col gap-6 lg:flex-row">

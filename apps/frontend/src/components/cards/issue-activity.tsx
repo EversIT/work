@@ -2,9 +2,9 @@
 
 import { Button, Chip, toast, Tabs } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Paperclip, Pencil, Trash2 } from 'lucide-react';
+import { ArrowDownUp, Paperclip } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getListCardActivitiesQueryKey,
   useCreateCardActivity,
@@ -44,9 +44,12 @@ import {
   useActivityStream,
 } from '../../lib/activity-live';
 import { newId } from '../../lib/ids';
+import { readDraft, writeDraft } from '../../lib/drafts';
 
 type Member = { user_id: string; first_name: string; last_name: string };
 type Tab = 'all' | 'comments' | 'history';
+type Attached = { id: string; name: string; content_type: string };
+type Draft = { doc: unknown; files: Attached[] };
 
 /** The activity section: tabs (All / Comments / History) and a comment composer. */
 export function IssueActivity({
@@ -74,14 +77,22 @@ export function IssueActivity({
   const moderator = me?.role === 'admin' || me?.role === 'owner';
   const [tab, setTab] = useState<Tab>('all');
   const [composing, setComposing] = useState(false);
-  const [doc, setDoc] = useState<unknown>(null);
+  const [newestFirst, setNewestFirst] = useState(true);
+  const draftKey = `comment.${ctx.me?.id}.${cardId}`;
+  const [kept] = useState(() => readDraft<Draft>(draftKey));
+  const [doc, setDoc] = useState<unknown>(kept?.doc ?? null);
   // Internal by default, so nothing reaches a customer by mistake.
   const [reply, setReply] = useState(false);
   const tr = useTranslations('serviceRequest');
   const [editorKey, setEditorKey] = useState(0);
-  const [files, setFiles] = useState<
-    { id: string; name: string; content_type: string }[]
-  >([]);
+  const [files, setFiles] = useState<Attached[]>(kept?.files ?? []);
+  // Cancelling and sending empty the field, which forgets the draft too.
+  useEffect(() => {
+    const empty = isEmptyDoc(doc) && files.length === 0;
+    writeDraft(draftKey, empty ? null : { doc, files });
+  }, [draftKey, doc, files]);
+  // A second Ctrl+Enter must not send the same comment again.
+  const sending = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
@@ -107,15 +118,16 @@ export function IssueActivity({
   const [dropping, setDropping] = useState(false);
   const who = (id?: string | null) => members.find((m) => m.user_id === id);
 
-  const shown = [...acts]
-    .reverse()
-    .filter((a) =>
-      tab === 'all'
-        ? true
-        : tab === 'comments'
-          ? a.type === 'comment'
-          : a.type === 'update',
-    );
+  // The server lists them oldest first.
+  const filtered = acts.filter((a) =>
+    tab === 'all'
+      ? true
+      : tab === 'comments'
+        ? a.type === 'comment'
+        : a.type === 'update',
+  );
+  const shown = newestFirst ? [...filtered].reverse() : filtered;
+  const writing = composing || files.length > 0 || !isEmptyDoc(doc);
 
   // Live: other people's comments appear while the issue is open.
   useActivityStream(cardId);
@@ -126,7 +138,8 @@ export function IssueActivity({
    * If sending fails, the comment disappears again and the draft comes back.
    */
   const post = async () => {
-    if (isEmptyDoc(doc) && files.length === 0) return;
+    if (sending.current || (isEmptyDoc(doc) && files.length === 0)) return;
+    sending.current = true;
     const id = newId();
     const content = {
       content: isEmptyDoc(doc) ? '' : doc,
@@ -173,27 +186,50 @@ export function IssueActivity({
       fail(e);
     }
   };
+  const send = async () => {
+    try {
+      await post();
+    } finally {
+      sending.current = false;
+    }
+  };
 
   return (
     <section aria-label={t('activity')} className="flex flex-col gap-3">
       <h3 className="text-base font-semibold text-foreground">
         {t('activity')}
       </h3>
-      <Tabs
-        selectedKey={tab}
-        onSelectionChange={(k) => setTab(String(k) as Tab)}
-      >
-        <Tabs.ListContainer>
-          <Tabs.List aria-label={t('activity')}>
-            {(['all', 'comments', 'history'] as Tab[]).map((k) => (
-              <Tabs.Tab key={k} id={k}>
-                {t(`tab.${k}`)}
-                <Tabs.Indicator />
-              </Tabs.Tab>
-            ))}
-          </Tabs.List>
-        </Tabs.ListContainer>
-      </Tabs>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Tabs
+          variant="secondary"
+          selectedKey={tab}
+          onSelectionChange={(k) => setTab(String(k) as Tab)}
+        >
+          <Tabs.ListContainer>
+            <Tabs.List
+              aria-label={t('activity')}
+              className="w-fit min-w-0 *:w-auto"
+            >
+              {(['all', 'comments', 'history'] as Tab[]).map((k) => (
+                <Tabs.Tab key={k} id={k}>
+                  {t(`tab.${k}`)}
+                  <Tabs.Indicator />
+                </Tabs.Tab>
+              ))}
+            </Tabs.List>
+          </Tabs.ListContainer>
+        </Tabs>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-muted"
+          onPress={() => setNewestFirst((v) => !v)}
+          data-testid="activity-order"
+        >
+          <ArrowDownUp size={14} />
+          {newestFirst ? t('newestFirst') : t('oldestFirst')}
+        </Button>
+      </div>
 
       {tab !== 'history' && (
         <div className="flex gap-3">
@@ -224,7 +260,16 @@ export function IssueActivity({
                   void attach(file, false).catch(fail);
               }}
             >
-              {serviceRequest && (
+              {!writing && (
+                <button
+                  type="button"
+                  onClick={() => setComposing(true)}
+                  className="w-full cursor-text rounded-xl border border-border bg-surface px-4 py-2.5 text-left text-sm text-muted transition-colors hover:border-field-border-hover"
+                >
+                  {t('commentPlaceholder')}
+                </button>
+              )}
+              {writing && serviceRequest && (
                 <fieldset
                   aria-label={tr('commentKind')}
                   className="flex gap-1 self-start rounded-lg bg-default p-0.5 text-xs"
@@ -255,15 +300,21 @@ export function IssueActivity({
                   ))}
                 </fieldset>
               )}
-              <RichEditor
-                key={editorKey}
-                label={t('comment')}
-                value={doc}
-                onChange={setDoc}
-                testId="comment-editor"
-                people={people}
-                uploadImage={uploadToComment}
-              />
+              {writing && (
+                <RichEditor
+                  key={editorKey}
+                  label={t('comment')}
+                  value={doc}
+                  onChange={setDoc}
+                  testId="comment-editor"
+                  people={people}
+                  uploadImage={uploadToComment}
+                  compact
+                  onSubmit={send}
+                  // oxlint-disable-next-line jsx-a11y/no-autofocus -- only after the reader asked to write
+                  autoFocus={composing}
+                />
+              )}
               {composing && isEmptyDoc(doc) && (
                 <ReplyChips
                   cardId={cardId}
@@ -282,11 +333,11 @@ export function IssueActivity({
                   ))}
                 </ul>
               )}
-              {(composing || files.length > 0) && (
+              {writing && (
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
-                    onPress={post}
+                    onPress={send}
                     isPending={create.isPending}
                     data-testid="post-comment"
                   >
@@ -303,6 +354,9 @@ export function IssueActivity({
                   >
                     {t('cancel')}
                   </Button>
+                  <span className="text-xs text-muted max-sm:hidden">
+                    {t('sendShortcut')}
+                  </span>
                   <ToneCheck
                     doc={doc}
                     onUse={(d) => {
@@ -344,7 +398,7 @@ export function IssueActivity({
           <ThreadSummary cardId={cardId} />
         )}
 
-      <ol className="flex flex-col gap-4" data-testid="activities">
+      <ol className="flex flex-col gap-5" data-testid="activities">
         {shown.map((a) => (
           <ActivityItem
             key={a.id}
@@ -353,10 +407,9 @@ export function IssueActivity({
             serviceRequest={serviceRequest}
             locale={locale}
             members={members}
-            // Authors edit their own comments, project admins may moderate (the server checks too).
-            canEdit={
-              a.type === 'comment' && (a.created_by === ctx.me?.id || moderator)
-            }
+            // Only authors reword their comments; project admins may delete (the server checks too).
+            canEdit={a.type === 'comment' && a.created_by === ctx.me?.id}
+            canDelete={a.created_by === ctx.me?.id || moderator}
             onSave={async (content) => {
               // Shown at once; put back if the server refuses.
               const edited = {
@@ -405,6 +458,7 @@ function ActivityItem({
   locale,
   members,
   canEdit,
+  canDelete,
   onSave,
   onDelete,
 }: {
@@ -414,6 +468,7 @@ function ActivityItem({
   locale: string;
   members: Member[];
   canEdit: boolean;
+  canDelete: boolean;
   /** Saves the edited comment text; resolves to whether it worked. */
   onSave: (content: unknown) => Promise<boolean>;
   onDelete: () => void;
@@ -430,6 +485,13 @@ function ActivityItem({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
+  const saveEdit = async () => {
+    if (saving || isEmptyDoc(draft)) return;
+    setSaving(true);
+    const done = await onSave(draft);
+    setSaving(false);
+    if (done) setEditing(false);
+  };
   const tr = useTranslations('serviceRequest');
   const c = a.content as Record<string, unknown>;
   // A customer's comment (portal or mail) names its author itself: they are no project member.
@@ -460,9 +522,9 @@ function ActivityItem({
         <div className="size-8 shrink-0 rounded-full bg-default-hover" />
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-xs text-muted">
-          <span className="font-semibold text-foreground">{name}</span> ·{' '}
-          {relativeTime(a.created_at, locale)}
+        <p className="mb-1 text-xs text-muted">
+          <span className="text-sm font-semibold text-foreground">{name}</span>{' '}
+          · {relativeTime(a.created_at, locale)}
           {a.type === 'update' && <span> · {t('changedFields')}</span>}
           {kind && (
             <Chip
@@ -489,6 +551,8 @@ function ActivityItem({
               value={draft}
               onChange={setDraft}
               testId="comment-edit-editor"
+              compact
+              onSubmit={saveEdit}
               people={people}
             />
             <div className="flex gap-2">
@@ -497,12 +561,7 @@ function ActivityItem({
                 isPending={saving}
                 isDisabled={isEmptyDoc(draft)}
                 data-testid="comment-edit-save"
-                onPress={async () => {
-                  setSaving(true);
-                  const done = await onSave(draft);
-                  setSaving(false);
-                  if (done) setEditing(false);
-                }}
+                onPress={saveEdit}
               >
                 {t('save')}
               </Button>
@@ -569,37 +628,35 @@ function ActivityItem({
             )}
           </ul>
         )}
+        {a.type !== 'update' && !editing && (
+          <div className="mt-1 flex gap-3 text-xs font-medium text-muted">
+            {canEdit && (
+              <button
+                type="button"
+                className="rounded hover:text-foreground hover:underline"
+                data-testid="edit-comment"
+                onClick={() => {
+                  // Plain text from before the editor existed becomes a document in the editor.
+                  setDraft(c.content);
+                  setEditing(true);
+                }}
+              >
+                {t('commentEdit')}
+              </button>
+            )}
+            {canDelete && (
+              <button
+                type="button"
+                className="rounded hover:text-danger hover:underline"
+                data-testid="delete-comment"
+                onClick={onDelete}
+              >
+                {t('commentDelete')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
-      {a.type !== 'update' && !editing && (
-        <div className="flex shrink-0">
-          {canEdit && (
-            <Button
-              isIconOnly
-              size="sm"
-              variant="ghost"
-              aria-label={t('editComment')}
-              data-testid="edit-comment"
-              onPress={() => {
-                // Plain text from before the editor existed becomes a document in the editor.
-                setDraft(c.content);
-                setEditing(true);
-              }}
-            >
-              <Pencil size={12} />
-            </Button>
-          )}
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label={t('deleteActivity')}
-            data-testid="delete-comment"
-            onPress={onDelete}
-          >
-            <Trash2 size={12} />
-          </Button>
-        </div>
-      )}
     </li>
   );
 }

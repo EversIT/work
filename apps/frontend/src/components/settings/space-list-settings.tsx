@@ -21,7 +21,7 @@ import { fullName } from '../../lib/format';
 import { useMembers, useWorkspace } from '../../lib/hooks';
 import { CreateSpaceDialog } from '../shell/create-space-dialog';
 import { SimpleSelect } from '../ui/inputs';
-import { Panel, Stagger, nth } from '../ui/settings';
+import { Panel, Stagger } from '../ui/settings';
 import { confirmAction } from '../ui/confirm-bar';
 
 /**
@@ -54,8 +54,8 @@ export function SpaceListSettings({ workspaceId }: { workspaceId: string }) {
         <p className="text-muted">{t('noSpaces')}</p>
       )}
       <Stagger className="flex flex-col gap-6">
-        {tree?.spaces.map((s, i) => (
-          <div key={s.id} style={nth(i)}>
+        {tree?.spaces.map((s) => (
+          <div key={s.id}>
             <SpaceCard workspaceId={workspaceId} space={s} />
           </div>
         ))}

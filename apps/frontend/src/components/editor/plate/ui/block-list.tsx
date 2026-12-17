@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useTranslations } from 'next-intl';
 
 import type { TListElement } from 'platejs';
 
@@ -15,7 +16,7 @@ import {
   useReadOnly,
 } from 'platejs/react';
 
-import { Checkbox } from '@/components/editor/plate/base/checkbox';
+import { TodoCheckbox } from '@/components/editor/todo-checkbox';
 import { cn } from '@/components/editor/plate/lib/utils';
 
 const config: Record<
@@ -67,15 +68,14 @@ function TodoMarker(props: PlateElementProps) {
   const state = useTodoListElementState({ element: props.element });
   const { checkboxProps } = useTodoListElement(state);
   const readOnly = useReadOnly();
+  const t = useTranslations('editor');
 
   return (
     <div contentEditable={false}>
-      <Checkbox
-        className={cn(
-          '-left-6 absolute top-1',
-          readOnly && 'pointer-events-none',
-        )}
-        {...checkboxProps}
+      <TodoCheckbox
+        label={t('todo')}
+        checked={checkboxProps.checked}
+        onChange={readOnly ? undefined : checkboxProps.onCheckedChange}
       />
     </div>
   );

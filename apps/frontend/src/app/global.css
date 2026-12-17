@@ -273,21 +273,9 @@ body {
 }
 
 /*
- * Motion for the settings area. Every animation has a job: a page that has just been chosen eases
- * in so the change reads as navigation, rows follow one after another so a list reads top-down,
- * and the bar for unsaved changes slides up from where the hands are. Users who ask for less
- * motion get none of it.
+ * Pages and rows appear at once: fading content in from nothing on every visit reads as a flicker.
+ * Only what floats over the page moves, here the bar for unsaved changes.
  */
-@keyframes settings-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes settings-bar-in {
   from {
     opacity: 0;
@@ -304,13 +292,6 @@ body {
     transform: translate(-50%, 16px);
   }
 }
-.settings-enter {
-  animation: settings-enter 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-.settings-stagger > * {
-  animation: settings-enter 260ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  animation-delay: calc(var(--i, 0) * 35ms);
-}
 .settings-bar-in {
   animation: settings-bar-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
@@ -318,8 +299,6 @@ body {
   animation: settings-bar-out 160ms ease-in both;
 }
 @media (prefers-reduced-motion: reduce) {
-  .settings-enter,
-  .settings-stagger > *,
   .settings-bar-in,
   .settings-bar-out {
     animation: none;
@@ -494,7 +473,7 @@ body {
 .rich-prose pre {
   background: var(--surface-secondary);
   border: 1px solid var(--separator);
-  border-radius: 4px;
+  border-radius: var(--radius-2xl);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
   line-height: 1.6;
@@ -503,7 +482,7 @@ body {
 }
 .rich-prose :not(pre) > code {
   background: var(--surface-tertiary);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
   padding: 0.15em 0.35em;
@@ -549,7 +528,7 @@ body {
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
-  --table-radius: 4px;
+  --table-radius: var(--radius-2xl);
 }
 .rich-prose .rich-table table[data-auto-cols] :is(td, th) {
   max-width: none !important;
@@ -777,7 +756,7 @@ body {
 /* Somebody tagged with @: a small pill, as in Plate. */
 .rich-prose .rich-mention {
   background: var(--accent-soft);
-  border-radius: 0.375rem;
+  border-radius: var(--radius-2xl);
   color: var(--accent-soft-foreground);
   font-weight: 500;
   padding: 0.1em 0.35em;
@@ -805,20 +784,4 @@ body {
 }
 .collaboration-carets__label::after {
   content: attr(data-name);
-}
-
-/* A page that was navigated to fades in (see the shell), rather than flashing in place. */
-@keyframes page-enter {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-.page-enter {
-  animation: page-enter 180ms ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .page-enter {
-    animation: none;
-  }
 }

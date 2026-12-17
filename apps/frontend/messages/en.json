@@ -1162,6 +1162,12 @@
     "weeks": "{count, plural, one {# week} other {# weeks}}"
   },
   "issue": {
+    "sendShortcut": "Ctrl/⌘ + Enter to send",
+    "commentPlaceholder": "Add a comment…",
+    "newestFirst": "Newest first",
+    "oldestFirst": "Oldest first",
+    "commentEdit": "Edit",
+    "commentDelete": "Delete",
     "historyField": {
       "status": "Status",
       "sprint": "Sprint",
@@ -2684,6 +2690,8 @@
     "checkOff": "Not checked (WORK_UPDATE_CHECK=false)"
   },
   "editor": {
+    "moreTools": "More tools",
+    "todo": "Task",
     "paragraph": "Text",
     "heading1": "Heading 1",
     "heading2": "Heading 2",
