@@ -41,6 +41,8 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await dialog.getByRole('button', { name: 'Create' }).click();
 
   // The space opens on its home page, with the page tree beside it.
+  // A new space opens on its overview; its home page is one click away.
+  await page.getByTestId('wiki-open-home').click();
   await expect(page.getByTestId('wiki-title')).toHaveText('Engineering Docs');
   await expect(page.getByTestId('wiki-space-name')).toHaveText(
     'Engineering Docs',
@@ -161,6 +163,8 @@ test('pages get labels, images, attachments and comments with mentions', async (
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Handbook');
   await dialog.getByRole('button', { name: 'Create' }).click();
+  // A new space opens on its overview; its home page is one click away.
+  await page.getByTestId('wiki-open-home').click();
   await expect(page.getByTestId('wiki-title')).toHaveText('Handbook');
 
   // Labels are normalised and lead to all pages carrying them.
@@ -278,6 +282,8 @@ test('a new page starts from a template, and a page becomes a template of its sp
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Team');
   await dialog.getByRole('button', { name: 'Create' }).click();
+  // A new space opens on its overview; its home page is one click away.
+  await page.getByTestId('wiki-open-home').click();
   await expect(page.getByTestId('wiki-title')).toHaveText('Team');
 
   // A built-in template fills the new page, which is then written live.
@@ -319,6 +325,8 @@ test('a guest invited to one wiki space works there and sees no projects', async
   const dialog = owner.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Partner Docs');
   await dialog.getByRole('button', { name: 'Create' }).click();
+  // A new space opens on its overview; its home page is one click away.
+  await owner.getByTestId('wiki-open-home').click();
   await expect(owner.getByTestId('wiki-title')).toHaveText('Partner Docs');
   await owner.getByTestId('wiki-space-settings-link').click();
   await owner.getByTestId('wiki-settings-permissions').click();
@@ -359,6 +367,8 @@ test('a page properties report collects the facts of labelled pages and stays cu
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Services');
   await dialog.getByRole('button', { name: 'Create' }).click();
+  // A new space opens on its overview; its home page is one click away.
+  await page.getByTestId('wiki-open-home').click();
   await expect(page.getByTestId('wiki-title')).toHaveText('Services');
 
   // A page with its facts in a two-column table, labelled "service".
