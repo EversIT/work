@@ -37,6 +37,7 @@ import type {
   TargetOut,
 } from '../../api/generated/model';
 import { apiFetchBlob } from '../../api/blob';
+import { confirmAction } from '../ui/confirm-bar';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { FormDialog } from '../ui/form-dialog';
@@ -504,7 +505,7 @@ function TargetRow({
           variant="ghost"
           aria-label={t('targets.delete')}
           onPress={async () => {
-            if (!window.confirm(t('targets.deleteConfirm'))) return;
+            if (!(await confirmAction(t('targets.deleteConfirm')))) return;
             try {
               await deleteBackupTarget(target.id);
               await onChanged();
@@ -581,7 +582,8 @@ function TargetRow({
                     variant="ghost"
                     aria-label={t('stored.delete')}
                     onPress={async () => {
-                      if (!window.confirm(t('stored.deleteConfirm'))) return;
+                      if (!(await confirmAction(t('stored.deleteConfirm'))))
+                        return;
                       try {
                         await deleteStoredBackup(target.id, b.name);
                         await qc.invalidateQueries({

@@ -35,6 +35,7 @@ import {
   useOpsRole,
   useOpsStream,
   usePeopleNames,
+  LoadError,
 } from './ops-ui';
 
 const TABS = ['open', 'unacknowledged', 'closed', 'all'] as const;
@@ -169,7 +170,9 @@ export function AlertsPage() {
         )}
       </div>
 
-      {res.isSuccess && alerts.length === 0 ? (
+      {res.isError ? (
+        <LoadError error={res.error} onRetry={() => void res.refetch()} />
+      ) : res.isSuccess && alerts.length === 0 ? (
         <EmptyState testId="alerts-empty">
           {tab === 'closed' ? t('noClosedAlerts') : t('noAlerts')}
         </EmptyState>

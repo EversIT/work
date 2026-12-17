@@ -27,6 +27,7 @@ import {
   useOpsRole,
   useOpsStream,
   usePeopleNames,
+  LoadError,
 } from './ops-ui';
 
 const TABS = ['open', 'closed', 'all'] as const;
@@ -83,7 +84,9 @@ export function IncidentsPage() {
           </Tabs.List>
         </Tabs.ListContainer>
       </Tabs>
-      {res.isSuccess && incidents.length === 0 ? (
+      {res.isError ? (
+        <LoadError error={res.error} onRetry={() => void res.refetch()} />
+      ) : res.isSuccess && incidents.length === 0 ? (
         <EmptyState testId="incidents-empty">{t('noIncidents')}</EmptyState>
       ) : (
         <ListCard testId="incident-list">

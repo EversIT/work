@@ -508,6 +508,7 @@
     "backHome": "Back to start"
   },
   "common": {
+    "retry": "Try again",
     "undo": "Undo",
     "confirm": "Confirm",
     "cancel": "Cancel",
@@ -2453,6 +2454,7 @@
     "resolved": "This request is resolved. You can still add a comment."
   },
   "wiki": {
+    "overview": "Overview",
     "inlineComments": "Inline comments",
     "writeComment": "Write a comment…",
     "noAttachments": "This page has no attachments.",

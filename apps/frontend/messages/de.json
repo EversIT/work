@@ -508,6 +508,7 @@
     "backHome": "Zur Startseite"
   },
   "common": {
+    "retry": "Erneut versuchen",
     "undo": "Rückgängig",
     "confirm": "Bestätigen",
     "cancel": "Abbrechen",
@@ -2453,6 +2454,7 @@
     "resolved": "Diese Anfrage ist erledigt. Du kannst trotzdem noch kommentieren."
   },
   "wiki": {
+    "overview": "Übersicht",
     "inlineComments": "Inline-Kommentare",
     "writeComment": "Kommentar schreiben…",
     "noAttachments": "Diese Seite hat keine Anhänge.",

@@ -34,6 +34,7 @@ import {
   useOpsRole,
   usePeopleById,
 } from './ops-common';
+import { LoadError } from './ops-ui';
 
 const DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -52,7 +53,8 @@ export function OnCallPage() {
   const t = useTranslations('opsSetup.oncall');
   const { workspaceId, workspace } = useWorkspaceCtx();
   const { isAdmin } = useOpsRole();
-  const schedules = body(useListOpsSchedules(workspaceId).data);
+  const res = useListOpsSchedules(workspaceId);
+  const schedules = body(res.data);
   const [from, setFrom] = useState(() => startOfDay(new Date()));
   const to = new Date(from.getTime() + DAYS * DAY_MS);
   const locale = useLocale();
@@ -84,6 +86,10 @@ export function OnCallPage() {
           </Link>
         )}
       </header>
+
+      {res.isError && (
+        <LoadError error={res.error} onRetry={() => void res.refetch()} />
+      )}
 
       {schedules && schedules.length === 0 && (
         <EmptyState testId="oncall-empty">

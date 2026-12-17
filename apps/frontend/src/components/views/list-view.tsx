@@ -75,8 +75,12 @@ export function ListView({
                   {formatDate(card.data.due_at, locale)}
                 </span>
               )}
-              <PriorityIcon value={card.data.priority} />
-              <PointsBadge value={card.data.story_points} />
+              <span className="flex w-4 shrink-0">
+                <PriorityIcon value={card.data.priority} />
+              </span>
+              <span className="flex w-7 shrink-0 justify-center">
+                <PointsBadge value={card.data.story_points} />
+              </span>
               {stage && (
                 <StatusPicker
                   stages={stages}

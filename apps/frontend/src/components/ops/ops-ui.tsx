@@ -1,7 +1,9 @@
 'use client';
 
+import { Button } from '@heroui/react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { errorKind, serverMessage } from '../../lib/api';
 import { fullName } from '../../lib/format';
 import { useLiveStream } from '../../lib/events';
 import { useWorkspaceCtx } from '../shell/workspace-context';
@@ -106,6 +108,29 @@ export function OpsPage({
         {action}
       </header>
       {children}
+    </div>
+  );
+}
+
+/** Said instead of a list that could not be loaded, so that a failure does not look like "nothing there". */
+export function LoadError({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const t = useTranslations('common');
+  const te = useTranslations('errors');
+  return (
+    <div
+      role="alert"
+      className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-separator px-6 py-8 text-center text-sm text-muted"
+    >
+      <p>{serverMessage(error) ?? te(errorKind(error))}</p>
+      <Button size="sm" variant="secondary" onPress={onRetry}>
+        {t('retry')}
+      </Button>
     </div>
   );
 }

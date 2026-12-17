@@ -55,10 +55,10 @@ export function GanttView({ fields, cards, onOpen, onPeek }: ViewProps) {
     <div data-testid="gantt" className="overflow-x-auto">
       <div className="min-w-[640px]">
         <div className="relative ml-48 h-6 border-b border-separator text-xs text-muted">
-          {ticks.map((tk) => (
+          {ticks.map((tk, i) => (
             <span
               key={tk}
-              className="absolute -translate-x-1/2"
+              className={`absolute whitespace-nowrap ${i === ticks.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}`}
               style={{ left: pct(tk) }}
             >
               {fmt.format(tk)}
@@ -95,12 +95,29 @@ export function GanttView({ fields, cards, onOpen, onPeek }: ViewProps) {
           </div>
         ))}
         {undated.length > 0 && (
-          <p className="mt-3 text-xs text-muted">
-            {t('undated', { count: undated.length })}:{' '}
-            {undated
-              .map((r) => `${r.card.key} ${issueTitle(r.card, ctx.cardTypes)}`)
-              .join(', ')}
-          </p>
+          <section className="mt-4">
+            <h3 className="mb-1 text-xs font-semibold text-muted">
+              {t('undated', { count: undated.length })}
+            </h3>
+            <ul>
+              {undated.map(({ card }) => (
+                <li key={card.id}>
+                  <Button
+                    onPress={() => onOpen(card.id)}
+                    onHoverStart={() => onPeek?.(card.id)}
+                    onFocus={() => onPeek?.(card.id)}
+                    variant="ghost"
+                    size="sm"
+                    className="max-w-full justify-start px-1 font-normal"
+                  >
+                    <span className="truncate">
+                      {`${card.key} ${issueTitle(card, ctx.cardTypes)}`}
+                    </span>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </div>

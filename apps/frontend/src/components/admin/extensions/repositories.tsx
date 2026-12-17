@@ -372,10 +372,10 @@ function AddDialog({ onClose }: { onClose: () => void }) {
           onChange={setAgreed}
           data-testid="repo-confirm-keys"
         >
-          <Checkbox.Control>
-            <Checkbox.Indicator />
-          </Checkbox.Control>
           <Checkbox.Content>
+            <Checkbox.Control>
+              <Checkbox.Indicator />
+            </Checkbox.Control>
             <Label>{t('repos.confirmKeys')}</Label>
           </Checkbox.Content>
         </Checkbox>

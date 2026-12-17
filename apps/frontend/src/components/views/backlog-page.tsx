@@ -491,8 +491,12 @@ export function BacklogPage({
                               onChange={(stageId) => setStatus(card, stageId)}
                             />
                           )}
-                          <PriorityIcon value={card.data.priority} />
-                          <PointsBadge value={card.data.story_points} />
+                          <span className="flex w-4 shrink-0">
+                            <PriorityIcon value={card.data.priority} />
+                          </span>
+                          <span className="flex w-7 shrink-0 justify-center">
+                            <PointsBadge value={card.data.story_points} />
+                          </span>
                           <span className="w-6">
                             {people[0] && (
                               <UserAvatar user={people[0]} size="sm" />
