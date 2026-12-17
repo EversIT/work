@@ -13,7 +13,7 @@ import { body } from '../../lib/api';
 import { issueTitle, issueType } from '../../lib/issue';
 import { useIsPhone } from '../../lib/media';
 import { readRecentProjects } from '../../lib/recent';
-import { IssueTypeIcon, PriorityIcon } from '../jira/issue-ui';
+import { IssueTypeIcon, PriorityIcon } from '../issue/issue-ui';
 import { CatchMeUp } from './catch-me-up';
 import { ProjectAvatar } from './project-avatar';
 import { spaceGradient } from '../wiki/space-avatar';
@@ -37,7 +37,7 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
   const [query, setQuery] = useState('');
   const phone = useIsPhone();
   const wsKey = ctx.workspace?.key_prefix ?? '';
-  // Jira's "Recommended spaces": the projects opened last, then the rest.
+  // "Recommended spaces": the projects opened last, then the rest.
   const recommended = useMemo(() => {
     const seen = readRecentProjects(workspaceId);
     return [

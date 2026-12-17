@@ -6,7 +6,7 @@
 /** The path the app is served under (`/demo`), or nothing. Needed for links built by hand. */
 export const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 
-/** Where a project of the given key lives (Jira: `/jira/software/projects/ACME`). */
+/** Where a project of the given key lives (`/software/projects/ACME`). */
 const project = (key: string) => `/software/projects/${key}`;
 
 /** A page title as it appears at the end of a wiki address: cosmetic, the id finds the page. */
@@ -21,8 +21,8 @@ export function titleSlug(title: string | undefined): string {
 }
 
 /**
- * The addresses of the app, laid out like Jira Cloud (`/software/projects/ACME/boards/team`,
- * `/browse/ACME-12`) and Confluence (`/wiki/spaces/ENG/pages/<id>/Title`).
+ * The addresses of the app (`/software/projects/ACME/boards/team`,
+ * `/browse/ACME-12`, `/wiki/spaces/ENG/pages/<id>/Title`).
  */
 export const routes = {
   home: () => '/',
@@ -34,7 +34,7 @@ export const routes = {
   /** A page an app adds to a project, shown inside it. */
   projectApp: (key: string, installation: string, page: string) =>
     `${project(key)}/apps?${new URLSearchParams({ i: installation, p: page })}`,
-  /** A workspace (a Jira project): its boards and the issues assigned to you. */
+  /** A workspace (a project): its boards and the issues assigned to you. */
   workspace: (key: string) => `${project(key)}/summary`,
   /** A board or list inside a workspace. */
   project: (key: string, slug: string) => `${project(key)}/boards/${slug}`,

@@ -39,7 +39,7 @@ impl Limits {
 
 const MAX_BYTES: usize = Limits::FIELD.bytes;
 
-/// The kinds of callout (Confluence's panels), also used for GitHub's alert syntax in Markdown.
+/// The kinds of callout, also used for GitHub's alert syntax in Markdown.
 pub const CALLOUT_VARIANTS: [&str; 6] = ["info", "note", "tip", "success", "warning", "error"];
 const STATUS_COLORS: [&str; 6] = ["neutral", "purple", "blue", "red", "yellow", "green"];
 const LIST_STYLES: [&str; 9] = [
@@ -863,7 +863,7 @@ fn kind_is_block(t: &Value) -> bool {
         .is_some_and(|k| !matches!(k, Kind::Inline | Kind::VoidInline))
 }
 
-/// The page properties of a document, as Confluence reads them: the first table at the top level
+/// The page properties of a document: the first table at the top level
 /// with at least two columns, each row a key (first cell) and a value (second cell), as plain text.
 /// Rows with an empty key are skipped; a key seen twice keeps its first value.
 pub fn page_properties(doc: &Value) -> Vec<(String, String)> {

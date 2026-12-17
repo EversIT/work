@@ -6,9 +6,9 @@ export { PanelCloseButton } from './side-panel';
 
 /**
  * The app's window for a form or a detail: a panel at the right edge (see `SidePanel`), not a
- * dialog that blocks the page. The name stays from when it was Jira's modal.
+ * dialog that blocks the page.
  */
-export function JiraDialog(props: {
+export function PanelDialog(props: {
   isOpen: boolean;
   onClose: () => void;
   title: string;

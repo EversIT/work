@@ -23,7 +23,7 @@ import { WikiSidebar } from '../wiki/wiki-sidebar';
 import { useSpaceWorkspace } from '../wiki/wiki-api';
 
 /**
- * Jira Cloud layout: a top bar everywhere, and a project sidebar only inside a project. Pages
+ * The layout: a top bar everywhere, and a project sidebar only inside a project. Pages
  * outside a project (all projects, issues, settings) use the full width.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -56,7 +56,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     params.key ??
     (params.issueKey ? parseIssueKey(params.issueKey)?.key : undefined);
   const byKey = useWorkspaceByKey(keyParam);
-  // Wiki addresses name only the space (`/wiki/spaces/ENG/...`), as in Confluence.
+  // Wiki addresses name only the space (`/wiki/spaces/ENG/...`).
   const bySpace = useSpaceWorkspace(
     keyParam ? undefined : params.spaceKey,
     remembered,

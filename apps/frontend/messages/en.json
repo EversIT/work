@@ -928,7 +928,7 @@
     "rawBody": "Send the payload as is (e.g. Discord or Slack)",
     "rawBodyHint": "The payload is sent exactly as written, without the signed envelope; for targets with their own format such as a Discord webhook. Use {example} to insert values.",
     "placeholderList": "Readable values: {list}",
-    "issuePlaceholders": "The whole issue, named as in Jira: {list}; {whole} alone is all of it as an object.",
+    "issuePlaceholders": "The whole issue: {list}; {whole} alone is all of it as an object.",
     "action": {
       "set_field": "Set a field",
       "set_stage": "Set stage",

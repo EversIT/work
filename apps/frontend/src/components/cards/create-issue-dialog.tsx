@@ -10,7 +10,7 @@ import { useCreateCard, putCardSprint } from '../../api/generated/cards/cards';
 import { useGetList } from '../../api/generated/lists/lists';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { JiraDialog } from '../ui/jira-dialog';
+import { PanelDialog } from '../ui/panel-dialog';
 import { SimpleSelect } from '../ui/inputs';
 import { plainText } from '../../lib/rich';
 import { AiCreateHelper } from './ai-create';
@@ -35,7 +35,7 @@ function rank(slug: string) {
   return i === -1 ? ORDER.length : i;
 }
 
-/** Jira's "Create issue": project, issue type, summary and the fields of that type. */
+/** "Create issue": project, issue type, summary and the fields of that type. */
 export function CreateIssueDialog({
   listId: initialList,
   stageId,
@@ -86,7 +86,7 @@ export function CreateIssueDialog({
   );
   const members = ctx.members;
 
-  // Reporter defaults to the person creating the issue, like Jira.
+  // Reporter defaults to the person creating the issue.
   const reporterField = fields.find((f) => f.slug === 'reporter');
   const values: Record<string, unknown> =
     reporterField && ctx.me && data.reporter === undefined
@@ -144,7 +144,7 @@ export function CreateIssueDialog({
   const assignee = fields.find((f) => f.is_assignee);
 
   return (
-    <JiraDialog
+    <PanelDialog
       isOpen
       onClose={onClose}
       title={parentId ? t('createSubtask') : t('create')}
@@ -278,6 +278,6 @@ export function CreateIssueDialog({
           />
         )}
       </form>
-    </JiraDialog>
+    </PanelDialog>
   );
 }

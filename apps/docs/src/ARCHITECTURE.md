@@ -115,7 +115,7 @@ messages/         en.json, de.json
   `app/layout.tsx` (`lib/theme.ts`), and a new theme is just another set of token values.
 - **Branding.** Title, description, favicon and accent come from `GET /api/v1/branding`, read on the server
   for every page (`lib/branding.ts`, `generateMetadata`).
-- **Navigation.** Jira-Cloud style: a top bar everywhere, a project sidebar only inside a project, projects
+- **Navigation.** A top bar everywhere, a project sidebar only inside a project, projects
   created in one step (a space is made on the fly).
 - **Auth in the browser.** The access token lives in memory only; the refresh token is an `HttpOnly` cookie
   (`api/fetcher.ts`).

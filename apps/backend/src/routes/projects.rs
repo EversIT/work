@@ -342,7 +342,7 @@ async fn create_list_invite(
 }
 
 /// Invites a guest to one wiki space: whoever accepts becomes a limited-access member of the
-/// organisation (or keeps their membership) and gets `role` on this space only, as in Confluence.
+/// organisation (or keeps their membership) and gets `role` on this space only.
 #[utoipa::path(operation_id="createWikiSpaceInvite", post, path="/wiki/spaces/{id}/invites", tag="wiki", params(("id"=Uuid,Path)), request_body = InviteBody, responses((status=200, body=InviteOut), (status=400), (status=403), (status=404)), security(("bearer" = [])))]
 async fn create_wiki_space_invite(
     State(s): State<AppState>,

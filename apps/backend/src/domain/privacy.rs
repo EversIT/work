@@ -2,7 +2,7 @@
 //! and erasing their account (Art. 17).
 //!
 //! Erasing keeps the account's row so that what the person wrote in shared projects still has an
-//! author ("Deleted user"), the way Jira and Confluence do it. Everything that is about the person
+//! author ("Deleted user"). Everything that is about the person
 //! rather than about the shared work goes: sign-in methods, sessions with their IP addresses,
 //! tokens, notifications, private lists and filters, memberships, and projects only they were in.
 

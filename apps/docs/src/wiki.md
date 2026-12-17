@@ -1,7 +1,6 @@
 # Wiki
 
-Every project has a wiki: **spaces** of pages for documentation, plans, decisions and meeting notes, in the spirit
-of Confluence. Pages are written by several people at once, every change is kept as a version, and a page can be
+Every project has a wiki: **spaces** of pages for documentation, plans, decisions and meeting notes. Pages are written by several people at once, every change is kept as a version, and a page can be
 limited to the people who should see or change it.
 
 Open it with **Wiki** in the top bar.

@@ -13,7 +13,7 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { ChecklistCard, NewChecklist } from './checklist-card';
 
-/** The checklists of an issue, under its description (as Jira's checklist apps put them). */
+/** The checklists of an issue, under its description. */
 export function IssueChecklists({
   cardId,
   canWrite,

@@ -21,7 +21,7 @@ export type PickerOption = {
 };
 
 /**
- * A value of the details column as Jira shows it: plain text (an avatar and a name, chips) that
+ * A value of the details column: plain text (an avatar and a name, chips) that
  * turns into a search field when clicked. Typing narrows the list at once; Enter or a click picks,
  * Escape leaves. Several values show as chips: the chosen ones leave the list instead of getting a
  * tick, Backspace in the empty field removes the last one.

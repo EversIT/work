@@ -89,7 +89,7 @@ export const STATUS_CLASS: Record<StatusColor, string> = {
   green: 'bg-success-soft text-success',
 };
 
-/** A status lozenge, as Jira draws them. */
+/** A status lozenge. */
 export function StatusPill({
   label,
   color,

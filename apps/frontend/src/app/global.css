@@ -31,7 +31,7 @@
 }
 
 /*
- * Jira-like look on top of the HeroUI v3 theme: compact density, square-ish corners, Atlassian
+ * The look on top of the HeroUI v3 theme: compact density, square-ish corners, a plain
  * blue as accent, visible field borders. Unlayered rules win over HeroUI's `@layer base` tokens.
  */
 :root,
@@ -80,7 +80,7 @@
   --ground: #f1f2f4;
 }
 
-/* Dark theme (Jira Cloud's dark palette); next-themes sets the `dark` class and `data-theme`. */
+/* Dark theme; next-themes sets the `dark` class and `data-theme`. */
 .dark,
 [data-theme='dark'] {
   color-scheme: dark;
@@ -126,7 +126,7 @@
 
 /*
  * Status colours (a stage's `color`, picked in the project's workflow settings): a tinted
- * background, a stronger tint on hover and a dark text on it, after Atlassian's lozenge palette.
+ * background, a stronger tint on hover and a dark text on it.
  * Dark mode turns this around (deep background, light text), so the contrast holds in both.
  */
 :root,
@@ -263,8 +263,8 @@ body {
     'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
 }
 
-/* Jira's section headings: small, bold, upper case, muted. */
-.jira-eyebrow {
+/* Section headings: small, bold, upper case, muted. */
+.eyebrow {
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.02em;

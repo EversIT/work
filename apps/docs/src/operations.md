@@ -1,6 +1,6 @@
 # Operations
 
-Operations (as in Jira Service Management, formerly Opsgenie) is part of every workspace: **Alerts**,
+Operations is part of every workspace: **Alerts**,
 **Incidents** and **On-call** in the workspace's sidebar, and **Operations settings** for its admins.
 
 - **Teams** group the people who look after something.

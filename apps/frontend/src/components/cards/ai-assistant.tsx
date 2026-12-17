@@ -32,10 +32,10 @@ import type {
 } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { routes } from '../../lib/routes';
-import { Lozenge } from '../jira/issue-ui';
+import { Lozenge } from '../issue/issue-ui';
 import { RichView } from '../rich/rich-view';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { JiraDialog } from '../ui/jira-dialog';
+import { PanelDialog } from '../ui/panel-dialog';
 import { SimpleSelect } from '../ui/inputs';
 
 type Rewrite =
@@ -63,7 +63,7 @@ type View =
   | { kind: 'translate' };
 
 /**
- * The assistant menu of an issue, like Jira's: summarize, find related issues, suggest field values
+ * The assistant menu of an issue: summarize, find related issues, suggest field values
  * and child issues, improve or translate the description. Everything it returns is a suggestion;
  * nothing changes until the person presses apply.
  */
@@ -326,7 +326,7 @@ export function AiAssistant({
       )}
 
       {view && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setView(null)}
           title={title}
@@ -516,7 +516,7 @@ export function AiAssistant({
               />
             )}
           </div>
-        </JiraDialog>
+        </PanelDialog>
       )}
     </>
   );

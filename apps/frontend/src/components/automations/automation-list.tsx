@@ -35,7 +35,7 @@ import { useGetWorkspaceTree } from '../../api/generated/spaces/spaces';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { useWorkspace } from '../../lib/hooks';
 import { FormDialog } from '../ui/form-dialog';
-import { JiraDialog } from '../ui/jira-dialog';
+import { PanelDialog } from '../ui/panel-dialog';
 import { ReadonlyField, TextInput } from '../ui/inputs';
 import { Panel } from '../ui/settings';
 import { Runs } from './parts';
@@ -331,7 +331,7 @@ export function AutomationList({
       )}
 
       {prompt !== null && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setPrompt(null)}
           title={t('createWithAi')}
@@ -361,11 +361,11 @@ export function AutomationList({
             />
             <p className="text-xs text-muted">{t('describeHint')}</p>
           </div>
-        </JiraDialog>
+        </PanelDialog>
       )}
 
       {runsAutomation && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setRunsFor(null)}
           title={`${t('runs')}: ${runsAutomation.name}`}
@@ -376,7 +376,7 @@ export function AutomationList({
           }
         >
           <Runs id={runsAutomation.id} locale={locale} />
-        </JiraDialog>
+        </PanelDialog>
       )}
 
       {secret && (

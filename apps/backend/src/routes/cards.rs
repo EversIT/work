@@ -1186,7 +1186,7 @@ mod tests {
     }
 }
 
-/// Open an issue by its key (`WORK-12`), like Jira's /browse/KEY-12.
+/// Open an issue by its key (`WORK-12`).
 #[utoipa::path(get, operation_id = "getCardByKey", path = "/workspaces/{id}/cards/by-key/{key}", tag = "cards",
     params(("id" = Uuid, Path), ("key" = String, Path)), responses((status = 200, body = CardOut), (status = 404)), security(("bearer" = [])))]
 async fn card_by_key(
@@ -1227,7 +1227,7 @@ async fn open_by_key(
     Ok(Json(load_card(s, id).await?))
 }
 
-/// Open an issue by its key alone (`ACME-12`), like Jira's /browse/KEY-12. Malformed keys,
+/// Open an issue by its key alone (`ACME-12`). Malformed keys,
 /// unknown keys and issues the caller may not see are all the same 404.
 #[utoipa::path(get, operation_id = "resolveIssue", path = "/issues/{key}", tag = "cards",
     params(("key" = String, Path)), responses((status = 200, body = CardOut), (status = 404)), security(("bearer" = [])))]

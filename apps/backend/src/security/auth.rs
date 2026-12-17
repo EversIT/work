@@ -163,7 +163,7 @@ async fn authenticate_token(
     .fetch_optional(&state.db)
     .await?;
     let (token_id, user_id, scope, user_email) = row.ok_or(ApiError::Unauthorized)?;
-    // Basic auth (Jira-style `email:token`) must name the token's owner.
+    // Basic auth (`email:token`) must name the token's owner.
     if let Some(e) = email {
         if !e.trim().eq_ignore_ascii_case(&user_email) {
             return Err(ApiError::Unauthorized);

@@ -8,7 +8,7 @@ import {
 import { routes } from './routes';
 
 /**
- * The apps of the instance, as in Atlassian's app switcher: each has its own mark, colour, start
+ * The apps of the instance: each has its own mark, colour, start
  * page and settings. The shell (top bar, switcher, colours) is built from this list only, so a new
  * app is one entry here plus its pages.
  */

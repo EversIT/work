@@ -41,7 +41,7 @@ const TABS = ['open', 'unacknowledged', 'closed', 'all'] as const;
 type Tab = (typeof TABS)[number];
 const PAGE = 50;
 
-/** The alert list, as in Opsgenie: what is open first, the most urgent on top. */
+/** The alert list: what is open first, the most urgent on top. */
 export function AlertsPage() {
   const t = useTranslations('ops');
   const te = useTranslations('errors');

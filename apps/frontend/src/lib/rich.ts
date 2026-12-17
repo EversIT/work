@@ -207,7 +207,7 @@ export function toDoc(value: unknown): Doc {
   return EMPTY_DOC;
 }
 
-/** The six kinds of callout (Confluence's panels). */
+/** The six kinds of callout. */
 export const PANEL_KINDS = [
   'info',
   'note',

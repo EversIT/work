@@ -14,7 +14,7 @@ import type { SummaryOut, ToneOut } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { isEmptyDoc, toDoc } from '../../lib/rich';
 import { RichView } from '../rich/rich-view';
-import { JiraDialog } from '../ui/jira-dialog';
+import { PanelDialog } from '../ui/panel-dialog';
 
 /** Comments in a thread above which a summary is offered. */
 export const SUMMARY_FROM = 8;
@@ -86,7 +86,7 @@ export function ThreadSummary({ cardId }: { cardId: string }) {
 }
 
 /**
- * Quick replies under the comment box, like Jira's. Three fixed ones are always there; with the language
+ * Quick replies under the comment box. Three fixed ones are always there; with the language
  * model a button writes replies that fit the latest comment. A click only fills the editor: the person
  * edits and sends.
  */
@@ -188,7 +188,7 @@ export function ToneCheck({
         {t('checkTone')}
       </Button>
       {result && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setResult(null)}
           title={t('toneTitle')}
@@ -217,7 +217,7 @@ export function ToneCheck({
               <RichView value={result.document ?? result.suggestion} />
             </div>
           </div>
-        </JiraDialog>
+        </PanelDialog>
       )}
     </>
   );

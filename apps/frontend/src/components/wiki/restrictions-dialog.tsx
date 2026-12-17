@@ -12,7 +12,7 @@ import {
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { fullName } from '../../lib/format';
 import { useWorkspaceCtx } from '../shell/workspace-context';
-import { JiraDialog } from '../ui/jira-dialog';
+import { PanelDialog } from '../ui/panel-dialog';
 import { refreshWiki } from './wiki-api';
 
 /**
@@ -51,7 +51,7 @@ export function RestrictionsDialog({
   };
 
   return (
-    <JiraDialog
+    <PanelDialog
       isOpen
       onClose={onClose}
       title={t('restrictionsTitle', { title: page.title })}
@@ -146,6 +146,6 @@ export function RestrictionsDialog({
           </tbody>
         </table>
       )}
-    </JiraDialog>
+    </PanelDialog>
   );
 }

@@ -144,7 +144,7 @@ function Highlighted({ text, error }: { text: string; error?: QueryError }) {
 }
 
 /**
- * A query input like Jira's JQL box: coloured as you type, with suggestions for fields,
+ * A query input: coloured as you type, with suggestions for fields,
  * operators, values and functions, and the first mistake underlined (checked by the server).
  * Enter runs the query; Shift+Enter starts a new line.
  */

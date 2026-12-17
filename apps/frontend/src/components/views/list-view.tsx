@@ -5,15 +5,15 @@ import { useLocale, useTranslations } from 'next-intl';
 import { issueAssignees, issueTitle, issueType } from '../../lib/issue';
 import { stageOf } from '../../lib/cards';
 import { formatDate } from '../../lib/format';
-import { IssueTypeIcon, PointsBadge, PriorityIcon } from '../jira/issue-ui';
-import { StatusPicker } from '../jira/status-picker';
+import { IssueTypeIcon, PointsBadge, PriorityIcon } from '../issue/issue-ui';
+import { StatusPicker } from '../issue/status-picker';
 import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { groupCards } from '../../lib/grouping';
 import { Grouped } from './grouped';
 import type { ViewOptions, ViewProps } from './types';
 
-/** Jira's List view: one dense row per issue with type, key, summary, status, priority and assignee. */
+/** The list view: one dense row per issue with type, key, summary, status, priority and assignee. */
 export function ListView({
   list,
   stages,

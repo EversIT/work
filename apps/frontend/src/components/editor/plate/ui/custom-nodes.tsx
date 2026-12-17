@@ -252,7 +252,7 @@ function ImageSizeBar({
   );
 }
 
-/** A status lozenge (from Confluence or Jira), kept as it was imported. */
+/** A status lozenge, kept as it was imported. */
 export function StatusElement(props: PlateElementProps) {
   return (
     <PlateElement

@@ -486,7 +486,7 @@ function ResolveButton({
   );
 }
 
-/** Comments about the whole page, below it, as in Confluence. */
+/** Comments about the whole page, below it. */
 export function PageComments({
   page,
   comments,

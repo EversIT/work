@@ -26,7 +26,7 @@ import {
   STATUS_COLORS,
   statusColor,
   statusVars,
-} from '../jira/issue-ui';
+} from '../issue/issue-ui';
 import { InlinePicker } from '../ui/inline-picker';
 import { SimpleSelect, TextInput } from '../ui/inputs';
 import { EditScope, Panel, Stagger, nth } from '../ui/settings';

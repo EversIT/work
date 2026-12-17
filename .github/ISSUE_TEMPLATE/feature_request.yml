@@ -13,7 +13,7 @@ body:
     id: idea
     attributes:
       label: What you would like
-      description: How could it work? Sketches and examples (for instance from Jira) are welcome.
+      description: How could it work? Sketches and examples are welcome.
     validations:
       required: true
   - type: textarea

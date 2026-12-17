@@ -6,13 +6,13 @@ import {
   workspaceKey,
 } from './helpers';
 
-test('Jira-style board: create issues, drag them across statuses, work in the issue view', async ({
+test('Issue board: create issues, drag them across statuses, work in the issue view', async ({
   page,
 }) => {
   await register(page);
   await createWorkspaceSpaceList(page);
 
-  // The default view of a project is its board, with Jira's three statuses.
+  // The default view of a project is its board, with three statuses.
   await expect(page.getByTestId('board')).toBeVisible();
   for (const s of ['To Do', 'In Progress', 'Done'])
     await expect(page.getByTestId(`stage-${s}`)).toBeVisible();

@@ -3,7 +3,7 @@
 import { Alert, Button, Form } from '@heroui/react';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
-import { JiraDialog } from './jira-dialog';
+import { PanelDialog } from './panel-dialog';
 
 export function FormDialog({
   isOpen,
@@ -33,7 +33,7 @@ export function FormDialog({
   const mapped =
     size === 'xs' ? 'sm' : size === 'cover' || size === 'full' ? 'xl' : size;
   return (
-    <JiraDialog
+    <PanelDialog
       isOpen={isOpen}
       onClose={onClose}
       title={title}
@@ -71,6 +71,6 @@ export function FormDialog({
         )}
         {children}
       </Form>
-    </JiraDialog>
+    </PanelDialog>
   );
 }

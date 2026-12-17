@@ -25,7 +25,7 @@ import type {
 } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { routes } from '../../lib/routes';
-import { JiraDialog } from '../ui/jira-dialog';
+import { PanelDialog } from '../ui/panel-dialog';
 import { SimpleSelect } from '../ui/inputs';
 
 /** Runs a report call, with the busy state and the toast for a failure. */
@@ -103,7 +103,7 @@ export function BoardSummaryButton({
         {t('summarize')}
       </ReportButton>
       {data && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setData(null)}
           title={t('boardTitle')}
@@ -156,7 +156,7 @@ export function BoardSummaryButton({
               </p>
             </div>
           </div>
-        </JiraDialog>
+        </PanelDialog>
       )}
     </>
   );
@@ -312,7 +312,7 @@ export function BacklogAssistant({
       </ReportButton>
 
       {dialog?.kind === 'plan' && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setDialog(null)}
           title={t('suggestSprint')}
@@ -417,11 +417,11 @@ export function BacklogAssistant({
               </>
             )}
           </div>
-        </JiraDialog>
+        </PanelDialog>
       )}
 
       {dialog?.kind === 'estimate' && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setDialog(null)}
           title={t('estimate')}
@@ -481,11 +481,11 @@ export function BacklogAssistant({
             )}
             <p className="text-xs text-muted">{t('estimateNote')}</p>
           </div>
-        </JiraDialog>
+        </PanelDialog>
       )}
 
       {dialog?.kind === 'groups' && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setDialog(null)}
           title={t('groupTopics')}
@@ -524,7 +524,7 @@ export function BacklogAssistant({
               ))
             )}
           </div>
-        </JiraDialog>
+        </PanelDialog>
       )}
     </>
   );

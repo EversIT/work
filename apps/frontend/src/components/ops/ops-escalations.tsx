@@ -40,7 +40,7 @@ const toDraft = (e?: EscalationOut): Draft => ({
 });
 
 /**
- * Who is told when an alert stays unanswered, step by step, as in Opsgenie: each step after a
+ * Who is told when an alert stays unanswered, step by step: each step after a
  * delay from the alert, the whole run repeated while nobody acknowledges.
  */
 export function EscalationSettings({ workspaceId }: { workspaceId: string }) {

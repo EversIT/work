@@ -439,7 +439,7 @@ function BuilderInner({
         {/* Palette */}
         <aside className="hidden flex-col gap-5 overflow-y-auto border-r border-separator bg-surface-secondary p-4 lg:flex">
           <div>
-            <p className="jira-eyebrow pb-2">{t('when')}</p>
+            <p className="eyebrow pb-2">{t('when')}</p>
             <ul className="flex flex-col gap-1">
               {TRIGGERS.map((x) => {
                 const Icon = TRIGGER_ICON[x] ?? Zap;
@@ -471,7 +471,7 @@ function BuilderInner({
             </ul>
           </div>
           <div>
-            <p className="jira-eyebrow pb-1">{t('then')}</p>
+            <p className="eyebrow pb-1">{t('then')}</p>
             <p className="pb-2 text-xs text-muted">{t('paletteHint')}</p>
             <ul className="flex flex-col gap-1" data-testid="palette">
               {ACTIONS.map((x) => {

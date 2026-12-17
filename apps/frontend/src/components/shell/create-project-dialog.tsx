@@ -19,7 +19,7 @@ import { useWorkspaceCtx } from './workspace-context';
 const NEW_SPACE = '__new';
 
 /**
- * Creates a project in one step, like Jira Cloud. Spaces (the folders projects are grouped in)
+ * Creates a project in one step. Spaces (the folders projects are grouped in)
  * never have to exist beforehand: with none yet a "General" one is created on the fly, and the
  * "Space" field only appears once there is something to choose.
  */

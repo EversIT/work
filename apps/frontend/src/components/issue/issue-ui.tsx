@@ -31,7 +31,7 @@ const TYPE_BG: Record<string, string> = {
   grey: '#8590A2',
 };
 
-/** Jira's issue type glyph: a small coloured rounded square with a white icon. */
+/** The issue type glyph: a small coloured rounded square with a white icon. */
 export function IssueTypeIcon({
   icon,
   color,

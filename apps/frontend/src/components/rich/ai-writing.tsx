@@ -10,7 +10,7 @@ import { useAiStatus } from '../../lib/ai';
 import type { RewriteOut } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { cleanDoc, isEmptyDoc, toDoc, type Doc } from '../../lib/rich';
-import { JiraDialog } from '../ui/jira-dialog';
+import { PanelDialog } from '../ui/panel-dialog';
 import { RichView } from './rich-view';
 
 const ACTIONS = [
@@ -145,7 +145,7 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
       </select>
       <span aria-hidden className="mx-1 h-5 w-px bg-border" />
       {proposal && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setProposal(null)}
           title={t('rewriteTitle')}
@@ -191,7 +191,7 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
             </div>
             <p className="text-xs text-muted">{t('reviewHint')}</p>
           </div>
-        </JiraDialog>
+        </PanelDialog>
       )}
     </span>
   );

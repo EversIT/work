@@ -928,7 +928,7 @@
     "rawBody": "Payload unverändert senden (z. B. Discord oder Slack)",
     "rawBodyHint": "Die Payload wird genau so gesendet, wie sie hier steht, ohne den signierten Umschlag; für Ziele mit eigenem Format wie einen Discord-Webhook. Mit {example} fügst du Werte ein.",
     "placeholderList": "Lesbare Werte: {list}",
-    "issuePlaceholders": "Der ganze Vorgang, benannt wie in Jira: {list}; {whole} allein ist alles als Objekt.",
+    "issuePlaceholders": "Der ganze Vorgang: {list}; {whole} allein ist alles als Objekt.",
     "action": {
       "set_field": "Feld setzen",
       "set_stage": "Stufe setzen",

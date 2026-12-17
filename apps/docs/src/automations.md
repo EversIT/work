@@ -92,7 +92,7 @@ Actions run in order. If one fails, the run stops there and is marked as failed.
 Texts and values of actions can contain placeholders: a path to a value of the triggering issue, written between
 double braces. They are plain lookups, never code. The builder shows the list next to the field. The main ones:
 
-- The issue: its key, summary, status, type, priority, assignee, reporter, due date and every field by its slug. Placeholders starting with `issue.` follow the names Jira uses.
+- The issue: its key, summary, status, type, priority, assignee, reporter, due date and every field by its slug. Placeholders starting with `issue.` are a short form of `trigger.issue.`.
 - Who did it (`trigger.actor.name`), the link to the issue (`trigger.card.url`) and the time of the run (`trigger.at`).
 - What changed (`trigger.change.field`, `trigger.change.from`, `trigger.change.to`), a comment's text (`trigger.comment.text`) and a file's name (`trigger.file.name`).
 

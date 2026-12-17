@@ -1,4 +1,4 @@
-//! Page properties reports, as in Confluence: pages carry key/value facts in their first two-column
+//! Page properties reports: pages carry key/value facts in their first two-column
 //! table (usually from a template), and a report on another page lists those facts for every page
 //! with a label. The report is computed when it is read, so it is always up to date, and it only
 //! ever shows pages the reader may open.

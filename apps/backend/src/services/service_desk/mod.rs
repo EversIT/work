@@ -1,4 +1,4 @@
-//! Service desks, as in Jira Service Management: a board of type `service_desk` takes requests
+//! Service desks: a board of type `service_desk` takes requests
 //! through a portal (signed-in users only) and by e-mail. Each request is an ordinary issue of the
 //! board, so agents (the board's members) work it like any other; `service_requests` remembers who
 //! asked, and the reporter hears about replies and status changes by e-mail.

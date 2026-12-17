@@ -155,7 +155,7 @@ export function PageLabels({ page }: { page: PageOut }) {
 // ---- attachments ---------------------------------------------------------------------------
 
 /**
- * The page's files, as Confluence lists them: everything on the page, pictures and diagrams too.
+ * The page's files.
  * Files of the same name are versions of one attachment, the newest shown.
  */
 export function PageAttachments({ page }: { page: PageOut }) {

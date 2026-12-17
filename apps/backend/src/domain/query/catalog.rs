@@ -58,7 +58,7 @@ pub struct Stage {
     pub name: String,
     pub color: String,
     pub is_completed: bool,
-    /// The first status of its list (by order): Jira's "To Do" category.
+    /// The first status of its list (by order): the "to do" category.
     pub first: bool,
 }
 

@@ -47,12 +47,12 @@ import { formatDate } from '../../lib/format';
 import { asStrings } from '../../lib/cards';
 import { issueTitle, issueType } from '../../lib/issue';
 import { BASE_PATH, routes } from '../../lib/routes';
-import { IssueTypeIcon } from '../jira/issue-ui';
-import { StatusPicker } from '../jira/status-picker';
+import { IssueTypeIcon } from '../issue/issue-ui';
+import { StatusPicker } from '../issue/status-picker';
 import { useCreateIssue } from '../shell/create-issue-context';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { usePeople } from '../rich/use-people';
-import { JiraDialog, PanelCloseButton } from '../ui/jira-dialog';
+import { PanelDialog, PanelCloseButton } from '../ui/panel-dialog';
 import { Panel } from '../ui/settings';
 import { InlinePicker } from '../ui/inline-picker';
 import { AiAssistant } from './ai-assistant';
@@ -72,7 +72,7 @@ import { InlineTitle } from './inline-title';
 import { LinkedIssues } from './linked-issues';
 import { confirmAction } from '../ui/confirm-bar';
 
-/** Details-panel order, like Jira's right-hand column. */
+/** Details-panel order. */
 const DETAIL_ORDER = [
   'assignee',
   'reporter',
@@ -677,7 +677,7 @@ export function IssueView({
     );
   }
   return (
-    <JiraDialog
+    <PanelDialog
       isOpen
       onClose={onClose}
       title={card ? `${card.key}` : t('loading')}
@@ -695,7 +695,7 @@ export function IssueView({
       }
     >
       {content}
-    </JiraDialog>
+    </PanelDialog>
   );
 }
 
@@ -721,7 +721,7 @@ function DetailRow({
 }
 
 /**
- * Jira's inline "Add subtask": a click opens a one-line input, Enter creates the sub-task and keeps
+ * The inline "Add subtask": a click opens a one-line input, Enter creates the sub-task and keeps
  * the input open for the next one, Escape closes it. The full form stays behind "Add a child issue".
  */
 function SubtaskAdder({

@@ -72,7 +72,7 @@ export async function refreshWiki(qc: QueryClient, spaceId?: string) {
 
 /**
  * The workspace a wiki space belongs to, found from the space key alone: wiki addresses are
- * Confluence-like (`/wiki/spaces/ENG/...`) and do not name the workspace. A key is unique within
+ * (`/wiki/spaces/ENG/...`) and do not name the workspace. A key is unique within
  * a workspace only, so the one the user was last in wins a tie.
  */
 export function useSpaceWorkspace(

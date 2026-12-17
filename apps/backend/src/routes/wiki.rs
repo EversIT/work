@@ -1,4 +1,4 @@
-//! The wiki: spaces of pages inside a workspace (what the app calls a project), like Confluence.
+//! The wiki: spaces of pages inside a workspace (what the app calls a project).
 //!
 //! * Access to a space follows the rules of spaces of lists (`require_wiki_space_role`); pages can
 //!   be restricted further (`require_page_role`): a view restriction hides a page and everything
@@ -6,7 +6,7 @@
 //! * Pages are edited live through the same Yjs protocol as issue fields (`services::collab`). The
 //!   editor saves the document's JSON here with `keep_collab`, any other write ends the session.
 //! * Every saved change is a version. Saves of one author in quick succession (the editor saves a
-//!   moment after each pause) are one version, as in Confluence; a message or a new author starts
+//!   moment after each pause) are one version; a message or a new author starts
 //!   the next one.
 //! * The tree is read one level at a time, so a space with tens of thousands of pages (an import)
 //!   never has to be sent at once.
@@ -660,7 +660,7 @@ pub(crate) async fn create_page_for(
 ) -> ApiResult<PageOut> {
     let scope = require_wiki_space_role(&s.db, user_id, space, Role::Member).await?;
     if let Some(parent) = b.parent_id {
-        // Adding below a page needs to see it; it need not be editable (Confluence's rule).
+        // Adding below a page needs to see it; it need not be editable.
         let ps = require_page_role(&s.db, user_id, parent, Role::Viewer).await?;
         if ps.space_id != space {
             return Err(ApiError::BadRequest("parent_id is in another space".into()));

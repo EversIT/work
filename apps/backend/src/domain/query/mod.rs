@@ -1,4 +1,4 @@
-//! The query language: Jira-style queries over issues (`project = WEB AND status != Done
+//! The query language: queries over issues (`project = WEB AND status != Done
 //! ORDER BY priority DESC`). `syntax` parses text into a tree, `catalog` loads what a project's
 //! queries can name, and `compile` turns the tree into SQL with bound values.
 

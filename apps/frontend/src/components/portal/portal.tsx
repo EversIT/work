@@ -31,12 +31,12 @@ import type {
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate, relativeTime } from '../../lib/format';
 import { routes } from '../../lib/routes';
-import { Lozenge } from '../jira/issue-ui';
+import { Lozenge } from '../issue/issue-ui';
 import { TextAreaInput, TextInput } from '../ui/inputs';
 import { EmptyState, ListCard, SectionTitle } from '../ui/page';
 
 /*
- * The service desk portal, as in Jira Service Management: the desks a signed-in user may ask for
+ * The service desk portal: the desks a signed-in user may ask for
  * help, a form per desk, and their own requests with the replies meant for them. Agents' internal
  * notes never reach these pages; the server leaves them out.
  */

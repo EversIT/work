@@ -8,7 +8,7 @@ import type { CardOut, ContributionOut } from '../../api/generated/model';
 import { body } from '../../lib/api';
 import { pickText } from '../../lib/extensions';
 import { issueTitle, issueType } from '../../lib/issue';
-import { JiraDialog } from '../ui/jira-dialog';
+import { PanelDialog } from '../ui/panel-dialog';
 import { Panel } from '../ui/settings';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { AppPanel } from './app-panel';
@@ -106,7 +106,7 @@ export function IssueAppActions({ card }: { card: CardOut }) {
         </Button>
       ))}
       {open && (
-        <JiraDialog
+        <PanelDialog
           isOpen
           onClose={() => setOpen(null)}
           title={pickText(open.action.title, locale)}
@@ -136,7 +136,7 @@ export function IssueAppActions({ card }: { card: CardOut }) {
             }}
             onClose={() => setOpen(null)}
           />
-        </JiraDialog>
+        </PanelDialog>
       )}
     </div>
   );
