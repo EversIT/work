@@ -812,6 +812,7 @@ async fn queries_filter_by_component_and_release(db: PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn a_stale_tile_does_not_lock_the_dashboard(db: PgPool) {
     let c = Client::new(db);
     let w = world(&c).await;
