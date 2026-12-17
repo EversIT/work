@@ -3,7 +3,7 @@
 import { routes } from '../../lib/routes';
 import { SearchBox } from '../ui/inputs';
 import { Button, Table } from '@heroui/react';
-import { ArrowRight, BellRing, Plus } from 'lucide-react';
+import { ArrowRight, BellRing, Plus, Settings } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -29,6 +29,7 @@ const noSubscription = () => () => {};
 export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations('workspace');
   const to = useTranslations('ops');
+  const tn = useTranslations('nav');
   const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   const mine = body(useListMyIssues(workspaceId).data) ?? [];
@@ -100,6 +101,14 @@ export function WorkspaceHome({ workspaceId }: { workspaceId: string }) {
           >
             <BellRing size={14} className="text-danger" />
             {to('title')}
+          </Link>
+          <Link
+            href={routes.workspaceSettings(wsKey)}
+            className="mt-3 ml-2 inline-flex items-center gap-1.5 rounded-lg border border-separator bg-surface px-3 py-1.5 text-sm font-medium text-foreground shadow-xs transition-colors hover:border-accent/40"
+            data-testid="open-workspace-settings"
+          >
+            <Settings size={14} className="text-muted" />
+            {tn('workspaceSettings')}
           </Link>
           <CatchMeUp workspaceId={workspaceId} />
         </header>

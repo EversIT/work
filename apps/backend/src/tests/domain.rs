@@ -4468,3 +4468,68 @@ async fn email_goes_out_only_for_the_kinds_a_person_chose(db: PgPool) {
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_admin_adds_an_existing_account_without_an_invitation(db: PgPool) {
+    let c = Client::new(db);
+    let (owner, _, _) = c.register("owner@example.test").await;
+    let (other, _, _) = c.register("other@example.test").await;
+    let project = c.first_project(&owner).await;
+    let path = format!("/projects/{project}/members");
+    // Known address: a member at once, and the second time it is a conflict.
+    let m = c
+        .ok(
+            "POST",
+            &path,
+            &owner,
+            Some(json!({"email": " Other@Example.test ", "role": "member"})),
+        )
+        .await;
+    assert_eq!(m["role"], "member");
+    assert_eq!(
+        c.api(
+            "POST",
+            &path,
+            &owner,
+            Some(json!({"email": "other@example.test", "role": "member"}))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    // Unknown address, the owner role and a non-admin are all refused.
+    assert_eq!(
+        c.api(
+            "POST",
+            &path,
+            &owner,
+            Some(json!({"email": "nobody@example.test", "role": "member"}))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        c.api(
+            "POST",
+            &path,
+            &owner,
+            Some(json!({"email": "other@example.test", "role": "owner"}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        c.api(
+            "POST",
+            &path,
+            &other,
+            Some(json!({"email": "owner@example.test", "role": "viewer"}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+}

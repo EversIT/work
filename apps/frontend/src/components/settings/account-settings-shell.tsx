@@ -77,6 +77,7 @@ export function AccountSettingsShell({ segment }: { segment?: string }) {
 
   return (
     <SettingsShell
+      scope="account"
       back={{ href: '/', label: t('back'), testId: 'back-home' }}
       identity={{
         initials: me

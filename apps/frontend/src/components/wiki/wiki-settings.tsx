@@ -48,6 +48,7 @@ export function WikiSettings({ segment }: { segment?: string }) {
   ];
   return (
     <SettingsShell
+      scope="wiki"
       back={{
         href: routes.wiki(),
         label: t('backToWiki'),

@@ -7,7 +7,9 @@ import {
   NavItem as Item,
   SidebarHeader,
 } from '../ui/nav';
+import { SCOPES, type ScopeId } from '../../lib/settings-scopes';
 import { PageHeader, SettingsSkeleton } from '../ui/settings';
+import { OtherSettings, ScopeChip, ScopeNote } from './scope';
 
 export type NavItem = {
   id: string;
@@ -46,6 +48,7 @@ function NavLink({
  * Choosing a section re-plays a short entrance, so the change reads as navigation.
  */
 export function SettingsShell({
+  scope,
   back,
   identity,
   groups,
@@ -55,6 +58,8 @@ export function SettingsShell({
   ready = true,
   children,
 }: {
+  /** What these settings apply to; named at the top and coloured throughout. */
+  scope: ScopeId;
   back: { href: string; label: string; testId: string };
   identity: { initials: string; name: string; caption: string };
   groups: NavGroup[];
@@ -74,15 +79,20 @@ export function SettingsShell({
   const all = groups.flatMap((g) => g.items);
   return (
     <div className="flex h-full">
-      <aside className="hidden h-full w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-l-xl border-r border-separator bg-surface-secondary/50 p-3 md:flex">
+      <aside
+        className={`hidden h-full w-64 shrink-0 flex-col gap-3 overflow-y-auto rounded-l-xl border-r border-t-2 border-separator bg-surface-secondary/50 p-3 md:flex ${SCOPES[scope].edge}`}
+        data-scope={scope}
+      >
         <BackLink href={back.href} testId={back.testId}>
           {back.label}
         </BackLink>
+        <ScopeChip scope={scope} className="self-start" />
         <SidebarHeader
           avatar={<InitialsAvatar initials={identity.initials} />}
           title={identity.name}
           caption={identity.caption}
         />
+        <ScopeNote scope={scope} />
         <nav aria-label={identity.caption} className="flex flex-col gap-4 pt-1">
           {groups.map((g) => (
             // A tree: every group can be folded; the one holding the open page starts open.
@@ -106,6 +116,7 @@ export function SettingsShell({
             </details>
           ))}
         </nav>
+        <OtherSettings current={scope} />
       </aside>
 
       <main className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-10 md:py-8">
@@ -129,7 +140,10 @@ export function SettingsShell({
             <SettingsSkeleton />
           ) : (
             <div key={activeId} className="settings-enter">
-              <p className="mb-3 text-xs text-muted">{trail}</p>
+              <p className="mb-3 flex items-center gap-2 text-xs text-muted">
+                <ScopeChip scope={scope} />
+                {trail}
+              </p>
               <PageHeader
                 icon={page.icon}
                 title={page.title}

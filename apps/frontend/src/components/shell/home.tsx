@@ -23,6 +23,7 @@ export function Home() {
   const createWorkspace = useCreateWorkspace();
   const createProject = useCreateProject();
   const [error, setError] = useState<string | null>(null);
+  const [startOwn, setStartOwn] = useState(false);
   const search = useSearchParams();
   const me = useCurrentUser();
 
@@ -35,11 +36,12 @@ export function Home() {
   }
   // `?create=workspace` (from the workspace switcher) asks for one more.
   const allowed = !!me?.can_create_workspaces;
-  const adding = allowed && search.get('create') === 'workspace';
+  // Nobody has to start a workspace of their own: with none yet, the page says where to get into
+  // one, and offering to create one is a choice, not the first thing in the way.
+  const adding = allowed && (search.get('create') === 'workspace' || startOwn);
   if (workspaces.length > 0 && !adding)
     return <HomePage workspaces={workspaces} />;
-  if (!allowed && me) {
-    // Only administrators start workspaces: everyone else is invited into one.
+  if (!adding) {
     return (
       <div className="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
         <Card data-testid="no-workspace">
@@ -47,6 +49,18 @@ export function Home() {
             <Card.Title>{t('welcome')}</Card.Title>
             <Card.Description>{t('waitForInvite')}</Card.Description>
           </Card.Header>
+          {allowed && (
+            <Card.Content className="flex flex-col gap-2">
+              <p className="text-sm text-muted">{t('orStartOwn')}</p>
+              <Button
+                variant="secondary"
+                onPress={() => setStartOwn(true)}
+                data-testid="start-own-workspace"
+              >
+                {t('createWorkspace')}
+              </Button>
+            </Card.Content>
+          )}
         </Card>
       </div>
     );

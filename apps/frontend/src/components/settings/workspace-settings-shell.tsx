@@ -73,6 +73,7 @@ export function WorkspaceSettingsShell({
 
   return (
     <SettingsShell
+      scope="workspace"
       back={{
         href: routes.workspace(wsKey),
         label: t('back'),

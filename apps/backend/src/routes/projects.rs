@@ -21,7 +21,7 @@ pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list, create))
         .routes(routes!(get_one, remove))
-        .routes(routes!(members))
+        .routes(routes!(members, add_member))
         .routes(routes!(set_member_role, remove_member))
         .routes(routes!(create_invite))
         .routes(routes!(create_list_invite))
@@ -179,6 +179,70 @@ pub(super) async fn members(
         .fetch_all(&s.db)
         .await?;
     Ok(Json(rows))
+}
+
+#[derive(Deserialize, ToSchema)]
+struct AddMemberBody {
+    /// The e-mail address of an existing account.
+    email: String,
+    role: String,
+}
+
+/// Adds somebody who already has an account straight away, with no invitation to accept. Only
+/// admins, only to roles below their own, and an unknown address is just "not found" (the answer
+/// is the same for a deleted account), at a limited rate so it cannot be used to list accounts.
+#[utoipa::path(operation_id="addProjectMember", post, path="/projects/{id}/members", tag="projects", params(("id"=Uuid,Path)), request_body = AddMemberBody,
+    responses((status=200, body=MemberOut), (status=400), (status=403), (status=404), (status=409), (status=429)), security(("bearer" = [])))]
+async fn add_member(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<AddMemberBody>,
+) -> ApiResult<Json<MemberOut>> {
+    let actor = require_role(&s.db, user.id, id, Role::Admin).await?;
+    let role = Role::parse(&b.role).ok_or_else(|| ApiError::BadRequest("unknown role".into()))?;
+    if role >= actor {
+        return Err(ApiError::Forbidden);
+    }
+    let email = b.email.trim().to_lowercase();
+    if email.len() > 254 || !email.contains('@') || email.contains(char::is_whitespace) {
+        return Err(ApiError::BadRequest("invalid e-mail address".into()));
+    }
+    if !s
+        .auth_limiter
+        .check(&format!("add-member:{}", user.id))
+        .await
+    {
+        return Err(ApiError::TooManyRequests);
+    }
+    let found: Option<(Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT id, first_name, last_name, email::text FROM users WHERE email = $1 AND deleted_at IS NULL AND disabled_at IS NULL",
+    )
+    .bind(&email)
+    .fetch_optional(&s.db)
+    .await?;
+    let (uid, first_name, last_name, email) = found.ok_or(ApiError::NotFound)?;
+    let added = sqlx::query(
+        "INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, $3)
+         ON CONFLICT (project_id, user_id) DO NOTHING",
+    )
+    .bind(id)
+    .bind(uid)
+    .bind(role.as_str())
+    .execute(&s.db)
+    .await?
+    .rows_affected();
+    if added == 0 {
+        return Err(ApiError::Conflict); // already a member
+    }
+    Ok(Json(MemberOut {
+        user_id: uid,
+        first_name,
+        last_name,
+        email,
+        role: role.as_str().to_owned(),
+        restricted: false,
+    }))
 }
 
 /// SQL for the ids of the lists a user holds a grant on, directly or through their space.

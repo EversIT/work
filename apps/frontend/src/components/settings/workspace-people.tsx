@@ -15,6 +15,8 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useInviteByEmail } from '../../api/generated/projects/projects';
 import {
+  useAddProjectMember,
+  getListProjectMembersQueryKey,
   useCreateProjectInvite,
   useDeleteProject,
   useGetProject,
@@ -65,6 +67,7 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
   const setRole = useSetProjectMemberRole();
   const remove = useRemoveProjectMember();
   const invite = useCreateProjectInvite();
+  const addMember = useAddProjectMember();
   const inviteMail = useInviteByEmail();
   const mailEnabled = body(useGetSystemInfo().data)?.mail_enabled ?? false;
   const delProject = useDeleteProject();
@@ -288,6 +291,12 @@ export function WorkspacePeople({ projectId }: { projectId: string }) {
           });
           if (res.status !== 200) throw new Error('invite');
           return res.data;
+        }}
+        onAdd={async ({ email, role }) => {
+          await addMember.mutateAsync({ id: projectId, data: { email, role } });
+          await qc.invalidateQueries({
+            queryKey: getListProjectMembersQueryKey(projectId),
+          });
         }}
         onEmail={async ({ email, role }) => {
           await inviteMail.mutateAsync({

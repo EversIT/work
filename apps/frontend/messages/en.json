@@ -78,7 +78,7 @@
       "chooseFile": "Choose file…",
       "title": "Restore backup",
       "source": "Backup: {what}",
-      "warning": "ALL data of this instance is replaced by the backup's: every workspace, issue, wiki page, file, account and session. Everything since the backup is lost. Afterwards everybody, including you, must sign in again with the accounts of the backup. If anything goes wrong, nothing is changed.",
+      "warning": "ALL data of this instance is replaced by the backup's: every project, issue, wiki page, file, account and session. Everything since the backup is lost. Afterwards everybody, including you, must sign in again with the accounts of the backup. If anything goes wrong, nothing is changed.",
       "type": "Type RESTORE to confirm",
       "confirm": "Restore",
       "mismatch": "Type RESTORE exactly.",
@@ -144,7 +144,11 @@
       "closed": "Closed",
       "all": "All"
     },
-    "incidentTab": { "open": "Open", "closed": "Closed", "all": "All" },
+    "incidentTab": {
+      "open": "Open",
+      "closed": "Closed",
+      "all": "All"
+    },
     "state": {
       "waiting": "Unacknowledged",
       "acknowledged": "Acknowledged",
@@ -279,8 +283,11 @@
     "settings": {
       "title": "Operations settings",
       "back": "Back to on-call",
-      "adminOnly": "Only workspace admins can change these settings.",
-      "group": { "people": "People", "alerting": "Alerting" },
+      "adminOnly": "Only project admins can change these settings.",
+      "group": {
+        "people": "People",
+        "alerting": "Alerting"
+      },
       "nav": {
         "teams": "Teams",
         "schedules": "On-call schedules",
@@ -375,7 +382,7 @@
         "new": "New integration",
         "edit": "Edit integration",
         "empty": "No integrations yet.",
-        "adminOnly": "Only workspace admins see the integrations.",
+        "adminOnly": "Only project admins see the integrations.",
         "enabled": "Enabled",
         "rotate": "New key",
         "confirmRotate": "Make a new key for {name}? The old one stops working at once.",
@@ -405,7 +412,10 @@
   },
   "serviceRequest": {
     "title": "Reporter",
-    "channel": { "portal": "Portal", "email": "E-mail" },
+    "channel": {
+      "portal": "Portal",
+      "email": "E-mail"
+    },
     "noAccount": "No account: answers reach them by e-mail.",
     "openInPortal": "View as the customer sees it",
     "commentKind": "Kind of comment",
@@ -494,13 +504,14 @@
     "signOut": "Sign out",
     "loading": "Loading…",
     "welcome": "Welcome to work",
-    "createFirst": "Create your first workspace to get started.",
-    "workspaceName": "Workspace name",
-    "createWorkspace": "Create workspace",
-    "notFound": "This workspace does not exist, or you cannot open it.",
-    "newWorkspace": "New workspace",
-    "newWorkspaceHelp": "A place of its own for another team or venture, with its own projects and wiki.",
-    "waitForInvite": "You are not in a workspace yet. Administrators create workspaces; ask someone to invite you."
+    "createFirst": "Create your first project to get started.",
+    "workspaceName": "Project name",
+    "createWorkspace": "Create project",
+    "notFound": "This project does not exist, or you cannot open it.",
+    "newWorkspace": "New project",
+    "newWorkspaceHelp": "A place of its own for another team or venture, with its own boards and wiki.",
+    "waitForInvite": "You are not in a project yet. Ask an owner or admin of an existing project to add you; it then shows up here.",
+    "orStartOwn": "Or start a project of your own if there is none for you yet."
   },
   "notFound": {
     "title": "Page not found",
@@ -541,32 +552,32 @@
     "generic": "Something went wrong. Please try again."
   },
   "shell": {
-    "chooseWorkspace": "Choose workspace",
+    "chooseWorkspace": "Choose project",
     "menu": "Menu",
     "notifications": "Notifications",
     "account": "Account",
     "settings": "Settings",
     "signOut": "Sign out",
-    "spaces": "Spaces",
-    "newSpace": "New space",
-    "newList": "New list",
+    "spaces": "Groups",
+    "newSpace": "New group",
+    "newList": "New board",
     "private": "Private",
-    "workspaceSettings": "Workspace settings",
+    "workspaceSettings": "Project settings",
     "create": "Create",
     "name": "Name",
-    "privateSpace": "Private space (only people you grant access to)",
-    "privateList": "Private list (only people you grant access to)",
+    "privateSpace": "Private group (only people you grant access to)",
+    "privateList": "Private board (only people you grant access to)",
     "cardType": "Issue type",
     "kanban": "Kanban (board)",
     "scrum": "Scrum (backlog and sprints)",
     "serviceDesk": "Service desk (requests by portal and e-mail)",
     "template": "Template",
-    "newProject": "Create project",
-    "projectName": "Project name",
+    "newProject": "Create board",
+    "projectName": "Board name",
     "defaultSpace": "General",
-    "space": "Space",
-    "newSpaceOption": "New space…",
-    "spaceName": "New space name"
+    "space": "Group",
+    "newSpaceOption": "New group…",
+    "spaceName": "New group name"
   },
   "settings": {
     "dragToReorder": "Drag to reorder",
@@ -595,16 +606,16 @@
     "completes": "Completes",
     "confirmDeleteCardType": "Delete this issue type?",
     "confirmDeleteField": "Delete this field? Existing card data stays but is hidden.",
-    "confirmDeleteList": "Delete this list?",
-    "confirmDeleteSpace": "Delete this space and its lists?",
-    "confirmDeleteWorkspace": "Delete this workspace with everything in it?",
+    "confirmDeleteList": "Delete this board?",
+    "confirmDeleteSpace": "Delete this group and its boards?",
+    "confirmDeleteWorkspace": "Delete this project with everything in it?",
     "connectSlack": "Connect Slack",
     "connectingSlack": "Connecting Slack…",
     "create": "Create",
     "currentPassword": "Current password",
     "dangerZone": "Danger zone",
     "deleteAccount": "Delete account",
-    "deleteBlocked": "You are the only owner of a project with other members. Transfer or delete it first.",
+    "deleteBlocked": "You are the only owner of a board with other members. Transfer or delete it first.",
     "deleteCardType": "Delete issue type",
     "deleteConfirm": "This permanently deletes your account. Enter your password to confirm.",
     "deleteExplain": "Deleting your account removes your access and personal data.",
@@ -612,10 +623,10 @@
     "myDataExplain": "Everything stored about you, as one file (JSON): account, sign-ins, memberships, what you created and wrote.",
     "downloadMyData": "Download my data",
     "deleteField": "Delete field",
-    "deleteList": "Delete list",
-    "deleteSpace": "Delete space",
+    "deleteList": "Delete board",
+    "deleteSpace": "Delete group",
     "deleteStage": "Delete stage",
-    "deleteWorkspace": "Delete workspace",
+    "deleteWorkspace": "Delete project",
     "disconnect": "Disconnect",
     "email": "Email",
     "objectType": "Object type",
@@ -658,9 +669,9 @@
     "newCardType": "New issue type",
     "newField": "New field",
     "newPassword": "New password",
-    "newSpace": "New space",
+    "newSpace": "New group",
     "newStage": "New stage",
-    "noSpaces": "No spaces yet.",
+    "noSpaces": "No groups yet.",
     "notifications": "Notifications",
     "options": "Options",
     "optionsHint": "Comma separated, e.g. low, medium, high",
@@ -670,7 +681,7 @@
     "person": "Person",
     "private": "Private",
     "profile": "Profile",
-    "projectMembers": "Project members",
+    "projectMembers": "Board members",
     "public": "Public",
     "required": "Required",
     "revoke": "Revoke",
@@ -688,9 +699,9 @@
     "slackDm": "Send direct messages",
     "slackFailed": "Connecting Slack failed. Please try again.",
     "slackNotifications": "Notify me in Slack",
-    "spacesAndLists": "Spaces & lists",
-    "spacesExplain": "Spaces group projects, like folders. Projects can be created without one; a space is made for you when needed.",
-    "stageInUse": "Move the cards out of this stage first (a list also needs at least one stage).",
+    "spacesAndLists": "Groups & boards",
+    "spacesExplain": "Groups organise boards, like folders. Boards can be created without one; a group is made for you when needed.",
+    "stageInUse": "Move the cards out of this stage first (a board also needs at least one stage).",
     "stageName": "Stage name",
     "stages": "Stages",
     "theme": "Theme",
@@ -700,8 +711,8 @@
     "title": "Settings",
     "titleField": "Title",
     "type": "Type",
-    "workspaceName": "Workspace name",
-    "workspaceSettings": "Workspace settings",
+    "workspaceName": "Project name",
+    "workspaceSettings": "Project settings",
     "wrongPassword": "The password is incorrect.",
     "languageHelp": "The language of the app. It is kept in this browser.",
     "appearanceHelp": "Light, dark, or follow your device."
@@ -757,7 +768,7 @@
     "filters": "Filters",
     "hideChildren": "Hide sub cards",
     "hideCompleted": "Hide completed",
-    "lastView": "A list needs at least one view.",
+    "lastView": "A board needs at least one view.",
     "loading": "Loading…",
     "manualOrder": "Manual order",
     "needsDateFields": "Add a start or due date field to use the timeline.",
@@ -818,7 +829,7 @@
     "noActiveSprint": "There is no active sprint.",
     "onlyMine": "Only my issues",
     "priority": "Priority",
-    "projects": "Projects",
+    "projects": "Boards",
     "status": "Status",
     "summary": "Summary",
     "viewSettings": "View settings",
@@ -834,29 +845,29 @@
     "updatedAt": "Updated"
   },
   "workspace": {
-    "lists": "Lists",
+    "lists": "Boards",
     "myTasks": "My open tasks",
-    "noLists": "No lists yet. Create a space and a list in the sidebar.",
+    "noLists": "No boards yet. Create a group and a board in the sidebar.",
     "noTasks": "No open tasks assigned to you.",
     "assignedToMe": "Assigned to me",
     "kanban": "Kanban",
     "noAssigned": "Nothing is assigned to you. Enjoy the quiet.",
-    "projects": "Projects",
+    "projects": "Boards",
     "scrum": "Scrum",
-    "createProject": "Create project",
-    "projectsTitle": "Projects",
-    "searchProjects": "Search projects",
+    "createProject": "Create board",
+    "projectsTitle": "Boards",
+    "searchProjects": "Search boards",
     "colName": "Name",
-    "colSpace": "Space",
+    "colSpace": "Group",
     "colType": "Type",
     "colAccess": "Access",
     "public": "Everyone",
     "private": "Restricted",
-    "emptyTitle": "Create your first project",
-    "emptyText": "A project holds your issues, board and backlog. You can group projects into spaces later.",
-    "noMatch": "No project matches.",
-    "forYou": "Your work and projects at a glance.",
-    "recommended": "Recommended projects",
+    "emptyTitle": "Create your first board",
+    "emptyText": "A board holds your issues, views and backlog. You can sort boards into groups later.",
+    "noMatch": "No board matches.",
+    "forYou": "Your work and boards at a glance.",
+    "recommended": "Recommended boards",
     "catchNothing": "Nothing new since your last visit.",
     "catchMentioned": "You were mentioned on",
     "catchCommented": "{count, plural, one {# new comment on} other {# new comments on}}",
@@ -923,13 +934,18 @@
     "inviteEmail": "Or invite by e-mail",
     "inviteEmailExplain": "We send a one-time link that only works for this address.",
     "inviteEmailHint": "name@company.com",
-    "mailSent": "Invitation sent."
+    "mailSent": "Invitation sent.",
+    "addExisting": "Add an existing account right away",
+    "addExistingExplain": "If the person already has an account on this instance they are added at once, with no invitation and no e-mail.",
+    "noAccount": "There is no account with this address. Invite the person by link or e-mail.",
+    "alreadyMember": "This person is already a member.",
+    "memberAdded": "The person was added and sees the project right away."
   },
   "automations": {
     "rawBody": "Send the payload as is (e.g. Discord or Slack)",
     "rawBodyHint": "The payload is sent exactly as written, without the signed envelope; for targets with their own format such as a Discord webhook. Use {example} to insert values.",
-    "placeholderList": "Readable values: {list}",
-    "issuePlaceholders": "The whole issue: {list}; {whole} alone is all of it as an object.",
+    "placeholderList": "Readable values: {board}",
+    "issuePlaceholders": "The whole issue: {board}; {whole} alone is all of it as an object.",
     "action": {
       "set_field": "Set a field",
       "set_stage": "Set stage",
@@ -943,8 +959,8 @@
     "actionLabel": "Action",
     "add": "Add",
     "addStep": "Add step",
-    "adminOnly": "Automations act without per-list permission checks, so only project admins can manage them.",
-    "allLists": "All lists",
+    "adminOnly": "Automations act without per-board permission checks, so only board admins can manage them.",
+    "allLists": "All boards",
     "cardTitle": "Issue summary",
     "comment": "Comment",
     "confirmDelete": "Delete this automation?",
@@ -962,7 +978,7 @@
     "enabled": "Enabled",
     "field": "Field",
     "from": "From",
-    "list": "List",
+    "list": "Board",
     "manage": "Manage",
     "name": "Name",
     "new": "New automation",
@@ -1022,12 +1038,12 @@
     "addAction": "Add an action",
     "end": "End of the rule",
     "ruleSettings": "Rule",
-    "scopeHelp": "A rule for one project only runs for issues in that project. Without a project it runs for the whole workspace.",
+    "scopeHelp": "A rule for one board only runs for issues in that board. Without a board it runs for the whole project.",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "emptyTitle": "No rules yet",
-    "emptyProject": "Rules for this project run when something happens to its issues: they move, assign, comment or notify.",
-    "workspaceWide": "{count, plural, one {# more rule applies} other {# more rules apply}} to every project of the workspace. You find them in the workspace settings.",
+    "emptyProject": "Rules for this board run when something happens to its issues: they move, assign, comment or notify.",
+    "workspaceWide": "{count, plural, one {# more rule applies} other {# more rules apply}} to every board of the project. You find them in the project settings.",
     "describeRule": "Describe your rule",
     "describePlaceholder": "when an issue is created, assign it to Anna and comment \"Welcome\"",
     "draftRule": "Draft rule",
@@ -1088,11 +1104,11 @@
       "request": "The webhook receiver did not accept the call. Check that it is running and answers with a success status.",
       "large": "The data sent to the webhook is too large. Send fewer fields.",
       "noMail": "This instance cannot send e-mail yet. An administrator has to set up SMTP.",
-      "recipient": "The e-mail recipient is not a member of this project. Choose a member.",
+      "recipient": "The e-mail recipient is not a member of this board. Choose a member.",
       "mailLong": "The e-mail text is too long. Shorten it.",
       "owner": "The person who created the rule no longer has access. Open the rule and save it again as someone with access.",
       "needsCard": "This action needs an issue. When the rule starts from a webhook, send the issue's id as card_id.",
-      "stageList": "The status belongs to another project than the issue. Choose a status of the issue's own project.",
+      "stageList": "The status belongs to another board than the issue. Choose a status of the issue's own board.",
       "noAssignee": "The issue type has no assignee field, so nobody can be assigned.",
       "needs": "The action is missing a setting: {what}. Open the action and fill it in.",
       "unknown": "unknown error",
@@ -1102,7 +1118,7 @@
     }
   },
   "backlog": {
-    "alreadyActive": "Another sprint is already active in this project. Complete it first.",
+    "alreadyActive": "Another sprint is already active in this board. Complete it first.",
     "backlog": "Backlog",
     "complete": "Complete sprint",
     "completeSprint": "Complete {name}",
@@ -1119,8 +1135,8 @@
     "issuesInSprint": "{count, plural, one {# issue} other {# issues}} in this sprint.",
     "loading": "Loading…",
     "moveOpenTo": "Move open issues to",
-    "notScrum": "This project is a Kanban project and has no backlog or sprints.",
-    "projects": "Projects",
+    "notScrum": "This board is a Kanban board and has no backlog or sprints.",
+    "projects": "Boards",
     "sprintMenu": "Sprint actions",
     "start": "Start sprint",
     "startDate": "Start date",
@@ -1134,7 +1150,7 @@
       "sprint": "Sprint",
       "parent": "Parent",
       "attachment": "Attachment",
-      "list": "List"
+      "list": "Board"
     },
     "activity": "Activity",
     "addChild": "Add a child issue",
@@ -1177,8 +1193,8 @@
     "linkCopied": "Link copied",
     "loading": "Loading…",
     "more": "More actions",
-    "noTransitions": "The workflow allows no other status from here",
-    "project": "Project",
+    "noTransitions": "The workflow allows no move from here.",
+    "project": "Board",
     "requiredHint": "Required fields are marked with an asterisk *",
     "save": "Save",
     "someone": "Someone",
@@ -1220,8 +1236,7 @@
     "editComment": "Edit comment",
     "similarIssues": "Similar issues",
     "possibleDuplicate": "Possible duplicate",
-    "childSummary": "{progress} in progress · {todo} to do",
-    "noTransitions": "The workflow allows no move from here."
+    "childSummary": "{progress} in progress · {todo} to do"
   },
   "nav": {
     "apps": "Apps",
@@ -1232,36 +1247,36 @@
     "collapseSidebar": "Show icons only",
     "expandSidebar": "Show full sidebar",
     "resizeSidebar": "Resize sidebar",
-    "allProjects": "All projects",
+    "allProjects": "All boards",
     "backlog": "Backlog",
-    "chooseWorkspace": "Choose workspace",
+    "chooseWorkspace": "Choose project",
     "create": "Create",
-    "kanbanProject": "Kanban project",
+    "kanbanProject": "Kanban board",
     "main": "Main navigation",
     "menu": "Menu",
-    "newList": "New project",
-    "newSpace": "New space",
-    "noProjects": "No projects yet",
+    "newList": "New board",
+    "newSpace": "New group",
+    "noProjects": "No boards yet",
     "noResults": "No matching issues",
     "notifications": "Notifications",
     "planning": "Planning",
     "private": "Private",
-    "project": "Project navigation",
-    "projectSettings": "Project settings",
-    "projects": "Projects",
-    "scrumProject": "Scrum project",
+    "project": "Board navigation",
+    "projectSettings": "Board settings",
+    "projects": "Boards",
+    "scrumProject": "Scrum board",
     "search": "Search",
     "settings": "Settings",
     "signOut": "Sign out",
-    "spaces": "Spaces",
-    "workspace": "Workspace",
-    "workspaceSettings": "Workspace settings",
+    "spaces": "Groups",
+    "workspace": "Project",
+    "workspaceSettings": "Project settings",
     "yourWork": "Your work",
     "filters": "Filters",
-    "viewAllProjects": "View all projects",
-    "createProject": "Create project",
+    "viewAllProjects": "View all boards",
+    "createProject": "Create board",
     "recent": "Recent",
-    "workspaces": "Workspaces",
+    "workspaces": "Projects",
     "admin": "Administration",
     "askRow": "Ask: “{q}”",
     "askUnderstood": "Understood as",
@@ -1729,9 +1744,9 @@
       "disabledUsers": "Disabled",
       "usersWithMfa": "With two-factor",
       "usersWithPasskeys": "With passkeys",
-      "projects": "Projects",
-      "workspaces": "Workspaces",
-      "lists": "Lists",
+      "projects": "Organisations",
+      "workspaces": "Projects",
+      "lists": "Boards",
       "cards": "Issues",
       "comments": "Comments",
       "files": "Files",
@@ -1757,7 +1772,7 @@
       "name": "User",
       "signIn": "Sign-in methods",
       "status": "Status",
-      "projects": "Projects",
+      "projects": "Organisations",
       "joined": "Joined",
       "actions": "Actions",
       "none": "No users found.",
@@ -1774,10 +1789,10 @@
       "enable": "Enable account",
       "unlock": "Clear lock-out",
       "guard": "Not possible: an instance always keeps an administrator, and you cannot change yourself.",
-      "createsWorkspaces": "May create workspaces",
-      "toggleCreator": "Workspace right",
-      "grantCreator": "Allow creating workspaces",
-      "revokeCreator": "Take away the workspace right",
+      "createsWorkspaces": "May create projects",
+      "toggleCreator": "Project right",
+      "grantCreator": "Allow creating projects",
+      "revokeCreator": "Take away the project right",
       "filter": "Filter",
       "filters": {
         "all": "All",
@@ -1803,18 +1818,18 @@
         "eraseConfirm": "Type {email} to confirm",
         "cancel": "Cancel",
         "erased": "Account erased.",
-        "eraseBlocked": "Not possible: they are the only owner of a project others use, or the last administrator. Hand those over first."
+        "eraseBlocked": "Not possible: they are the only owner of an organisation others use, or the last administrator. Hand those over first."
       }
     },
     "projects": {
-      "name": "Project",
+      "name": "Organisation",
       "owner": "Owner",
       "members": "Members",
-      "workspaces": "Workspaces",
+      "workspaces": "Projects",
       "cards": "Issues",
       "files": "Files",
       "created": "Created",
-      "none": "No projects."
+      "none": "No organisations."
     },
     "audit": {
       "when": "When",
@@ -1874,12 +1889,12 @@
       "registrationOpen": "New people may sign up",
       "registrationFromConfig": "Comes from the instance's configuration (WORK_REGISTRATION_ENABLED).",
       "registrationSetHere": "Set here; the configuration says {value, select, true {open} other {closed}}.",
-      "workspaceCreation": "Creating workspaces",
-      "workspaceCreationHelp": "Who may start new workspaces (and organisations). Administrators always may.",
+      "workspaceCreation": "Creating projects",
+      "workspaceCreationHelp": "Who may start new projects (and organisations). Administrators always may.",
       "mode": {
         "admins": {
           "title": "Administrators only",
-          "help": "Everybody else is invited into existing workspaces."
+          "help": "Everybody else is invited into existing projects."
         },
         "granted": {
           "title": "Certain people",
@@ -1887,7 +1902,7 @@
         },
         "everyone": {
           "title": "Everyone",
-          "help": "Every account may create its own workspaces."
+          "help": "Every account may create its own projects."
         }
       },
       "fromConfig": "Comes from the instance's configuration (WORK_WORKSPACE_CREATION).",
@@ -1903,10 +1918,10 @@
       "apps": "Apps"
     },
     "intro": {
-      "overview": "How the instance is doing: activity over 30 days, services, the busiest workspaces and the latest changes.",
+      "overview": "How the instance is doing: activity over 30 days, services, the busiest projects and the latest changes.",
       "users": "Every account: sign-in methods, roles, blocks and sessions.",
       "permissions": "What people may do on this instance.",
-      "projects": "Organisations with their workspaces, members and storage.",
+      "projects": "Organisations with their projects, members and storage.",
       "ai": "The self-hosted language model for summaries, suggestions and the assistant.",
       "appearance": "Name, description, accent colour and logo of the instance.",
       "system": "What is running: versions, uptime, database, migrations and the services set up.",
@@ -1926,7 +1941,7 @@
       "total": "{count} in total",
       "active7": "Active in 7 days",
       "active30": "Active in 30 days",
-      "workspaces": "Busiest workspaces",
+      "workspaces": "Busiest projects",
       "workspacesHelp": "By new issues in the last 30 days.",
       "workspaceLine": "{members} members · {issues} issues · {recent} new",
       "changes": "Latest changes",
@@ -2022,10 +2037,10 @@
     "mismatch": "The name does not match."
   },
   "wsettings": {
-    "title": "Workspace settings",
-    "back": "Back to workspace",
+    "title": "Project settings",
+    "back": "Back to project",
     "group": {
-      "workspace": "Workspace",
+      "workspace": "Project",
       "work": "Work items",
       "structure": "Structure",
       "automation": "Automation"
@@ -2034,29 +2049,29 @@
       "details": "Details",
       "people": "People",
       "issue-types": "Issue types",
-      "spaces": "Spaces",
+      "spaces": "Groups",
       "automations": "Automations"
     },
     "page": {
       "details": {
         "title": "Details",
-        "description": "The name and key of this workspace. Change them here; everything else follows."
+        "description": "The name and key of this project. Change them here; everything else follows."
       },
       "people": {
         "title": "People",
-        "description": "Everyone who belongs to this workspace and what they may do. Add people to a single project in that project's settings instead, and they see only that project."
+        "description": "Everyone who belongs to this project and what they may do. Add people to a single board in that board's settings instead, and they see only that board."
       },
       "issue-types": {
         "title": "Issue types",
-        "description": "The kinds of work your teams track, and the fields each kind has. All projects of the workspace share them."
+        "description": "The kinds of work your teams track, and the fields each kind has. All boards of the project share them."
       },
       "spaces": {
-        "title": "Spaces",
-        "description": "Group projects in spaces and decide who can see a space. Each project has its own settings."
+        "title": "Groups",
+        "description": "Sort boards into groups and decide who can see a group. Each board has its own settings."
       },
       "automations": {
         "title": "Automations",
-        "description": "Let the workspace react by itself: move, assign, comment, send a webhook or an e-mail."
+        "description": "Let the project react by itself: move, assign, comment, send a webhook or an e-mail."
       }
     },
     "name": "Name",
@@ -2065,16 +2080,16 @@
     "keyHelp": "The prefix of every issue key, such as {key}-12. It cannot be changed.",
     "created": "Created",
     "dangerTitle": "Danger zone",
-    "deleteTitle": "Delete this workspace",
-    "deleteHelp": "Permanently deletes all projects, issues and settings in it. This cannot be undone.",
-    "deleteButton": "Delete workspace",
-    "deleteProjectHelp": "Permanently deletes the whole account of this team with all its workspaces and data. This cannot be undone.",
+    "deleteTitle": "Delete this project",
+    "deleteHelp": "Permanently deletes all boards, issues and settings in it. This cannot be undone.",
+    "deleteButton": "Delete project",
+    "deleteProjectHelp": "Permanently deletes the whole account of this team with all its projects and data. This cannot be undone.",
     "confirmTitle": "Delete {name}?",
     "confirmHelp": "This permanently deletes everything in it. Type the name to confirm.",
     "people": "{count, plural, one {# person} other {# people}}",
     "roleChanged": "Role changed",
     "rolesTitle": "What the roles mean",
-    "rolesHelp": "A role applies to everything in the project unless a private space or list says otherwise.",
+    "rolesHelp": "A role applies to everything in the project unless a private group or board says otherwise.",
     "roleHelp": {
       "viewer": "Can look at everything, but not change anything.",
       "member": "Can create and edit issues and comment.",
@@ -2082,18 +2097,18 @@
       "owner": "Full control, including deleting the project."
     },
     "limited": "Limited access",
-    "limitedHelp": "Sees only the projects they were added to.",
-    "noProjects": "No projects in this space yet.",
-    "openProject": "Open project",
-    "projectSettings": "Project settings",
+    "limitedHelp": "Sees only the boards they were added to.",
+    "noProjects": "No boards in this group yet.",
+    "openProject": "Open board",
+    "projectSettings": "Board settings",
     "scrum": "Scrum",
     "kanban": "Kanban"
   },
   "psettings": {
-    "title": "Project settings",
-    "back": "Back to project",
+    "title": "Board settings",
+    "back": "Back to board",
     "group": {
-      "project": "Project",
+      "project": "Board",
       "work": "Work"
     },
     "nav": {
@@ -2107,11 +2122,11 @@
     "page": {
       "details": {
         "title": "Details",
-        "description": "The name of this project, its template and the issue type new issues start with."
+        "description": "The name of this board, its template and the issue type new issues start with."
       },
       "access": {
         "title": "Access",
-        "description": "Who can open this project. Add people from the workspace, or invite someone who should see only this project."
+        "description": "Who can open this board. Add people from the project, or invite someone who should see only this board."
       },
       "workflow": {
         "title": "Workflow",
@@ -2119,34 +2134,34 @@
       },
       "fields": {
         "title": "Fields",
-        "description": "Choose which fields appear on the issues of this project."
+        "description": "Choose which fields appear on the issues of this board."
       },
       "automations": {
         "title": "Automation",
-        "description": "Rules that run when something happens in this project."
+        "description": "Rules that run when something happens in this board."
       },
       "service-desk": {
         "title": "Service desk",
         "description": "Who can raise requests in the portal, how requests arrive by e-mail, and who holds the customer role."
       }
     },
-    "adminOnly": "You can look at these settings, but only project admins can change them.",
+    "adminOnly": "You can look at these settings, but only board admins can change them.",
     "name": "Name",
     "nameHelp": "Shown in the sidebar, the top bar and in links.",
     "template": "Template",
-    "templateHelp": "Chosen when the project was created and fixed afterwards.",
+    "templateHelp": "Chosen when the board was created and fixed afterwards.",
     "scrum": "Scrum (backlog and sprints)",
     "kanban": "Kanban (board)",
     "serviceDesk": "Service desk",
     "defaultType": "Default issue type",
-    "defaultTypeHelp": "New issues in this project start with this type.",
+    "defaultTypeHelp": "New issues in this board start with this type.",
     "address": "Address",
-    "addressHelp": "The part of the URL that names this project.",
+    "addressHelp": "The part of the URL that names this board.",
     "saved": "Saved",
     "dangerTitle": "Danger zone",
-    "deleteTitle": "Delete this project",
-    "deleteHelp": "Permanently deletes the project with its statuses and views. Issues stay in the workspace if they belong to another project.",
-    "deleteButton": "Delete project",
+    "deleteTitle": "Delete this board",
+    "deleteHelp": "Permanently deletes the board with its statuses and views. Issues stay in the project if they belong to another board.",
+    "deleteButton": "Delete board",
     "confirmTitle": "Delete {name}?",
     "confirmHelp": "This cannot be undone. Type the name to confirm.",
     "statuses": "Statuses",
@@ -2162,31 +2177,31 @@
       "teal": "Teal"
     },
     "fieldsTitle": "Fields on issues",
-    "fieldsHelp": "Summary and description are always shown. Fields are defined per issue type in the workspace settings.",
+    "fieldsHelp": "Summary and description are always shown. Fields are defined per issue type in the project settings.",
     "visibility": "Visibility",
-    "visibilityHelp": "Decide who in the workspace can find and open this project.",
+    "visibilityHelp": "Decide who in the project can find and open this board.",
     "visibilityOptions": {
       "public": {
-        "title": "Open to the workspace",
-        "help": "Everyone in the workspace can open it, except people with limited access."
+        "title": "Open to the project",
+        "help": "Everyone in the project can open it, except people with limited access."
       },
       "private": {
         "title": "Private",
-        "help": "Only the people added below and workspace admins can see it. Everybody else does not even know it exists."
+        "help": "Only the people added below and project admins can see it. Everybody else does not even know it exists."
       }
     },
     "people": "People",
     "peopleCount": "{count, plural, one {# person} other {# people}} with explicit access",
     "invite": "Invite",
-    "everyone": "Everyone in the workspace",
-    "everyoneHelp": "With the role they have in the workspace. People with limited access need to be added below.",
-    "workspaceAdmin": "Workspace admin",
-    "onlyThisProject": "Only this project",
+    "everyone": "Everyone in the project",
+    "everyoneHelp": "With the role they have in the project. People with limited access need to be added below.",
+    "workspaceAdmin": "Project admin",
+    "onlyThisProject": "Only this board",
     "removeAccess": "Remove access",
-    "addPerson": "Add a person from the workspace",
+    "addPerson": "Add a person from the project",
     "add": "Add",
     "added": "Added",
-    "aiDescribe": "Describe your team or project",
+    "aiDescribe": "Describe your team or board",
     "aiSuggest": "Suggest",
     "aiStatusesTitle": "Suggest statuses",
     "aiStatusesHelp": "Describe how your team works and pick a workflow to start from. Statuses that exist already are skipped.",
@@ -2194,7 +2209,7 @@
     "aiStatusesAdd": "Add statuses",
     "aiStatusesAdded": "{count, plural, one {# status} other {# statuses}} added.",
     "aiFieldsTitle": "Suggest fields",
-    "aiFieldsHelp": "Describe the project and tick the fields to create and switch on for it. Fields that exist already are reused.",
+    "aiFieldsHelp": "Describe the board and tick the fields to create and switch on for it. Fields that exist already are reused.",
     "aiFieldsExample": "bug tracker for a mobile app",
     "aiFieldsCreate": "Create and switch on",
     "aiFieldsAdded": "{count, plural, one {# field} other {# fields}} switched on.",
@@ -2283,9 +2298,9 @@
         }
       },
       "memberships": "Where you are a member",
-      "membershipsHelp": "{count, plural, =0 {Not in a workspace yet.} one {One workspace.} other {# workspaces.}}",
+      "membershipsHelp": "{count, plural, =0 {Not in a project yet.} one {One project.} other {# projects.}}",
       "guest": "Guest",
-      "noMemberships": "Ask to be invited into a workspace."
+      "noMemberships": "Ask to be invited into a project."
     }
   },
   "ai": {
@@ -2739,8 +2754,8 @@
       "description": "Objects, types and relations of your organisation"
     },
     "guest": "Guest",
-    "search": "Find an app or workspace …",
-    "createWorkspace": "Create workspace",
+    "search": "Find an app or project …",
+    "createWorkspace": "Create project",
     "shortcut": "Open quickly:"
   },
   "wikiSettings": {
@@ -2772,7 +2787,7 @@
       },
       "spaces": {
         "title": "Spaces",
-        "description": "All wiki spaces of this workspace, with the way to their settings."
+        "description": "All wiki spaces of this project, with the way to their settings."
       }
     },
     "adminOnly": "You can look at these settings, but only admins of the space can change them.",
@@ -2789,24 +2804,24 @@
     "deleteButton": "Delete space",
     "confirmDelete": "Delete “{name}” with all its pages?",
     "visibility": "Visibility",
-    "visibilityHelp": "Whether the whole workspace sees the space, or only the people you add here.",
+    "visibilityHelp": "Whether the whole project sees the space, or only the people you add here.",
     "access": {
       "public": {
-        "title": "Open to the workspace",
-        "help": "Everyone in the workspace can read; members can write.",
+        "title": "Open to the project",
+        "help": "Everyone in the project can read; members can write.",
         "short": "Open"
       },
       "private": {
         "title": "Private",
-        "help": "Only the people below and workspace admins see the space.",
+        "help": "Only the people below and project admins see the space.",
         "short": "Private"
       }
     },
     "people": "People",
-    "peopleHelp": "Who has rights here beyond the workspace, and which.",
-    "everyone": "Everyone in the workspace",
+    "peopleHelp": "Who has rights here beyond the project, and which.",
+    "everyone": "Everyone in the project",
     "everyoneHelp": "Can read everything; members can write.",
-    "workspaceAdmin": "Workspace admin",
+    "workspaceAdmin": "Project admin",
     "remove": "Remove access",
     "addPerson": "Add person",
     "add": "Add",
@@ -2832,8 +2847,8 @@
     "greetDay": "Hello, {name}",
     "greetEvening": "Good evening, {name}",
     "apps": "Your apps",
-    "projectsStat": "{projects, plural, one {# project} other {# projects}} · {assigned} assigned to you",
-    "wikiStat": "{spaces, plural, one {# space} other {# spaces}}",
+    "projectsStat": "{boards, plural, one {# board} other {# boards}} · {assigned} assigned to you",
+    "wikiStat": "{groups, plural, one {# group} other {# groups}}",
     "assetsStat": "{schemas, plural, =0 {No object schemas yet} one {# object schema} other {# object schemas}}",
     "recent": "Recently opened",
     "assigned": "Assigned to me",
@@ -2854,9 +2869,9 @@
       "page_comment": "<b>{who}</b> commented on <b>{title}</b>"
     },
     "memberships": "Where you are",
-    "projects": "Projects",
-    "spaces": "Wiki spaces",
-    "emptyWorkspace": "No projects or spaces yet.",
+    "projects": "Boards",
+    "spaces": "Wiki groups",
+    "emptyWorkspace": "No boards or groups yet.",
     "guest": "Guest"
   },
   "serviceDesk": {
@@ -2865,7 +2880,7 @@
     "add": "Add",
     "addressTaken": "Another service desk already uses this address.",
     "portal": "Portal",
-    "portalHelp": "Signed-in users raise requests here and follow their own requests. Agents are the members of this project.",
+    "portalHelp": "Signed-in users raise requests here and follow their own requests. Agents are the members of this board.",
     "openPortal": "Open portal",
     "portalAccess": "Who can use the portal",
     "access": {
@@ -2932,7 +2947,7 @@
     },
     "help": "Help on the query language",
     "helpTitle": "Query language",
-    "helpIntro": "Conditions of field, operator and value, joined with AND, OR and NOT. Quote names with spaces. Examples:",
+    "helpIntro": "Conditions of field, operator and value, joined with AND, OR and NOT. Quote names with groups. Examples:",
     "helpKeys": "Enter searches, Tab takes a suggestion, Shift+Enter starts a new line.",
     "title": "Search issues",
     "search": "Search",
@@ -2960,7 +2975,7 @@
     "unfavourite": "Unstar",
     "shared": "Shared",
     "sharedBy": "Shared by {name}",
-    "shareWithProject": "Share with the project",
+    "shareWithProject": "Share with the board",
     "save": "Save",
     "saveAs": "Save as…",
     "saveFilter": "Save filter",
@@ -3147,5 +3162,26 @@
         "howTo": "Any spreadsheet: Asana (Export → CSV), Monday (Export board to Excel, saved as CSV), ClickUp, Notion or Excel (Save as → CSV). After choosing the file you pick which column holds the title, status and the rest."
       }
     }
+  },
+  "settingsScope": {
+    "name": {
+      "account": "Account",
+      "admin": "Administration",
+      "workspace": "Project",
+      "project": "Board",
+      "wiki": "Wiki",
+      "space": "Wiki space",
+      "ops": "Operations"
+    },
+    "applies": {
+      "account": "Applies to you only.",
+      "admin": "Applies to the whole instance and everyone on it.",
+      "workspace": "Applies to every board, issue and member of this project.",
+      "project": "Applies to this board only: its workflow, fields and access.",
+      "wiki": "Applies to the wiki of this project and all its spaces.",
+      "space": "Applies to this wiki space only.",
+      "ops": "Applies to alerts, on-call and incidents of this project."
+    },
+    "others": "Other settings"
   }
 }

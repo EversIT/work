@@ -580,11 +580,33 @@ const seeds: Seed[] = [
     priority: 'High',
     labels: ['planning'],
   },
+  // Finished a while ago: these fold away in the Done column.
+  {
+    list: 1,
+    stage: 3,
+    type: 'task',
+    title: 'Set up crash reporting',
+    who: 1,
+    priority: 'Medium',
+    labels: ['stability'],
+  },
+  {
+    list: 2,
+    stage: 3,
+    type: 'task',
+    title: 'Book the launch venue',
+    who: 3,
+    priority: 'Low',
+    labels: ['planning'],
+  },
 ];
 
 const doc = (text: string) => [{ type: 'p', children: [{ text }] }];
 
 export function seedCards(): CardOut[] {
+  // Of the issues in a done column, every other one has been there for weeks: the board folds
+  // those away under "Load older", and shows the recent ones as usual.
+  const done = [0, 0, 0];
   return seeds.map((s, i) => {
     const number = i + 1;
     const l = lists[s.list];
@@ -598,6 +620,10 @@ export function seedCards(): CardOut[] {
     if (s.points !== undefined) data.story_points = s.points;
     if (s.labels) data.labels = s.labels;
     if (s.due !== undefined) data.due_at = date(s.due);
+    const finished = STAGES[s.stage][2];
+    const stageSince = finished
+      ? iso(done[s.list]++ % 2 === 0 ? -(1 + (i % 4)) : -(14 + i))
+      : undefined;
     return {
       id: uid(1000 + number),
       workspace_id: WORKSPACE,
@@ -612,7 +638,7 @@ export function seedCards(): CardOut[] {
       created_by: people[0].id,
       created_by_type: 'user',
       created_at: iso(-20 + (i % 15)),
-      updated_at: iso(-(i % 6)),
+      updated_at: finished && stageSince ? stageSince : iso(-(i % 6)),
       lists: [
         {
           id: uid(2000 + number),
@@ -620,6 +646,7 @@ export function seedCards(): CardOut[] {
           list_stage_id: stage(s.list, s.stage),
           sort_order: (number + 1) * 100,
           sprint_id: s.sprint ? uid(s.sprint) : null,
+          ...(stageSince && { stage_since: stageSince }),
         },
       ],
     };

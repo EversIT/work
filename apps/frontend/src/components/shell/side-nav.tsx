@@ -7,6 +7,7 @@ import {
   KanbanSquare,
   List as ListIcon,
   ListChecks,
+  Building2,
   Settings,
   Table2,
 } from 'lucide-react';
@@ -151,10 +152,18 @@ export function SideNav({ onNavigate }: { onNavigate?: () => void }) {
       <div className="mx-2.5 my-1 border-t border-separator" />
       <NavItem
         href={routes.projectSettings(wsKey, slug)}
-        active={pathname.includes('/settings')}
+        active={pathname.includes('/boards/') && pathname.includes('/settings')}
         icon={Settings}
       >
         {t('projectSettings')}
+      </NavItem>
+      <NavItem
+        href={routes.workspaceSettings(wsKey)}
+        active={pathname.startsWith(routes.workspaceSettings(wsKey))}
+        icon={Building2}
+        testId="nav-workspace-settings"
+      >
+        {t('workspaceSettings')}
       </NavItem>
     </div>
   );

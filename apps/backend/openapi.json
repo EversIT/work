@@ -14950,6 +14950,66 @@
           "read:project",
           "read:user"
         ]
+      },
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Adds somebody who already has an account straight away, with no invitation to accept. Only\nadmins, only to roles below their own, and an unknown address is just \"not found\" (the answer\nis the same for a deleted account), at a limited rate so it cannot be used to list accounts.",
+        "operationId": "addProjectMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMemberBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/projects/{id}/members/{user_id}": {
@@ -19102,6 +19162,22 @@
         "properties": {
           "content": {
             "type": "object"
+          }
+        }
+      },
+      "AddMemberBody": {
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The e-mail address of an existing account."
+          },
+          "role": {
+            "type": "string"
           }
         }
       },
