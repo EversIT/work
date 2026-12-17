@@ -1201,6 +1201,146 @@ async fn a_properties_report_lists_the_facts_of_labelled_pages(db: PgPool) {
 
 #[sqlx::test(migrations = "./migrations")]
 #[ignore = "needs DATABASE_URL"]
+async fn a_project_links_wiki_spaces_and_pages_as_its_docs(db: PgPool) {
+    let f = fixture(db).await;
+    let public = f.space(&f.owner, "PUB", "public").await;
+    let private = f.space(&f.owner, "SEC", "private").await;
+    let (public_id, private_id) = (id(&public), id(&private));
+    let page = f
+        .page(&f.owner, &public_id, "Runbook", None, "How to deploy")
+        .await;
+    let path = format!("/workspaces/{}/docs", f.ws);
+    // Viewers only read; strangers cannot even see the project.
+    assert_eq!(
+        f.c.api(
+            "POST",
+            &path,
+            &f.viewer,
+            Some(json!({"space_id": public_id}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    // A space of another project (or an unknown id) cannot be linked; a page must be in its space.
+    assert_eq!(
+        f.c.api(
+            "POST",
+            &path,
+            &f.member,
+            Some(json!({"space_id": Uuid::new_v4()}))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        f.c.api(
+            "POST",
+            &path,
+            &f.owner,
+            Some(json!({"space_id": private_id, "page_id": page}))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    // A member cannot link what they cannot read.
+    assert_eq!(
+        f.c.api(
+            "POST",
+            &path,
+            &f.member,
+            Some(json!({"space_id": private_id}))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let space_link =
+        f.c.ok(
+            "POST",
+            &path,
+            &f.member,
+            Some(json!({"space_id": public_id})),
+        )
+        .await;
+    assert_eq!(space_link["space_key"], "PUB");
+    assert!(space_link["page_id"].is_null());
+    assert!(space_link["page_number"].is_i64(), "the home page's number");
+    let page_link =
+        f.c.ok(
+            "POST",
+            &path,
+            &f.member,
+            Some(json!({"space_id": public_id, "page_id": page})),
+        )
+        .await;
+    assert_eq!(page_link["page_title"], "Runbook");
+    // The same link twice is a conflict.
+    assert_eq!(
+        f.c.api(
+            "POST",
+            &path,
+            &f.member,
+            Some(json!({"space_id": public_id}))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    // The owner links the private space too; viewers and members see only what they may open.
+    f.c.ok(
+        "POST",
+        &path,
+        &f.owner,
+        Some(json!({"space_id": private_id})),
+    )
+    .await;
+    assert_eq!(
+        f.c.ok("GET", &path, &f.owner, None)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(
+        f.c.ok("GET", &path, &f.viewer, None)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    // Removing a link leaves the wiki alone.
+    f.c.ok(
+        "DELETE",
+        &format!("/docs/{}", id(&page_link)),
+        &f.member,
+        None,
+    )
+    .await;
+    assert_eq!(
+        f.c.ok("GET", &path, &f.viewer, None)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    f.c.ok(
+        "GET",
+        &format!("/wiki/spaces/{public_id}/pages"),
+        &f.viewer,
+        None,
+    )
+    .await;
+    let _ = &f.stranger;
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
 async fn a_folder_shows_who_is_on_its_pages_and_below(db: PgPool) {
     let f = fixture(db).await;
     let space = id(&f.space(&f.owner, "FLD", "public").await);

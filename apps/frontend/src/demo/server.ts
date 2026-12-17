@@ -993,6 +993,346 @@ on('PUT', '/cards/{id}/releases', ({ p, b }) => {
   cardReleases.set(p[0], (b.release_ids as string[]) ?? []);
   return ok({ release_ids: cardReleases.get(p[0]) });
 });
+type ShortcutRow = { id: string; name: string; url: string };
+const shortcutRows: ShortcutRow[] = [
+  { id: uid(7401), name: 'CI pipeline', url: 'https://ci.example.com/acme' },
+];
+const webUrl = (u: unknown) =>
+  /^https?:\/\/[^\s/]+/i.test(String(u ?? '').trim());
+on('GET', '/workspaces/{id}/shortcuts', () => ok(shortcutRows));
+on('POST', '/workspaces/{id}/shortcuts', ({ b }) => {
+  const name = String(b.name ?? '').trim();
+  if (!name) return bad('name is required');
+  if (!webUrl(b.url)) return bad('only http and https addresses can be linked');
+  const s = { id: crypto.randomUUID(), name, url: String(b.url).trim() };
+  shortcutRows.push(s);
+  return ok(s);
+});
+on('PATCH', '/shortcuts/{id}', ({ p, b }) => {
+  const s = shortcutRows.find((x) => x.id === p[0]);
+  if (!s) return notFound();
+  if (b.url !== undefined && !webUrl(b.url))
+    return bad('only http and https addresses can be linked');
+  if (typeof b.name === 'string' && b.name.trim()) s.name = b.name.trim();
+  if (typeof b.url === 'string') s.url = b.url.trim();
+  return ok(s);
+});
+on('DELETE', '/shortcuts/{id}', ({ p }) => {
+  const i = shortcutRows.findIndex((x) => x.id === p[0]);
+  if (i >= 0) shortcutRows.splice(i, 1);
+  return done();
+});
+type GoalRow = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  description: string;
+  owner_id: string | null;
+  due_date: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+const goalRows: GoalRow[] = [
+  {
+    id: uid(7301),
+    workspace_id: WORKSPACE,
+    name: 'Launch 1.0',
+    description: 'Everything customers need on day one.',
+    owner_id: uid(2),
+    due_date: iso(30).slice(0, 10),
+    status: 'on_track',
+    created_at: iso(-30),
+    updated_at: iso(-2),
+  },
+  {
+    id: uid(7302),
+    workspace_id: WORKSPACE,
+    name: 'Halve the crash rate',
+    description: '',
+    owner_id: uid(3),
+    due_date: iso(-5).slice(0, 10),
+    status: 'at_risk',
+    created_at: iso(-60),
+    updated_at: iso(-3),
+  },
+];
+const goalCards = new Map<string, string[]>(
+  goalRows.map((g, i) => [
+    g.id,
+    db.cards
+      .filter((_, n) => n % 2 === i)
+      .slice(0, 6)
+      .map((c) => c.id),
+  ]),
+);
+const goalOut = (g: GoalRow) => {
+  const cards = db.cards.filter((c) => goalCards.get(g.id)?.includes(c.id));
+  const owner = db.members.find((m) => m.user_id === g.owner_id);
+  return {
+    ...g,
+    owner_name: owner ? `${owner.first_name} ${owner.last_name}` : null,
+    issue_count: cards.length,
+    done_count: cards.filter(stageDone).length,
+  };
+};
+on('GET', '/workspaces/{id}/goals', () => ok(goalRows.map(goalOut)));
+on('POST', '/workspaces/{id}/goals', ({ p, b }) => {
+  const name = String(b.name ?? '').trim();
+  if (!name) return bad('name is required');
+  const now = new Date().toISOString();
+  const g: GoalRow = {
+    id: crypto.randomUUID(),
+    workspace_id: p[0],
+    name,
+    description: String(b.description ?? ''),
+    owner_id: (b.owner_id as string | null) ?? null,
+    due_date: (b.due_date as string | null) ?? null,
+    status: String(b.status ?? 'on_track'),
+    created_at: now,
+    updated_at: now,
+  };
+  goalRows.push(g);
+  goalCards.set(g.id, []);
+  return ok(goalOut(g));
+});
+on('PATCH', '/goals/{id}', ({ p, b }) => {
+  const g = goalRows.find((x) => x.id === p[0]);
+  if (!g) return notFound();
+  if (typeof b.name === 'string' && b.name.trim()) g.name = b.name.trim();
+  if (typeof b.description === 'string') g.description = b.description;
+  if (typeof b.status === 'string') g.status = b.status;
+  if (b.clear_owner) g.owner_id = null;
+  else if (typeof b.owner_id === 'string') g.owner_id = b.owner_id;
+  if (b.clear_due_date) g.due_date = null;
+  else if (typeof b.due_date === 'string') g.due_date = b.due_date;
+  return ok(goalOut(g));
+});
+on('DELETE', '/goals/{id}', ({ p }) => {
+  const i = goalRows.findIndex((x) => x.id === p[0]);
+  if (i >= 0) goalRows.splice(i, 1);
+  return done();
+});
+on('GET', '/goals/{id}/issues', ({ p }) => {
+  const issues = db.cards.filter((c) => goalCards.get(p[0])?.includes(c.id));
+  return ok({ issues, done: issues.filter(stageDone).map((c) => c.id) });
+});
+on('PUT', '/goals/{id}/issues', ({ p, b }) => {
+  goalCards.set(p[0], (b.card_ids as string[]) ?? []);
+  return done();
+});
+type FormRow = {
+  id: string;
+  list_id: string;
+  name: string;
+  intro: string;
+  card_type_id: string | null;
+  questions: {
+    slug: string;
+    required?: boolean;
+    label?: string | null;
+    help?: string | null;
+  }[];
+  enabled: boolean;
+  submissions: number;
+  created_at: string;
+};
+const formRows: FormRow[] = [
+  {
+    id: uid(7201),
+    list_id: uid(40),
+    name: 'Request something',
+    intro: 'Tell us what you need and the team picks it up.',
+    card_type_id: null,
+    questions: [
+      {
+        slug: 'description',
+        required: false,
+        help: 'What should happen, and why?',
+      },
+    ],
+    enabled: true,
+    submissions: 3,
+    created_at: iso(-20),
+  },
+];
+on('GET', '/lists/{id}/forms', ({ p }) =>
+  ok(formRows.filter((f) => f.list_id === p[0])),
+);
+on('POST', '/lists/{id}/forms', ({ p, b }) => {
+  const name = String(b.name ?? '').trim();
+  if (!name) return bad('name is required');
+  const f: FormRow = {
+    id: crypto.randomUUID(),
+    list_id: p[0],
+    name,
+    intro: String(b.intro ?? ''),
+    card_type_id: (b.card_type_id as string | null) ?? null,
+    questions: (b.questions as FormRow['questions']) ?? [],
+    enabled: true,
+    submissions: 0,
+    created_at: new Date().toISOString(),
+  };
+  formRows.push(f);
+  return ok(f);
+});
+on('PATCH', '/forms/{id}', ({ p, b }) => {
+  const f = formRows.find((x) => x.id === p[0]);
+  if (!f) return notFound();
+  if (typeof b.name === 'string' && b.name.trim()) f.name = b.name.trim();
+  if (typeof b.intro === 'string') f.intro = b.intro;
+  if (typeof b.enabled === 'boolean') f.enabled = b.enabled;
+  if (Array.isArray(b.questions))
+    f.questions = b.questions as FormRow['questions'];
+  if (typeof b.card_type_id === 'string') f.card_type_id = b.card_type_id;
+  return ok(f);
+});
+on('DELETE', '/forms/{id}', ({ p }) => {
+  const i = formRows.findIndex((x) => x.id === p[0]);
+  if (i >= 0) formRows.splice(i, 1);
+  return done();
+});
+on('GET', '/forms/{id}', ({ p }) => {
+  const f = formRows.find((x) => x.id === p[0]);
+  if (!f) return notFound();
+  const typeFields = fields.filter(
+    (x) =>
+      x.card_type_id === null ||
+      x.card_type_id === (f.card_type_id ?? x.card_type_id),
+  );
+  const title = typeFields.find((x) => x.is_title);
+  const asked = f.questions
+    .map((q) => ({ q, field: typeFields.find((x) => x.slug === q.slug) }))
+    .filter((x) => x.field);
+  return ok({
+    id: f.id,
+    name: f.name,
+    intro: f.intro,
+    enabled: f.enabled,
+    list_name: 'Platform',
+    questions: [
+      ...(title && !f.questions.some((q) => q.slug === title.slug)
+        ? [{ field: title, required: true, label: title.name, help: null }]
+        : []),
+      ...asked.map(({ q, field }) => ({
+        field,
+        required: !!q.required || !!field?.is_title,
+        label: q.label || field?.name,
+        help: q.help ?? null,
+      })),
+    ],
+  });
+});
+on('POST', '/forms/{id}/submissions', ({ p, b }) => {
+  const f = formRows.find((x) => x.id === p[0]);
+  if (!f) return notFound();
+  const answers = (b.answers ?? {}) as Record<string, unknown>;
+  const title = fields.find((x) => x.is_title);
+  const summary = title ? answers[title.slug] : null;
+  if (!summary) return bad('the summary is required');
+  f.submissions += 1;
+  const n = db.cards.length + 100;
+  return ok({ card_id: crypto.randomUUID(), key: `ACME-${n}` });
+});
+type ComponentRow = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  description: string;
+  lead_id: string | null;
+  created_at: string;
+};
+const componentRows: ComponentRow[] = [
+  {
+    id: uid(7101),
+    workspace_id: WORKSPACE,
+    name: 'API',
+    description: 'Public and internal endpoints',
+    lead_id: uid(2),
+    created_at: iso(-50),
+  },
+  {
+    id: uid(7102),
+    workspace_id: WORKSPACE,
+    name: 'Mobile app',
+    description: 'iOS and Android clients',
+    lead_id: uid(3),
+    created_at: iso(-50),
+  },
+  {
+    id: uid(7103),
+    workspace_id: WORKSPACE,
+    name: 'Website',
+    description: '',
+    lead_id: null,
+    created_at: iso(-40),
+  },
+];
+const cardComponents = new Map<string, string[]>();
+for (const [i, c] of db.cards.entries())
+  cardComponents.set(c.id, [componentRows[i % 3].id]);
+const componentOut = (r: ComponentRow) => {
+  const cards = db.cards.filter((c) =>
+    cardComponents.get(c.id)?.includes(r.id),
+  );
+  const lead = db.members.find((m) => m.user_id === r.lead_id);
+  return {
+    ...r,
+    lead_name: lead ? `${lead.first_name} ${lead.last_name}` : null,
+    issue_count: cards.length,
+    done_count: cards.filter(stageDone).length,
+  };
+};
+on('GET', '/workspaces/{id}/components', () =>
+  ok(
+    [...componentRows]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(componentOut),
+  ),
+);
+on('POST', '/workspaces/{id}/components', ({ p, b }) => {
+  const name = String(b.name ?? '').trim();
+  if (!name) return bad('name is required');
+  if (componentRows.some((r) => r.name.toLowerCase() === name.toLowerCase()))
+    return conflict();
+  const r: ComponentRow = {
+    id: crypto.randomUUID(),
+    workspace_id: p[0],
+    name,
+    description: String(b.description ?? ''),
+    lead_id: (b.lead_id as string | null) ?? null,
+    created_at: new Date().toISOString(),
+  };
+  componentRows.push(r);
+  return ok(componentOut(r));
+});
+on('PATCH', '/components/{id}', ({ p, b }) => {
+  const r = componentRows.find((x) => x.id === p[0]);
+  if (!r) return notFound();
+  if (typeof b.name === 'string' && b.name.trim()) r.name = b.name.trim();
+  if (typeof b.description === 'string') r.description = b.description;
+  if (b.clear_lead) r.lead_id = null;
+  else if (typeof b.lead_id === 'string') r.lead_id = b.lead_id;
+  return ok(componentOut(r));
+});
+on('DELETE', '/components/{id}', ({ p }) => {
+  const i = componentRows.findIndex((x) => x.id === p[0]);
+  if (i >= 0) componentRows.splice(i, 1);
+  return done();
+});
+on('GET', '/components/{id}/issues', ({ p }) => {
+  const issues = db.cards.filter((c) =>
+    cardComponents.get(c.id)?.includes(p[0]),
+  );
+  return ok({ issues, done: issues.filter(stageDone).map((c) => c.id) });
+});
+on('GET', '/cards/{id}/components', ({ p }) =>
+  ok({ component_ids: cardComponents.get(p[0]) ?? [] }),
+);
+on('PUT', '/cards/{id}/components', ({ p, b }) => {
+  cardComponents.set(p[0], (b.component_ids as string[]) ?? []);
+  return ok({ component_ids: cardComponents.get(p[0]) });
+});
 /** Flow figures for the reports page: a plausible, steady board, made from the day numbers. */
 on('GET', '/lists/{id}/metrics', ({ q }) => {
   const days = Math.min(365, Math.max(14, Number(q.get('days') ?? 90) || 90));

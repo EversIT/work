@@ -1,6 +1,11 @@
 'use client';
 
 import { ArchivePage } from '../archive/archive-page';
+import { ShortcutsPage } from '../shortcuts/shortcuts-page';
+import { DocsPage } from '../docs/docs-page';
+import { GoalsPage } from '../goals/goals-page';
+import { FormsPage } from '../forms/forms-page';
+import { ComponentsPage } from '../components-page/components-page';
 import { FilesPage } from '../files/files-page';
 import { ReleasesPage } from '../releases/releases-page';
 import { ReportsPage } from '../reports/reports-page';
@@ -36,6 +41,31 @@ export function ListRoute({ slug }: { slug: string }) {
 export function BacklogRoute({ slug }: { slug: string }) {
   const { workspaceId } = useWorkspaceCtx();
   return <BacklogPage workspaceId={workspaceId} slug={slug} />;
+}
+
+export function ShortcutsRoute() {
+  const { workspaceId } = useWorkspaceCtx();
+  return <ShortcutsPage workspaceId={workspaceId} />;
+}
+
+export function DocsRoute() {
+  const { workspaceId } = useWorkspaceCtx();
+  return <DocsPage workspaceId={workspaceId} />;
+}
+
+export function GoalsRoute() {
+  const { workspaceId } = useWorkspaceCtx();
+  return <GoalsPage workspaceId={workspaceId} />;
+}
+
+export function FormsRoute({ slug }: { slug: string }) {
+  const { workspaceId } = useWorkspaceCtx();
+  return <FormsPage workspaceId={workspaceId} slug={slug} />;
+}
+
+export function ComponentsRoute() {
+  const { workspaceId } = useWorkspaceCtx();
+  return <ComponentsPage workspaceId={workspaceId} />;
 }
 
 export function FilesRoute({ slug }: { slug: string }) {

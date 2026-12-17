@@ -4480,3 +4480,95 @@ async fn email_goes_out_only_for_the_kinds_a_person_chose(db: PgPool) {
         .await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_form_lets_a_viewer_raise_an_issue_with_only_the_questions_it_asks(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let (viewer, _) = c
+        .join(&w.owner, &w.project, "viewer@example.test", "viewer")
+        .await;
+    let forms = format!("/lists/{}/forms", w.list);
+    // Only admins make forms; a form may only ask for fields the issue type has.
+    assert_eq!(
+        c.api("POST", &forms, &viewer, Some(json!({"name": "Bug"})))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        c.api(
+            "POST",
+            &forms,
+            &w.owner,
+            Some(json!({"name": "Bug", "questions": [{"slug": "nope"}]}))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let form = c
+        .ok("POST", &forms, &w.owner, Some(json!({"name": "Request"})))
+        .await;
+    let fid = form["id"].as_str().unwrap().to_owned();
+    let view = c.ok("GET", &format!("/forms/{fid}"), &viewer, None).await;
+    let title = view["questions"][0]["field"]["slug"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let sub = format!("/forms/{fid}/submissions");
+    // The summary is required, and nothing the form does not ask for gets through.
+    assert_eq!(
+        c.api("POST", &sub, &viewer, Some(json!({"answers": {}})))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        c.api(
+            "POST",
+            &sub,
+            &viewer,
+            Some(json!({"answers": {title.as_str(): "Need access", "priority": "high"}}))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let done = c
+        .ok(
+            "POST",
+            &sub,
+            &viewer,
+            Some(json!({"answers": {title.as_str(): "Need access"}})),
+        )
+        .await;
+    assert!(done["key"].as_str().unwrap().contains('-'));
+    // A form that is switched off disappears for everybody but its managers.
+    c.ok(
+        "PATCH",
+        &format!("/forms/{fid}"),
+        &w.owner,
+        Some(json!({"enabled": false})),
+    )
+    .await;
+    assert_eq!(
+        c.api("GET", &format!("/forms/{fid}"), &viewer, None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        c.ok("GET", &forms, &viewer, None)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        c.ok("GET", &forms, &w.owner, None).await[0]["submissions"],
+        1
+    );
+}
