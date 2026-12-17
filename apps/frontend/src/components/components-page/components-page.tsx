@@ -27,7 +27,7 @@ import { fullName } from '../../lib/format';
 import { issueTitle } from '../../lib/issue';
 import { routes } from '../../lib/routes';
 import { UserAvatar } from '../shell/user-avatar';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { confirmAction } from '../ui/confirm-bar';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
@@ -40,14 +40,12 @@ import { Panel } from '../ui/settings';
  */
 export function ComponentsPage({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations('components');
-  const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   const q = useListComponents(workspaceId);
   const rows = body(q.data);
   const [editing, setEditing] = useState<ComponentOut | 'new' | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canEdit = role !== 'viewer';
+  const canEdit = useCanEdit();
   const refresh = () =>
     qc.invalidateQueries({ queryKey: getListComponentsQueryKey(workspaceId) });
   return (

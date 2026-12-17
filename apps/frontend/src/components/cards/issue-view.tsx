@@ -66,7 +66,7 @@ import { BASE_PATH, routes } from '../../lib/routes';
 import { IssueTypeIcon } from '../issue/issue-ui';
 import { StatusPicker } from '../issue/status-picker';
 import { useCreateIssue } from '../shell/create-issue-context';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { usePeople } from '../rich/use-people';
 import { PanelDialog, PanelCloseButton } from '../ui/panel-dialog';
 import { Panel } from '../ui/settings';
@@ -137,8 +137,7 @@ export function IssueView({
     )
     .sort((a, b) => rank(a.slug) - rank(b.slug));
   const update = useUpdateCard();
-  const canWrite =
-    ctx.members.find((m) => m.user_id === ctx.me?.id)?.role !== 'viewer';
+  const canWrite = useCanEdit();
   const del = useDeleteCard();
   const archive = useArchiveCard();
   // Values suggested for empty fields, shown under the field until accepted.

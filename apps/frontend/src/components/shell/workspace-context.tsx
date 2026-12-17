@@ -73,3 +73,13 @@ export function useWorkspaceCtx(): Ctx {
 export function useOptionalWorkspaceCtx(): Ctx | null {
   return useContext(WorkspaceCtx);
 }
+
+/**
+ * May the reader change things here? Only with a role above viewer: while the members are still
+ * loading there is none yet, so nothing is offered that would disappear a moment later.
+ */
+export function useCanEdit(): boolean {
+  const ctx = useWorkspaceCtx();
+  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
+  return !!role && role !== 'viewer';
+}

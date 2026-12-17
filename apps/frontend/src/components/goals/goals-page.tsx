@@ -38,7 +38,7 @@ import {
 import { issueTitle } from '../../lib/issue';
 import { routes } from '../../lib/routes';
 import { UserAvatar } from '../shell/user-avatar';
-import { useWorkspaceCtx } from '../shell/workspace-context';
+import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { AsyncPicker } from '../ui/async-picker';
 import { confirmAction } from '../ui/confirm-bar';
 import { FormDialog } from '../ui/form-dialog';
@@ -52,13 +52,11 @@ import { Panel } from '../ui/settings';
  */
 export function GoalsPage({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations('goals');
-  const ctx = useWorkspaceCtx();
   const qc = useQueryClient();
   const rows = body(useListGoals(workspaceId).data);
   const [editing, setEditing] = useState<GoalOut | 'new' | null>(null);
   const [open, setOpen] = useState<string | null>(null);
-  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canEdit = role !== 'viewer';
+  const canEdit = useCanEdit();
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const refresh = () =>
     qc.invalidateQueries({ queryKey: getListGoalsQueryKey(workspaceId) });

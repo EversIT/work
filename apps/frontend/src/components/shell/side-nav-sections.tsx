@@ -18,7 +18,7 @@ import { routes } from '../../lib/routes';
 import { NavItem, NavLabel } from '../ui/nav';
 import { TextInput } from '../ui/inputs';
 import { useSidebarIcons } from './resizable-sidebar';
-import { useWorkspaceCtx } from './workspace-context';
+import { useWorkspaceCtx, useCanEdit } from './workspace-context';
 
 /** How many entries of one kind the sidebar lists before it leaves the rest to their page. */
 const SHOWN = 8;
@@ -49,8 +49,7 @@ export function DashboardNav({ slug, onNavigate }: SectionProps) {
   const openId = onPage
     ? (rows.find((d) => d.id === search.get('d')) ?? rows[0])?.id
     : null;
-  const role = ctx.members.find((m) => m.user_id === ctx.me?.id)?.role;
-  const canEdit = !!role && role !== 'viewer';
+  const canEdit = useCanEdit();
   const overview = icons || rows.length === 0 || rows.length > SHOWN;
 
   return (
