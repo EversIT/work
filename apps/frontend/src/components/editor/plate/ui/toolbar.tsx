@@ -70,7 +70,7 @@ export function ToolbarSeparator({
 // From toggleVariants
 const toolbarButtonVariants = cva(
   // Quiet until touched: muted icons, a soft tint on hover, the accent for what is switched on.
-  "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium text-[13px] text-muted outline-none transition-[color,background-color,box-shadow] duration-100 hover:bg-(--ed-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent/50 disabled:pointer-events-none disabled:opacity-40 aria-checked:bg-accent-soft aria-checked:text-accent-soft-foreground data-[state=open]:bg-(--ed-hover) data-[state=open]:text-foreground aria-invalid:ring-danger/30 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium text-[13px] text-muted outline-none transition-[color,background-color,box-shadow] duration-100 hover:bg-(--ed-hover) hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent/50 disabled:pointer-events-none disabled:opacity-40 aria-checked:bg-accent-soft aria-checked:text-accent-soft-foreground data-[state=open]:bg-(--ed-hover) data-[state=open]:text-foreground aria-invalid:ring-danger/30 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     defaultVariants: {
       size: 'default',
@@ -290,7 +290,7 @@ function TooltipContent({
       <TooltipPrimitive.Content
         data-react-aria-top-layer=""
         className={cn(
-          'ed-tooltip z-(--z-editor-popup) flex w-fit items-center gap-2 text-balance rounded-lg bg-foreground px-2.5 py-1.5 font-medium text-background text-xs shadow-lg',
+          'ed-tooltip z-(--z-editor-popup) flex w-fit items-center gap-2 text-balance rounded-xl bg-overlay px-3 py-1.5 text-overlay-foreground text-xs shadow-(--overlay-shadow)',
           className,
         )}
         data-slot="tooltip-content"

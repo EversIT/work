@@ -2689,6 +2689,7 @@
     "checkOff": "Not checked (WORK_UPDATE_CHECK=false)"
   },
   "editor": {
+    "todo": "Task",
     "paragraph": "Text",
     "heading1": "Heading 1",
     "heading2": "Heading 2",

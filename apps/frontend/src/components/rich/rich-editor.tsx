@@ -25,7 +25,7 @@ const NO_PEOPLE: People = () => [];
 
 /** The frame of an editor: quiet border, soft ring while typing in it. */
 export const editorFrameClass =
-  'rounded-xl border border-border bg-surface shadow-xs transition-[border-color,box-shadow] focus-within:border-accent focus-within:ring-3 focus-within:ring-accent/15';
+  'rounded-field border border-field-border bg-field shadow-field transition-[border-color,box-shadow] focus-within:border-field-border-focus focus-within:ring-2 focus-within:ring-focus';
 
 /**
  * An editor inside its frame: the bar on top, the text below, the bar over selected text. Shared by
@@ -128,7 +128,7 @@ export function EditorFrame({
               data-testid={testId}
               onKeyDown={onKeyDown}
             >
-              <FixedToolbar className="static rounded-none border-separator bg-surface-secondary/60 px-1.5 py-1">
+              <FixedToolbar className="static rounded-none border-separator bg-transparent px-1.5 py-1">
                 {buttons}
               </FixedToolbar>
               <EditorContainer

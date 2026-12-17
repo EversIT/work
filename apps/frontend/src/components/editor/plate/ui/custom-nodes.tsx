@@ -76,7 +76,7 @@ export function ImageElement(props: PlateElementProps) {
           <button
             type="button"
             onClick={edit}
-            className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-lg border border-border bg-surface/95 px-2.5 py-1 text-xs font-medium opacity-0 shadow-sm transition group-hover/img:opacity-100 focus-visible:opacity-100"
+            className="absolute top-2 right-2 z-10 flex items-center gap-1.5 rounded-full bg-overlay px-3 py-1 text-xs font-medium opacity-0 shadow-sm transition group-hover/img:opacity-100 focus-visible:opacity-100"
             data-testid="rich-diagram-edit"
           >
             <PencilIcon className="size-3.5" />
@@ -217,10 +217,10 @@ function ImageSizeBar({
   const t = useTranslations('editor');
   const current = align === 'center' || align === 'right' ? align : 'left';
   const button =
-    'rounded-md px-2 py-1 text-xs font-medium hover:bg-surface-secondary';
+    'rounded-full px-2.5 py-1 text-xs font-medium hover:bg-surface-secondary';
   return (
     <div
-      className="mt-1 flex w-fit flex-wrap items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5 shadow-sm"
+      className="mt-1 flex w-fit flex-wrap items-center gap-0.5 rounded-full bg-overlay p-0.5 shadow-(--overlay-shadow)"
       role="toolbar"
       tabIndex={-1}
       aria-label={t('imageSize')}
@@ -312,7 +312,7 @@ export function StatusElement(props: PlateElementProps) {
                   placeholder={t('placeholder')}
                   aria-label={t('text')}
                   onChange={(e) => set({ label: e.target.value })}
-                  className="h-8 rounded border border-separator bg-transparent px-2"
+                  className="h-8 rounded-field border border-separator bg-transparent px-2"
                   data-testid="status-text"
                 />
                 <div className="flex gap-1.5">
@@ -355,7 +355,7 @@ export function TocElement(props: PlateElementProps) {
           <TocList items={items} label={t('toc')} />
         </HeadingsContext.Provider>
       ) : (
-        <p className="my-3 rounded-lg border border-dashed border-separator px-4 py-3 text-sm text-muted">
+        <p className="my-3 rounded-2xl border border-dashed border-separator px-4 py-3 text-sm text-muted">
           {t('tocEmpty')}
         </p>
       )}
@@ -417,7 +417,7 @@ export function PropertiesReportElement(props: PlateElementProps) {
             onChange={(e) => setDraft(e.target.value)}
             onBlur={save}
             placeholder={t('labelPlaceholder')}
-            className="h-7 w-40 rounded border border-separator bg-transparent px-2 text-sm text-foreground"
+            className="h-7 w-40 rounded-field border border-separator bg-transparent px-2 text-sm text-foreground"
             data-testid="properties-report-label"
           />
         </form>
@@ -477,7 +477,7 @@ export function ChildPagesElement(props: PlateElementProps) {
       {space?.pageId ? (
         <ChildPages />
       ) : (
-        <p className="my-3 rounded-lg border border-dashed border-separator px-4 py-3 text-sm text-muted">
+        <p className="my-3 rounded-2xl border border-dashed border-separator px-4 py-3 text-sm text-muted">
           {t('needsPage')}
         </p>
       )}

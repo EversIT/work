@@ -2689,6 +2689,7 @@
     "checkOff": "Nicht geprüft (WORK_UPDATE_CHECK=false)"
   },
   "editor": {
+    "todo": "Aufgabe",
     "paragraph": "Text",
     "heading1": "Überschrift 1",
     "heading2": "Überschrift 2",
