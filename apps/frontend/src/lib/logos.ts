@@ -49,19 +49,18 @@ export function useLogo(
   id: string | undefined,
 ): string | null {
   const version = useLogoVersions(workspaceId).get(`${kind}/${id}`);
-  const [src, setSrc] = useState<string | null>(null);
+  const wanted =
+    id && version !== undefined ? `${kind}/${id}?v=${version}` : '';
+  const [loaded, setLoaded] = useState<{ key: string; url: string | null }>();
   useEffect(() => {
     let gone = false;
-    if (!id || version === undefined) {
-      setSrc(null);
-      return;
-    }
-    void picture(kind, id, version).then((u) => {
-      if (!gone) setSrc(u);
+    if (!id || version === undefined) return;
+    void picture(kind, id, version).then((url) => {
+      if (!gone) setLoaded({ key: `${kind}/${id}?v=${version}`, url });
     });
     return () => {
       gone = true;
     };
   }, [kind, id, version]);
-  return src;
+  return loaded && loaded.key === wanted ? loaded.url : null;
 }
