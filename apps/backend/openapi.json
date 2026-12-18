@@ -25894,6 +25894,22 @@
               "string",
               "null"
             ]
+          },
+          "sla_first_response_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minutes for the first answer; 0 removes the target."
+          },
+          "sla_resolution_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minutes for the resolution; 0 removes the target."
           }
         }
       },
@@ -25951,6 +25967,22 @@
           },
           "portal_intro": {
             "type": "string"
+          },
+          "sla_first_response_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minutes within which an agent should first answer a request; `null`: no target."
+          },
+          "sla_resolution_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Minutes within which a request should be resolved; `null`: no target."
           }
         }
       },
@@ -31838,12 +31870,28 @@
           "list_id",
           "channel",
           "reporter_email",
-          "reporter_name"
+          "reporter_name",
+          "created_at"
         ],
         "properties": {
           "channel": {
             "type": "string",
             "description": "`portal` or `email`"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "first_response": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlaGoal",
+                "description": "The target for the first answer of an agent; `null` when the desk has none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "list_id": {
             "type": "string",
@@ -31861,6 +31909,17 @@
           },
           "reporter_name": {
             "type": "string"
+          },
+          "resolution": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlaGoal",
+                "description": "The target for the resolution; `null` when the desk has none."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -32765,6 +32824,32 @@
           "secret": {
             "type": "string",
             "description": "Hex key. Outbound webhooks carry `X-Work-Signature: sha256=HMAC_SHA256(key, raw body)`."
+          }
+        }
+      },
+      "SlaGoal": {
+        "type": "object",
+        "description": "One service level target of a request.",
+        "required": [
+          "target_minutes",
+          "due_at"
+        ],
+        "properties": {
+          "due_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "met_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was reached (first agent answer, or the last time the request was finished);\n`null` while it is open."
+          },
+          "target_minutes": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

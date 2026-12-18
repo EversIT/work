@@ -426,6 +426,15 @@
       "internal": "Intern",
       "reply": "Für Kunden sichtbar",
       "customer": "Kunde"
+    },
+    "sla": {
+      "firstResponse": "Zeit bis zur ersten Antwort",
+      "resolution": "Zeit bis zur Lösung",
+      "left": "Noch {time}",
+      "over": "{time} überfällig",
+      "met": "Eingehalten",
+      "metLate": "Verspätet erreicht",
+      "target": "Ziel: {time}"
     }
   },
   "auth": {
@@ -3097,7 +3106,13 @@
     "customerRole": "Portal-Kunde",
     "addCustomer": "Portal-Kunde per E-Mail hinzufügen",
     "customerAdded": "Portal-Kunde hinzugefügt",
-    "removeCustomer": "Rolle Portal-Kunde entfernen"
+    "removeCustomer": "Rolle Portal-Kunde entfernen",
+    "sla": "Service-Level-Ziele",
+    "slaHelp": "Wie schnell Agents antworten und Anfragen lösen sollen. Jede Anfrage zeigt, wie weit sie ist; ein leeres Feld bedeutet kein Ziel.",
+    "slaFirst": "Erste Antwort innerhalb von",
+    "slaResolution": "Lösung innerhalb von",
+    "slaPlaceholder": "z. B. 4h oder 2d",
+    "slaInvalid": "Nutze eine Dauer wie 30m, 4h oder 2d."
   },
   "query": {
     "label": "Abfrage",

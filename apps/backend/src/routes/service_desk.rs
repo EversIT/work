@@ -72,6 +72,10 @@ pub struct DeskSettings {
     pub mail_enabled: bool,
     /// Mailboxes of the customer's own mail server can be connected (needs `WORK_ENCRYPTION_KEY`).
     pub mailboxes_available: bool,
+    /// Minutes within which an agent should first answer a request; `null`: no target.
+    pub sla_first_response_minutes: Option<i32>,
+    /// Minutes within which a request should be resolved; `null`: no target.
+    pub sla_resolution_minutes: Option<i32>,
 }
 
 async fn settings_of(s: &AppState, d: &Desk) -> DeskSettings {
@@ -86,6 +90,8 @@ async fn settings_of(s: &AppState, d: &Desk) -> DeskSettings {
         email_open: d.email_open,
         mail_enabled: mailer::enabled(s),
         mailboxes_available: s.config.encryption_key.is_some(),
+        sla_first_response_minutes: d.sla_first_response_minutes,
+        sla_resolution_minutes: d.sla_resolution_minutes,
     }
 }
 
@@ -108,6 +114,10 @@ pub struct DeskPatch {
     /// The local part of the desk's own address; an empty string removes the address.
     pub email_local: Option<String>,
     pub email_open: Option<bool>,
+    /// Minutes for the first answer; 0 removes the target.
+    pub sla_first_response_minutes: Option<i32>,
+    /// Minutes for the resolution; 0 removes the target.
+    pub sla_resolution_minutes: Option<i32>,
 }
 
 #[utoipa::path(patch, operation_id = "updateServiceDesk", path = "/lists/{id}/service-desk", tag = "service-desk",
@@ -131,6 +141,16 @@ async fn update_settings(
             return Err(bad("the introduction is too long (2000 characters)"));
         }
     }
+    for m in [b.sla_first_response_minutes, b.sla_resolution_minutes]
+        .into_iter()
+        .flatten()
+    {
+        if !(0..=525_600).contains(&m) {
+            return Err(bad(
+                "a service level target is 1 minute to 365 days; 0 removes it",
+            ));
+        }
+    }
     let local = match b.email_local.as_deref().map(str::trim) {
         None => None,
         Some("") => Some(None),
@@ -152,7 +172,9 @@ async fn update_settings(
             portal_access = COALESCE($2, portal_access),
             portal_intro = COALESCE($3, portal_intro),
             email_local = CASE WHEN $4 THEN $5 ELSE email_local END,
-            email_open = COALESCE($6, email_open)
+            email_open = COALESCE($6, email_open),
+            sla_first_response_minutes = CASE WHEN $7::int IS NULL THEN sla_first_response_minutes ELSE NULLIF($7, 0) END,
+            sla_resolution_minutes = CASE WHEN $8::int IS NULL THEN sla_resolution_minutes ELSE NULLIF($8, 0) END
           WHERE list_id = $1",
     )
     .bind(id)
@@ -161,6 +183,8 @@ async fn update_settings(
     .bind(local.is_some())
     .bind(local.flatten())
     .bind(b.email_open)
+    .bind(b.sla_first_response_minutes)
+    .bind(b.sla_resolution_minutes)
     .execute(&s.db)
     .await;
     match res {
@@ -464,6 +488,21 @@ pub struct RequestOut {
     pub reporter_id: Option<Uuid>,
     pub reporter_email: String,
     pub reporter_name: String,
+    pub created_at: DateTime<Utc>,
+    /// The target for the first answer of an agent; `null` when the desk has none.
+    pub first_response: Option<SlaGoal>,
+    /// The target for the resolution; `null` when the desk has none.
+    pub resolution: Option<SlaGoal>,
+}
+
+/// One service level target of a request.
+#[derive(Serialize, ToSchema)]
+pub struct SlaGoal {
+    pub target_minutes: i32,
+    pub due_at: DateTime<Utc>,
+    /// When it was reached (first agent answer, or the last time the request was finished);
+    /// `null` while it is open.
+    pub met_at: Option<DateTime<Utc>>,
 }
 
 /// Who raised an issue of a service desk; `null` for any other issue.
@@ -475,12 +514,49 @@ async fn card_request(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<Option<RequestOut>>> {
     require_card_role(&s.db, user.id, id, Role::Viewer).await?;
-    Ok(Json(request_of(&s, id).await?.map(|r| RequestOut {
+    let Some(r) = request_of(&s, id).await? else {
+        return Ok(Json(None));
+    };
+    let d = load_desk(&s, r.list_id).await?;
+    // The first answer is the first public comment an agent wrote; customers' own comments carry
+    // the channel they came in by.
+    let first: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT min(created_at) FROM card_activities
+          WHERE card_id = $1 AND type = 'comment'
+            AND content ->> 'public' = 'true' AND content -> 'via' IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&s.db)
+    .await?;
+    // Resolved: it is in a finished status now, since the last move into one.
+    let resolved: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT max(h.changed_at)
+           FROM card_lists cl
+           JOIN list_stages cur ON cur.id = cl.list_stage_id AND cur.is_completed
+           JOIN card_history h ON h.card_id = cl.card_id AND h.list_id = cl.list_id AND h.field = 'status'
+           JOIN list_stages ls ON ls.id::text = h.to_value #>> '{}' AND ls.is_completed
+          WHERE cl.card_id = $1 AND cl.list_id = $2",
+    )
+    .bind(id)
+    .bind(r.list_id)
+    .fetch_one(&s.db)
+    .await?;
+    let goal = |minutes: Option<i32>, met: Option<DateTime<Utc>>| {
+        minutes.map(|m| SlaGoal {
+            target_minutes: m,
+            due_at: r.created_at + chrono::Duration::minutes(i64::from(m)),
+            met_at: met,
+        })
+    };
+    Ok(Json(Some(RequestOut {
         list_id: r.list_id,
-        channel: r.channel,
+        channel: r.channel.clone(),
         reporter_id: r.reporter_id,
-        reporter_email: r.reporter_email,
-        reporter_name: r.reporter_name,
+        reporter_email: r.reporter_email.clone(),
+        reporter_name: r.reporter_name.clone(),
+        created_at: r.created_at,
+        first_response: goal(d.sla_first_response_minutes, first),
+        resolution: goal(d.sla_resolution_minutes, resolved),
     })))
 }
 

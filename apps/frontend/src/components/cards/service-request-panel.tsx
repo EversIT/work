@@ -1,14 +1,17 @@
 'use client';
 
-import { Chip } from '@heroui/react';
+import { Chip, ProgressBar } from '@heroui/react';
 import { ExternalLink, Globe, Mail } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useGetCardServiceRequest } from '../../api/generated/service-desk/service-desk';
-import type { RequestOut } from '../../api/generated/model';
+import type { RequestOut, SlaGoal } from '../../api/generated/model';
 import { body } from '../../lib/api';
+import { formatDuration } from '../../lib/duration';
+import { minutesLeft, slaState } from '../../lib/sla';
 import { routes } from '../../lib/routes';
 import { Panel } from '../ui/settings';
+import { useNow } from '../ui/use-now';
 
 /** Who raised a service desk request, or nothing for an ordinary issue. */
 export function useServiceRequest(
@@ -63,6 +66,96 @@ export function ServiceRequestPanel({
           {t('openInPortal')}
         </Link>
       </div>
+      {(request.first_response || request.resolution) && (
+        <div
+          className="flex flex-col gap-3 border-t border-separator px-5 py-3"
+          data-testid="service-request-sla"
+        >
+          <Goal
+            label={t('sla.firstResponse')}
+            goal={request.first_response}
+            since={request.created_at}
+            testId="sla-first-response"
+          />
+          <Goal
+            label={t('sla.resolution')}
+            goal={request.resolution}
+            since={request.created_at}
+            testId="sla-resolution"
+          />
+        </div>
+      )}
     </Panel>
+  );
+}
+
+const FILL = {
+  met: 'bg-success',
+  metLate: 'bg-warning',
+  running: 'bg-accent',
+  breached: 'bg-danger',
+} as const;
+
+const COLOR = {
+  met: 'success',
+  metLate: 'warning',
+  running: 'default',
+  breached: 'danger',
+} as const;
+
+/** One service level target: how far along it is, and whether it was kept. */
+function Goal({
+  label,
+  goal,
+  since,
+  testId,
+}: {
+  label: string;
+  goal: SlaGoal | null | undefined;
+  since: string;
+  testId: string;
+}) {
+  const t = useTranslations('serviceRequest.sla');
+  const now = useNow();
+  if (!goal) return null;
+  const state = slaState(goal, now);
+  const total = goal.target_minutes;
+  const used = goal.met_at
+    ? (Date.parse(goal.met_at) - Date.parse(since)) / 60_000
+    : (now - Date.parse(since)) / 60_000;
+  const left = minutesLeft(goal, now);
+  const text =
+    state === 'running'
+      ? t('left', { time: formatDuration(Math.max(1, left)) })
+      : state === 'breached'
+        ? t('over', { time: formatDuration(Math.max(1, -left)) })
+        : t(state);
+  return (
+    <div className="flex flex-col gap-1.5" data-testid={testId}>
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="font-medium">{label}</span>
+        <Chip
+          size="sm"
+          variant="soft"
+          color={COLOR[state]}
+          data-state={state}
+          data-testid={`${testId}-state`}
+        >
+          <Chip.Label>{text}</Chip.Label>
+        </Chip>
+      </div>
+      <ProgressBar
+        aria-label={label}
+        value={Math.min(100, Math.round((used / total) * 100))}
+        size="sm"
+      >
+        <ProgressBar.Track>
+          <ProgressBar.Fill className={FILL[state]} />
+        </ProgressBar.Track>
+      </ProgressBar>
+      <span className="text-xs text-muted">
+        {t('target', { time: formatDuration(total) })}
+      </span>
+    </div>
   );
 }

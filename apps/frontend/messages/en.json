@@ -426,6 +426,15 @@
       "internal": "Internal",
       "reply": "Shared with customer",
       "customer": "Customer"
+    },
+    "sla": {
+      "firstResponse": "Time to first response",
+      "resolution": "Time to resolution",
+      "left": "{time} left",
+      "over": "{time} overdue",
+      "met": "Met",
+      "metLate": "Met late",
+      "target": "Target: {time}"
     }
   },
   "auth": {
@@ -3097,7 +3106,13 @@
     "customerRole": "Portal customer",
     "addCustomer": "Add a customer by e-mail",
     "customerAdded": "Customer added",
-    "removeCustomer": "Remove customer role"
+    "removeCustomer": "Remove customer role",
+    "sla": "Service level targets",
+    "slaHelp": "How quickly agents should answer and resolve requests. Every request shows how far along it is; leave a field empty for no target.",
+    "slaFirst": "First response within",
+    "slaResolution": "Resolution within",
+    "slaPlaceholder": "e.g. 4h or 2d",
+    "slaInvalid": "Use a duration like 30m, 4h or 2d."
   },
   "query": {
     "label": "Query",

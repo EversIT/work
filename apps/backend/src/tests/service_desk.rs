@@ -500,3 +500,83 @@ async fn mail_opens_requests_and_replies_become_comments(db: PgPool) {
         Outcome::Created(_)
     ));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn service_level_targets_run_from_the_request_to_the_first_agent_answer(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let s = &c.state;
+    let desk = load_desk(s, Uuid::parse_str(&w.desk).unwrap())
+        .await
+        .unwrap();
+    let Outcome::Created(card) = inbound::deliver(
+        s,
+        &desk,
+        &mail("ext@customer.test", "VPN down", "Since today.", "<sla@x>"),
+    )
+    .await
+    .unwrap() else {
+        panic!("a request");
+    };
+    let url = format!("/cards/{card}/service-request");
+
+    // A desk without targets has no goals.
+    let r = c.ok("GET", &url, &w.owner, None).await;
+    assert_eq!(r["first_response"], Value::Null);
+    assert_eq!(r["resolution"], Value::Null);
+
+    let settings = c
+        .ok(
+            "PATCH",
+            &format!("/lists/{}/service-desk", w.desk),
+            &w.owner,
+            Some(json!({"sla_first_response_minutes": 60, "sla_resolution_minutes": 480})),
+        )
+        .await;
+    assert_eq!(settings["sla_first_response_minutes"], 60);
+    let (st, _) = c
+        .api(
+            "PATCH",
+            &format!("/lists/{}/service-desk", w.desk),
+            &w.owner,
+            Some(json!({"sla_resolution_minutes": 999_999_999})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+
+    let r = c.ok("GET", &url, &w.owner, None).await;
+    assert_eq!(r["first_response"]["target_minutes"], 60);
+    assert_eq!(r["first_response"]["met_at"], Value::Null);
+    assert_eq!(r["resolution"]["target_minutes"], 480);
+
+    // An internal note is no answer; a reply to the customer is.
+    let doc = |t: &str| json!([{"type": "p", "children": [{"text": t}]}]);
+    let acts = format!("/cards/{card}/activities");
+    let post = |public: bool| {
+        c.ok(
+            "POST",
+            &acts,
+            &w.owner,
+            Some(json!({"type": "comment", "content": {"content": doc("x"), "public": public}})),
+        )
+    };
+    post(false).await;
+    let r = c.ok("GET", &url, &w.owner, None).await;
+    assert_eq!(r["first_response"]["met_at"], Value::Null);
+    post(true).await;
+    let r = c.ok("GET", &url, &w.owner, None).await;
+    assert!(r["first_response"]["met_at"].is_string());
+
+    // Zero removes a target again.
+    let settings = c
+        .ok(
+            "PATCH",
+            &format!("/lists/{}/service-desk", w.desk),
+            &w.owner,
+            Some(json!({"sla_first_response_minutes": 0})),
+        )
+        .await;
+    assert_eq!(settings["sla_first_response_minutes"], Value::Null);
+    assert_eq!(settings["sla_resolution_minutes"], 480);
+}

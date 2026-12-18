@@ -41,6 +41,7 @@ import type {
   MailboxOut,
 } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
+import { formatDuration, parseDuration } from '../../lib/duration';
 import { relativeTime } from '../../lib/format';
 import { routes } from '../../lib/routes';
 import { FormDialog } from '../ui/form-dialog';
@@ -68,6 +69,10 @@ export function ServiceDeskSettings({
       <div className="flex flex-col gap-6" data-testid="service-desk-settings">
         {/* Keyed by the saved values, so the inputs start over from what the server has. */}
         <PortalPanel key={desk.portal_intro} desk={desk} />
+        <SlaPanel
+          key={`${desk.sla_first_response_minutes}-${desk.sla_resolution_minutes}`}
+          desk={desk}
+        />
         <EmailPanel
           key={desk.email_local ?? ''}
           desk={desk}
@@ -175,6 +180,72 @@ function PortalPanel({ desk }: { desk: DeskSettings }) {
             {t('save')}
           </Button>
         </div>
+      </Panel.Content>
+    </Panel>
+  );
+}
+
+/** The service level targets: how fast agents should first answer and how fast they should resolve. */
+function SlaPanel({ desk }: { desk: DeskSettings }) {
+  const t = useTranslations('serviceDesk');
+  const save = useSave(desk.list_id);
+  const show = (m?: number | null) => (m ? formatDuration(m) : '');
+  const [first, setFirst] = useState(show(desk.sla_first_response_minutes));
+  const [resolution, setResolution] = useState(
+    show(desk.sla_resolution_minutes),
+  );
+  // Empty means no target; otherwise it has to be a duration like "4h" or "2d".
+  const minutes = (v: string) => (v.trim() ? parseDuration(v) : 0);
+  const a = minutes(first);
+  const b = minutes(resolution);
+  const invalid = a === null || b === null;
+  const changed =
+    a !== (desk.sla_first_response_minutes ?? 0) ||
+    b !== (desk.sla_resolution_minutes ?? 0);
+  return (
+    <Panel testId="service-desk-sla">
+      <Panel.Header>
+        <div>
+          <Panel.Title>{t('sla')}</Panel.Title>
+          <Panel.Description>{t('slaHelp')}</Panel.Description>
+        </div>
+      </Panel.Header>
+      <Panel.Content className="flex flex-col gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextInput
+            label={t('slaFirst')}
+            value={first}
+            onChange={setFirst}
+            placeholder={t('slaPlaceholder')}
+            name="sla-first"
+          />
+          <TextInput
+            label={t('slaResolution')}
+            value={resolution}
+            onChange={setResolution}
+            placeholder={t('slaPlaceholder')}
+            name="sla-resolution"
+          />
+        </div>
+        {invalid && (
+          <p className="text-xs text-danger" role="alert">
+            {t('slaInvalid')}
+          </p>
+        )}
+        <Button
+          size="sm"
+          className="self-end"
+          isDisabled={invalid || !changed}
+          onPress={() =>
+            void save({
+              sla_first_response_minutes: a ?? 0,
+              sla_resolution_minutes: b ?? 0,
+            })
+          }
+          data-testid="save-sla"
+        >
+          {t('save')}
+        </Button>
       </Panel.Content>
     </Panel>
   );
