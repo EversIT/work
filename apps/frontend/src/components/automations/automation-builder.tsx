@@ -286,6 +286,11 @@ function BuilderInner({
   const scopeList = body(
     useGetList(draft.list ?? '', { query: { enabled: !!draft.list } }).data,
   );
+  // A sentence that names a status needs a board to take it from: without a choice the first.
+  const aiListId = draft.list ?? lists[0]?.id;
+  const aiList = body(
+    useGetList(aiListId ?? '', { query: { enabled: !!aiListId } }).data,
+  );
   // A template from the library fills a new rule once the names it uses can be looked up.
   const [templated, setTemplated] = useState(false);
   const tplStages = scopeList?.stages;
@@ -582,13 +587,19 @@ function BuilderInner({
           }}
           lookups={{
             fields,
-            stages: scopeList?.stages ?? [],
+            stages: aiList?.stages ?? [],
             members: members as RuleLookups['members'],
           }}
           initialText={describe}
           onDraft={(r) => {
+            const usesStage = JSON.stringify([
+              r.trigger_config,
+              r.steps,
+            ]).includes('stage_id');
             setDraft({
               ...draft,
+              // A status belongs to one board, so the rule is limited to the board it was read from.
+              list: draft.list ?? (usesStage ? (aiListId ?? null) : null),
               trigger_type: r.trigger_type,
               trigger_config: r.trigger_config,
               steps: r.steps,
