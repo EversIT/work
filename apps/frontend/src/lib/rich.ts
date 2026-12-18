@@ -90,6 +90,7 @@ const OWN_PROPS: Record<string, string[]> = {
   th: ['colSpan', 'rowSpan', 'background', 'size', 'borders'],
   hr: [],
   img: ['fileId', 'alt', 'width', 'align', 'diagram'],
+  file: ['fileId', 'name', 'contentType', 'size'],
   legacy_macro: ['name', 'format', 'params', 'body'],
   a: ['url', 'target'],
   mention: ['userId', 'value'],
@@ -119,6 +120,7 @@ const COLOR_MARKS = ['color', 'backgroundColor'];
 const VOID = new Set([
   'hr',
   'img',
+  'file',
   'legacy_macro',
   'properties_report',
   'toc',
@@ -141,7 +143,8 @@ function cleanText(n: RichText): RichText {
 function cleanElement(n: RichElement): RichElement | null {
   const own = OWN_PROPS[n.type];
   if (!own) return null;
-  if (n.type === 'img' && !isUuid(n.fileId)) return null; // pasted from elsewhere: no file here
+  // Pasted from elsewhere: there is no such file here.
+  if ((n.type === 'img' || n.type === 'file') && !isUuid(n.fileId)) return null;
   if (n.type === 'mention' && !isUuid(n.userId)) return null;
   const out: RichElement = { type: n.type, children: [] };
   const keys = INLINE.has(n.type)
@@ -290,6 +293,8 @@ function voidText(n: RichElement): string {
       return typeof n.date === 'string' ? n.date : '';
     case 'img':
       return typeof n.alt === 'string' ? n.alt : '';
+    case 'file':
+      return typeof n.name === 'string' ? n.name : '';
     default:
       return '';
   }

@@ -1,5 +1,6 @@
 'use client';
 
+import { toast } from '@heroui/react';
 import {
   BaselineIcon,
   BoldIcon,
@@ -7,6 +8,7 @@ import {
   Ellipsis,
   HighlighterIcon,
   ImagePlusIcon,
+  PaperclipIcon,
   ItalicIcon,
   PaintBucketIcon,
   Shapes,
@@ -18,7 +20,7 @@ import { KEYS } from 'platejs';
 import { useEditorReadOnly, useEditorRef } from 'platejs/react';
 import { useRef, useState, type ReactNode } from 'react';
 
-import { useMedia } from './media';
+import { useMedia, fileNode } from './media';
 import { AlignToolbarButton } from './plate/ui/align-toolbar-button';
 import { FontColorToolbarButton } from './plate/ui/font-color-toolbar-button';
 import {
@@ -80,6 +82,49 @@ function Marks() {
       >
         <Code2Icon />
       </MarkToolbarButton>
+    </>
+  );
+}
+
+/** "Attach file": uploads it and puts its card below the cursor. */
+function FileButton({ upload }: { upload: UploadImage }) {
+  const t = useTranslations('editor');
+  const editor = useEditorRef();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <ToolbarButton
+        tooltip={t('attachFile')}
+        disabled={busy}
+        data-testid="rich-file-add"
+        onClick={() => input.current?.click()}
+      >
+        <PaperclipIcon />
+      </ToolbarButton>
+      <input
+        ref={input}
+        type="file"
+        className="hidden"
+        data-testid="rich-file-input"
+        onChange={async (e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (!file) return;
+          setBusy(true);
+          try {
+            const stored = await upload(file);
+            if (stored)
+              editor.tf.insertNodes(fileNode(stored.id, stored.name, file), {
+                select: true,
+              });
+          } catch {
+            toast.danger(t('uploadFailed', { name: file.name }));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
     </>
   );
 }
@@ -207,6 +252,7 @@ export function FixedToolbarButtons({
         <ToolbarGroup>
           <LinkToolbarButton />
           {uploadImage && <ImageButton upload={uploadImage} />}
+          {uploadImage && <FileButton upload={uploadImage} />}
           {more}
         </ToolbarGroup>
         {extra && <ToolbarGroup>{extra}</ToolbarGroup>}
@@ -245,6 +291,7 @@ export function FixedToolbarButtons({
         <LinkToolbarButton />
         <TableToolbarButton />
         {uploadImage && <ImageButton upload={uploadImage} />}
+        {uploadImage && <FileButton upload={uploadImage} />}
         <DiagramButton />
       </ToolbarGroup>
       {extra && <ToolbarGroup>{extra}</ToolbarGroup>}

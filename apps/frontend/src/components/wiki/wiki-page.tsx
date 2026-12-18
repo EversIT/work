@@ -57,7 +57,12 @@ import {
   usePageAt,
   useWikiSpaces,
 } from './wiki-api';
-import { PageAttachments, PageLabels, useAttachUpload } from './page-extras';
+import {
+  PageAttachments,
+  PageFileCards,
+  PageLabels,
+  useAttachUpload,
+} from './page-extras';
 import {
   CommentsColumn,
   SelectionCommentButton,
@@ -245,6 +250,7 @@ function PageLayout({
               </ImageOpenContext.Provider>
             </div>
           )}
+          {!editing && <PageFileCards page={page} />}
           {!editing && viewing !== null && images[viewing] && (
             <FileViewer files={images} index={viewing} onIndex={setViewing} />
           )}
@@ -257,6 +263,13 @@ function PageLayout({
                 setPanel('comments');
               }}
             />
+          )}
+          {/* What belongs to the page as a whole sits below it, with the comments. */}
+          {!editing && (
+            <footer className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <PageReactions pageId={page.id} />
+              <PageLabels page={page} />
+            </footer>
           )}
           {!editing && (
             <PageComments page={page} comments={comments} reload={reload} />
@@ -634,9 +647,6 @@ function Header({
         >
           {t('updated', { when: relativeTime(page.updated_at, locale) })}
         </span>
-        <span className="rounded-full bg-default px-2 py-0.5 text-xs font-medium">
-          {t('version', { version: page.version })}
-        </span>
         <span className="flex items-center gap-1 text-xs">
           <Clock size={12} />
           {t('readTime', { minutes: readMinutes(page.body) })}
@@ -651,8 +661,6 @@ function Header({
           </span>
         )}
       </div>
-      <PageReactions pageId={page.id} />
-      <PageLabels page={page} />
       {dialog === 'restrictions' && (
         <RestrictionsDialog page={page} onClose={() => setDialog(null)} />
       )}

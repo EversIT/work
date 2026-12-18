@@ -2675,7 +2675,10 @@
     "openHomePage": "Startseite öffnen",
     "pagesHeading": "Seiten",
     "noPagesYet": "Noch keine weiteren Seiten.",
-    "noDescription": "Noch keine Beschreibung."
+    "noDescription": "Noch keine Beschreibung.",
+    "add": "Hinzufügen",
+    "labelPlaceholder": "z. B. release-notes",
+    "labelHint": "Leerzeichen werden zu Bindestrichen."
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",
@@ -2798,7 +2801,6 @@
     "diagramLoadFailed": "Das Diagramm konnte nicht geöffnet werden.",
     "closeDiagram": "Schließen ohne Speichern",
     "uploading": "{name} wird hochgeladen…",
-    "attached": "{name} wurde an die Seite angehängt.",
     "uploadFailed": "{name} konnte nicht hochgeladen werden.",
     "dropHere": "Zum Hochladen loslassen",
     "addBlock": "Block hinzufügen",
@@ -2843,7 +2845,12 @@
     },
     "propertiesReport": "Seiteneigenschaften-Bericht",
     "columns": "{count} Spalten",
-    "childPages": "Unterseiten"
+    "childPages": "Unterseiten",
+    "file": "Datei",
+    "attachFile": "Datei anhängen",
+    "openFile": "{name} öffnen",
+    "downloadFile": "{name} herunterladen",
+    "fileFailed": "{name} konnte nicht geladen werden."
   },
   "apps": {
     "switch": "App wechseln",

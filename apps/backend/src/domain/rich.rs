@@ -74,7 +74,7 @@ fn kind(ty: &str) -> Option<Kind> {
         "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "code_line" | "toggle" => Kind::TextBlock,
         "blockquote" | "callout" | "table" | "tr" | "td" | "th" | "code_block" | "column_group"
         | "column" => Kind::Container,
-        "hr" | "img" | "legacy_macro" | "properties_report" | "toc" | "child_pages" => {
+        "hr" | "img" | "file" | "legacy_macro" | "properties_report" | "toc" | "child_pages" => {
             Kind::VoidBlock
         }
         "a" => Kind::Inline,
@@ -108,6 +108,8 @@ fn own_props(ty: &str) -> &'static [&'static str] {
         "td" | "th" => &["colSpan", "rowSpan", "background", "size", "borders"],
         // `diagram`: the image is a draw.io drawing (a PNG carrying its source), editable again.
         "img" => &["fileId", "alt", "width", "align", "diagram"],
+        // An attached file shown as a card in the text.
+        "file" => &["fileId", "name", "contentType", "size"],
         "legacy_macro" => &["name", "format", "params", "body"],
         "callout" => &["variant", "icon"],
         "a" => &["url", "target"],
@@ -123,7 +125,7 @@ fn own_props(ty: &str) -> &'static [&'static str] {
 /// Properties an element is useless without.
 fn required_props(ty: &str) -> &'static [&'static str] {
     match ty {
-        "img" => &["fileId"],
+        "img" | "file" => &["fileId"],
         "legacy_macro" => &["name"],
         "a" => &["url"],
         "mention" => &["userId", "value"],
@@ -240,7 +242,10 @@ fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
         }),
         ("tr" | "td" | "th", "size") => v.is_null() || int_in(v, 0, 10_000),
         ("td" | "th", "borders") => v.is_null() || cell_borders(v),
-        ("img", "fileId") | ("mention", "userId") => is_uuid(v),
+        ("img" | "file", "fileId") | ("mention", "userId") => is_uuid(v),
+        ("file", "name") => opt_str(v, 1_000),
+        ("file", "contentType") => opt_str(v, 200),
+        ("file", "size") => v.is_null() || v.as_u64().is_some(),
         ("img", "alt") => opt_str(v, 1_000),
         ("img", "width") => v.is_null() || int_in(v, 1, 10_000),
         ("img", "diagram") => v.is_null() || v.is_boolean(),
@@ -821,6 +826,11 @@ fn blocks_to_md(blocks: &[Value]) -> String {
             "img" => format!(
                 "![{}](/api/v1/files/{})",
                 prop_str(b, "alt").unwrap_or_default(),
+                prop_str(b, "fileId").unwrap_or_default()
+            ),
+            "file" => format!(
+                "[{}](/api/v1/files/{})",
+                prop_str(b, "name").unwrap_or("file"),
                 prop_str(b, "fileId").unwrap_or_default()
             ),
             "legacy_macro" => format!("{{{{macro:{}}}}}", prop_str(b, "name").unwrap_or("?")),
@@ -1773,6 +1783,7 @@ mod tests {
                 ]}
             ]},
             void("img", json!({"fileId": ID, "alt": "Diagram", "width": 640, "align": "center"})),
+            void("file", json!({"fileId": ID, "name": "Plan.pdf", "contentType": "application/pdf", "size": 2048})),
             {"type": "callout", "variant": "warning", "children": [{"text": "Careful"}]},
             {"type": "callout", "variant": "info", "children": [p("a"), {"type": "p", "listStyleType": "disc", "indent": 1, "children": [{"text": "b"}]}]},
             {"type": "toggle", "id": "t1", "children": [{"text": "Details"}]},
@@ -1799,6 +1810,8 @@ mod tests {
         let bad = [
             void("img", json!({"fileId": "../../etc/passwd"})),
             void("img", json!({})),
+            void("file", json!({})),
+            void("file", json!({"fileId": "../../etc/passwd"})),
             json!({"type": "img", "fileId": ID, "children": [p("x")]}),
             json!({"type": "callout", "variant": "<script>", "children": [{"text": "x"}]}),
             json!({"type": "table", "children": [{"type": "tr", "children": [{"type": "td", "colSpan": 0, "children": [p("x")]}]}]}),

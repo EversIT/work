@@ -55,6 +55,27 @@ export function imagesIn(doc: unknown): IssueFile[] {
   return out;
 }
 
+/** Files shown as cards in a rich text document. */
+export function filesIn(doc: unknown): IssueFile[] {
+  const out: IssueFile[] = [];
+  const walk = (n: unknown) => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!n || typeof n !== 'object') return;
+    const node = n as Record<string, unknown>;
+    if (node.type === 'file' && typeof node.fileId === 'string')
+      out.push({
+        id: node.fileId,
+        name: typeof node.name === 'string' && node.name ? node.name : 'file',
+        type:
+          typeof node.contentType === 'string' ? node.contentType : undefined,
+        image: false,
+      });
+    walk(node.children);
+  };
+  walk(doc);
+  return out;
+}
+
 /**
  * Everything an issue carries: images in the description, its own attachments, then the images
  * and files of the comments, oldest first. Each file once.
@@ -78,7 +99,7 @@ export function collectFiles(
     .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''));
   for (const a of comments) {
     const c = (a.content ?? {}) as { content?: unknown; files?: unknown };
-    all.push(...imagesIn(c.content));
+    all.push(...imagesIn(c.content), ...filesIn(c.content));
     if (Array.isArray(c.files))
       for (const f of c.files as Stored[])
         if (f && typeof f.id === 'string')

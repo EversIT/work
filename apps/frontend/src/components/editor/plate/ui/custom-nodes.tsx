@@ -1,5 +1,6 @@
 'use client';
 
+import { FileCard } from '@/components/rich/file-card';
 import * as React from 'react';
 
 import type { PlateElementProps } from 'platejs/react';
@@ -39,6 +40,31 @@ import {
   PropertiesReport,
   useWikiSpace,
 } from '@/components/wiki/properties-report';
+
+/** An attached file (`file{fileId}`), as the same card the read-only view shows. */
+export function FileElement(props: PlateElementProps) {
+  const { element } = props;
+  const selected = useSelected();
+  return (
+    <PlateElement {...props}>
+      <div
+        contentEditable={false}
+        className={cn(
+          'w-fit min-w-72 rounded-xl',
+          selected && 'ring-2 ring-pl-ring',
+        )}
+      >
+        <FileCard
+          fileId={element.fileId}
+          name={element.name}
+          contentType={element.contentType}
+          bytes={element.size}
+        />
+      </div>
+      {props.children}
+    </PlateElement>
+  );
+}
 
 /** An uploaded image (`img{fileId}`), loaded through the files API like in the read-only view. */
 export function ImageElement(props: PlateElementProps) {

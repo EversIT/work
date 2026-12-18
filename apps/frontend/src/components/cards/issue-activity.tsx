@@ -96,13 +96,13 @@ export function IssueActivity({
   const fileRef = useRef<HTMLInputElement>(null);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
-  /** A file for the comment being written: pictures go into the text, other files under it. */
+  /** A file for the comment being written: in the text it shows there, else under it. */
   const attach = async (file: File, inline: boolean) => {
     if (!projectId) return null;
     const res = await uploadFile(projectId, { file });
     if (res.status !== 200) return null;
     const stored = res.data;
-    if (!inline || !stored.content_type.startsWith('image/'))
+    if (!inline)
       setFiles((fs) => [
         ...fs,
         {

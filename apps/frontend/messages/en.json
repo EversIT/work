@@ -2675,7 +2675,10 @@
     "openHomePage": "Open home page",
     "pagesHeading": "Pages",
     "noPagesYet": "No other pages yet.",
-    "noDescription": "No description yet."
+    "noDescription": "No description yet.",
+    "add": "Add",
+    "labelPlaceholder": "e.g. release-notes",
+    "labelHint": "Spaces become hyphens."
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",
@@ -2798,7 +2801,6 @@
     "diagramLoadFailed": "The diagram could not be opened.",
     "closeDiagram": "Close without saving",
     "uploading": "Uploading {name}…",
-    "attached": "{name} was attached to the page.",
     "uploadFailed": "{name} could not be uploaded.",
     "dropHere": "Drop to upload",
     "addBlock": "Add block",
@@ -2843,7 +2845,12 @@
     },
     "propertiesReport": "Page properties report",
     "columns": "{count} columns",
-    "childPages": "Child pages"
+    "childPages": "Child pages",
+    "file": "File",
+    "attachFile": "Attach file",
+    "openFile": "Open {name}",
+    "downloadFile": "Download {name}",
+    "fileFailed": "{name} could not be loaded."
   },
   "apps": {
     "switch": "Switch app",
