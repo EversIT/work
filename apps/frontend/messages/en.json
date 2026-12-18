@@ -3604,5 +3604,27 @@
     "empty": "No shortcuts yet. Add the links the team needs often.",
     "edit": "Edit {name}",
     "remove": "Remove {name}"
+  },
+  "time": {
+    "title": "Time tracking",
+    "empty": "No estimate and no work logged yet.",
+    "progress": "Time spent",
+    "estimated": "Estimated",
+    "spent": "Logged",
+    "remaining": "Remaining",
+    "editEstimate": "Edit estimate",
+    "logWork": "Log work",
+    "timeSpent": "Time spent",
+    "date": "Date",
+    "remainingAfter": "Time remaining",
+    "automatic": "Reduces by the time spent",
+    "comment": "What was done",
+    "log": "Log",
+    "save": "Save",
+    "badTime": "Use a time like 2h 30m, 1d or 90m.",
+    "timeHint": "A day is 8 hours, a week 5 days.",
+    "delete": "Delete worklog",
+    "showAll": "Show all {n}",
+    "showLess": "Show fewer"
   }
 }

@@ -86,6 +86,7 @@ import {
 } from './service-request-panel';
 import { InlineTitle } from './inline-title';
 import { LinkedIssues } from './linked-issues';
+import { TimeTracking } from './time-tracking';
 import { confirmAction } from '../ui/confirm-bar';
 
 /** Details-panel order. */
@@ -610,6 +611,12 @@ export function IssueView({
               )}
             </div>
           </Panel>
+
+          <TimeTracking
+            cardId={card.id}
+            canWrite={canWrite}
+            meId={ctx.me?.id}
+          />
           <p className="px-1 text-xs text-muted">
             {t('createdAt', {
               date: formatDate(card.created_at, locale, true),

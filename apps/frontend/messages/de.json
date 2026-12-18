@@ -3604,5 +3604,27 @@
     "empty": "Noch keine Kurzbefehle. Lege Links an, die das Team oft braucht.",
     "edit": "{name} bearbeiten",
     "remove": "{name} entfernen"
+  },
+  "time": {
+    "title": "Zeiterfassung",
+    "empty": "Noch keine Schätzung und keine erfasste Arbeit.",
+    "progress": "Aufgewendete Zeit",
+    "estimated": "Geschätzt",
+    "spent": "Erfasst",
+    "remaining": "Verbleibend",
+    "editEstimate": "Schätzung bearbeiten",
+    "logWork": "Arbeit erfassen",
+    "timeSpent": "Aufgewendete Zeit",
+    "date": "Datum",
+    "remainingAfter": "Verbleibende Zeit",
+    "automatic": "Sinkt um die erfasste Zeit",
+    "comment": "Was wurde gemacht",
+    "log": "Erfassen",
+    "save": "Speichern",
+    "badTime": "Gib eine Zeit an wie 2h 30m, 1d oder 90m.",
+    "timeHint": "Ein Tag hat 8 Stunden, eine Woche 5 Tage.",
+    "delete": "Arbeitseintrag löschen",
+    "showAll": "Alle {n} anzeigen",
+    "showLess": "Weniger anzeigen"
   }
 }

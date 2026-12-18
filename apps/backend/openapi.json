@@ -7317,6 +7317,156 @@
         ]
       }
     },
+    "/cards/{id}/time": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "The estimate and the work logged on an issue.",
+        "operationId": "getCardTime",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Sets the estimate of an issue.",
+        "operationId": "putCardEstimate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EstimateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/cards/{id}/worklogs": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Logs work on an issue.",
+        "operationId": "addWorklog",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorklogBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/checklist-items/{id}": {
       "delete": {
         "tags": [
@@ -19115,6 +19265,49 @@
         ]
       }
     },
+    "/worklogs/{id}": {
+      "delete": {
+        "tags": [
+          "cards"
+        ],
+        "summary": "Deletes a worklog: its author may, and so may admins of the project. The remaining time gets\nthe minutes back.",
+        "operationId": "deleteWorklog",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/workspaces/by-key/{key}": {
       "get": {
         "tags": [
@@ -26012,6 +26205,27 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "EstimateBody": {
+        "type": "object",
+        "properties": {
+          "original_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`null` clears it."
+          },
+          "remaining_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "`null` clears it."
           }
         }
       },
@@ -33918,6 +34132,42 @@
           }
         }
       },
+      "TimeOut": {
+        "type": "object",
+        "required": [
+          "spent_minutes",
+          "worklogs"
+        ],
+        "properties": {
+          "original_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "What the work was estimated to take, in minutes."
+          },
+          "remaining_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "What is left to do, in minutes."
+          },
+          "spent_minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All logged work, in minutes."
+          },
+          "worklogs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorklogOut"
+            }
+          }
+        }
+      },
       "TokenPair": {
         "type": "object",
         "required": [
@@ -34745,6 +34995,84 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "WorklogBody": {
+        "type": "object",
+        "required": [
+          "minutes"
+        ],
+        "properties": {
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "remaining_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "What is left after this work; without it the remaining time shrinks by the work."
+          },
+          "started_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the work was done; today when left out."
+          }
+        }
+      },
+      "WorklogOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "minutes",
+          "started_on",
+          "comment",
+          "created_at"
+        ],
+        "properties": {
+          "author_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "author_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "started_on": {
+            "type": "string",
+            "format": "date"
           }
         }
       },

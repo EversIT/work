@@ -47,6 +47,7 @@ pub mod sessions;
 pub mod shortcuts;
 pub mod spaces;
 pub mod sprints;
+pub mod time_tracking;
 pub mod users;
 pub mod version;
 pub mod wiki;
