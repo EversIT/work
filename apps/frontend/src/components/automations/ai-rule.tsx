@@ -101,6 +101,7 @@ function AiRuleBarPanel({
     initialText &&
     !auto &&
     lookups.fields.length > 0 &&
+    lookups.stages.length > 0 &&
     lookups.members.length > 0
   ) {
     setAuto(true);
