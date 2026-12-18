@@ -10,6 +10,7 @@
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use tokio::sync::mpsc;
 
 use crate::{
     config::AiConfig,
@@ -151,6 +152,24 @@ Keep the language of the comment."
     (system, fenced("COMMENT", text))
 }
 
+/// A question about the work, answered from the issues the search found for it.
+pub fn ask_prompt(question: &str, language: Option<&str>, issues: &str) -> (String, String) {
+    let lang = language.unwrap_or("the language of the question");
+    let system = format!(
+        "{BASE_RULES}\n\nTask: answer the question with the issues in the ISSUES material and nothing else. \
+Name the issues you rely on by their key in square brackets, for example [ABC-12]. If the issues do not contain the answer, \
+say so in one sentence and do not guess. Write in {lang}. Be concise; at most 200 words."
+    );
+    (
+        system,
+        format!(
+            "{}\n\n{}",
+            fenced("ISSUES", issues),
+            fenced("QUESTION", question)
+        ),
+    )
+}
+
 /// Three short replies to the latest comment of an issue.
 pub fn replies_prompt(issue: &str) -> (String, String) {
     let system = format!(
@@ -263,15 +282,158 @@ impl Ai {
             return Err(fail(&format!("status {status}")));
         }
         let body: Value = res.json().await.map_err(|_| fail("unreadable answer"))?;
-        let text = body["choices"][0]["message"]["content"]
-            .as_str()
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
+        let text = strip_fences(
+            body["choices"][0]["message"]["content"]
+                .as_str()
+                .unwrap_or_default(),
+        );
         if text.is_empty() {
             return Err(fail("empty answer"));
         }
         Ok(text)
+    }
+
+    /// Like `complete`, but the words are handed to `tx` as the model writes them, so a person
+    /// sees the answer grow. Returns the whole answer. `Err` means the model failed or the
+    /// receiver went away (the person closed the panel); dropping the response then makes the
+    /// model server stop generating. The fence lines of the prompt are filtered out on the way.
+    pub async fn stream(
+        &self,
+        system: &str,
+        user: &str,
+        tx: &mpsc::Sender<String>,
+    ) -> Result<String, &'static str> {
+        let fail = |what: &str| {
+            tracing::warn!("local model stream failed: {what}");
+            "the local model could not answer"
+        };
+        let mut res = self
+            .http
+            .post(format!("{}/v1/chat/completions", self.cfg.model_url))
+            .json(&json!({
+                "model": self.cfg.model_name,
+                "max_tokens": self.cfg.max_output_tokens,
+                "temperature": 0.2,
+                "stream": true,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            }))
+            .send()
+            .await
+            .map_err(|e| fail(&e.without_url().to_string()))?;
+        if !res.status().is_success() {
+            return Err(fail(&format!("status {}", res.status())));
+        }
+        let mut filter = FenceFilter::default();
+        let mut full = String::new();
+        let mut buf: Vec<u8> = Vec::new();
+        'read: loop {
+            let chunk = res
+                .chunk()
+                .await
+                .map_err(|e| fail(&e.without_url().to_string()))?;
+            let Some(chunk) = chunk else { break };
+            buf.extend_from_slice(&chunk);
+            while let Some(end) = buf.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = buf.drain(..=end).collect();
+                let line = String::from_utf8_lossy(&line);
+                let Some(data) = line.trim().strip_prefix("data:") else {
+                    continue;
+                };
+                let data = data.trim();
+                if data == "[DONE]" {
+                    break 'read;
+                }
+                let Ok(v) = serde_json::from_str::<Value>(data) else {
+                    continue;
+                };
+                let Some(piece) = v["choices"][0]["delta"]["content"].as_str() else {
+                    continue;
+                };
+                let out = filter.push(piece);
+                if !out.is_empty() {
+                    full.push_str(&out);
+                    if tx.send(out).await.is_err() {
+                        return Err("closed");
+                    }
+                }
+            }
+        }
+        let rest = filter.finish();
+        if !rest.is_empty() {
+            full.push_str(&rest);
+            if tx.send(rest).await.is_err() {
+                return Err("closed");
+            }
+        }
+        let full = full.trim().to_owned();
+        if full.is_empty() {
+            return Err(fail("empty answer"));
+        }
+        Ok(full)
+    }
+}
+
+/// `-----BEGIN TEXT 1a2b-----` / `-----END TEXT 1a2b-----`: the fence the prompts put around the
+/// untrusted text. A small model sometimes repeats it; it never belongs in an answer.
+fn is_fence(line: &str) -> bool {
+    let t = line.trim();
+    (t.starts_with("-----BEGIN ") || t.starts_with("-----END ")) && t.ends_with("-----")
+}
+
+/// The answer without the fence lines.
+pub fn strip_fences(text: &str) -> String {
+    let mut f = FenceFilter::default();
+    let mut out = f.push(text);
+    out.push_str(&f.finish());
+    out.trim().to_owned()
+}
+
+/// Passes text through while it streams and holds back only what might still turn out to be a
+/// fence line (a line that starts with `-----`), until the line is complete.
+#[derive(Default)]
+struct FenceFilter {
+    /// The start of the current line that has not been passed on yet.
+    line: String,
+    /// Part of the current line has been passed on already: the rest follows at once.
+    flushed: bool,
+}
+
+impl FenceFilter {
+    fn push(&mut self, text: &str) -> String {
+        let mut out = String::new();
+        for ch in text.chars() {
+            if self.flushed {
+                out.push(ch);
+                if ch == '\n' {
+                    self.flushed = false;
+                }
+                continue;
+            }
+            self.line.push(ch);
+            if ch == '\n' {
+                if !is_fence(&self.line) {
+                    out.push_str(&self.line);
+                }
+                self.line.clear();
+            } else if !(self.line.starts_with("-----") || "-----".starts_with(self.line.as_str())) {
+                out.push_str(&self.line);
+                self.line.clear();
+                self.flushed = true;
+            }
+        }
+        out
+    }
+
+    fn finish(&mut self) -> String {
+        let line = std::mem::take(&mut self.line);
+        if is_fence(&line) {
+            String::new()
+        } else {
+            line
+        }
     }
 }
 
@@ -327,6 +489,102 @@ mod tests {
             ["Rename update_card to save_card"]
         );
         assert!(parse_suggestions("nothing useful").is_empty());
+    }
+
+    #[test]
+    fn fence_lines_are_filtered_even_when_split_across_chunks() {
+        let mut f = FenceFilter::default();
+        let mut out = String::new();
+        for piece in [
+            "-----BEG",
+            "IN TEXT ab12-----\nLe ser",
+            "veur\n---",
+            "--END TEXT ab12-----",
+            "",
+        ] {
+            out += &f.push(piece);
+        }
+        out += &f.finish();
+        assert_eq!(out, "Le serveur\n");
+        // lines that only start like a fence, or a list, are kept
+        assert_eq!(
+            strip_fences("- one\n---\n-----x\ntext"),
+            "- one\n---\n-----x\ntext"
+        );
+    }
+
+    /// A model server that answers like llama.cpp / Ollama with `stream: true`: server-sent
+    /// events, one `data:` line per piece, in uneven chunks, and `[DONE]` at the end.
+    async fn mock_stream(pieces: Vec<&'static str>) -> String {
+        use axum::{body::Body, response::Response};
+        let app = Router::new().route(
+            "/v1/chat/completions",
+            post(move |Json(b): Json<Value>| {
+                let pieces = pieces.clone();
+                async move {
+                    assert_eq!(b["stream"], true);
+                    let mut raw = String::new();
+                    for p in pieces {
+                        raw += &format!(
+                            "data: {}\n\n",
+                            json!({"choices": [{"delta": {"content": p}}]})
+                        );
+                    }
+                    raw += "data: [DONE]\n\n";
+                    // cut in the middle of lines, as a network does
+                    let bytes = raw.into_bytes();
+                    let parts: Vec<Result<Vec<u8>, std::io::Error>> =
+                        bytes.chunks(7).map(|c| Ok(c.to_vec())).collect();
+                    Response::builder()
+                        .header("content-type", "text/event-stream")
+                        .body(Body::from_stream(tokio_stream::iter(parts)))
+                        .unwrap()
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        url
+    }
+
+    #[tokio::test]
+    async fn streams_the_words_as_they_come() {
+        let url = mock_stream(vec![
+            "-----BEGIN TEXT 1-----\n",
+            "Hal",
+            "lo ",
+            "Welt",
+            "\n-----END TEXT 1-----",
+        ])
+        .await;
+        let ai = Ai::new(cfg(url)).unwrap();
+        let (tx, mut rx) = mpsc::channel(64);
+        let whole = ai.stream("sys", "hi", &tx).await.unwrap();
+        drop(tx);
+        let mut seen = Vec::new();
+        while let Some(p) = rx.recv().await {
+            seen.push(p);
+        }
+        assert_eq!(whole, "Hallo Welt");
+        assert!(seen.len() >= 3, "arrives in pieces: {seen:?}");
+        assert_eq!(seen.concat().trim(), "Hallo Welt");
+    }
+
+    #[tokio::test]
+    async fn a_closed_receiver_stops_the_stream() {
+        let url = mock_stream(vec!["a", "b", "c"]).await;
+        let ai = Ai::new(cfg(url)).unwrap();
+        let (tx, rx) = mpsc::channel(1);
+        drop(rx);
+        assert_eq!(ai.stream("s", "u", &tx).await, Err("closed"));
+    }
+
+    #[tokio::test]
+    async fn the_plain_answer_has_no_fence_lines_either() {
+        let (url, _) = mock(json!({"choices": [{"message": {"content": "-----BEGIN TEXT 9-----\nLe serveur\n-----END TEXT 9-----"}}]})).await;
+        let ai = Ai::new(cfg(url)).unwrap();
+        assert_eq!(ai.complete("s", "u").await.unwrap(), "Le serveur");
     }
 
     type Seen = Arc<Mutex<Vec<Value>>>;

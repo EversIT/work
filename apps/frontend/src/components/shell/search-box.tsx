@@ -12,13 +12,19 @@ import {
   searchWorkspaceCards,
 } from '../../api/generated/cards/cards';
 import { getList } from '../../api/generated/lists/lists';
-import type { CardOut, FieldOut } from '../../api/generated/model';
+import type {
+  AskOut,
+  AskSource,
+  CardOut,
+  FieldOut,
+} from '../../api/generated/model';
 import { body } from '../../lib/api';
 import { parseFilterText, type Part } from '../../lib/filter-text';
 import { rowsToFilter } from '../views/filter-builder';
 import { IssueTypeIcon } from '../issue/issue-ui';
 import { useWorkspaceCtx } from './workspace-context';
-import { useAiStatus } from '../../lib/ai';
+import { streamAi, useAiStatus } from '../../lib/ai';
+import { RichView } from '../rich/rich-view';
 import { recentIssues, type Recent } from '../../lib/recent-issues';
 
 /** Top-bar issue search: type a summary, or an issue key such as WORK-12 and press Enter. */
@@ -37,6 +43,14 @@ export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
     parts: Part[];
     cards: CardOut[];
   } | null>(null);
+  /** The written answer to a question: the issues it rests on arrive first, then the text. */
+  const [written, setWritten] = useState<{
+    text: string;
+    sources: AskSource[];
+    final: AskOut | null;
+    failed: boolean;
+  } | null>(null);
+  const writing = useRef<AbortController | null>(null);
 
   // Short queries show nothing; the stored results only matter once a search was sent.
   const searchable = q.trim().length >= 2;
@@ -125,6 +139,34 @@ export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
       setAsking(false);
     }
   };
+  /**
+   * "Answer": the language model answers the question in words, from the issues the search finds for
+   * it, and names them. It is written live; the issues it rests on are listed first.
+   */
+  const answerInWords = async () => {
+    writing.current?.abort();
+    const ac = new AbortController();
+    writing.current = ac;
+    setAnswer(null);
+    setWritten({ text: '', sources: [], final: null, failed: false });
+    try {
+      const final = await streamAi<AskOut>(
+        '/ai/ask',
+        { workspace_id: ctx.workspaceId, question: q.trim() },
+        {
+          signal: ac.signal,
+          onEvent: (name, data) =>
+            name === 'sources' &&
+            setWritten((w) => w && { ...w, sources: data as AskSource[] }),
+          onText: (text) => setWritten((w) => w && { ...w, text }),
+        },
+      );
+      if (!ac.signal.aborted)
+        setWritten((w) => w && { ...w, final, sources: final.sources });
+    } catch {
+      if (!ac.signal.aborted) setWritten((w) => w && { ...w, failed: true });
+    }
+  };
   const partText = (p: Part) => {
     const value = /^\d+d$/.test(p.value)
       ? t('askDays', { n: p.value.slice(0, -1) })
@@ -163,6 +205,8 @@ export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
         onChange={(v) => {
           setQ(v.slice(0, 200));
           setAnswer(null);
+          writing.current?.abort();
+          setWritten(null);
           setOpen(true);
         }}
         onFocus={() => {
@@ -224,7 +268,53 @@ export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
           className="absolute left-0 right-0 top-10 z-50 max-h-80 overflow-y-auto rounded-lg border border-border bg-overlay p-1 shadow-overlay"
           data-testid="top-search-results"
         >
-          {answer ? (
+          {written ? (
+            <div className="px-3 py-2" data-testid="ask-written">
+              <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted">
+                <Sparkles size={12} aria-hidden />
+                {t('answerTitle')}
+              </p>
+              {written.failed ? (
+                <p className="text-sm text-danger">{t('answerFailed')}</p>
+              ) : written.final ? (
+                <RichView value={written.final.document} />
+              ) : (
+                <p
+                  className="whitespace-pre-wrap text-sm"
+                  aria-live="polite"
+                  data-testid="ask-live"
+                >
+                  {written.text}
+                  <span aria-hidden className="animate-pulse">
+                    ▍
+                  </span>
+                </p>
+              )}
+              {written.sources.length > 0 && (
+                <div className="mt-2 border-t border-separator pt-2">
+                  <p className="mb-1 text-xs text-muted">
+                    {t('answerSources')}
+                  </p>
+                  <ul className="flex flex-col gap-0.5">
+                    {written.sources.map((src) => (
+                      <li key={src.card_id}>
+                        <button
+                          type="button"
+                          onClick={() => go(src.key)}
+                          className="flex w-full items-baseline gap-2 rounded-sm px-1 py-0.5 text-left text-sm hover:bg-default"
+                        >
+                          <span className="shrink-0 text-xs text-muted">
+                            {src.key}
+                          </span>
+                          <span className="truncate">{src.title}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          ) : answer ? (
             <div data-testid="ask-answer">
               {answer.parts.length > 0 ? (
                 <p className="px-3 py-2 text-xs text-muted">
@@ -286,7 +376,18 @@ export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
               })}
             </ListBox>
           )}
-          {ai && !answer && q.trim().split(/\s+/).length >= 2 && (
+          {ai && !answer && !written && q.trim().split(/\s+/).length >= 3 && (
+            <button
+              type="button"
+              onClick={answerInWords}
+              data-testid="ask-ai-answer"
+              className="mt-1 flex w-full items-center gap-2 rounded-md border-t border-separator px-3 py-2 text-left text-sm text-accent hover:bg-default"
+            >
+              <Sparkles size={14} aria-hidden />
+              {t('answerRow', { q: q.trim() })}
+            </button>
+          )}
+          {ai && !answer && !written && q.trim().split(/\s+/).length >= 2 && (
             <button
               type="button"
               onClick={ask}

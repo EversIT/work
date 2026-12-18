@@ -4,12 +4,8 @@ import { Button, Spinner, toast } from '@heroui/react';
 import { Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import {
-  checkTone,
-  suggestReplies,
-  summarizeCard,
-} from '../../api/generated/ai/ai';
-import { useAiStatus } from '../../lib/ai';
+import { checkTone, suggestReplies } from '../../api/generated/ai/ai';
+import { streamAi, useAiStatus } from '../../lib/ai';
 import type { SummaryOut, ToneOut } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { isEmptyDoc, toDoc } from '../../lib/rich';
@@ -37,18 +33,47 @@ export function ThreadSummary({ cardId }: { cardId: string }) {
   const fail = useFail();
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<SummaryOut | null>(null);
+  /** What the model has written so far, while it writes. */
+  const [live, setLive] = useState<string | null>(null);
   if (!status) return null;
   const run = async () => {
     setBusy(true);
+    setLive('');
     try {
-      const r = body(await summarizeCard(cardId, {}));
-      if (r) setSummary(r);
+      setSummary(
+        await streamAi<SummaryOut>(
+          `/cards/${cardId}/ai/summarize`,
+          {},
+          {
+            onText: setLive,
+          },
+        ),
+      );
     } catch (e) {
       fail(e);
     } finally {
+      setLive(null);
       setBusy(false);
     }
   };
+  if (live !== null)
+    return (
+      <div
+        className="rounded-md border border-separator bg-surface-secondary p-3"
+        data-testid="thread-summary-live"
+      >
+        <h4 className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+          <Sparkles size={14} aria-hidden />
+          {t('threadTitle')}
+        </h4>
+        <p className="whitespace-pre-wrap text-sm" aria-live="polite">
+          {live}
+          <span aria-hidden className="animate-pulse">
+            ▍
+          </span>
+        </p>
+      </div>
+    );
   if (summary)
     return (
       <div

@@ -12,16 +12,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
-  draftDescription,
   relatedCards,
-  rewriteCardDescription,
   suggestCardFields,
   suggestSubtasks,
-  summarizeCard,
 } from '../../api/generated/ai/ai';
-import { useAiStatus } from '../../lib/ai';
+import { streamAi, useAiStatus } from '../../lib/ai';
 import { createCard, updateCard } from '../../api/generated/cards/cards';
 import type {
   CardOut,
@@ -60,7 +57,9 @@ type View =
   | { kind: 'fields'; data: FieldSuggestion[] }
   | { kind: 'subtasks'; data: string[] }
   | { kind: 'rewrite'; data: RewriteOut; action: string }
-  | { kind: 'translate' };
+  | { kind: 'translate' }
+  /** The answer is being written: `text` is what has arrived so far. */
+  | { kind: 'live'; label: string; text: string };
 
 /**
  * The assistant menu of an issue: summarize, find related issues, suggest field values
@@ -100,6 +99,7 @@ export function AiAssistant({
   const [view, setView] = useState<View | null>(null);
   const [language, setLanguage] = useState('en');
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  const abort = useRef<AbortController | null>(null);
 
   // Without a status the server has no assistant (or the demo has none): show nothing.
   if (!status) return null;
@@ -126,6 +126,47 @@ export function AiAssistant({
       setBusy(false);
     }
   };
+  /**
+   * Asks for an answer that is written live: the dialog opens at once and shows the text as it
+   * arrives, then turns into the finished view. Closing it stops the model.
+   */
+  const live = async <T,>(
+    label: string,
+    path: string,
+    payload: unknown,
+    finish: (r: T) => View,
+  ) => {
+    abort.current?.abort();
+    const ac = new AbortController();
+    abort.current = ac;
+    setBusy(true);
+    setView({ kind: 'live', label, text: '' });
+    try {
+      const r = await streamAi<T>(path, payload, {
+        signal: ac.signal,
+        onText: (text) =>
+          setView((v) => (v?.kind === 'live' ? { ...v, text } : v)),
+      });
+      if (ac.signal.aborted) return;
+      setPicked(new Set());
+      setView(finish(r));
+    } catch (e) {
+      if (ac.signal.aborted) return;
+      setView(null);
+      fail(e);
+    } finally {
+      if (abort.current === ac) {
+        abort.current = null;
+        setBusy(false);
+      }
+    }
+  };
+  const close = () => {
+    abort.current?.abort();
+    abort.current = null;
+    setBusy(false);
+    setView(null);
+  };
   const done = async (message: string) => {
     await qc.invalidateQueries();
     toast.success(message);
@@ -138,31 +179,31 @@ export function AiAssistant({
     : languages[0]?.code;
   const canTranslate = languages.length > 0 && canWrite && hasDescription;
   const translate = () =>
-    run(async () => {
-      if (!lang) return undefined;
-      const r = body(
-        await rewriteCardDescription(card.id, {
-          action: 'translate',
-          language: lang,
-        }),
-      );
-      return r && { kind: 'rewrite', data: r, action: 'translate' };
-    });
+    lang
+      ? live<RewriteOut>(
+          t('rewriteTitle'),
+          `/cards/${card.id}/ai/rewrite`,
+          { action: 'translate', language: lang },
+          (data) => ({ kind: 'rewrite', data, action: 'translate' }),
+        )
+      : undefined;
 
   const onAction = (key: React.Key) => {
     const k = String(key);
     if (k === 'draft')
-      return run(async () => {
-        const r = body(
-          await draftDescription({ title: issueText ?? '', kind }),
-        );
-        return r && { kind: 'rewrite', data: r, action: 'draft' };
-      });
+      return live<RewriteOut>(
+        t('rewriteTitle'),
+        '/ai/draft',
+        { title: issueText ?? '', kind },
+        (data) => ({ kind: 'rewrite', data, action: 'draft' }),
+      );
     if (k === 'summarize')
-      return run(async () => {
-        const r = body(await summarizeCard(card.id, {}));
-        return r && { kind: 'summary', data: r };
-      });
+      return live<SummaryOut>(
+        t('summaryTitle'),
+        `/cards/${card.id}/ai/summarize`,
+        {},
+        (data) => ({ kind: 'summary', data }),
+      );
     if (k === 'related')
       return run(async () => {
         const r = body(await relatedCards(card.id));
@@ -180,10 +221,12 @@ export function AiAssistant({
       });
     if (k === 'translate') return setView({ kind: 'translate' });
     if (REWRITES.includes(k as Rewrite))
-      return run(async () => {
-        const r = body(await rewriteCardDescription(card.id, { action: k }));
-        return r && { kind: 'rewrite', data: r, action: k };
-      });
+      return live<RewriteOut>(
+        t('rewriteTitle'),
+        `/cards/${card.id}/ai/rewrite`,
+        { action: k },
+        (data) => ({ kind: 'rewrite', data, action: k }),
+      );
   };
 
   const applyDescription = async (doc: unknown) => {
@@ -232,17 +275,19 @@ export function AiAssistant({
 
   const modelItems = canWrite;
   const title =
-    view?.kind === 'summary'
-      ? t('summaryTitle')
-      : view?.kind === 'related'
-        ? t('relatedTitle')
-        : view?.kind === 'fields'
-          ? t('fieldsTitle')
-          : view?.kind === 'subtasks'
-            ? t('subtasksTitle')
-            : view?.kind === 'translate'
-              ? t('translate')
-              : t('rewriteTitle');
+    view?.kind === 'live'
+      ? view.label
+      : view?.kind === 'summary'
+        ? t('summaryTitle')
+        : view?.kind === 'related'
+          ? t('relatedTitle')
+          : view?.kind === 'fields'
+            ? t('fieldsTitle')
+            : view?.kind === 'subtasks'
+              ? t('subtasksTitle')
+              : view?.kind === 'translate'
+                ? t('translate')
+                : t('rewriteTitle');
 
   const empty = !!descriptionSlug && !hasDescription;
   const shortcutLabel = {
@@ -328,7 +373,7 @@ export function AiAssistant({
       {view && (
         <PanelDialog
           isOpen
-          onClose={() => setView(null)}
+          onClose={close}
           title={title}
           size="md"
           testId="ai-dialog"
@@ -384,13 +429,25 @@ export function AiAssistant({
                   {t('translateRun')}
                 </Button>
               )}
-              <Button variant="tertiary" onPress={() => setView(null)}>
-                {t('close')}
+              <Button variant="tertiary" onPress={close}>
+                {view.kind === 'live' ? t('stop') : t('close')}
               </Button>
             </>
           }
         >
           <div className="flex flex-col gap-3 pb-2" data-testid="ai-result">
+            {view.kind === 'live' && (
+              <p
+                className="whitespace-pre-wrap text-sm"
+                data-testid="ai-live"
+                aria-live="polite"
+              >
+                {view.text}
+                <span aria-hidden className="animate-pulse">
+                  ▍
+                </span>
+              </p>
+            )}
             {view.kind === 'summary' && (
               <>
                 <RichView value={view.data.document} />

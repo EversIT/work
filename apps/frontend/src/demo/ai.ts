@@ -105,6 +105,40 @@ export function aiRoutes(on: On, db: Deps) {
   on('POST', '/ai/tone', () =>
     ok({ ok: true, document: null, suggestion: null }),
   );
+  // "Answer in words": the demo picks the issues that share the most words with the question.
+  on('POST', '/ai/ask', ({ b }) => {
+    const words = String(b.question ?? '')
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((w) => w.length > 3);
+    const hits = db
+      .cards()
+      .map((c) => {
+        const text =
+          `${title(c)} ${plainText(c.data.description)}`.toLowerCase();
+        return { c, score: words.filter((w) => text.includes(w)).length };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, z) => z.score - a.score)
+      .slice(0, 3)
+      .map((x) => x.c);
+    const text = hits.length
+      ? `The closest match is ${title(hits[0])} [${hits[0].key}]. ${plainText(hits[0].data.description).slice(0, 160)}${
+          hits.length > 1
+            ? ` Related: ${hits
+                .slice(1)
+                .map((c) => `${title(c)} [${c.key}]`)
+                .join(', ')}.`
+            : ''
+        }`
+      : 'I did not find any issue in this workspace that matches the question.';
+    return ok({
+      ...written(text),
+      sources: hits
+        .map(brief)
+        .map((x) => ({ card_id: x.card_id, key: x.key, title: x.title })),
+    });
+  });
   on('POST', '/ai/similar', () => ok(related(undefined)));
   const fields = () => [
     {

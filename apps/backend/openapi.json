@@ -3078,6 +3078,60 @@
         ]
       }
     },
+    "/ai/ask": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Answers a question about the work of a workspace, from the issues the caller may see: the search\nfinds the best matches, the language model writes the answer from them and names the keys.\nWith `Accept: text/event-stream` the sources arrive first (event `sources`), then the answer\nword by word (`delta`), then `done`.",
+        "operationId": "askAi",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ai/draft": {
       "post": {
         "tags": [
@@ -23696,6 +23750,77 @@
           "stage": {
             "type": "string",
             "description": "The column it was in when it was archived."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AskBody": {
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "question"
+        ],
+        "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Answer language (`en`, `de`, ...). Default: the language of the question."
+          },
+          "question": {
+            "type": "string",
+            "description": "The question in the person's own words, 1 to 1000 characters."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "AskOut": {
+        "type": "object",
+        "required": [
+          "text",
+          "document",
+          "sources"
+        ],
+        "properties": {
+          "document": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskSource"
+            },
+            "description": "The issues the answer is based on, best match first."
+          },
+          "text": {
+            "type": "string",
+            "description": "Markdown."
+          }
+        }
+      },
+      "AskSource": {
+        "type": "object",
+        "required": [
+          "card_id",
+          "key",
+          "title"
+        ],
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
           },
           "title": {
             "type": "string"

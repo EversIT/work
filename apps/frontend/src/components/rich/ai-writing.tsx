@@ -4,11 +4,10 @@ import type { PlateEditor } from 'platejs/react';
 import type { Range } from 'platejs';
 import { Button, toast } from '@heroui/react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
-import { rewriteText } from '../../api/generated/ai/ai';
-import { useAiStatus } from '../../lib/ai';
+import { useRef, useState } from 'react';
+import { useAiStatus, streamAi } from '../../lib/ai';
 import type { RewriteOut } from '../../api/generated/model';
-import { body, errorKind, serverMessage } from '../../lib/api';
+import { errorKind, serverMessage } from '../../lib/api';
 import { cleanDoc, isEmptyDoc, toDoc, type Doc } from '../../lib/rich';
 import { PanelDialog } from '../ui/panel-dialog';
 import { RichView } from './rich-view';
@@ -23,7 +22,9 @@ const ACTIONS = [
 ] as const;
 
 type Proposal = {
-  result: RewriteOut;
+  /** The answer once it is complete; until then `live` shows what has been written so far. */
+  result: RewriteOut | null;
+  live: string;
   /** The selection the proposal is for, or `null` for the whole text. */
   range: Range | null;
   /** What was sent: a selection's text, or the whole document. */
@@ -41,7 +42,15 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
   const status = useAiStatus();
   const [busy, setBusy] = useState(false);
   const [proposal, setProposal] = useState<Proposal | null>(null);
+  const abort = useRef<AbortController | null>(null);
   if (!status) return null;
+
+  const close = () => {
+    abort.current?.abort();
+    abort.current = null;
+    setProposal(null);
+    setBusy(false);
+  };
 
   const translate = status.languages;
 
@@ -63,29 +72,43 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
       return;
     }
     setBusy(true);
+    // The proposal opens at once and fills up while the model writes.
+    const ac = new AbortController();
+    abort.current = ac;
+    setProposal({
+      result: null,
+      live: '',
+      range: partial ? selection : null,
+      before: partial ? text : doc,
+    });
     try {
-      const res = body(
-        await rewriteText({
-          action,
-          language,
-          ...(partial ? { text } : { document: doc }),
-        }),
+      const res = await streamAi<RewriteOut>(
+        '/ai/text',
+        { action, language, ...(partial ? { text } : { document: doc }) },
+        {
+          signal: ac.signal,
+          onText: (live) =>
+            setProposal((p) =>
+              p && abort.current === ac ? { ...p, live } : p,
+            ),
+        },
       );
-      if (res)
-        setProposal({
-          result: res,
-          range: partial ? selection : null,
-          before: partial ? text : doc,
-        });
+      if (abort.current === ac)
+        setProposal((p) => (p ? { ...p, result: res } : p));
     } catch (e) {
+      if (ac.signal.aborted) return;
+      setProposal(null);
       fail(e);
     } finally {
-      setBusy(false);
+      if (abort.current === ac) {
+        abort.current = null;
+        setBusy(false);
+      }
     }
   };
 
   const accept = () => {
-    if (!proposal) return;
+    if (!proposal?.result) return;
     const { range, before, result } = proposal;
     const nodes = toDoc(result.document);
     // The text may have been edited while the proposal was open: then it no longer fits.
@@ -147,7 +170,7 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
       {proposal && (
         <PanelDialog
           isOpen
-          onClose={() => setProposal(null)}
+          onClose={close}
           title={t('rewriteTitle')}
           size="md"
           testId="ai-writing-dialog"
@@ -156,12 +179,13 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
               <Button
                 variant="primary"
                 onPress={accept}
+                isDisabled={!proposal.result}
                 data-testid="ai-accept"
               >
                 {t('accept')}
               </Button>
-              <Button variant="tertiary" onPress={() => setProposal(null)}>
-                {t('discard')}
+              <Button variant="tertiary" onPress={close}>
+                {proposal.result ? t('discard') : t('stop')}
               </Button>
             </>
           }
@@ -186,7 +210,20 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
                 {t('after')}
               </p>
               <div className="rounded-md border border-accent p-3">
-                <RichView value={proposal.result.document} />
+                {proposal.result ? (
+                  <RichView value={proposal.result.document} />
+                ) : (
+                  <p
+                    className="whitespace-pre-wrap text-sm"
+                    data-testid="ai-live"
+                    aria-live="polite"
+                  >
+                    {proposal.live}
+                    <span aria-hidden className="animate-pulse">
+                      ▍
+                    </span>
+                  </p>
+                )}
               </div>
             </div>
             <p className="text-xs text-muted">{t('reviewHint')}</p>

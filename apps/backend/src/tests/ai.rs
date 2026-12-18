@@ -1274,3 +1274,237 @@ async fn an_admin_sets_the_model_in_the_app_and_that_switches_the_features_on(db
         .unwrap();
     assert_eq!(n.0, 2);
 }
+
+/// A model server that answers `stream: true` requests with server-sent events, like llama.cpp.
+async fn streaming_model(pieces: &'static [&'static str]) -> String {
+    let app = Router::new().route(
+        "/v1/chat/completions",
+        post(move |Json(b): Json<Value>| async move {
+            assert_eq!(b["stream"], true);
+            let mut raw = String::new();
+            for p in pieces {
+                raw += &format!(
+                    "data: {}\n\n",
+                    json!({"choices": [{"delta": {"content": p}}]})
+                );
+            }
+            raw += "data: [DONE]\n\n";
+            axum::response::Response::builder()
+                .header("content-type", "text/event-stream")
+                .body(Body::from(raw))
+                .unwrap()
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    url
+}
+
+/// POST with `Accept: text/event-stream`; the status, the content type and the events as
+/// `(name, data)`.
+async fn events(
+    c: &Client,
+    uri: &str,
+    token: &str,
+    body: Value,
+) -> (StatusCode, String, Vec<(String, Value)>) {
+    let mut req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/v1{uri}"))
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .header("accept", "text/event-stream")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    req.extensions_mut().insert(axum::extract::ConnectInfo(
+        "127.0.0.1:9999".parse::<std::net::SocketAddr>().unwrap(),
+    ));
+    let resp = c.app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let ctype = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let text = String::from_utf8_lossy(&bytes).to_string();
+    let mut out = Vec::new();
+    for frame in text.split("\n\n").filter(|f| !f.trim().is_empty()) {
+        let name = frame
+            .lines()
+            .find_map(|l| l.strip_prefix("event:"))
+            .map(|s| s.trim().to_owned());
+        let data = frame
+            .lines()
+            .find_map(|l| l.strip_prefix("data:"))
+            .map(|s| s.trim().to_owned());
+        if let (Some(n), Some(d)) = (name, data) {
+            out.push((n, serde_json::from_str(&d).unwrap_or(Value::Null)));
+        }
+    }
+    (status, ctype, out)
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn the_answer_streams_word_by_word_and_ends_with_the_whole_document(db: PgPool) {
+    let url = streaming_model(&[
+        "-----BEGIN TEXT ab-----\n",
+        "Der ",
+        "Server ",
+        "läuft.",
+        "\n-----END TEXT ab-----",
+    ])
+    .await;
+    let c = Client::new_with(db, |cfg| {
+        cfg.ai = Some(AiConfig {
+            model_url: url,
+            model_name: "work-assistant".into(),
+            max_output_tokens: 256,
+        });
+    });
+    let w = world(&c).await;
+
+    let (status, ctype, ev) = events(
+        &c,
+        "/ai/text",
+        &w.owner,
+        json!({"action": "improve", "text": "der server laeuft"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ctype.starts_with("text/event-stream"), "{ctype}");
+    let deltas: Vec<_> = ev.iter().filter(|(n, _)| n == "delta").collect();
+    assert!(deltas.len() >= 3, "{ev:?}");
+    let streamed: String = deltas
+        .iter()
+        .map(|(_, d)| d["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(streamed.trim(), "Der Server läuft.");
+    let (name, done) = ev.last().unwrap();
+    assert_eq!(name, "done");
+    assert_eq!(done["text"], "Der Server läuft.");
+    assert!(done["document"].is_array());
+
+    // refusals are plain answers, before anything streams
+    let (status, ctype, _) = events(
+        &c,
+        "/ai/text",
+        &w.owner,
+        json!({"action": "nope", "text": "x"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(!ctype.starts_with("text/event-stream"));
+    let (status, _, _) = events(
+        &c,
+        "/ai/text",
+        "not-a-token",
+        json!({"action": "improve", "text": "x"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // without the header the same endpoint still answers with JSON
+    let out = c
+        .ok(
+            "POST",
+            "/ai/text",
+            &w.owner,
+            Some(json!({"action": "improve", "text": "der server laeuft"})),
+        )
+        .await;
+    assert_eq!(out["text"], "Der Server läuft.");
+}
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn ask_answers_from_the_issues_the_caller_can_see_and_names_them(db: PgPool) {
+    let url = streaming_model(&["Das Login scheitert ", "(siehe [", "KEY", "])."]).await;
+    let c = Client::new_with(db, |cfg| {
+        cfg.ai = Some(AiConfig {
+            model_url: url,
+            model_name: "work-assistant".into(),
+            max_output_tokens: 256,
+        });
+    });
+    let w = world(&c).await;
+    issue(
+        &c,
+        &w,
+        "Login fails with a wrong password",
+        "Users see no error message when the password is wrong.",
+        None,
+    )
+    .await;
+    issue(
+        &c,
+        &w,
+        "Export to CSV",
+        "The report export should offer a CSV file.",
+        None,
+    )
+    .await;
+
+    let (status, _, ev) = events(
+        &c,
+        "/ai/ask",
+        &w.owner,
+        json!({"workspace_id": w.ws_id, "question": "What is wrong with the login and the wrong password?"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // the sources come first, then the words, then the whole answer
+    assert_eq!(ev[0].0, "sources");
+    let keys: Vec<_> = ev[0]
+        .1
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(keys.first(), Some(&"Login fails with a wrong password"));
+    assert!(ev.iter().any(|(n, _)| n == "delta"));
+    let (name, done) = ev.last().unwrap();
+    assert_eq!(name, "done");
+    assert_eq!(
+        done["sources"][0]["title"],
+        "Login fails with a wrong password"
+    );
+
+    // nothing matches: no model call, a fixed answer
+    let (_, _, ev) = events(
+        &c,
+        "/ai/ask",
+        &w.owner,
+        json!({"workspace_id": w.ws_id, "question": "zebra quantum marmalade"}),
+    )
+    .await;
+    assert_eq!(ev.last().unwrap().1["sources"], json!([]));
+
+    // not a member of the workspace: 404, and a bad question: 400
+    let (other, _, _) = c.register("stranger@example.test").await;
+    let (status, ..) = events(
+        &c,
+        "/ai/ask",
+        &other,
+        json!({"workspace_id": w.ws_id, "question": "login"}),
+    )
+    .await;
+    assert!(
+        status == StatusCode::NOT_FOUND || status == StatusCode::FORBIDDEN,
+        "{status}"
+    );
+    let (status, ..) = events(
+        &c,
+        "/ai/ask",
+        &w.owner,
+        json!({"workspace_id": w.ws_id, "question": "  "}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
