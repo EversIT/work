@@ -153,7 +153,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       <TitleFilter value={filter} onChange={setFilter} />
       <nav
         aria-label={t('pages')}
-        className="-mx-1 min-h-0 flex-1 overflow-y-auto"
+        className="-mx-1 min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-testid="wiki-tree"
       >
         {filter.trim() ? (

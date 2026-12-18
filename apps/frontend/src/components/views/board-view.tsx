@@ -581,7 +581,7 @@ export function BoardView({
   });
   return (
     <div
-      className="flex flex-col gap-3 overflow-x-auto px-1 pb-4 pt-1"
+      className="relative flex flex-col gap-3 overflow-x-auto px-1 pb-4 pt-1"
       data-testid="board"
     >
       {lanes.map((lane, li) =>

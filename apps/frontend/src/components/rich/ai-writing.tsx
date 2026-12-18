@@ -181,6 +181,7 @@ export function AiWriting({
   const [drawing, setDrawing] = useState(false);
   const [instruction, setInstruction] = useState('');
   const abort = useRef<AbortController | null>(null);
+  const drawAbort = useRef<AbortController | null>(null);
   const writer = useRef<ReturnType<typeof makeWriter> | null>(null);
   const prompt = useRef<HTMLInputElement>(null);
   const live = useRef<Controller>({ run: () => {}, ask: () => {} });
@@ -275,14 +276,20 @@ export function AiWriting({
   const draw = async (description: string) => {
     const text = description.trim().slice(0, 1000);
     if (!text) return;
+    const ac = new AbortController();
+    drawAbort.current = ac;
     setDrawing(true);
     try {
-      const res = body(await diagramFromText({ description: text }));
+      const res = body(
+        await diagramFromText({ description: text }, { signal: ac.signal }),
+      );
+      if (ac.signal.aborted) return;
       if (!res) throw new Error('empty');
       media.openDiagram({ xml: drawioXml(res) });
     } catch (e) {
-      fail(e);
+      if (!ac.signal.aborted) fail(e);
     } finally {
+      if (drawAbort.current === ac) drawAbort.current = null;
       setDrawing(false);
     }
   };
@@ -323,6 +330,7 @@ export function AiWriting({
     return () => {
       controllers.delete(editor);
       abort.current?.abort();
+      drawAbort.current?.abort();
     };
   }, [editor]);
   useEffect(() => {
@@ -378,6 +386,15 @@ export function AiWriting({
         >
           <Spinner size="sm" />
           {t('drawing')}
+          {/* A button, too: the toolbar hides a group that has none, and the wait must be seen. */}
+          <Button
+            size="sm"
+            variant="tertiary"
+            onPress={() => drawAbort.current?.abort()}
+            data-testid="ai-drawing-stop"
+          >
+            {t('stop')}
+          </Button>
         </span>
       )}
       {phase === 'review' && (
