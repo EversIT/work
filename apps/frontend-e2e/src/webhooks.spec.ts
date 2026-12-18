@@ -117,9 +117,7 @@ test('outgoing webhook is signed with a key the admin can read', async ({
     await page.getByTestId('node-step-0-select').click();
     await page.getByTestId('action-type-0').click();
     await page.getByRole('option', { name: 'Send a webhook' }).click();
-    await page
-      .getByLabel('Webhook URL')
-      .fill(`http://127.0.0.1:${port}/hook`);
+    await page.getByLabel('Webhook URL').fill(`http://127.0.0.1:${port}/hook`);
     // The signed event is the format that carries the signature checked below.
     await page.getByTestId('webhook-mode').click();
     await page
