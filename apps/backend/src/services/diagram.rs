@@ -43,6 +43,10 @@ then one line per node or link. Rules: at most 12 nodes; node ids are single cap
 write every node once as id[label]; a decision is id{{question?}} with two links labelled |yes| and |no|; \
 the start and the end are id([label]); links are `A --> B` or `A -->|label| B`. \
 Labels are short (at most five words), in {lang}, without quotes and without line breaks. \
+Write the labels in the language of the DESCRIPTION: German text gets German labels. \
+A step is an action (a verb and what it acts on); only a decision ends with a question mark, and every decision has two links. \
+The first node is the first step of the process, never its result; the last node is the end. \
+Put the steps in the order they happen; a step that repeats links back to the earlier step. \
 Show only the steps the DESCRIPTION names or clearly implies. No explanation, no code fence.\n\n\
 Example for \"customer orders, we check the payment, ship if paid, otherwise cancel\":\n\
 flowchart TD\n\
@@ -50,7 +54,15 @@ A([Order placed]) --> B{{Payment ok?}}\n\
 B -->|yes| C[Ship order]\n\
 B -->|no| D[Cancel order]\n\
 C --> E([Done])\n\
-D --> E"
+D --> E\n\n\
+Example for \"Fehler melden, Ticket anlegen, beheben, testen, bei Fehlschlag erneut beheben\" (German, with a loop):\n\
+flowchart TD\n\
+A([Fehler gemeldet]) --> B[Ticket anlegen]\n\
+B --> C[Fehler beheben]\n\
+C --> D[Fix testen]\n\
+D --> E{{Test bestanden?}}\n\
+E -->|ja| F([Erledigt])\n\
+E -->|nein| C"
     );
     (system, fenced("DESCRIPTION", description))
 }
