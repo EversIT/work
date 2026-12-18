@@ -2729,7 +2729,19 @@
     "exportMarkdown": "Export as Markdown",
     "issueMissing": "Issue {key} was not found, or you may not see it.",
     "issueKey": "Issue key",
-    "issueEdit": "Double-click to change the issue"
+    "issueEdit": "Double-click to change the issue",
+    "share": "Share",
+    "shareTitle": "Share “{title}”",
+    "shareAnyone": "Anyone with the link",
+    "shareOnHint": "Anybody who has this link can read the page, without an account.",
+    "shareOffHint": "The page is only visible to people with access to the space.",
+    "shareLink": "Link",
+    "shareCopy": "Copy link",
+    "shareCopied": "Link copied",
+    "shareScope": "They see the published page only: no draft, comments or sub pages. Turning sharing off ends the link for good.",
+    "sharedUpdated": "Last changed {date}",
+    "sharedGone": "This page is not shared",
+    "sharedGoneHint": "The link may be wrong, or sharing was turned off."
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",

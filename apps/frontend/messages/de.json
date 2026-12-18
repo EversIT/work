@@ -2729,7 +2729,19 @@
     "exportMarkdown": "Als Markdown exportieren",
     "issueMissing": "Issue {key} wurde nicht gefunden oder du darfst es nicht sehen.",
     "issueKey": "Issue-Schlüssel",
-    "issueEdit": "Doppelklick, um das Issue zu ändern"
+    "issueEdit": "Doppelklick, um das Issue zu ändern",
+    "share": "Teilen",
+    "shareTitle": "„{title}“ teilen",
+    "shareAnyone": "Jeder mit dem Link",
+    "shareOnHint": "Wer diesen Link hat, kann die Seite ohne Konto lesen.",
+    "shareOffHint": "Die Seite sehen nur Personen mit Zugriff auf den Bereich.",
+    "shareLink": "Link",
+    "shareCopy": "Link kopieren",
+    "shareCopied": "Link kopiert",
+    "shareScope": "Sie sehen nur die veröffentlichte Seite: keinen Entwurf, keine Kommentare, keine Unterseiten. Beendest du das Teilen, ist der Link endgültig ungültig.",
+    "sharedUpdated": "Zuletzt geändert am {date}",
+    "sharedGone": "Diese Seite ist nicht freigegeben",
+    "sharedGoneHint": "Der Link ist falsch oder das Teilen wurde beendet."
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",
