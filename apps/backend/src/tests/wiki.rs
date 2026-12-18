@@ -1420,3 +1420,85 @@ async fn a_folder_shows_who_is_on_its_pages_and_below(db: PgPool) {
         StatusCode::NOT_FOUND
     );
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn drafts_stay_private_until_published_and_can_be_thrown_away(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "DRAFT", "public").await);
+    let p = f.page(&f.member, &s, "Plan", None, "published").await;
+    let path = format!("/pages/{p}");
+
+    // Saving a draft changes nothing readers see, and starts no version.
+    let saved =
+        f.c.ok(
+            "PUT",
+            &format!("{path}/draft"),
+            &f.member,
+            Some(json!({"body": doc("work in progress")})),
+        )
+        .await;
+    assert_eq!(saved["draft"]["body"], doc("work in progress"));
+    let read = f.c.ok("GET", &path, &f.viewer, None).await;
+    assert_eq!(read["body"], doc("published"));
+    assert!(read["draft"].is_null());
+    assert_eq!(read["version"], 1);
+    // Editors get the draft back, with the published body beside it.
+    let mine = f.c.ok("GET", &path, &f.owner, None).await;
+    assert_eq!(mine["body"], doc("published"));
+    assert_eq!(mine["draft"]["body"], doc("work in progress"));
+
+    // A viewer may not write one; a draft equal to the page is none.
+    let (status, _) =
+        f.c.api(
+            "PUT",
+            &format!("{path}/draft"),
+            &f.viewer,
+            Some(json!({"body": doc("nope")})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let same =
+        f.c.ok(
+            "PUT",
+            &format!("{path}/draft"),
+            &f.member,
+            Some(json!({"body": doc("published")})),
+        )
+        .await;
+    assert!(same["draft"].is_null());
+
+    // Publishing makes the draft the page: a new version.
+    f.c.ok(
+        "PUT",
+        &format!("{path}/draft"),
+        &f.member,
+        Some(json!({"body": doc("second")})),
+    )
+    .await;
+    let out =
+        f.c.ok(
+            "POST",
+            &format!("{path}/publish"),
+            &f.member,
+            Some(json!({"message": "Second draft"})),
+        )
+        .await;
+    assert_eq!(out["body"], doc("second"));
+    assert_eq!(out["version"], 2);
+    assert!(out["draft"].is_null());
+
+    // Throwing a draft away leaves the page as it was.
+    f.c.ok(
+        "PUT",
+        &format!("{path}/draft"),
+        &f.member,
+        Some(json!({"body": doc("regret")})),
+    )
+    .await;
+    let out =
+        f.c.ok("DELETE", &format!("{path}/draft"), &f.member, None)
+            .await;
+    assert_eq!(out["body"], doc("second"));
+    assert!(out["draft"].is_null());
+}

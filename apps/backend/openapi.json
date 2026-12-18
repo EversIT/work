@@ -14497,6 +14497,103 @@
         ]
       }
     },
+    "/pages/{id}/draft": {
+      "put": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Saves the editor's document as the page's draft. Readers keep the published page; a draft equal\nto the published page is no draft.",
+        "operationId": "putWikiPageDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PageDraftBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Throws the draft away: the page is as published again.",
+        "operationId": "discardWikiPageDraft",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/pages/{id}/labels": {
       "get": {
         "tags": [
@@ -14625,6 +14722,62 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/pages/{id}/publish": {
+      "post": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Makes the draft the published page: a new version. Without a draft nothing happens.",
+        "operationId": "publishWikiPage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOut"
                 }
               }
             }
@@ -29646,6 +29799,48 @@
           }
         }
       },
+      "PageDraft": {
+        "type": "object",
+        "description": "What the editor has saved but not published yet.",
+        "required": [
+          "body",
+          "updated_at"
+        ],
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "PageDraftBody": {
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The page as the editor has it now."
+          }
+        }
+      },
       "PageOut": {
         "type": "object",
         "required": [
@@ -29695,6 +29890,17 @@
               "null"
             ],
             "format": "uuid"
+          },
+          "draft": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PageDraft",
+                "description": "Unpublished changes; only editors see them."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string",
@@ -30571,6 +30777,18 @@
             "items": {
               "$ref": "#/components/schemas/ReportRow"
             }
+          }
+        }
+      },
+      "PublishBody": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Describes the change; shown in the history."
           }
         }
       },

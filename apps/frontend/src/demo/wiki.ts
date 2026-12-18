@@ -79,6 +79,8 @@ type Page = {
   deleted_at: string | null;
   view: string[];
   edit: string[];
+  /** Saved by the editor, not published yet. */
+  draft?: { body: unknown; at: string } | null;
 };
 
 const ENG = uid(9001);
@@ -492,6 +494,13 @@ const out = (x: Page): PageOut => ({
   can_edit: true,
   can_admin: true,
   restricted: x.view.length > 0 || x.edit.length > 0,
+  draft: x.draft
+    ? {
+        body: x.draft.body as PageOut['body'],
+        updated_by: ME,
+        updated_at: x.draft.at,
+      }
+    : null,
 });
 
 const nameOf = (id: string) => {
@@ -526,6 +535,7 @@ const save = (x: Page, title: string, body: unknown, message = '') => {
   x.body = body;
   x.updated_by = ME;
   x.updated_at = v.at;
+  x.draft = null;
 };
 
 type Ctx = { p: string[]; q: URLSearchParams; b: Record<string, unknown> };
@@ -819,6 +829,34 @@ export function wikiRoutes(on: On) {
       b.body ?? x.body,
       typeof b.message === 'string' ? b.message : '',
     );
+    return ok(out(x));
+  });
+  // The editor saves a draft; readers keep the published page until it is published.
+  on('PUT', '/pages/{id}/draft', ({ p: [id], b }) => {
+    const x = byId(id);
+    if (!x) return missing();
+    x.draft =
+      JSON.stringify(b.body) === JSON.stringify(x.body)
+        ? null
+        : { body: b.body, at: new Date().toISOString() };
+    return ok(out(x));
+  });
+  on('DELETE', '/pages/{id}/draft', ({ p: [id] }) => {
+    const x = byId(id);
+    if (!x) return missing();
+    x.draft = null;
+    return ok(out(x));
+  });
+  on('POST', '/pages/{id}/publish', ({ p: [id], b }) => {
+    const x = byId(id);
+    if (!x) return missing();
+    if (x.draft)
+      save(
+        x,
+        x.title,
+        x.draft.body,
+        typeof b.message === 'string' ? b.message : '',
+      );
     return ok(out(x));
   });
   on('DELETE', '/pages/{id}', ({ p: [id] }) => {
