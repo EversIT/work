@@ -2042,7 +2042,21 @@
       },
       "servers": "Betreibe das Modell auf eigener Hardware, zum Beispiel mit dem mitgelieferten llama.cpp-Dienst (docker compose --profile ai) oder mit Ollama.",
       "privacy": "Der Text der Vorgänge geht nur an die hier eingetragene Adresse, nie an einen Cloud-Dienst.",
-      "mcp": "Der MCP-Server für KI-Agenten hängt nicht von dieser Einstellung ab; siehe Kontoeinstellungen → API-Tokens."
+      "mcp": "Der MCP-Server für KI-Agenten hängt nicht von dieser Einstellung ab; siehe Kontoeinstellungen → API-Tokens.",
+      "quality": {
+        "avg": "Durchschnittliche Antwortzeit",
+        "slowest": "Langsamste: {time}",
+        "speed": "Schreibtempo",
+        "perSecond": "{n} Tokens/s",
+        "speedHint": "Wie schnell das Modell schreibt",
+        "success": "Beantwortet",
+        "failed": "{n, plural, one {# Anfrage fehlgeschlagen} other {# Anfragen fehlgeschlagen}}",
+        "kept": "Texte behalten",
+        "verdicts": "{kept} behalten, {discarded} zurückgenommen",
+        "noVerdicts": "Noch hat niemand einen Text bewertet",
+        "title": "Antwortzeit pro Tag",
+        "note": "Die durchschnittliche Zeit von der Anfrage bis zur fertigen Antwort. „Texte behalten\" ist der Anteil der geschriebenen Texte, die Leute behalten statt sie mit Rückgängig zurückzunehmen; gespeichert werden nur Zahlen."
+      }
     },
     "permissions": {
       "registration": "Registrierung",

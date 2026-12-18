@@ -2042,7 +2042,21 @@
       },
       "servers": "Run the model on your own hardware, for example with the bundled llama.cpp service (docker compose --profile ai) or Ollama.",
       "privacy": "Issue text goes only to the address you enter here, never to a cloud service.",
-      "mcp": "The MCP server for AI agents does not depend on this setting; see Account settings → API tokens."
+      "mcp": "The MCP server for AI agents does not depend on this setting; see Account settings → API tokens.",
+      "quality": {
+        "avg": "Average time to answer",
+        "slowest": "Slowest: {time}",
+        "speed": "Writing speed",
+        "perSecond": "{n} tokens/s",
+        "speedHint": "How fast the model writes",
+        "success": "Answered",
+        "failed": "{n, plural, one {# request failed} other {# requests failed}}",
+        "kept": "Texts kept",
+        "verdicts": "{kept} kept, {discarded} taken back",
+        "noVerdicts": "Nobody has judged a text yet",
+        "title": "Time to answer per day",
+        "note": "The average time from the request to the finished answer. \"Texts kept\" is the share of written texts people kept instead of taking them back with Undo; only counts are stored."
+      }
     },
     "permissions": {
       "registration": "Sign-ups",

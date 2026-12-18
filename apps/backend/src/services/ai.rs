@@ -263,24 +263,54 @@ impl Ai {
     }
 
     /// Adds one request to today's count. Fire and forget: a failure to count never fails an answer.
-    fn record(&self, prompt: u64, completion: u64) {
+    fn record(&self, prompt: u64, completion: u64, took: Duration) {
+        let ms = took.as_millis().min(i64::MAX as u128) as i64;
+        self.count(
+            "INSERT INTO ai_usage (day, model, requests, prompt_tokens, completion_tokens, total_ms, slowest_ms)
+             VALUES (current_date, $1, 1, $2, $3, $4, $4)
+             ON CONFLICT (day, model) DO UPDATE SET requests = ai_usage.requests + 1,
+                 prompt_tokens = ai_usage.prompt_tokens + $2,
+                 completion_tokens = ai_usage.completion_tokens + $3,
+                 total_ms = ai_usage.total_ms + $4,
+                 slowest_ms = GREATEST(ai_usage.slowest_ms, $4)",
+            [prompt as i64, completion as i64, ms],
+        );
+    }
+
+    /// A request the model could not answer (down, too slow, an empty answer).
+    fn record_failure(&self) {
+        self.count(
+            "INSERT INTO ai_usage (day, model, failures) VALUES (current_date, $1, 1)
+             ON CONFLICT (day, model) DO UPDATE SET failures = ai_usage.failures + 1",
+            [],
+        );
+    }
+
+    /// What a person did with a written text: kept it, or took it back.
+    pub fn record_verdict(&self, kept: bool) {
+        self.count(
+            if kept {
+                "INSERT INTO ai_usage (day, model, kept) VALUES (current_date, $1, 1)
+                 ON CONFLICT (day, model) DO UPDATE SET kept = ai_usage.kept + 1"
+            } else {
+                "INSERT INTO ai_usage (day, model, discarded) VALUES (current_date, $1, 1)
+                 ON CONFLICT (day, model) DO UPDATE SET discarded = ai_usage.discarded + 1"
+            },
+            [],
+        );
+    }
+
+    /// Runs one counting statement (`$1` is the model, the numbers follow). Fire and forget.
+    fn count<const N: usize>(&self, sql: &'static str, numbers: [i64; N]) {
         let Some(db) = self.db.clone() else { return };
         let model = self.cfg.model_name.clone();
         tokio::spawn(async move {
-            let r = sqlx::query(
-                "INSERT INTO ai_usage (day, model, requests, prompt_tokens, completion_tokens)
-                 VALUES (current_date, $1, 1, $2, $3)
-                 ON CONFLICT (day, model) DO UPDATE SET requests = ai_usage.requests + 1,
-                     prompt_tokens = ai_usage.prompt_tokens + $2,
-                     completion_tokens = ai_usage.completion_tokens + $3",
-            )
-            .bind(model)
-            .bind(prompt as i64)
-            .bind(completion as i64)
-            .execute(&db)
-            .await;
-            if let Err(e) = r {
-                tracing::warn!("counting AI tokens failed: {e}");
+            let mut q = sqlx::query(sql).bind(model);
+            for n in numbers {
+                q = q.bind(n);
+            }
+            if let Err(e) = q.execute(&db).await {
+                tracing::warn!("counting AI usage failed: {e}");
             }
         });
     }
@@ -331,7 +361,9 @@ impl Ai {
     /// One question, one answer. Nothing about the request or the answer is logged: it is the
     /// content of people's issues.
     pub async fn complete(&self, system: &str, user: &str) -> ApiResult<String> {
+        let started = std::time::Instant::now();
         let fail = |what: &str| {
+            self.record_failure();
             tracing::warn!("local model request failed: {what}");
             ApiError::BadGateway("the local model could not answer")
         };
@@ -365,7 +397,7 @@ impl Ai {
             return Err(fail("empty answer"));
         }
         let (p, c) = tokens(&body["usage"], system.len() + user.len(), text.len());
-        self.record(p, c);
+        self.record(p, c, started.elapsed());
         Ok(text)
     }
 
@@ -379,7 +411,9 @@ impl Ai {
         user: &str,
         tx: &mpsc::Sender<String>,
     ) -> Result<String, &'static str> {
+        let started = std::time::Instant::now();
         let fail = |what: &str| {
+            self.record_failure();
             tracing::warn!("local model stream failed: {what}");
             "the local model could not answer"
         };
@@ -455,7 +489,7 @@ impl Ai {
             return Err(fail("empty answer"));
         }
         let (p, c) = tokens(&usage, system.len() + user.len(), full.len());
-        self.record(p, c);
+        self.record(p, c, started.elapsed());
         Ok(full)
     }
 }

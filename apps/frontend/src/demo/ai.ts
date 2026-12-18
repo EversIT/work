@@ -111,6 +111,7 @@ export function aiRoutes(on: On, db: Deps) {
         requests,
         prompt_tokens: requests * 420,
         completion_tokens: requests * 260,
+        avg_ms: 7200 + i * 450,
       };
     });
     const sum = (k: 'requests' | 'prompt_tokens' | 'completion_tokens') =>
@@ -121,9 +122,18 @@ export function aiRoutes(on: On, db: Deps) {
       completion_tokens: sum('completion_tokens'),
       total_tokens: sum('prompt_tokens') + sum('completion_tokens'),
       since: days[days.length - 1].day,
+      avg_ms: 8400,
+      slowest_ms: 31200,
+      tokens_per_second: 13.4,
+      failures: 3,
+      success_rate: 97.6,
+      kept: 41,
+      discarded: 9,
+      kept_rate: 82,
       days,
     });
   });
+  on('POST', '/ai/verdict', () => ({ status: 204, data: undefined }));
   on('PUT', '/admin/ai', ({ b }) => {
     settings = { ...settings, ...(b as Partial<typeof settings>) };
     settings.enabled = true;

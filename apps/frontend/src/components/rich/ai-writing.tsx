@@ -12,7 +12,11 @@ import { Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useAiStatus, streamAi } from '../../lib/ai';
-import { diagramFromText, suggestPrompts } from '../../api/generated/ai/ai';
+import {
+  diagramFromText,
+  rateAiAnswer,
+  suggestPrompts,
+} from '../../api/generated/ai/ai';
 import type { RewriteOut } from '../../api/generated/model';
 import { drawioXml } from '../../lib/diagram';
 import { useMedia } from '../editor/media';
@@ -266,12 +270,14 @@ export function AiWriting({
     setPhase(writer.current ? 'review' : 'idle');
   };
   const keep = () => {
+    if (writer.current) void rateAiAnswer({ kept: true }).catch(() => {});
     writer.current?.done();
     writer.current = null;
     setPhase('idle');
     editor.tf.focus();
   };
   const undo = () => {
+    if (writer.current) void rateAiAnswer({ kept: false }).catch(() => {});
     writer.current?.undo();
     writer.current = null;
     setPhase('idle');

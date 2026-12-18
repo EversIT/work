@@ -56,6 +56,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(admin_get, admin_set, admin_remove))
         .routes(routes!(admin_test))
         .routes(routes!(admin_usage))
+        .routes(routes!(verdict))
         .routes(routes!(summarize))
         .routes(routes!(ask))
         .routes(routes!(related))
@@ -154,6 +155,28 @@ pub struct AiUsageDay {
     pub requests: i64,
     pub prompt_tokens: i64,
     pub completion_tokens: i64,
+    /// Average time of an answer that day, in milliseconds.
+    pub avg_ms: i64,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct VerdictBody {
+    /// `true`: the person kept the written text; `false`: they took it back.
+    pub kept: bool,
+}
+
+/// What a person did with a text the model wrote: kept it or took it back. Only a count; it is how
+/// admins see whether the answers are of use. Needs the language model.
+#[utoipa::path(post, operation_id = "rateAiAnswer", path = "/ai/verdict", tag = "ai",
+    request_body = VerdictBody,
+    responses((status = 204), (status = 503)), security(("bearer" = [])))]
+async fn verdict(
+    State(s): State<AppState>,
+    _user: AuthUser,
+    Json(b): Json<VerdictBody>,
+) -> ApiResult<axum::http::StatusCode> {
+    model(&s).await?.record_verdict(b.kept);
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 #[derive(Serialize, ToSchema)]
@@ -165,6 +188,21 @@ pub struct AiUsageOut {
     pub total_tokens: i64,
     /// The first day anything was counted.
     pub since: Option<chrono::NaiveDate>,
+    /// Average time to answer, in milliseconds (0 before the first answer).
+    pub avg_ms: i64,
+    /// The slowest answer, in milliseconds.
+    pub slowest_ms: i64,
+    /// Words the model wrote per second, on average (0 when unknown).
+    pub tokens_per_second: f64,
+    /// Requests the model could not answer.
+    pub failures: i64,
+    /// Share of requests that were answered, 0 to 100 (100 before the first request).
+    pub success_rate: f64,
+    /// Texts people kept / took back after the model wrote them.
+    pub kept: i64,
+    pub discarded: i64,
+    /// Share of the judged texts that were kept, 0 to 100; `None` while nobody judged one.
+    pub kept_rate: Option<f64>,
     /// The last 30 days with requests, newest first.
     pub days: Vec<AiUsageDay>,
 }
@@ -175,19 +213,40 @@ pub struct AiUsageOut {
     responses((status = 200, body = AiUsageOut), (status = 404)), security(("bearer" = [])))]
 async fn admin_usage(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<AiUsageOut>> {
     require_admin(&s, &user).await?;
-    let (requests, prompt_tokens, completion_tokens, since): (
+    #[allow(clippy::type_complexity)]
+    let (
+        requests,
+        prompt_tokens,
+        completion_tokens,
+        since,
+        total_ms,
+        slowest_ms,
+        failures,
+        kept,
+        discarded,
+    ): (
         i64,
         i64,
         i64,
         Option<chrono::NaiveDate>,
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
     ) = sqlx::query_as(
         "SELECT COALESCE(sum(requests), 0)::bigint, COALESCE(sum(prompt_tokens), 0)::bigint,
-                    COALESCE(sum(completion_tokens), 0)::bigint, min(day) FROM ai_usage",
+                    COALESCE(sum(completion_tokens), 0)::bigint, min(day),
+                    COALESCE(sum(total_ms), 0)::bigint, COALESCE(max(slowest_ms), 0)::bigint,
+                    COALESCE(sum(failures), 0)::bigint, COALESCE(sum(kept), 0)::bigint,
+                    COALESCE(sum(discarded), 0)::bigint
+           FROM ai_usage",
     )
     .fetch_one(&s.db)
     .await?;
-    let rows: Vec<(chrono::NaiveDate, i64, i64, i64)> = sqlx::query_as(
-        "SELECT day, sum(requests)::bigint, sum(prompt_tokens)::bigint, sum(completion_tokens)::bigint
+    let rows: Vec<(chrono::NaiveDate, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT day, sum(requests)::bigint, sum(prompt_tokens)::bigint, sum(completion_tokens)::bigint,
+                COALESCE(sum(total_ms) / NULLIF(sum(requests), 0), 0)::bigint
          FROM ai_usage GROUP BY day ORDER BY day DESC LIMIT 30",
     )
     .fetch_all(&s.db)
@@ -198,14 +257,31 @@ async fn admin_usage(State(s): State<AppState>, user: AuthUser) -> ApiResult<Jso
         completion_tokens,
         total_tokens: prompt_tokens + completion_tokens,
         since,
+        avg_ms: if requests > 0 { total_ms / requests } else { 0 },
+        slowest_ms,
+        tokens_per_second: if total_ms > 0 {
+            completion_tokens as f64 * 1000.0 / total_ms as f64
+        } else {
+            0.0
+        },
+        failures,
+        success_rate: if requests + failures > 0 {
+            requests as f64 * 100.0 / (requests + failures) as f64
+        } else {
+            100.0
+        },
+        kept,
+        discarded,
+        kept_rate: (kept + discarded > 0).then(|| kept as f64 * 100.0 / (kept + discarded) as f64),
         days: rows
             .into_iter()
             .map(
-                |(day, requests, prompt_tokens, completion_tokens)| AiUsageDay {
+                |(day, requests, prompt_tokens, completion_tokens, avg_ms)| AiUsageDay {
                     day,
                     requests,
                     prompt_tokens,
                     completion_tokens,
+                    avg_ms,
                 },
             )
             .collect(),

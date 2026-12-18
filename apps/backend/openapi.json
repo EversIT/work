@@ -3570,6 +3570,38 @@
         ]
       }
     },
+    "/ai/verdict": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "What a person did with a text the model wrote: kept it or took it back. Only a count; it is how\nadmins see whether the answers are of use. Needs the language model.",
+        "operationId": "rateAiAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerdictBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/approvals/{id}": {
       "delete": {
         "tags": [
@@ -23053,9 +23085,15 @@
           "day",
           "requests",
           "prompt_tokens",
-          "completion_tokens"
+          "completion_tokens",
+          "avg_ms"
         ],
         "properties": {
+          "avg_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Average time of an answer that day, in milliseconds."
+          },
           "completion_tokens": {
             "type": "integer",
             "format": "int64"
@@ -23081,9 +23119,21 @@
           "prompt_tokens",
           "completion_tokens",
           "total_tokens",
+          "avg_ms",
+          "slowest_ms",
+          "tokens_per_second",
+          "failures",
+          "success_rate",
+          "kept",
+          "discarded",
           "days"
         ],
         "properties": {
+          "avg_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Average time to answer, in milliseconds (0 before the first answer)."
+          },
           "completion_tokens": {
             "type": "integer",
             "format": "int64"
@@ -23094,6 +23144,28 @@
               "$ref": "#/components/schemas/AiUsageDay"
             },
             "description": "The last 30 days with requests, newest first."
+          },
+          "discarded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failures": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requests the model could not answer."
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Texts people kept / took back after the model wrote them."
+          },
+          "kept_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Share of the judged texts that were kept, 0 to 100; `None` while nobody judged one."
           },
           "prompt_tokens": {
             "type": "integer",
@@ -23110,6 +23182,21 @@
             ],
             "format": "date",
             "description": "The first day anything was counted."
+          },
+          "slowest_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The slowest answer, in milliseconds."
+          },
+          "success_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Share of requests that were answered, 0 to 100 (100 before the first request)."
+          },
+          "tokens_per_second": {
+            "type": "number",
+            "format": "double",
+            "description": "Words the model wrote per second, on average (0 when unknown)."
           },
           "total_tokens": {
             "type": "integer",
@@ -35909,6 +35996,18 @@
           },
           "valid": {
             "type": "boolean"
+          }
+        }
+      },
+      "VerdictBody": {
+        "type": "object",
+        "required": [
+          "kept"
+        ],
+        "properties": {
+          "kept": {
+            "type": "boolean",
+            "description": "`true`: the person kept the written text; `false`: they took it back."
           }
         }
       },

@@ -113,6 +113,17 @@ export function AiSettings() {
     ]),
   );
 
+  const perAvg = new Map(
+    (usage?.days ?? []).map((d) => [d.day.slice(0, 10), d.avg_ms]),
+  );
+  const seconds = (ms: number) =>
+    ms <= 0
+      ? '–'
+      : `${format.number(ms / 1000, { maximumFractionDigits: ms < 10000 ? 1 : 0 })} s`;
+  /** Green from 85, amber from 60, else red: what a share of good answers means. */
+  const rate = (p: number): 'good' | 'ok' | 'bad' =>
+    p >= 85 ? 'good' : p >= 60 ? 'ok' : 'bad';
+
   return (
     <div className="flex w-full flex-col gap-6" data-testid="admin-ai">
       {settings.enabled && usage && (
@@ -143,6 +154,70 @@ export function AiSettings() {
               </div>
             ))}
           </div>
+          <div
+            className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+            data-testid="ai-quality"
+          >
+            <Stat
+              label={t('ai.quality.avg')}
+              value={seconds(usage.avg_ms)}
+              hint={t('ai.quality.slowest', {
+                time: seconds(usage.slowest_ms),
+              })}
+              testId="ai-quality-avg"
+            />
+            <Stat
+              label={t('ai.quality.speed')}
+              value={t('ai.quality.perSecond', {
+                n: format.number(usage.tokens_per_second, {
+                  maximumFractionDigits: 1,
+                }),
+              })}
+              hint={t('ai.quality.speedHint')}
+              testId="ai-quality-speed"
+            />
+            <Stat
+              label={t('ai.quality.success')}
+              value={`${format.number(usage.success_rate, { maximumFractionDigits: 1 })} %`}
+              hint={t('ai.quality.failed', { n: usage.failures })}
+              tone={rate(usage.success_rate)}
+              testId="ai-quality-success"
+            />
+            <Stat
+              label={t('ai.quality.kept')}
+              value={
+                usage.kept_rate == null
+                  ? '–'
+                  : `${format.number(usage.kept_rate, { maximumFractionDigits: 0 })} %`
+              }
+              hint={
+                usage.kept_rate == null
+                  ? t('ai.quality.noVerdicts')
+                  : t('ai.quality.verdicts', {
+                      kept: usage.kept,
+                      discarded: usage.discarded,
+                    })
+              }
+              tone={usage.kept_rate == null ? undefined : rate(usage.kept_rate)}
+              testId="ai-quality-kept"
+            />
+          </div>
+          <Panel testId="ai-quality-days">
+            <Panel.Header>
+              <div>
+                <Panel.Title>{t('ai.quality.title')}</Panel.Title>
+                <Panel.Description>{t('ai.quality.note')}</Panel.Description>
+              </div>
+            </Panel.Header>
+            <div className="px-5 pb-4 pt-4">
+              <DayBars
+                label={t('ai.quality.avg')}
+                days={days}
+                values={days.map((d) => perAvg.get(d) ?? 0)}
+                testId="ai-quality-bars"
+              />
+            </div>
+          </Panel>
           <Panel testId="ai-usage-days">
             <Panel.Header>
               <div>
@@ -299,6 +374,42 @@ export function AiSettings() {
           </div>
         </Panel>
       </div>
+    </div>
+  );
+}
+
+/** One number of the quality row; the colour says whether it is good (green), so-so or poor. */
+function Stat({
+  label,
+  value,
+  hint,
+  tone,
+  testId,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  tone?: 'good' | 'ok' | 'bad';
+  testId: string;
+}) {
+  return (
+    <div className="rounded-2xl border border-separator bg-surface p-5 shadow-xs">
+      <p className="text-sm text-muted">{label}</p>
+      <p
+        className={`mt-1 text-3xl font-semibold tabular-nums tracking-tight ${
+          tone === 'good'
+            ? 'text-success'
+            : tone === 'ok'
+              ? 'text-warning'
+              : tone === 'bad'
+                ? 'text-danger'
+                : ''
+        }`}
+        data-testid={testId}
+      >
+        {value}
+      </p>
+      <p className="mt-1 text-xs text-muted">{hint}</p>
     </div>
   );
 }
