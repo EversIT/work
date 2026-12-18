@@ -1,16 +1,10 @@
 'use client';
 
 import { routes } from '../../lib/routes';
-import {
-  Button,
-  Dropdown,
-  Switch,
-  buttonVariants,
-  toast,
-  Label,
-} from '@heroui/react';
+import { Button, Switch, toast, Label } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRightLeft,
   CalendarClock,
@@ -19,17 +13,26 @@ import {
   Columns3,
   FilePlus2,
   FileX,
-  Flag,
+  Copy,
+  GitBranch,
+  Lightbulb,
+  Link2,
+  CornerDownRight,
+  Clock,
   GripVertical,
   ListTree,
   Mail,
   MessageSquare,
   MessageSquareDiff,
   MessageSquareX,
+  MousePointerClick,
+  Loader2,
   Paperclip,
   Pencil,
   Play,
+  ScrollText,
   SlidersHorizontal,
+  Sparkles,
   Plus,
   Trash2,
   UserRoundPlus,
@@ -37,12 +40,21 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useGetList } from '../../api/generated/lists/lists';
-import type { RuleLookups } from '../../lib/automation-text';
+import {
+  explainRule,
+  resolveDraft,
+  type RuleLookups,
+} from '../../lib/automation-text';
+import type { Problem } from '../../lib/automation-check';
+import { useAiStatus } from '../../lib/ai';
+import { checkRule } from '../../lib/automation-check';
+import { RuleGuide } from './rule-guide';
+import { TEMPLATES } from '../../lib/automation-templates';
 import { AiRuleBar } from './ai-rule';
 import {
   useCreateAutomation,
@@ -57,6 +69,7 @@ import { SimpleSelect, TextInput } from '../ui/inputs';
 import { SettingsSkeleton } from '../ui/settings';
 import {
   ACTIONS,
+  Runs,
   StepConfig,
   TRIGGERS,
   TriggerConfig,
@@ -72,6 +85,11 @@ const ACTION_ICON: Record<string, LucideIcon> = {
   create_sub_card: ListTree,
   send_webhook: Webhook,
   send_email: Mail,
+  condition: GitBranch,
+  else_branch: CornerDownRight,
+  clone_card: Copy,
+  link_issues: Link2,
+  log_action: ScrollText,
 };
 const TRIGGER_ICON: Record<string, LucideIcon> = {
   card_created: FilePlus2,
@@ -87,7 +105,42 @@ const TRIGGER_ICON: Record<string, LucideIcon> = {
   assignee_removed: UserRoundPlus,
   date_arrives: CalendarClock,
   webhook: Webhook,
+  manual: MousePointerClick,
+  scheduled: Clock,
 };
+
+/** The palette in groups, so a person finds what they look for by what it does. */
+const TRIGGER_GROUPS: { key: string; items: string[] }[] = [
+  {
+    key: 'issues',
+    items: ['card_created', 'field_updated', 'stage_changed', 'card_deleted'],
+  },
+  {
+    key: 'comments',
+    items: [
+      'comment_created',
+      'comment_updated',
+      'comment_deleted',
+      'attachment_added',
+      'attachment_removed',
+    ],
+  },
+  { key: 'people', items: ['assignee_added', 'assignee_removed'] },
+  { key: 'time', items: ['scheduled', 'date_arrives', 'manual'] },
+  { key: 'outside', items: ['webhook'] },
+];
+const ACTION_GROUPS: { key: string; items: string[] }[] = [
+  { key: 'logic', items: ['condition', 'else_branch'] },
+  {
+    key: 'change',
+    items: ['set_field', 'set_stage', 'change_assignee', 'link_issues'],
+  },
+  { key: 'create', items: ['create_card', 'create_sub_card', 'clone_card'] },
+  {
+    key: 'tell',
+    items: ['create_comment', 'send_email', 'send_webhook', 'log_action'],
+  },
+];
 
 let keySeq = 0;
 const nextKey = () => `s${++keySeq}`;
@@ -97,10 +150,23 @@ const NEW_ACTION = 'application/x-work-action';
 
 const blankStep = (action: string) => ({
   action_type: action,
-  config: action === 'create_comment' ? { content: '' } : {},
+  config:
+    action === 'create_comment'
+      ? { content: '' }
+      : action === 'condition'
+        ? { operator: 'equals' }
+        : action === 'log_action'
+          ? { message: '' }
+          : {},
 });
 
-type Selection = 'trigger' | 'rule' | number;
+type Selection =
+  | 'trigger'
+  | 'rule'
+  | 'log'
+  | number
+  /** The component picker: for the trigger, or for a new step at this place. */
+  | { pick: 'trigger' | number };
 
 /**
  * The page where an automation is built: the rule as a flow on a canvas (a trigger, then actions
@@ -112,6 +178,7 @@ export function AutomationBuilder({
   id,
   listId,
   describe,
+  template,
 }: {
   workspaceId: string;
   /** `new`, or the id of the rule. */
@@ -120,6 +187,8 @@ export function AutomationBuilder({
   listId?: string;
   /** A sentence to draft the rule from ("Create with AI" in the list). */
   describe?: string;
+  /** A ready-made rule from the template library. */
+  template?: string;
 }) {
   const existing = useGetAutomation(id, { query: { enabled: id !== 'new' } });
   const rule = body(existing.data);
@@ -136,6 +205,7 @@ export function AutomationBuilder({
       rule={rule}
       listId={listId}
       describe={describe}
+      template={template}
     />
   );
 }
@@ -145,13 +215,16 @@ function BuilderInner({
   rule,
   listId,
   describe,
+  template,
 }: {
   workspaceId: string;
   rule?: AutomationOut;
   listId?: string;
   describe?: string;
+  template?: string;
 }) {
   const t = useTranslations('automations');
+  const locale = useLocale();
   const te = useTranslations('errors');
   const router = useRouter();
   const qc = useQueryClient();
@@ -194,6 +267,8 @@ function BuilderInner({
     [rule, listId],
   );
   const [draft, setDraft] = useState<Draft>(initial);
+  /** The AI is still writing steps: the place of the next one is shown in the flow. */
+  const [writing, setWriting] = useState(false);
   // Stable keys, so a step keeps its identity (and does not replay its entrance) when moved.
   const [keys, setKeys] = useState<string[]>(() =>
     initial.steps.map(() => nextKey()),
@@ -206,8 +281,52 @@ function BuilderInner({
     JSON.stringify({ d: initial, e: rule?.is_enabled ?? true }),
   );
   const [error, setError] = useState<string | null>(null);
+  const aiOn = !!useAiStatus();
+  const [aiOpen, setAiOpen] = useState(!!describe);
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
+
+  const scopeList = body(
+    useGetList(draft.list ?? '', { query: { enabled: !!draft.list } }).data,
+  );
+  // A sentence that names a status needs a board to take it from: without a choice the first.
+  const aiListId = draft.list ?? lists[0]?.id;
+  const aiList = body(
+    useGetList(aiListId ?? '', { query: { enabled: !!aiListId } }).data,
+  );
+  // A template from the library fills a new rule once the names it uses can be looked up.
+  const [templated, setTemplated] = useState(false);
+  const tplStages = scopeList?.stages;
+  const tplReady =
+    !rule &&
+    !templated &&
+    !!template &&
+    fields.length > 0 &&
+    members.length > 0 &&
+    (!draft.list || !!tplStages);
+  // Set while rendering, like the sentence of "Create with AI": once, when the lookups are there.
+  if (tplReady) {
+    setTemplated(true);
+    const tpl = TEMPLATES.find((x) => x.id === template);
+    const r =
+      tpl &&
+      resolveDraft(tpl.draft, {
+        fields,
+        stages: tplStages ?? [],
+        members: members as RuleLookups['members'],
+      });
+    if (tpl && r) {
+      setDraft({
+        ...draft,
+        name: t(`tpl.${tpl.id}`),
+        trigger_type: r.rule.trigger_type,
+        trigger_config: r.rule.trigger_config,
+        steps: r.rule.steps,
+      });
+      setKeys(r.rule.steps.map(() => nextKey()));
+      setSelected('trigger');
+    }
+  }
 
   const dirty = JSON.stringify({ d: draft, e: enabled }) !== saved;
   useEffect(() => {
@@ -217,9 +336,6 @@ function BuilderInner({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  const scopeList = body(
-    useGetList(draft.list ?? '', { query: { enabled: !!draft.list } }).data,
-  );
   const listName = lists.find((l) => l.id === draft.list);
   const wsKey = workspace?.key_prefix ?? '';
   const settingsPath = (() => {
@@ -337,10 +453,44 @@ function BuilderInner({
         }
       case 'send_email':
         return String(c.subject ?? '');
+      case 'log_action':
+        return String(c.message ?? '').slice(0, 80);
+      case 'link_issues':
+        return String(c.issue_key ?? '');
+      case 'clone_card':
+        return String(c.prefix ?? 'CLONE - ');
+      case 'condition':
+        return c.field
+          ? [
+              c.field === 'stage'
+                ? t('stage')
+                : (fields.find((f) => f.slug === c.field)?.name ??
+                  String(c.field)),
+              t(`operators.${String(c.operator ?? 'equals')}`),
+              ['is_empty', 'is_not_empty'].includes(String(c.operator))
+                ? ''
+                : String(c.value ?? ''),
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : '';
       default:
         return '';
     }
   };
+
+  const problems = checkRule(draft);
+  const problemAt = (at: Problem['at']) =>
+    problems.find((p) => p.at === at)?.key;
+  const summary = explainRule(
+    draft,
+    {
+      fields,
+      stages: scopeList?.stages ?? [],
+      members: members as RuleLookups['members'],
+    },
+    t,
+  );
 
   return (
     // On wide screens as high as the window: palette, flow and settings scroll each on their
@@ -370,6 +520,28 @@ function BuilderInner({
           />
         </div>
         <div className="ml-auto flex items-center gap-4">
+          {aiOn && (
+            <Button
+              size="sm"
+              variant={aiOpen ? 'secondary' : 'tertiary'}
+              onPress={() => setAiOpen((o) => !o)}
+              data-testid="toggle-ai-rule"
+            >
+              <Sparkles size={14} />
+              {t('describeWithAi')}
+            </Button>
+          )}
+          {rule && (
+            <Button
+              size="sm"
+              variant={sel === 'log' ? 'secondary' : 'tertiary'}
+              onPress={() => setSelected('log')}
+              data-testid="rule-audit-log"
+            >
+              <ScrollText size={14} />
+              {t('auditLog')}
+            </Button>
+          )}
           <Button
             size="sm"
             variant={sel === 'rule' ? 'secondary' : 'tertiary'}
@@ -377,7 +549,7 @@ function BuilderInner({
             data-testid="rule-settings"
           >
             <SlidersHorizontal size={14} />
-            {t('ruleSettings')}
+            {t('ruleDetails')}
           </Button>
           {dirty && (
             <span className="text-xs text-muted" data-testid="builder-dirty">
@@ -398,33 +570,73 @@ function BuilderInner({
             isDisabled={!dirty && !!rule}
             data-testid="builder-save"
           >
-            {t('save')}
+            {rule ? t('updateRule') : t('saveRule')}
           </Button>
         </div>
       </header>
-      <AiRuleBar
-        rule={{
-          trigger_type: draft.trigger_type,
-          trigger_config: draft.trigger_config,
-          steps: draft.steps,
-        }}
-        lookups={{
-          fields,
-          stages: scopeList?.stages ?? [],
-          members: members as RuleLookups['members'],
-        }}
-        initialText={describe}
-        onDraft={(r) => {
-          setDraft({
-            ...draft,
-            trigger_type: r.trigger_type,
-            trigger_config: r.trigger_config,
-            steps: r.steps,
-          });
-          setKeys(r.steps.map(() => nextKey()));
-          setSelected('trigger');
-        }}
+      <RuleGuide
+        problems={problems}
+        stepCount={draft.steps.length}
+        isNew={!rule}
+        dirty={dirty}
+        onGo={(to) => setSelected(to)}
       />
+      {aiOpen && (
+        <AiRuleBar
+          rule={{
+            trigger_type: draft.trigger_type,
+            trigger_config: draft.trigger_config,
+            steps: draft.steps,
+          }}
+          lookups={{
+            fields,
+            stages: aiList?.stages ?? [],
+            members: members as RuleLookups['members'],
+          }}
+          initialText={describe}
+          onWriting={setWriting}
+          onProgress={(r) => {
+            // The steps appear as the model writes them; the selection stays where it is.
+            setDraft((d) => ({
+              ...d,
+              list:
+                d.list ??
+                (JSON.stringify([r.trigger_config, r.steps]).includes(
+                  'stage_id',
+                )
+                  ? (aiListId ?? null)
+                  : null),
+              trigger_type: r.trigger_type,
+              trigger_config: r.trigger_config,
+              steps: r.steps,
+            }));
+            setKeys(r.steps.map(() => nextKey()));
+          }}
+          onDraft={(r) => {
+            const usesStage = JSON.stringify([
+              r.trigger_config,
+              r.steps,
+            ]).includes('stage_id');
+            setDraft({
+              ...draft,
+              // A status belongs to one board, so the rule is limited to the board it was read from.
+              list: draft.list ?? (usesStage ? (aiListId ?? null) : null),
+              trigger_type: r.trigger_type,
+              trigger_config: r.trigger_config,
+              steps: r.steps,
+            });
+            setKeys(r.steps.map(() => nextKey()));
+            // Land on what still has to be filled in (a webhook's address), else on the trigger.
+            const first = checkRule({
+              name: 'x',
+              trigger_type: r.trigger_type,
+              trigger_config: r.trigger_config,
+              steps: r.steps,
+            }).find((p) => p.at !== 'rule');
+            setSelected(first ? first.at : 'trigger');
+          }}
+        />
+      )}
       {error && (
         <p
           role="alert"
@@ -435,90 +647,20 @@ function BuilderInner({
         </p>
       )}
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[16rem_minmax(0,1fr)_22rem]">
-        {/* Palette */}
-        <aside className="hidden flex-col gap-5 overflow-y-auto border-r border-separator bg-surface-secondary p-4 lg:flex">
-          <div>
-            <p className="eyebrow pb-2">{t('when')}</p>
-            <ul className="flex flex-col gap-1">
-              {TRIGGERS.map((x) => {
-                const Icon = TRIGGER_ICON[x] ?? Zap;
-                return (
-                  <li key={x}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft({
-                          ...draft,
-                          trigger_type: x,
-                          trigger_config: {},
-                        });
-                        setSelected('trigger');
-                      }}
-                      aria-pressed={draft.trigger_type === x}
-                      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
-                        draft.trigger_type === x
-                          ? 'bg-accent-soft font-medium text-accent'
-                          : 'text-foreground hover:bg-default'
-                      }`}
-                    >
-                      <Icon size={14} />
-                      {t(`trigger.${x}`)}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-          <div>
-            <p className="eyebrow pb-1">{t('then')}</p>
-            <p className="pb-2 text-xs text-muted">{t('paletteHint')}</p>
-            <ul className="flex flex-col gap-1" data-testid="palette">
-              {ACTIONS.map((x) => {
-                const Icon = ACTION_ICON[x] ?? Play;
-                return (
-                  <li key={x}>
-                    <div
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData(NEW_ACTION, x);
-                        e.dataTransfer.effectAllowed = 'copy';
-                      }}
-                      onDragEnd={() => setOver(null)}
-                      data-testid={`palette-${x}`}
-                      className="group relative flex cursor-grab items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-sm text-foreground transition-all hover:border-separator hover:bg-surface active:cursor-grabbing"
-                    >
-                      <GripVertical
-                        size={12}
-                        className="text-muted"
-                        aria-hidden
-                      />
-                      <span className="flex size-6 items-center justify-center rounded-md bg-success/10 text-success">
-                        <Icon size={13} />
-                      </span>
-                      <span className="flex-1">{t(`action.${x}`)}</span>
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`${t('addAction')}: ${t(`action.${x}`)}`}
-                        onPress={() => insertStep(draft.steps.length, x)}
-                        data-testid={`palette-add-${x}`}
-                        className="absolute right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                      >
-                        <Plus size={14} />
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </aside>
-
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Canvas */}
-        <main className="min-w-0 overflow-y-auto bg-surface-secondary px-4 py-8 [background-image:radial-gradient(var(--separator)_1px,transparent_1px)] [background-size:18px_18px]">
-          <div className="mx-auto flex w-full max-w-lg flex-col items-stretch">
+        <main className="min-w-0 overflow-y-auto bg-surface-secondary px-4 py-8">
+          <div className="mx-auto flex w-full max-w-xl flex-col items-stretch">
+            <div
+              className="mb-6 flex items-start gap-3 rounded-2xl border border-separator bg-surface px-4 py-3 text-sm shadow-xs"
+              data-testid="guide-summary"
+            >
+              <Lightbulb size={16} className="mt-0.5 shrink-0 text-accent" />
+              <p>
+                <span className="font-medium">{t('inShort')} </span>
+                <span className="text-muted">{summary}</span>
+              </p>
+            </div>
             <FlowNode
               tone="accent"
               label={t('when')}
@@ -526,6 +668,7 @@ function BuilderInner({
               title={t(`trigger.${draft.trigger_type}`)}
               summary={listName ? `${listName.name}` : t('allLists')}
               selected={sel === 'trigger'}
+              warn={problemAt('trigger') ? t('needsSetup') : undefined}
               onSelect={() => setSelected('trigger')}
               testId="node-trigger"
             />
@@ -535,7 +678,7 @@ function BuilderInner({
                   index={i}
                   active={over === i && dragging !== i && dragging !== i - 1}
                   dragging={dragging !== null}
-                  onAdd={(a) => insertStep(i, a)}
+                  onAdd={() => setSelected({ pick: i })}
                   onOver={(e) => {
                     if (!acceptsDrop(e)) return;
                     e.preventDefault();
@@ -545,12 +688,32 @@ function BuilderInner({
                   onDrop={(e) => dropAt(i, e)}
                 />
                 <FlowNode
-                  tone="success"
-                  label={`${t('then')} · ${t('step', { n: i + 1 })}`}
+                  tone={
+                    s.action_type === 'condition' ||
+                    s.action_type === 'else_branch'
+                      ? 'warning'
+                      : 'success'
+                  }
+                  label={
+                    s.action_type === 'condition'
+                      ? `${t('ifLabel')} · ${t('conditionLabel')}`
+                      : s.action_type === 'else_branch'
+                        ? t('elseLabel')
+                        : `${t('then')} · ${t('step', {
+                            n: draft.steps
+                              .slice(0, i + 1)
+                              .filter(
+                                (x) =>
+                                  x.action_type !== 'condition' &&
+                                  x.action_type !== 'else_branch',
+                              ).length,
+                          })}`
+                  }
                   icon={ACTION_ICON[s.action_type] ?? Play}
                   title={t(`action.${s.action_type}`)}
                   summary={summarise(s)}
                   selected={sel === i}
+                  warn={problemAt(i) ? t('needsSetup') : undefined}
                   onSelect={() => setSelected(i)}
                   draggable
                   isDragging={dragging === i}
@@ -571,6 +734,18 @@ function BuilderInner({
                 />
               </div>
             ))}
+            {writing && (
+              <div className="flex flex-col items-stretch" aria-live="polite">
+                <div className="mx-auto h-6 w-px bg-separator" />
+                <div
+                  className="flex animate-pulse items-center gap-3 rounded-xl border border-dashed border-accent/50 bg-surface px-4 py-3 text-sm text-muted"
+                  data-testid="writing-step"
+                >
+                  <Loader2 size={16} className="animate-spin text-accent" />
+                  {t('writingNext')}
+                </div>
+              </div>
+            )}
             <Connector
               index={draft.steps.length}
               active={
@@ -578,7 +753,8 @@ function BuilderInner({
                 dragging !== draft.steps.length - 1
               }
               dragging={dragging !== null}
-              onAdd={(a) => insertStep(draft.steps.length, a)}
+              onAdd={() => setSelected({ pick: draft.steps.length })}
+              plain
               onOver={(e) => {
                 if (!acceptsDrop(e)) return;
                 e.preventDefault();
@@ -589,12 +765,15 @@ function BuilderInner({
               }
               onDrop={(e) => dropAt(draft.steps.length, e)}
             />
-            <div className="flex items-center justify-center">
-              <span className="flex items-center gap-1.5 rounded-full border border-separator bg-surface px-3 py-1 text-xs text-muted">
-                <Flag size={12} />
-                {t('end')}
-              </span>
-            </div>
+            <Button
+              variant="secondary"
+              onPress={() => setSelected({ pick: draft.steps.length })}
+              data-testid="add-component"
+              className="self-center"
+            >
+              <Plus size={14} />
+              {t('addComponent')}
+            </Button>
           </div>
         </main>
 
@@ -603,7 +782,29 @@ function BuilderInner({
           className="overflow-y-auto border-l border-separator bg-surface p-4"
           data-testid="builder-panel"
         >
-          <div key={String(sel)} className="flex flex-col gap-4">
+          <div key={JSON.stringify(sel)} className="flex flex-col gap-4">
+            {typeof sel === 'object' && (
+              <ComponentPicker
+                mode={sel.pick === 'trigger' ? 'trigger' : 'action'}
+                current={draft.trigger_type}
+                onClose={() =>
+                  setSelected(sel.pick === 'trigger' ? 'trigger' : 'rule')
+                }
+                onPick={(x) => {
+                  if (sel.pick === 'trigger') {
+                    setDraft({ ...draft, trigger_type: x, trigger_config: {} });
+                    setSelected('trigger');
+                  } else insertStep(sel.pick, x);
+                }}
+                onDragEnd={() => setOver(null)}
+              />
+            )}
+            {sel === 'log' && rule && (
+              <>
+                <PanelTitle icon={ScrollText} title={t('auditLog')} />
+                <Runs id={rule.id} locale={locale} />
+              </>
+            )}
             {sel === 'rule' && (
               <>
                 <PanelTitle icon={Zap} title={t('ruleSettings')} />
@@ -632,19 +833,17 @@ function BuilderInner({
                   icon={TRIGGER_ICON[draft.trigger_type] ?? Zap}
                   title={t('when')}
                 />
-                <SimpleSelect
-                  label={t('triggerLabel')}
-                  value={draft.trigger_type}
-                  onChange={(v) =>
-                    v &&
-                    setDraft({ ...draft, trigger_type: v, trigger_config: {} })
-                  }
-                  options={TRIGGERS.map((x) => ({
-                    value: x,
-                    label: t(`trigger.${x}`),
-                  }))}
-                  testId="trigger-type"
-                />
+                <p className="text-sm text-muted" data-testid="trigger-help">
+                  {t(`triggerHelp.${draft.trigger_type}`)}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => setSelected({ pick: 'trigger' })}
+                  data-testid="change-trigger"
+                >
+                  {t('changeTrigger')}
+                </Button>
                 <TriggerConfig
                   draft={draft}
                   fields={fields}
@@ -662,6 +861,17 @@ function BuilderInner({
                   icon={ACTION_ICON[draft.steps[sel].action_type] ?? Play}
                   title={`${t('then')} · ${t('step', { n: sel + 1 })}`}
                 />
+                <p className="text-sm text-muted" data-testid="action-help">
+                  {t(`actionHelp.${draft.steps[sel].action_type}`)}
+                </p>
+                {problemAt(sel) && (
+                  <p
+                    className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning"
+                    data-testid="step-problem"
+                  >
+                    {t(`problem.${problemAt(sel)}`)}
+                  </p>
+                )}
                 <SimpleSelect
                   label={t('actionLabel')}
                   value={draft.steps[sel].action_type}
@@ -763,9 +973,10 @@ function FlowNode({
   onDragEnd,
   onRemove,
   removeLabel,
+  warn,
   testId,
 }: {
-  tone: 'accent' | 'success';
+  tone: 'accent' | 'success' | 'warning';
   label: string;
   icon: LucideIcon;
   title: string;
@@ -778,17 +989,20 @@ function FlowNode({
   onDragEnd?: () => void;
   onRemove?: () => void;
   removeLabel?: string;
+  /** What is still missing in this box. */
+  warn?: string;
   testId: string;
 }) {
-  const edge = tone === 'accent' ? 'border-l-accent' : 'border-l-success';
   const tint =
     tone === 'accent'
       ? 'bg-accent-soft text-accent'
-      : 'bg-success/10 text-success';
+      : tone === 'warning'
+        ? 'bg-warning/10 text-warning'
+        : 'bg-success/10 text-success';
   return (
     <div
       data-testid={testId}
-      className={`group relative flex items-center gap-1 rounded-xl border border-l-4 bg-surface py-1 pr-2 shadow-sm transition-all duration-150 ${edge} ${
+      className={`group relative flex items-center gap-1 rounded-2xl border bg-surface py-2 pr-3 shadow-sm transition-all duration-150 ${
         selected
           ? 'border-accent ring-2 ring-accent/30'
           : 'border-separator hover:shadow-md'
@@ -826,15 +1040,29 @@ function FlowNode({
           <Icon size={18} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[0.7rem] font-semibold uppercase tracking-wide text-muted">
+          <span
+            className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide ${tint}`}
+          >
             {label}
           </span>
-          <span className="block truncate text-sm font-medium">{title}</span>
+          <span className="block truncate text-[0.95rem] font-semibold">
+            {title}
+          </span>
           {summary && (
             <span className="block truncate text-xs text-muted">{summary}</span>
           )}
         </span>
       </button>
+      {warn && (
+        <span
+          className="flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning"
+          data-testid={`${testId}-warn`}
+          title={warn}
+        >
+          <AlertTriangle size={12} aria-hidden />
+          {warn}
+        </span>
+      )}
       {onRemove && (
         <Button
           isIconOnly
@@ -860,6 +1088,7 @@ function Connector({
   active,
   dragging,
   onAdd,
+  plain,
   onOver,
   onLeave,
   onDrop,
@@ -867,7 +1096,9 @@ function Connector({
   index: number;
   active: boolean;
   dragging: boolean;
-  onAdd: (action: string) => void;
+  onAdd: () => void;
+  /** The last line leads to the "Add component" button, so it has no "+" of its own. */
+  plain?: boolean;
   onOver: (e: React.DragEvent) => void;
   onLeave: () => void;
   onDrop: (e: React.DragEvent) => void;
@@ -881,11 +1112,11 @@ function Connector({
       onDrop={onDrop}
       data-testid={`connector-${index}`}
       className={`relative flex flex-col items-center justify-center transition-all duration-150 ${
-        active ? 'h-16' : dragging ? 'h-12' : 'h-9'
+        active ? 'h-16' : dragging ? 'h-12' : 'h-10'
       }`}
     >
       <span
-        className={`absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors ${active ? 'bg-accent' : 'bg-separator'}`}
+        className={`absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full transition-colors ${active ? 'bg-accent' : 'bg-border'}`}
         aria-hidden
       />
       {/* The drop hint sits on top of the button instead of replacing it, so the element the
@@ -895,36 +1126,132 @@ function Connector({
           {t('dropHere')}
         </span>
       )}
-      <Dropdown>
-        <Dropdown.Trigger
-          className={`${buttonVariants({
-            variant: 'secondary',
-            isIconOnly: true,
-            size: 'sm',
-          })} relative z-10 transition-transform hover:scale-110 ${active ? 'opacity-0' : ''}`}
+      {!plain && (
+        <button
+          type="button"
+          className={`group/add relative z-10 flex size-6 items-center justify-center rounded-full border border-separator bg-surface text-muted shadow-xs outline-none transition-all hover:size-7 hover:border-accent hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-accent/50 ${active ? 'opacity-0' : ''}`}
           aria-label={t('addAction')}
+          title={t('addAction')}
+          onClick={onAdd}
           data-testid={`add-action-${index}`}
         >
           <Plus size={14} />
-        </Dropdown.Trigger>
-        <Dropdown.Popover>
-          <Dropdown.Menu
-            aria-label={t('addAction')}
-            onAction={(k) => onAdd(String(k))}
-          >
-            {ACTIONS.map((x) => (
-              <Dropdown.Item
-                key={x}
-                id={x}
-                textValue={t(`action.${x}`)}
-                data-testid={`add-${x}-${index}`}
-              >
-                {t(`action.${x}`)}
-              </Dropdown.Item>
-            ))}
-          </Dropdown.Menu>
-        </Dropdown.Popover>
-      </Dropdown>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Jira's "add a component" panel: a search box and the triggers or actions in groups with what each
+ * one does. Actions can be clicked or dragged onto a line of the flow.
+ */
+function ComponentPicker({
+  mode,
+  current,
+  onPick,
+  onClose,
+  onDragEnd,
+}: {
+  mode: 'trigger' | 'action';
+  current: string;
+  onPick: (x: string) => void;
+  onClose: () => void;
+  onDragEnd: () => void;
+}) {
+  const t = useTranslations('automations');
+  const [q, setQ] = useState('');
+  const groups = mode === 'trigger' ? TRIGGER_GROUPS : ACTION_GROUPS;
+  const known: readonly string[] = mode === 'trigger' ? TRIGGERS : ACTIONS;
+  const kind = mode === 'trigger' ? 'trigger' : 'action';
+  const help = mode === 'trigger' ? 'triggerHelp' : 'actionHelp';
+  const needle = q.trim().toLowerCase();
+  return (
+    <div className="flex flex-col gap-3" data-testid="component-picker">
+      <div className="flex items-center justify-between gap-2 border-b border-separator pb-3">
+        <h2 className="text-sm font-semibold">
+          {mode === 'trigger' ? t('pickTrigger') : t('pickAction')}
+        </h2>
+        <Button size="sm" variant="ghost" onPress={onClose}>
+          {t('close')}
+        </Button>
+      </div>
+      <TextInput
+        label={t('searchComponents')}
+        value={q}
+        onChange={setQ}
+        placeholder={t('searchComponents')}
+      />
+      <p className="text-xs text-muted">
+        {mode === 'trigger' ? t('pickTriggerHint') : t('pickActionHint')}
+      </p>
+      <div className="flex flex-col gap-4" data-testid="palette">
+        {groups.map((g) => {
+          const items = g.items
+            .filter((x) => known.includes(x))
+            .filter(
+              (x) =>
+                !needle ||
+                t(`${kind}.${x}`).toLowerCase().includes(needle) ||
+                t(`${help}.${x}`).toLowerCase().includes(needle),
+            );
+          if (items.length === 0) return null;
+          const Icon0 = mode === 'trigger' ? TRIGGER_ICON : ACTION_ICON;
+          return (
+            <div key={g.key}>
+              <p className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                {t(`group.${g.key}`)}
+              </p>
+              <ul className="flex flex-col gap-1">
+                {items.map((x) => {
+                  const Icon = Icon0[x] ?? Zap;
+                  return (
+                    <li key={x}>
+                      <button
+                        type="button"
+                        draggable={mode === 'action'}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(NEW_ACTION, x);
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        onDragEnd={onDragEnd}
+                        onClick={() => onPick(x)}
+                        aria-pressed={mode === 'trigger' && current === x}
+                        data-testid={`palette-${x}`}
+                        className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left transition-colors hover:border-accent hover:bg-accent-soft ${
+                          mode === 'trigger' && current === x
+                            ? 'border-accent bg-accent-soft'
+                            : 'border-separator bg-surface'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md ${
+                            mode === 'trigger'
+                              ? 'bg-accent-soft text-accent'
+                              : x === 'condition' || x === 'else_branch'
+                                ? 'bg-warning/10 text-warning'
+                                : 'bg-success/10 text-success'
+                          }`}
+                        >
+                          <Icon size={15} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">
+                            {t(`${kind}.${x}`)}
+                          </span>
+                          <span className="block text-xs text-muted">
+                            {t(`${help}.${x}`)}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

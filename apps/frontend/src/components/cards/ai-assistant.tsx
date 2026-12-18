@@ -12,16 +12,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
-  draftDescription,
   relatedCards,
-  rewriteCardDescription,
   suggestCardFields,
   suggestSubtasks,
-  summarizeCard,
 } from '../../api/generated/ai/ai';
-import { useAiStatus } from '../../lib/ai';
+import { streamAi, useAiStatus } from '../../lib/ai';
 import { createCard, updateCard } from '../../api/generated/cards/cards';
 import type {
   CardOut,
@@ -33,14 +30,18 @@ import type {
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { Lozenge } from '../issue/issue-ui';
+import { aiEditor } from '../rich/ai-writing';
 import { RichView } from '../rich/rich-view';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { PanelDialog } from '../ui/panel-dialog';
-import { SimpleSelect } from '../ui/inputs';
 
 type Rewrite =
   | 'improve'
   | 'fix_spelling'
+  | 'user_story'
+  | 'acceptance'
+  | 'steps'
+  | 'simplify'
   | 'shorten'
   | 'expand'
   | 'professional'
@@ -48,6 +49,10 @@ type Rewrite =
 const REWRITES: Rewrite[] = [
   'improve',
   'fix_spelling',
+  'user_story',
+  'acceptance',
+  'steps',
+  'simplify',
   'shorten',
   'expand',
   'professional',
@@ -60,7 +65,8 @@ type View =
   | { kind: 'fields'; data: FieldSuggestion[] }
   | { kind: 'subtasks'; data: string[] }
   | { kind: 'rewrite'; data: RewriteOut; action: string }
-  | { kind: 'translate' };
+  /** The answer is being written: `text` is what has arrived so far. */
+  | { kind: 'live'; label: string; text: string };
 
 /**
  * The assistant menu of an issue: summarize, find related issues, suggest field values
@@ -98,8 +104,8 @@ export function AiAssistant({
   const status = useAiStatus();
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<View | null>(null);
-  const [language, setLanguage] = useState('en');
   const [picked, setPicked] = useState<Set<number>>(new Set());
+  const abort = useRef<AbortController | null>(null);
 
   // Without a status the server has no assistant (or the demo has none): show nothing.
   if (!status) return null;
@@ -126,6 +132,47 @@ export function AiAssistant({
       setBusy(false);
     }
   };
+  /**
+   * Asks for an answer that is written live: the dialog opens at once and shows the text as it
+   * arrives, then turns into the finished view. Closing it stops the model.
+   */
+  const live = async <T,>(
+    label: string,
+    path: string,
+    payload: unknown,
+    finish: (r: T) => View,
+  ) => {
+    abort.current?.abort();
+    const ac = new AbortController();
+    abort.current = ac;
+    setBusy(true);
+    setView({ kind: 'live', label, text: '' });
+    try {
+      const r = await streamAi<T>(path, payload, {
+        signal: ac.signal,
+        onText: (text) =>
+          setView((v) => (v?.kind === 'live' ? { ...v, text } : v)),
+      });
+      if (ac.signal.aborted) return;
+      setPicked(new Set());
+      setView(finish(r));
+    } catch (e) {
+      if (ac.signal.aborted) return;
+      setView(null);
+      fail(e);
+    } finally {
+      if (abort.current === ac) {
+        abort.current = null;
+        setBusy(false);
+      }
+    }
+  };
+  const close = () => {
+    abort.current?.abort();
+    abort.current = null;
+    setBusy(false);
+    setView(null);
+  };
   const done = async (message: string) => {
     await qc.invalidateQueries();
     toast.success(message);
@@ -133,36 +180,54 @@ export function AiAssistant({
 
   const hasDescription = !!descriptionSlug && !!card.data[descriptionSlug];
   const languages = status.languages;
-  const lang = languages.some((l) => l.code === language)
-    ? language
-    : languages[0]?.code;
   const canTranslate = languages.length > 0 && canWrite && hasDescription;
-  const translate = () =>
-    run(async () => {
-      if (!lang) return undefined;
-      const r = body(
-        await rewriteCardDescription(card.id, {
-          action: 'translate',
-          language: lang,
-        }),
-      );
-      return r && { kind: 'rewrite', data: r, action: 'translate' };
-    });
+  /** The description's own editor writes the answer, in place, with Keep and Undo there. */
+  const inEditor = (cmd: {
+    action: string;
+    language?: string;
+    instruction?: string;
+  }) =>
+    !!descriptionSlug &&
+    aiEditor.runNamed(`card:${card.id}:${descriptionSlug}`, cmd);
+
+  const translateTo = (code: string) =>
+    inEditor({ action: 'translate', language: code })
+      ? undefined
+      : live<RewriteOut>(
+          t('rewriteTitle'),
+          `/cards/${card.id}/ai/rewrite`,
+          { action: 'translate', language: code },
+          (data) => ({ kind: 'rewrite', data, action: 'translate' }),
+        );
 
   const onAction = (key: React.Key) => {
     const k = String(key);
+    if (
+      k === 'draft' &&
+      inEditor({
+        action: 'write',
+        instruction: t('draftInstruction', {
+          title: issueText ?? '',
+          kind: kind ?? '',
+        }),
+      })
+    )
+      return;
+    if (REWRITES.includes(k as Rewrite) && inEditor({ action: k })) return;
     if (k === 'draft')
-      return run(async () => {
-        const r = body(
-          await draftDescription({ title: issueText ?? '', kind }),
-        );
-        return r && { kind: 'rewrite', data: r, action: 'draft' };
-      });
+      return live<RewriteOut>(
+        t('rewriteTitle'),
+        '/ai/draft',
+        { title: issueText ?? '', kind },
+        (data) => ({ kind: 'rewrite', data, action: 'draft' }),
+      );
     if (k === 'summarize')
-      return run(async () => {
-        const r = body(await summarizeCard(card.id, {}));
-        return r && { kind: 'summary', data: r };
-      });
+      return live<SummaryOut>(
+        t('summaryTitle'),
+        `/cards/${card.id}/ai/summarize`,
+        {},
+        (data) => ({ kind: 'summary', data }),
+      );
     if (k === 'related')
       return run(async () => {
         const r = body(await relatedCards(card.id));
@@ -178,12 +243,14 @@ export function AiAssistant({
         const r = body(await suggestSubtasks(card.id));
         return r && { kind: 'subtasks', data: r.suggestions };
       });
-    if (k === 'translate') return setView({ kind: 'translate' });
     if (REWRITES.includes(k as Rewrite))
-      return run(async () => {
-        const r = body(await rewriteCardDescription(card.id, { action: k }));
-        return r && { kind: 'rewrite', data: r, action: k };
-      });
+      return live<RewriteOut>(
+        t('rewriteTitle'),
+        `/cards/${card.id}/ai/rewrite`,
+        { action: k },
+        (data) => ({ kind: 'rewrite', data, action: k }),
+      );
+    return undefined;
   };
 
   const applyDescription = async (doc: unknown) => {
@@ -232,16 +299,16 @@ export function AiAssistant({
 
   const modelItems = canWrite;
   const title =
-    view?.kind === 'summary'
-      ? t('summaryTitle')
-      : view?.kind === 'related'
-        ? t('relatedTitle')
-        : view?.kind === 'fields'
-          ? t('fieldsTitle')
-          : view?.kind === 'subtasks'
-            ? t('subtasksTitle')
-            : view?.kind === 'translate'
-              ? t('translate')
+    view?.kind === 'live'
+      ? view.label
+      : view?.kind === 'summary'
+        ? t('summaryTitle')
+        : view?.kind === 'related'
+          ? t('relatedTitle')
+          : view?.kind === 'fields'
+            ? t('fieldsTitle')
+            : view?.kind === 'subtasks'
+              ? t('subtasksTitle')
               : t('rewriteTitle');
 
   const empty = !!descriptionSlug && !hasDescription;
@@ -308,17 +375,66 @@ export function AiAssistant({
                   {t('draftDescription')}
                 </Dropdown.Item>
               ) : null}
-              {modelItems && hasDescription
-                ? REWRITES.map((r) => (
-                    <Dropdown.Item key={r} id={r} textValue={t(`rewrite.${r}`)}>
-                      {t(`rewrite.${r}`)}
-                    </Dropdown.Item>
-                  ))
-                : null}
-              {canTranslate ? (
-                <Dropdown.Item id="translate" textValue={t('translate')}>
-                  {t('translate')}
+              {modelItems && hasDescription ? (
+                <Dropdown.Item id="improve" textValue={t('rewrite.improve')}>
+                  {t('rewrite.improve')}
                 </Dropdown.Item>
+              ) : null}
+              {modelItems && hasDescription ? (
+                <Dropdown.SubmenuTrigger>
+                  <Dropdown.Item id="tone" textValue={t('editor.tone')}>
+                    {t('editor.tone')}
+                    <Dropdown.SubmenuIndicator />
+                  </Dropdown.Item>
+                  <Dropdown.Popover>
+                    <Dropdown.Menu
+                      aria-label={t('editor.tone')}
+                      onAction={onAction}
+                    >
+                      {(
+                        [
+                          ['professional', 'professional'],
+                          ['friendly', 'friendly'],
+                          ['shorten', 'shorter'],
+                          ['expand', 'longer'],
+                          ['fix_spelling', 'spelling'],
+                        ] as const
+                      ).map(([id, key]) => (
+                        <Dropdown.Item
+                          key={id}
+                          id={id}
+                          textValue={t(`editor.${key}`)}
+                        >
+                          {t(`editor.${key}`)}
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown.SubmenuTrigger>
+              ) : null}
+              {canTranslate ? (
+                <Dropdown.SubmenuTrigger>
+                  <Dropdown.Item id="translate" textValue={t('translate')}>
+                    {t('translate')}
+                    <Dropdown.SubmenuIndicator />
+                  </Dropdown.Item>
+                  <Dropdown.Popover>
+                    <Dropdown.Menu
+                      aria-label={t('translate')}
+                      onAction={(k) => translateTo(String(k))}
+                    >
+                      {languages.map((l) => (
+                        <Dropdown.Item
+                          key={l.code}
+                          id={l.code}
+                          textValue={l.name}
+                        >
+                          {l.name}
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown.SubmenuTrigger>
               ) : null}
             </Dropdown.Menu>
           </Dropdown.Popover>
@@ -328,7 +444,7 @@ export function AiAssistant({
       {view && (
         <PanelDialog
           isOpen
-          onClose={() => setView(null)}
+          onClose={close}
           title={title}
           size="md"
           testId="ai-dialog"
@@ -374,23 +490,25 @@ export function AiAssistant({
                   {t('createChildren', { count: picked.size })}
                 </Button>
               )}
-              {view.kind === 'translate' && (
-                <Button
-                  variant="primary"
-                  isDisabled={busy}
-                  onPress={translate}
-                  data-testid="ai-translate-run"
-                >
-                  {t('translateRun')}
-                </Button>
-              )}
-              <Button variant="tertiary" onPress={() => setView(null)}>
-                {t('close')}
+              <Button variant="tertiary" onPress={close}>
+                {view.kind === 'live' ? t('stop') : t('close')}
               </Button>
             </>
           }
         >
           <div className="flex flex-col gap-3 pb-2" data-testid="ai-result">
+            {view.kind === 'live' && (
+              <p
+                className="whitespace-pre-wrap text-sm"
+                data-testid="ai-live"
+                aria-live="polite"
+              >
+                {view.text}
+                <span aria-hidden className="animate-pulse">
+                  ▍
+                </span>
+              </p>
+            )}
             {view.kind === 'summary' && (
               <>
                 <RichView value={view.data.document} />
@@ -504,18 +622,6 @@ export function AiAssistant({
                 <RichView value={view.data.document} />
                 <p className="text-xs text-muted">{t('reviewHint')}</p>
               </>
-            )}
-            {view.kind === 'translate' && (
-              <SimpleSelect
-                label={t('language')}
-                value={lang}
-                onChange={(v) => v && setLanguage(v)}
-                options={languages.map((l) => ({
-                  value: l.code,
-                  label: l.name,
-                }))}
-                testId="ai-language"
-              />
             )}
           </div>
         </PanelDialog>

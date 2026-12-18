@@ -120,10 +120,12 @@ export function AutomationRoute({
   id,
   listId,
   describe,
+  template,
 }: {
   id: string;
   listId?: string;
   describe?: string;
+  template?: string;
 }) {
   const { workspaceId } = useWorkspaceCtx();
   return (
@@ -132,6 +134,7 @@ export function AutomationRoute({
       id={id}
       listId={listId}
       describe={describe}
+      template={template}
     />
   );
 }

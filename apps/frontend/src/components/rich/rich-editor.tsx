@@ -100,7 +100,12 @@ export function EditorFrame({
       history={history}
       compact={compact}
       uploadImage={uploadImage}
-      extra={<AiWriting editor={editor} />}
+      extra={
+        <AiWriting
+          editor={editor}
+          kind={page ? 'page' : compact ? 'comment' : 'issue'}
+        />
+      }
     />
   );
   return (

@@ -14,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowRight,
   Copy,
+  LayoutTemplate,
   MoreHorizontal,
   Plus,
   Sparkles,
@@ -38,6 +39,7 @@ import { FormDialog } from '../ui/form-dialog';
 import { PanelDialog } from '../ui/panel-dialog';
 import { ReadonlyField, TextInput } from '../ui/inputs';
 import { Panel } from '../ui/settings';
+import { TEMPLATES } from '../../lib/automation-templates';
 import { Runs } from './parts';
 import { useAiStatus } from '../../lib/ai';
 import { confirmAction } from '../ui/confirm-bar';
@@ -84,8 +86,8 @@ export function AutomationList({
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
   const wsKey = useWorkspace(workspaceId)?.key_prefix ?? '';
-  const open = (id: string, describe?: string) =>
-    router.push(routes.automation(wsKey, id, listId, describe));
+  const open = (id: string, describe?: string, template?: string) =>
+    router.push(routes.automation(wsKey, id, listId, describe, template));
   // The sentence of "Create with AI"; `null` while the dialog is closed.
   const [prompt, setPrompt] = useState<string | null>(null);
   const scopeName = (a: AutomationOut) => {
@@ -158,6 +160,33 @@ export function AutomationList({
               {t('createWithAi')}
             </Button>
           )}
+          <Dropdown>
+            <Dropdown.Trigger
+              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+              data-testid="automation-templates"
+            >
+              <LayoutTemplate size={14} />
+              {t('templates')}
+            </Dropdown.Trigger>
+            <Dropdown.Popover>
+              <Dropdown.Menu
+                aria-label={t('templatesHint')}
+                onAction={(key) => open('new', undefined, String(key))}
+              >
+                {TEMPLATES.map((x) => (
+                  <Dropdown.Item
+                    key={x.id}
+                    id={x.id}
+                    textValue={t(`tpl.${x.id}`)}
+                  >
+                    <span data-testid={`template-${x.id}`}>
+                      {t(`tpl.${x.id}`)}
+                    </span>
+                  </Dropdown.Item>
+                ))}
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown>
           <Button
             size="sm"
             onPress={() => open('new')}

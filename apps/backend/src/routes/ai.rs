@@ -9,13 +9,22 @@
 //! Everything here only *returns suggestions*. Nothing is written; applying one is an ordinary,
 //! permission-checked API call by the person.
 
+use std::{convert::Infallible, sync::Arc};
+
 use axum::{
     extract::{Path, State},
+    http::{header, HeaderMap, HeaderName, HeaderValue},
+    response::{
+        sse::{Event, KeepAlive, Sse},
+        IntoResponse, Response,
+    },
     Json,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::types::Json as SqlJson;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
 use utoipa::ToSchema;
 use utoipa_axum::{router::OpenApiRouter, routes};
 use uuid::Uuid;
@@ -34,6 +43,8 @@ use crate::{
     },
     services::{
         ai::{self, Rewrite},
+        ai_templates::Template,
+        diagram::{self, Diagram},
         intel::{self, Doc, Index},
     },
     state::AppState,
@@ -44,13 +55,19 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(status))
         .routes(routes!(admin_get, admin_set, admin_remove))
         .routes(routes!(admin_test))
+        .routes(routes!(admin_usage))
+        .routes(routes!(verdict))
         .routes(routes!(summarize))
+        .routes(routes!(ask))
         .routes(routes!(related))
         .routes(routes!(suggest_fields))
         .routes(routes!(suggest_subtasks))
         .routes(routes!(rewrite))
         .routes(routes!(rewrite_text))
         .routes(routes!(draft_description))
+        .routes(routes!(diagram))
+        .routes(routes!(suggest_prompts))
+        .routes(routes!(automation_from_text))
         .routes(routes!(check_tone))
         .routes(routes!(suggest_replies))
         .routes(routes!(similar_issues))
@@ -130,6 +147,145 @@ async fn settings_out(s: &AppState) -> ApiResult<AiSettingsOut> {
 async fn admin_get(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<AiSettingsOut>> {
     require_admin(&s, &user).await?;
     Ok(Json(settings_out(&s).await?))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AiUsageDay {
+    pub day: chrono::NaiveDate,
+    pub requests: i64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    /// Average time of an answer that day, in milliseconds.
+    pub avg_ms: i64,
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct VerdictBody {
+    /// `true`: the person kept the written text; `false`: they took it back.
+    pub kept: bool,
+}
+
+/// What a person did with a text the model wrote: kept it or took it back. Only a count; it is how
+/// admins see whether the answers are of use. Needs the language model.
+#[utoipa::path(post, operation_id = "rateAiAnswer", path = "/ai/verdict", tag = "ai",
+    request_body = VerdictBody,
+    responses((status = 204), (status = 503)), security(("bearer" = [])))]
+async fn verdict(
+    State(s): State<AppState>,
+    _user: AuthUser,
+    Json(b): Json<VerdictBody>,
+) -> ApiResult<axum::http::StatusCode> {
+    model(&s).await?.record_verdict(b.kept);
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AiUsageOut {
+    pub requests: i64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    /// `prompt_tokens + completion_tokens`.
+    pub total_tokens: i64,
+    /// The first day anything was counted.
+    pub since: Option<chrono::NaiveDate>,
+    /// Average time to answer, in milliseconds (0 before the first answer).
+    pub avg_ms: i64,
+    /// The slowest answer, in milliseconds.
+    pub slowest_ms: i64,
+    /// Words the model wrote per second, on average (0 when unknown).
+    pub tokens_per_second: f64,
+    /// Requests the model could not answer.
+    pub failures: i64,
+    /// Share of requests that were answered, 0 to 100 (100 before the first request).
+    pub success_rate: f64,
+    /// Texts people kept / took back after the model wrote them.
+    pub kept: i64,
+    pub discarded: i64,
+    /// Share of the judged texts that were kept, 0 to 100; `None` while nobody judged one.
+    pub kept_rate: Option<f64>,
+    /// The last 30 days with requests, newest first.
+    pub days: Vec<AiUsageDay>,
+}
+
+/// How many requests and tokens the model has used so far, from the first day counted. Instance
+/// admins only. Tokens are those the model reported (an estimate where it did not).
+#[utoipa::path(get, operation_id = "getAiUsage", path = "/admin/ai/usage", tag = "ai",
+    responses((status = 200, body = AiUsageOut), (status = 404)), security(("bearer" = [])))]
+async fn admin_usage(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<AiUsageOut>> {
+    require_admin(&s, &user).await?;
+    #[allow(clippy::type_complexity)]
+    let (
+        requests,
+        prompt_tokens,
+        completion_tokens,
+        since,
+        total_ms,
+        slowest_ms,
+        failures,
+        kept,
+        discarded,
+    ): (
+        i64,
+        i64,
+        i64,
+        Option<chrono::NaiveDate>,
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
+    ) = sqlx::query_as(
+        "SELECT COALESCE(sum(requests), 0)::bigint, COALESCE(sum(prompt_tokens), 0)::bigint,
+                    COALESCE(sum(completion_tokens), 0)::bigint, min(day),
+                    COALESCE(sum(total_ms), 0)::bigint, COALESCE(max(slowest_ms), 0)::bigint,
+                    COALESCE(sum(failures), 0)::bigint, COALESCE(sum(kept), 0)::bigint,
+                    COALESCE(sum(discarded), 0)::bigint
+           FROM ai_usage",
+    )
+    .fetch_one(&s.db)
+    .await?;
+    let rows: Vec<(chrono::NaiveDate, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT day, sum(requests)::bigint, sum(prompt_tokens)::bigint, sum(completion_tokens)::bigint,
+                COALESCE(sum(total_ms) / NULLIF(sum(requests), 0), 0)::bigint
+         FROM ai_usage GROUP BY day ORDER BY day DESC LIMIT 30",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(AiUsageOut {
+        requests,
+        prompt_tokens,
+        completion_tokens,
+        total_tokens: prompt_tokens + completion_tokens,
+        since,
+        avg_ms: if requests > 0 { total_ms / requests } else { 0 },
+        slowest_ms,
+        tokens_per_second: if total_ms > 0 {
+            completion_tokens as f64 * 1000.0 / total_ms as f64
+        } else {
+            0.0
+        },
+        failures,
+        success_rate: if requests + failures > 0 {
+            requests as f64 * 100.0 / (requests + failures) as f64
+        } else {
+            100.0
+        },
+        kept,
+        discarded,
+        kept_rate: (kept + discarded > 0).then(|| kept as f64 * 100.0 / (kept + discarded) as f64),
+        days: rows
+            .into_iter()
+            .map(
+                |(day, requests, prompt_tokens, completion_tokens, avg_ms)| AiUsageDay {
+                    day,
+                    requests,
+                    prompt_tokens,
+                    completion_tokens,
+                    avg_ms,
+                },
+            )
+            .collect(),
+    }))
 }
 
 /// Sets the self-hosted model. This switches the AI features on for everyone. The address is
@@ -240,6 +396,119 @@ async fn limit(s: &AppState, user: &AuthUser) -> ApiResult<()> {
     } else {
         Err(ApiError::TooManyRequests)
     }
+}
+
+/// The caller asked for the answer as it is written (`Accept: text/event-stream`).
+fn wants_stream(h: &HeaderMap) -> bool {
+    h.get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.contains("text/event-stream"))
+}
+
+/// Answers as server-sent events while the model writes: `delta` events with `{"text"}` pieces,
+/// then one `done` event with what the ordinary JSON answer would have been (built by `finish` from
+/// the whole text), or one `error` event. Everything that can be refused (login, rights, limits,
+/// bad input) happened before, so those still are plain 4xx answers. The response starts at once,
+/// so a model that is slow to load does not run into the request timeout. When the person goes
+/// away the channel closes, the task stops and the model server stops generating.
+fn stream_answer(
+    ai: Arc<ai::Ai>,
+    system: String,
+    msg: String,
+    finish: impl FnOnce(String) -> ApiResult<Value> + Send + 'static,
+) -> Response {
+    stream_answer_with(ai, system, msg, None, finish)
+}
+
+/// `stream_answer` that first sends one extra event, e.g. the sources an answer is based on.
+fn stream_answer_with(
+    ai: Arc<ai::Ai>,
+    system: String,
+    msg: String,
+    intro: Option<(&'static str, Value)>,
+    finish: impl FnOnce(String) -> ApiResult<Value> + Send + 'static,
+) -> Response {
+    let (out, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
+    tokio::spawn(async move {
+        // Something to send at once: the response (and its headers) starts now, not when the model
+        // has loaded and written its first word, so no proxy in front gives up waiting for it.
+        let _ = out
+            .send(Ok(Event::default().event("start").data("{}")))
+            .await;
+        if let Some((name, v)) = intro {
+            let _ = out
+                .send(Ok(Event::default().event(name).data(v.to_string())))
+                .await;
+        }
+        let (tx, mut deltas) = mpsc::channel::<String>(64);
+        let forward = {
+            let out = out.clone();
+            tokio::spawn(async move {
+                while let Some(text) = deltas.recv().await {
+                    let ev = Event::default()
+                        .event("delta")
+                        .data(json!({ "text": text }).to_string());
+                    if out.send(Ok(ev)).await.is_err() {
+                        break;
+                    }
+                }
+            })
+        };
+        let result = ai.stream(&system, &msg, &tx).await;
+        drop(tx);
+        let _ = forward.await;
+        let ev = match result.map_err(str::to_owned).and_then(|text| {
+            finish(text).map_err(|e| match e {
+                ApiError::BadRequest(m) => m,
+                _ => "the answer cannot be used".to_owned(),
+            })
+        }) {
+            Ok(v) => Event::default().event("done").data(v.to_string()),
+            Err(m) => Event::default()
+                .event("error")
+                .data(json!({ "error": m }).to_string()),
+        };
+        let _ = out.send(Ok(ev)).await;
+    });
+    sse_response(rx)
+}
+
+fn sse_response(rx: mpsc::Receiver<Result<Event, Infallible>>) -> Response {
+    (
+        [
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("no-cache, no-transform"),
+            ),
+            (
+                HeaderName::from_static("x-accel-buffering"),
+                HeaderValue::from_static("no"),
+            ),
+        ],
+        Sse::new(ReceiverStream::new(rx)).keep_alive(KeepAlive::default()),
+    )
+        .into_response()
+}
+
+/// A fixed answer in the same event format, for when there is nothing to ask the model.
+fn stream_fixed(intro: (&'static str, Value), text: String, done: Value) -> Response {
+    let (out, rx) = mpsc::channel::<Result<Event, Infallible>>(4);
+    let _ = out.try_send(Ok(Event::default()
+        .event(intro.0)
+        .data(intro.1.to_string())));
+    let _ = out.try_send(Ok(Event::default()
+        .event("delta")
+        .data(json!({ "text": text }).to_string())));
+    let _ = out.try_send(Ok(Event::default().event("done").data(done.to_string())));
+    sse_response(rx)
+}
+
+/// The text and the same text as an editor document: what the rewrite endpoints answer.
+fn answer_value(text: &str) -> ApiResult<Value> {
+    // A model's Markdown can be too long for a document, or odd: refuse instead of passing it on.
+    let document =
+        rich::from_markdown(text).map_err(|e| bad(format!("the answer cannot be used: {e}")))?;
+    Ok(json!({ "text": text, "document": document }))
 }
 
 fn bad(m: impl Into<String>) -> ApiError {
@@ -460,9 +729,10 @@ pub struct SummaryOut {
 async fn summarize(
     State(s): State<AppState>,
     user: AuthUser,
+    headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(b): Json<SummarizeBody>,
-) -> ApiResult<Json<SummaryOut>> {
+) -> ApiResult<Response> {
     let scope = require_card_role(&s.db, user.id, id, Role::Viewer).await?;
     let lang = language(b.language.as_deref())?;
     throttle(&s, &user).await?;
@@ -470,14 +740,131 @@ async fn summarize(
     let keywords = intel::keywords(&format!("{} {}", issue.title, issue.prose()), 6);
     let ai = model(&s).await?;
     let (system, user_msg) = ai::summary_prompt(lang, &issue.as_text());
+    let summary = move |text: String| -> ApiResult<Value> {
+        let mut v = answer_value(&text)?;
+        v["source"] = json!("model");
+        v["keywords"] = json!(keywords);
+        Ok(v)
+    };
+    if wants_stream(&headers) {
+        return Ok(stream_answer(ai, system, user_msg, summary));
+    }
     let text = ai.complete(&system, &user_msg).await?;
-    Ok(Json(SummaryOut {
-        document: rich::from_markdown(&text)
-            .map_err(|e| bad(format!("the model's answer cannot be used: {e}")))?,
-        text,
-        source: "model".into(),
-        keywords,
-    }))
+    Ok(Json(summary(text)?).into_response())
+}
+
+// ---- ask: a question about the work ---------------------------------------------------------
+
+/// Issues handed to the model as the basis of an answer.
+const ASK_ISSUES: usize = 6;
+/// Characters of one issue's description in that material.
+const ASK_ISSUE_CHARS: usize = 700;
+const ASK_MIN_SCORE: f32 = 0.05;
+
+#[derive(Deserialize, ToSchema)]
+pub struct AskBody {
+    pub workspace_id: Uuid,
+    /// The question in the person's own words, 1 to 1000 characters.
+    pub question: String,
+    /// Answer language (`en`, `de`, ...). Default: the language of the question.
+    pub language: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AskSource {
+    pub card_id: Uuid,
+    pub key: String,
+    pub title: String,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AskOut {
+    /// Markdown.
+    pub text: String,
+    #[schema(value_type = Vec<Object>)]
+    pub document: Value,
+    /// The issues the answer is based on, best match first.
+    pub sources: Vec<AskSource>,
+}
+
+/// Answers a question about the work of a workspace, from the issues the caller may see: the search
+/// finds the best matches, the language model writes the answer from them and names the keys.
+/// With `Accept: text/event-stream` the sources arrive first (event `sources`), then the answer
+/// word by word (`delta`), then `done`.
+#[utoipa::path(post, operation_id = "askAi", path = "/ai/ask", tag = "ai",
+    request_body = AskBody,
+    responses((status = 200, body = AskOut), (status = 400), (status = 403), (status = 404), (status = 429), (status = 502), (status = 503)),
+    security(("bearer" = [])))]
+async fn ask(
+    State(s): State<AppState>,
+    user: AuthUser,
+    headers: HeaderMap,
+    Json(b): Json<AskBody>,
+) -> ApiResult<Response> {
+    let question = b.question.trim().to_owned();
+    if question.is_empty() || question.chars().count() > 1000 {
+        return Err(bad("the question must be 1-1000 characters"));
+    }
+    let lang = language(b.language.as_deref())?;
+    let project_id = require_workspace_role(&s.db, user.id, b.workspace_id, Role::Viewer).await?;
+    let admin = require_role(&s.db, user.id, project_id, Role::Viewer).await? >= Role::Admin;
+    let ai = model(&s).await?;
+    throttle(&s, &user).await?;
+    let rows = corpus(&s, &user, b.workspace_id, admin).await?;
+    let q = question.clone();
+    let (sources, material) = blocking(move || {
+        let docs: Vec<Doc> = rows.iter().map(|r| r.doc.clone()).collect();
+        let mut sources = Vec::new();
+        let mut material = String::new();
+        for h in Index::build(&docs).similar(&q, "", None, ASK_ISSUES) {
+            if h.score < ASK_MIN_SCORE {
+                continue;
+            }
+            let r = &rows[h.doc];
+            let body: String = r.doc.body.chars().take(ASK_ISSUE_CHARS).collect();
+            material += &format!("{}: {}\n{}\n\n", r.doc.key, r.doc.title, body);
+            sources.push(AskSource {
+                card_id: r.id,
+                key: r.doc.key.clone(),
+                title: r.doc.title.clone(),
+            });
+        }
+        (sources, material)
+    })
+    .await?;
+    let sources_json = json!(sources);
+    let streaming = wants_stream(&headers);
+    if sources.is_empty() {
+        let text =
+            "I did not find any issue in this workspace that matches the question.".to_owned();
+        let out =
+            json!({ "text": text, "document": answer_value(&text)?["document"], "sources": [] });
+        return Ok(if streaming {
+            stream_fixed(("sources", json!([])), text, out)
+        } else {
+            Json(out).into_response()
+        });
+    }
+    let (system, msg) = ai::ask_prompt(&question, lang, &material);
+    let with_sources = {
+        let sources = sources_json.clone();
+        move |text: String| -> ApiResult<Value> {
+            let mut v = answer_value(&text)?;
+            v["sources"] = sources;
+            Ok(v)
+        }
+    };
+    if streaming {
+        return Ok(stream_answer_with(
+            ai,
+            system,
+            msg,
+            Some(("sources", sources_json)),
+            with_sources,
+        ));
+    }
+    let text = ai.complete(&system, &msg).await?;
+    Ok(Json(with_sources(text)?).into_response())
 }
 
 // ---- related issues and duplicates ----------------------------------------------------------
@@ -729,7 +1116,8 @@ async fn suggest_subtasks(
 
 #[derive(Deserialize, ToSchema)]
 pub struct RewriteBody {
-    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly` or `translate`.
+    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `user_story`, `acceptance`,
+    /// `steps`, `simplify` or `translate`.
     pub action: String,
     /// Target language for `translate`.
     pub language: Option<String>,
@@ -751,9 +1139,10 @@ pub struct RewriteOut {
 async fn rewrite(
     State(s): State<AppState>,
     user: AuthUser,
+    headers: HeaderMap,
     Path(id): Path<Uuid>,
     Json(b): Json<RewriteBody>,
-) -> ApiResult<Json<RewriteOut>> {
+) -> ApiResult<Response> {
     let scope = require_card_role(&s.db, user.id, id, Role::Member).await?;
     let action = Rewrite::parse(&b.action).ok_or_else(|| bad("unknown action"))?;
     let lang = language(b.language.as_deref())?;
@@ -767,11 +1156,10 @@ async fn rewrite(
         return Err(bad("the issue has no description to work on"));
     }
     let (system, msg) = ai::rewrite_prompt(action, lang, &issue.description);
-    let text = ai.complete(&system, &msg).await?;
-    // A model's Markdown can be too long for a document, or odd: refuse instead of saving it.
-    let document = rich::from_markdown(&text)
-        .map_err(|e| bad(format!("the model's answer cannot be used: {e}")))?;
-    Ok(Json(RewriteOut { text, document }))
+    if wants_stream(&headers) {
+        return Ok(stream_answer(ai, system, msg, |t| answer_value(&t)));
+    }
+    answer(ai.complete(&system, &msg).await?)
 }
 
 // ---- text without an issue: the editor, the comment box, the create dialog -------------------
@@ -795,19 +1183,24 @@ fn input_markdown(text: Option<String>, document: Option<Value>) -> ApiResult<St
     Ok(md)
 }
 
-fn answer(text: String) -> ApiResult<Json<RewriteOut>> {
-    // A model's Markdown can be too long for a document, or odd: refuse instead of passing it on.
-    let document =
-        rich::from_markdown(&text).map_err(|e| bad(format!("the answer cannot be used: {e}")))?;
-    Ok(Json(RewriteOut { text, document }))
+fn answer(text: String) -> ApiResult<Response> {
+    Ok(Json(answer_value(&text)?).into_response())
 }
 
 #[derive(Deserialize, ToSchema)]
 pub struct TextBody {
-    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly` or `translate`.
+    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `user_story`, `acceptance`,
+    /// `steps`, `simplify`, `translate`, or
+    /// `write`: do what `instruction` says, with the text (if any) as material.
     pub action: String,
+    /// What to write, for `write`: 1 to 500 characters. Ignored when `template` is set.
+    pub instruction: Option<String>,
+    /// For `write`: a ready-made use case instead of a free instruction (`continue`, `summarize`,
+    /// `user_story`, `acceptance`, `subtasks`, `edge_cases`, `test_cases`, `bug_report`,
+    /// `release_notes`, `status_update`, `meeting_actions`, `simple`). It works on the text.
+    pub template: Option<String>,
     pub language: Option<String>,
-    /// Markdown. Send this or `document`.
+    /// Markdown. Send this or `document` (with `write` both may be left out).
     pub text: Option<String>,
     /// A document from the editor.
     #[schema(value_type = Option<Vec<Object>>)]
@@ -823,19 +1216,52 @@ pub struct TextBody {
 async fn rewrite_text(
     State(s): State<AppState>,
     user: AuthUser,
+    headers: HeaderMap,
     Json(b): Json<TextBody>,
-) -> ApiResult<Json<RewriteOut>> {
-    let action = Rewrite::parse(&b.action).ok_or_else(|| bad("unknown action"))?;
+) -> ApiResult<Response> {
     let lang = language(b.language.as_deref())?;
-    if action == Rewrite::Translate && lang.is_none() {
-        return Err(bad("translate needs a language"));
+    let (system, msg);
+    if b.action == "write" {
+        let template = match b.template.as_deref() {
+            Some(t) => Some(Template::parse(t).ok_or_else(|| bad("unknown template"))?),
+            None => None,
+        };
+        let instruction = match template {
+            Some(t) => t.instruction(),
+            None => b.instruction.as_deref().unwrap_or_default().trim(),
+        };
+        if instruction.is_empty() || instruction.chars().count() > 2000 {
+            return Err(bad("the instruction must be 1-500 characters"));
+        }
+        if template.is_none() && instruction.chars().count() > 500 {
+            return Err(bad("the instruction must be 1-500 characters"));
+        }
+        let context = if b.text.is_none() && b.document.is_none() {
+            String::new()
+        } else {
+            input_markdown(b.text, b.document)?
+        };
+        if template.is_some() && context.trim().is_empty() {
+            return Err(bad("this needs a text to work on"));
+        }
+        model(&s).await?;
+        throttle(&s, &user).await?;
+        (system, msg) = ai::write_prompt(instruction, lang, &context);
+    } else {
+        let action = Rewrite::parse(&b.action).ok_or_else(|| bad("unknown action"))?;
+        if action == Rewrite::Translate && lang.is_none() {
+            return Err(bad("translate needs a language"));
+        }
+        let md = input_markdown(b.text, b.document)?;
+        model(&s).await?;
+        throttle(&s, &user).await?;
+        (system, msg) = ai::rewrite_prompt(action, lang, &md);
     }
-    let md = input_markdown(b.text, b.document)?;
     let ai = model(&s).await?;
-    throttle(&s, &user).await?;
-    let (system, msg) = ai::rewrite_prompt(action, lang, &md);
-    let text = ai.complete(&system, &msg).await?;
-    answer(text)
+    if wants_stream(&headers) {
+        return Ok(stream_answer(ai, system, msg, |t| answer_value(&t)));
+    }
+    answer(ai.complete(&system, &msg).await?)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -855,8 +1281,9 @@ pub struct DraftBody {
 async fn draft_description(
     State(s): State<AppState>,
     user: AuthUser,
+    headers: HeaderMap,
     Json(b): Json<DraftBody>,
-) -> ApiResult<Json<RewriteOut>> {
+) -> ApiResult<Response> {
     let lang = language(b.language.as_deref())?;
     if b.title.trim().is_empty() || b.title.chars().count() > 500 {
         return Err(bad("the title must be 1-500 characters"));
@@ -867,7 +1294,283 @@ async fn draft_description(
     let ai = model(&s).await?;
     throttle(&s, &user).await?;
     let (system, msg) = ai::draft_prompt(b.title.trim(), b.kind.as_deref(), lang);
+    if wants_stream(&headers) {
+        return Ok(stream_answer(ai, system, msg, |t| answer_value(&t)));
+    }
     answer(ai.complete(&system, &msg).await?)
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct DiagramBody {
+    /// What to draw: a process, a flow or a structure, in words. 1 to 1000 characters.
+    pub description: String,
+    /// Language of the labels (`de`, `en`, ...). Default: the language of the description.
+    pub language: Option<String>,
+}
+
+/// A diagram from words: a flowchart as nodes and links that the editor lays out and opens in
+/// draw.io. Needs the language model; nothing is stored.
+#[utoipa::path(post, operation_id = "diagramFromText", path = "/ai/diagram", tag = "ai",
+    request_body = DiagramBody,
+    responses((status = 200, body = Diagram), (status = 400), (status = 429), (status = 502), (status = 503)),
+    security(("bearer" = [])))]
+async fn diagram(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Json(b): Json<DiagramBody>,
+) -> ApiResult<Json<Diagram>> {
+    let lang = language(b.language.as_deref())?;
+    let text = b.description.trim();
+    if text.is_empty() || text.chars().count() > 1000 {
+        return Err(bad("the description must be 1-1000 characters"));
+    }
+    let ai = model(&s).await?;
+    throttle(&s, &user).await?;
+    let (system, msg) = diagram::prompt(text, lang);
+    // The model sometimes answers in prose once; one more try is cheaper than an error.
+    for _ in 0..2 {
+        let answer = ai.complete(&system, &msg).await?;
+        if let Some(d) = diagram::parse(&answer) {
+            return Ok(Json(d));
+        }
+    }
+    Err(ApiError::BadGateway("the model did not draw a diagram"))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PromptsBody {
+    /// The text the editor holds (up to 6000 characters are read).
+    pub text: String,
+    /// Where it is: `issue`, `page` or `comment`.
+    pub kind: Option<String>,
+    pub language: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PromptsOut {
+    /// Up to four short instructions that fit the text; empty when the model has none.
+    pub prompts: Vec<String>,
+}
+
+/// What the AI could do with this very text: a few instructions the editor offers next to the fixed
+/// ones, each one runs through `write` as the `instruction`. Needs the language model.
+#[utoipa::path(post, operation_id = "suggestPrompts", path = "/ai/prompts", tag = "ai",
+    request_body = PromptsBody,
+    responses((status = 200, body = PromptsOut), (status = 400), (status = 429), (status = 503)),
+    security(("bearer" = [])))]
+async fn suggest_prompts(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Json(b): Json<PromptsBody>,
+) -> ApiResult<Json<PromptsOut>> {
+    let lang = language(b.language.as_deref())?;
+    let text: String = b.text.trim().chars().take(6000).collect();
+    if text.chars().count() < 20 {
+        return Ok(Json(PromptsOut { prompts: vec![] }));
+    }
+    let ai = model(&s).await?;
+    throttle(&s, &user).await?;
+    let (system, msg) = crate::services::ai_templates::suggestions_prompt(
+        &text,
+        b.kind.as_deref().unwrap_or("issue"),
+        lang,
+    );
+    let answer = ai.complete(&system, &msg).await?;
+    Ok(Json(PromptsOut {
+        prompts: crate::services::ai_templates::parse_suggestions(&answer),
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AutomationTextBody {
+    /// The rule in words, 1 to 1000 characters.
+    pub description: String,
+    /// What the builder knows, as names.
+    pub known: crate::services::ai_automation::Known,
+    pub language: Option<String>,
+}
+
+/// A rule draft from a sentence, with names where the builder keeps ids; the editor resolves them
+/// and the person reviews the draft before saving. Needs the language model; nothing is stored.
+#[utoipa::path(post, operation_id = "automationFromText", path = "/ai/automation", tag = "ai",
+    request_body = AutomationTextBody,
+    responses((status = 200, body = crate::services::ai_automation::DraftRule), (status = 400), (status = 429), (status = 502), (status = 503)),
+    security(("bearer" = [])))]
+async fn automation_from_text(
+    State(s): State<AppState>,
+    user: AuthUser,
+    headers: HeaderMap,
+    Json(b): Json<AutomationTextBody>,
+) -> ApiResult<Response> {
+    let lang = language(b.language.as_deref())?;
+    let text = b.description.trim();
+    if text.is_empty() || text.chars().count() > 1000 {
+        return Err(bad("the description must be 1-1000 characters"));
+    }
+    let ai = model(&s).await?;
+    throttle(&s, &user).await?;
+    let (system, msg) = crate::services::ai_automation::prompt(text, &b.known, lang);
+    if wants_stream(&headers) {
+        return Ok(stream_rule(ai, system, msg, text.to_owned(), b.known));
+    }
+    // Up to three tries. When a draft leaves out something the sentence names, the model is told
+    // what and tries again; the draft with the least left out is the one returned.
+    let mut best: Option<(usize, crate::services::ai_automation::DraftRule)> = None;
+    let sk = crate::services::ai_automation::skeleton(text, &b.known);
+    let mut ask = msg.clone();
+    let mut last_error = None;
+    for _ in 0..3 {
+        // A try that fails (the model server answers 500 now and then) does not lose a draft the
+        // earlier tries gave.
+        let answer = match ai.complete_long(&system, &ask).await {
+            Ok(a) => a,
+            Err(e) => {
+                last_error = Some(e);
+                continue;
+            }
+        };
+        let answer = crate::services::ai_automation::mend_umlauts(&answer, text);
+        let Some(d) = crate::services::ai_automation::parse_with(&answer, &sk) else {
+            continue;
+        };
+        let d = crate::services::ai_automation::reconcile(d, &sk);
+        let mut d = crate::services::ai_automation::refine(d, text, &b.known, &sk);
+        let missing = {
+            let mut m = std::mem::take(&mut d.left_out);
+            m.extend(crate::services::ai_automation::left_out(text, &b.known, &d));
+            m.dedup();
+            m
+        };
+        if missing.is_empty() {
+            return Ok(Json(d).into_response());
+        }
+        ask = format!(
+            "{msg}\n\nYour last answer left out: {}. Write the whole rule again, with a step for each.",
+            missing.join(", ")
+        );
+        if best.as_ref().is_none_or(|(n, _)| missing.len() < *n) {
+            best = Some((missing.len(), d));
+        }
+    }
+    match best {
+        Some((_, d)) => Ok(Json(d).into_response()),
+        None => Err(last_error.unwrap_or(ApiError::BadGateway("the model did not write a rule"))),
+    }
+}
+
+/// The rule as the model writes it: events `plan` (the items it thinks are needed), `trigger`, and
+/// one `step` after the other as each is finished, so the editor can show what is already known and
+/// what is still to come. When the draft leaves out something the sentence names, a `retry` event
+/// says what and the model writes again (the editor starts over); `done` has the final draft.
+fn stream_rule(
+    ai: Arc<ai::Ai>,
+    system: String,
+    msg: String,
+    description: String,
+    known: crate::services::ai_automation::Known,
+) -> Response {
+    use crate::services::ai_automation as rules;
+    let (out, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
+    tokio::spawn(async move {
+        let send = |name: &'static str, v: Value| {
+            let out = out.clone();
+            async move {
+                out.send(Ok(Event::default().event(name).data(v.to_string())))
+                    .await
+                    .is_ok()
+            }
+        };
+        if !send("start", json!({})).await {
+            return;
+        }
+        let sk = rules::skeleton(&description, &known);
+        let mut best: Option<(usize, rules::DraftRule, Vec<String>)> = None;
+        let mut ask = msg.clone();
+        let mut failed = false;
+        for pass in 0..2 {
+            let (tx, mut deltas) = mpsc::channel::<String>(64);
+            let forward = {
+                let out = out.clone();
+                let desc = description.clone();
+                tokio::spawn(async move {
+                    let (mut text, mut plan, mut trigger, mut steps) =
+                        (String::new(), 0usize, false, 0usize);
+                    while let Some(piece) = deltas.recv().await {
+                        text.push_str(&piece);
+                        let p = rules::progress(&rules::mend_umlauts(&text, &desc));
+                        let mut events: Vec<(&'static str, Value)> = Vec::new();
+                        if p.plan.len() > plan {
+                            plan = p.plan.len();
+                            events.push(("plan", json!({"items": p.plan})));
+                        }
+                        if let (false, Some((t, c))) = (trigger, p.trigger.as_ref()) {
+                            trigger = true;
+                            events
+                                .push(("trigger", json!({"type": t, "config": c, "name": p.name})));
+                        }
+                        for (i, st) in p.steps.iter().enumerate().skip(steps) {
+                            events.push(("step", json!({"index": i, "step": st})));
+                        }
+                        steps = p.steps.len().max(steps);
+                        for (n, v) in events {
+                            let ev = Event::default().event(n).data(v.to_string());
+                            if out.send(Ok(ev)).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                })
+            };
+            let result = ai.stream_long(&system, &ask, &tx).await;
+            drop(tx);
+            let _ = forward.await;
+            let Ok(answer) = result else {
+                failed = true;
+                continue;
+            };
+            let answer = rules::mend_umlauts(&answer, &description);
+            let Some(d) = rules::parse_with(&answer, &sk) else {
+                continue;
+            };
+            let d = rules::reconcile(d, &sk);
+            let mut d = rules::refine(d, &description, &known, &sk);
+            let missing = {
+                let mut m = std::mem::take(&mut d.left_out);
+                m.extend(rules::left_out(&description, &known, &d));
+                m.dedup();
+                m
+            };
+            let n = missing.len();
+            let retry = n > 0 && pass == 0;
+            if best.as_ref().is_none_or(|(b, _, _)| n < *b) {
+                best = Some((n, d, missing.clone()));
+            }
+            if !retry {
+                break;
+            }
+            ask = format!(
+                "{msg}\n\nYour last answer left out: {}. Write the whole rule again, with a step for each.",
+                missing.join(", ")
+            );
+            if !send("retry", json!({"left_out": missing})).await {
+                return;
+            }
+        }
+        let ev = match best {
+            Some((_, mut d, missing)) => {
+                d.left_out = missing;
+                Event::default()
+                    .event("done")
+                    .data(serde_json::to_string(&d).unwrap_or_default())
+            }
+            None => Event::default().event("error").data(
+                json!({"error": if failed { "the local model could not answer" } else { "the model did not write a rule" }})
+                    .to_string(),
+            ),
+        };
+        let _ = out.send(Ok(ev)).await;
+    });
+    sse_response(rx)
 }
 
 #[derive(Deserialize, ToSchema)]

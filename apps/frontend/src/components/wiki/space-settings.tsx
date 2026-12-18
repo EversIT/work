@@ -36,6 +36,8 @@ import { useWorkspaceCtx } from '../shell/workspace-context';
 import { UserAvatar } from '../shell/user-avatar';
 import { confirmAction } from '../ui/confirm-bar';
 import { SimpleSelect, TextAreaInput, TextInput } from '../ui/inputs';
+import { LogoField } from '../ui/logo-field';
+import { SpaceAvatar } from './space-avatar';
 import {
   EditScope,
   Panel,
@@ -172,6 +174,17 @@ function Details({ space }: { space: WikiSpaceOut }) {
             value={name ?? space.name}
             onChange={setName}
             maxLength={100}
+          />
+        </SettingsRow>
+        <SettingsRow label={t('logo')} help={t('logoHelp')}>
+          <LogoField
+            workspaceId={space.workspace_id}
+            kind="wiki_space"
+            id={space.id}
+            canEdit={space.can_admin}
+            fallback={
+              <SpaceAvatar spaceKey={space.key} className="size-14 text-lg" />
+            }
           />
         </SettingsRow>
         <SettingsRow label={t('description')} help={t('descriptionHelp')}>

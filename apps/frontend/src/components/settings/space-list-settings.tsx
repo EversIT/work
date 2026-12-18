@@ -23,6 +23,8 @@ import { CreateSpaceDialog } from '../shell/create-space-dialog';
 import { SimpleSelect } from '../ui/inputs';
 import { Panel, Stagger } from '../ui/settings';
 import { confirmAction } from '../ui/confirm-bar';
+import { LogoField } from '../ui/logo-field';
+import { ProjectAvatar } from '../shell/project-avatar';
 
 /**
  * The spaces of the workspace and the projects in them. A space groups projects and can be
@@ -233,6 +235,19 @@ function SpaceCard({
           </Button>
         </div>
       </Panel.Header>
+      <Panel.Content className="border-b border-separator">
+        <LogoField
+          workspaceId={workspaceId}
+          kind="space"
+          id={space.id}
+          canEdit
+          fallback={
+            <span className="flex size-14 items-center justify-center rounded-xl bg-accent-soft text-lg font-bold text-accent">
+              {space.name.slice(0, 2).toUpperCase()}
+            </span>
+          }
+        />
+      </Panel.Content>
       {space.access_type === 'private' && (
         <Panel.Content className="border-b border-separator">
           <GrantEditor id={space.id} projectId={workspace?.project_id} />
@@ -250,9 +265,13 @@ function SpaceCard({
               data-testid={`list-settings-${l.name}`}
               className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-surface-secondary"
             >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-xs font-bold text-accent">
-                {l.name.slice(0, 2).toUpperCase()}
-              </span>
+              <ProjectAvatar
+                name={l.name}
+                slug={l.slug}
+                className="size-8 text-xs"
+                workspaceId={workspaceId}
+                listId={l.id}
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{l.name}</p>
                 <p className="text-xs text-muted">

@@ -29,11 +29,14 @@ type Message =
  */
 export function DrawioDialog({
   png,
+  xml,
   onSave,
   onClose,
 }: {
   /** The diagram to edit, as a PNG data URI; none for a new one. */
   png?: string;
+  /** A new diagram that is already drawn (the AI's), as draw.io XML. */
+  xml?: string;
   /** Stores the new PNG; throws when that failed (the editor then stays open). */
   onSave: (png: Blob) => Promise<void>;
   onClose: () => void;
@@ -64,9 +67,9 @@ export function DrawioDialog({
     : null;
 
   // The latest callbacks, for the one message listener.
-  const latest = useRef({ png, onSave, onClose });
+  const latest = useRef({ png, xml, onSave, onClose });
   useEffect(() => {
-    latest.current = { png, onSave, onClose };
+    latest.current = { png, xml, onSave, onClose };
   });
 
   useEffect(() => {
@@ -91,7 +94,9 @@ export function DrawioDialog({
         post({
           action: 'load',
           autosave: 0,
-          ...(current ? { xmlpng: current } : { xml: '' }),
+          ...(current
+            ? { xmlpng: current }
+            : { xml: latest.current.xml ?? '' }),
         });
       } else if (msg.event === 'save') {
         // "Save & exit" closes; Ctrl+S only saves.

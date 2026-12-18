@@ -40,6 +40,12 @@ import {
   workspace,
 } from './seed';
 import { demoAttachment, demoStoreFile } from './files';
+import {
+  demoDeleteLogo,
+  demoListLogos,
+  demoPutLogo,
+  seedDemoLogo,
+} from './logos';
 import { wikiFeed, wikiRoutes } from './wiki';
 import { assetRoutes, demoObjectNames } from './assets';
 import { extensionRoutes } from './extensions';
@@ -582,6 +588,11 @@ on('DELETE', '/automations/{id}', ({ p }) => {
   return done();
 });
 on('GET', '/automations/{id}/runs', () => ok([]));
+// A rule a person starts by hand from the issue menu.
+on('GET', '/cards/{id}/manual-rules', () =>
+  ok([{ id: uid(7100), name: 'Escalate to the lead' }]),
+);
+on('POST', '/automations/{id}/run', () => ok({ run_id: uid(7101) }));
 
 // projects and workspaces
 on('GET', '/projects', () => ok(db.projects));
@@ -664,6 +675,15 @@ on('GET', '/issues/{key}', ({ p }) => {
 on('GET', '/workspaces/{id}', ({ p }) => {
   const w = db.workspaces.find((r) => r.id === p[0]);
   return w ? ok(w) : notFound();
+});
+on('GET', '/workspaces/{id}/logos', () => {
+  // The first board has one from the start.
+  if (db.lists[0]) seedDemoLogo('list', db.lists[0].id);
+  return ok(demoListLogos());
+});
+on('DELETE', '/logos/{kind}/{id}', ({ p }) => {
+  demoDeleteLogo(p[0], p[1]);
+  return ok({ ok: true });
 });
 on('GET', '/workspaces/{id}/tree', ({ p }) =>
   ok({
@@ -2978,6 +2998,10 @@ export function demoRequest(url: string, options: RequestInit = {}): Result {
       return { status: 400, data: { error: 'no file' } };
     return ok(demoStoreFile(upload[1], file));
   }
+  // A logo: the picture stays in memory.
+  const logo = /^\/logos\/([^/]+)\/([^/]+)$/.exec(path);
+  if (method === 'PUT' && logo && options.body instanceof Blob)
+    return ok(demoPutLogo(logo[1], logo[2], options.body));
   let b: Json = {};
   if (typeof options.body === 'string') {
     try {

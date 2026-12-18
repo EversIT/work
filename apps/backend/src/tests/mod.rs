@@ -14,6 +14,7 @@ mod home;
 mod hooks;
 mod imports;
 mod links;
+mod logos;
 mod mcp_wiki;
 mod migrate;
 mod ops;

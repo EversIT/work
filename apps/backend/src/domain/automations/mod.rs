@@ -32,6 +32,8 @@ const TRIGGERS: &[&str] = &[
     "assignee_removed",
     "webhook",
     "date_arrives",
+    "manual",
+    "scheduled",
 ];
 const ACTIONS: &[&str] = &[
     "create_card",
@@ -42,6 +44,11 @@ const ACTIONS: &[&str] = &[
     "set_stage",
     "send_webhook",
     "send_email",
+    "condition",
+    "log_action",
+    "else_branch",
+    "clone_card",
+    "link_issues",
 ];
 
 fn bad(m: impl Into<String>) -> ApiError {

@@ -61,7 +61,13 @@ export function SettingsShell({
   /** What these settings apply to; named at the top and coloured throughout. */
   scope: ScopeId;
   back: { href: string; label: string; testId: string };
-  identity: { initials: string; name: string; caption: string };
+  identity: {
+    initials: string;
+    name: string;
+    caption: string;
+    /** A mark of its own (a logo) instead of the initials. */
+    avatar?: React.ReactNode;
+  };
   groups: NavGroup[];
   activeId: string;
   /** Breadcrumb above the page title. */
@@ -88,7 +94,9 @@ export function SettingsShell({
         </BackLink>
         <ScopeChip scope={scope} className="self-start" />
         <SidebarHeader
-          avatar={<InitialsAvatar initials={identity.initials} />}
+          avatar={
+            identity.avatar ?? <InitialsAvatar initials={identity.initials} />
+          }
           title={identity.name}
           caption={identity.caption}
         />

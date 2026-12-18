@@ -137,14 +137,23 @@ pub async fn resolve_checked(url: &Url, allow_private: bool) -> Result<SocketAdd
 
 pub struct Delivery<'a> {
     pub url: &'a str,
-    pub body: Vec<u8>,
-    pub headers: Vec<(&'static str, String)>,
+    pub method: reqwest::Method,
+    /// `None` sends no body (a GET or DELETE).
+    pub body: Option<Vec<u8>>,
+    /// Added after the defaults, so a header of the same name replaces them (`content-type`).
+    pub headers: Vec<(String, String)>,
     pub allow_http: bool,
     pub allow_private: bool,
 }
 
-/// POST a JSON body. Returns the HTTP status. The response body is not read.
-pub async fn deliver(d: Delivery<'_>) -> Result<u16, WebhookError> {
+/// What the target answered: the status and the start of the body (at most 64 KiB, as text).
+pub struct Answer {
+    pub status: u16,
+    pub body: String,
+}
+
+/// Sends the request. Returns the HTTP status and the start of the answer.
+pub async fn deliver(d: Delivery<'_>) -> Result<Answer, WebhookError> {
     let url = validate_url(d.url, d.allow_http)?;
     let addr = resolve_checked(&url, d.allow_private).await?;
     let mut builder = reqwest::Client::builder()
@@ -157,18 +166,41 @@ pub async fn deliver(d: Delivery<'_>) -> Result<u16, WebhookError> {
     let client = builder
         .build()
         .map_err(|e| WebhookError::Request(e.to_string()))?;
-    let mut req = client
-        .post(url)
-        .header("content-type", "application/json")
-        .body(d.body);
-    for (k, v) in d.headers {
-        req = req.header(k, v);
+    let mut map = reqwest::header::HeaderMap::new();
+    if d.body.is_some() {
+        map.insert(
+            reqwest::header::CONTENT_TYPE,
+            reqwest::header::HeaderValue::from_static("application/json"),
+        );
     }
-    let resp = req
+    for (k, v) in d.headers {
+        let name = reqwest::header::HeaderName::from_bytes(k.as_bytes())
+            .map_err(|_| WebhookError::Request(format!("invalid header name `{k}`")))?;
+        let value = reqwest::header::HeaderValue::from_str(&v)
+            .map_err(|_| WebhookError::Request(format!("invalid value for header `{k}`")))?;
+        map.insert(name, value);
+    }
+    let mut req = client.request(d.method, url).headers(map);
+    if let Some(b) = d.body {
+        req = req.body(b);
+    }
+    let mut resp = req
         .send()
         .await
         .map_err(|e| WebhookError::Request(e.without_url().to_string()))?;
-    Ok(resp.status().as_u16())
+    let status = resp.status().as_u16();
+    let mut bytes: Vec<u8> = Vec::new();
+    while bytes.len() < 64 * 1024 {
+        match resp.chunk().await {
+            Ok(Some(c)) => bytes.extend_from_slice(&c),
+            _ => break,
+        }
+    }
+    bytes.truncate(64 * 1024);
+    Ok(Answer {
+        status,
+        body: String::from_utf8_lossy(&bytes).into_owned(),
+    })
 }
 
 #[cfg(test)]

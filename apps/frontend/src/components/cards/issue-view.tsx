@@ -15,6 +15,7 @@ import {
 } from '../../lib/query';
 import {
   Archive,
+  Zap,
   ChevronRight,
   Eye,
   EyeOff,
@@ -39,6 +40,10 @@ import {
 } from '../../api/generated/cards/cards';
 import type { FieldSuggestion } from '../../api/generated/model';
 import { useGetList } from '../../api/generated/lists/lists';
+import {
+  runAutomationManually,
+  useListManualRules,
+} from '../../api/generated/automations/automations';
 import { useListSprints } from '../../api/generated/sprints/sprints';
 import {
   getGetCardReleasesQueryKey,
@@ -154,6 +159,9 @@ export function IssueView({
   const canWrite = useCanEdit();
   const del = useDeleteCard();
   const archive = useArchiveCard();
+  const manualRules = body(
+    useListManualRules(card?.id ?? '', { query: { enabled: !!card?.id } }).data,
+  );
   // Values suggested for empty fields, shown under the field until accepted.
   const [suggested, setSuggested] = useState<FieldSuggestion[]>([]);
   const putList = usePutCardList();
@@ -719,6 +727,17 @@ export function IssueView({
           <Dropdown.Menu
             aria-label={t('more')}
             onAction={async (key) => {
+              if (String(key).startsWith('rule:')) {
+                try {
+                  await runAutomationManually(String(key).slice(5), {
+                    card_id: card.id,
+                  });
+                  toast.success(t('ruleStarted'));
+                } catch (e) {
+                  fail(e);
+                }
+                return;
+              }
               if (key === 'archive') {
                 try {
                   await archive.mutateAsync({ id: card.id });
@@ -741,6 +760,17 @@ export function IssueView({
               }
             }}
           >
+            {(manualRules ?? []).map((r) => (
+              <Dropdown.Item key={r.id} id={`rule:${r.id}`} textValue={r.name}>
+                <span
+                  className="flex items-center gap-2"
+                  data-testid={`run-rule-${r.id}`}
+                >
+                  <Zap size={14} />
+                  {t('runRule', { name: r.name })}
+                </span>
+              </Dropdown.Item>
+            ))}
             <Dropdown.Item id="archive" textValue={t('archive')}>
               <span
                 className="flex items-center gap-2"

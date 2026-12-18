@@ -10,6 +10,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { ProjectAvatar } from '../shell/project-avatar';
 import { notFound } from 'next/navigation';
 import { useGetListBySlug } from '../../api/generated/lists/lists';
 import { body } from '../../lib/api';
@@ -107,6 +108,7 @@ export function ProjectSettingsShell({
       back={{ href: base, label: t('back'), testId: 'back-to-project' }}
       identity={{
         initials: name.slice(0, 2).toUpperCase(),
+        avatar: <ProjectAvatar name={name} slug={slug} />,
         name,
         caption: t('title'),
       }}

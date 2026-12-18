@@ -13,7 +13,11 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ key: string; section?: string[] }>;
-  searchParams: Promise<{ list?: string; describe?: string }>;
+  searchParams: Promise<{
+    list?: string;
+    describe?: string;
+    template?: string;
+  }>;
 }) {
   const { section = [] } = await params;
   // An automation rule: `settings/automations/rule/<id>`.
@@ -23,9 +27,14 @@ export default async function Page({
     section[2] &&
     section.length === 3
   ) {
-    const { list, describe } = await searchParams;
+    const { list, describe, template } = await searchParams;
     return (
-      <AutomationRoute id={section[2]} listId={list} describe={describe} />
+      <AutomationRoute
+        id={section[2]}
+        listId={list}
+        describe={describe}
+        template={template}
+      />
     );
   }
   if (section.length > 1) notFound();

@@ -9,7 +9,10 @@ import { demoAnswers } from './server';
  */
 const CANNOT: [RegExp, string][] = [
   [/\/events$/, 'live update stream, the demo has no second person'],
-  [/\/(files|media)\/|\/favicon$/, 'a file the browser loads by its address'],
+  [
+    /\/(files|media|logos)\/|\/favicon$/,
+    'a file the browser loads by its address',
+  ],
   [/^\/auth\/(saml|sso|extensions)\//, 'redirects to an identity provider'],
 ];
 

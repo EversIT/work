@@ -33,6 +33,8 @@ pub fn router() -> OpenApiRouter<AppState> {
             delete_automation
         ))
         .routes(routes!(list_runs))
+        .routes(routes!(run_manually))
+        .routes(routes!(manual_rules_for_card))
         .routes(routes!(regenerate_webhook_token))
         .routes(routes!(get_signing_secret))
         .routes(routes!(incoming_webhook))
@@ -133,6 +135,18 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
                 &["user_id"],
             ),
             h(
+                "manual",
+                "Manual trigger",
+                "A person starts the rule on an issue with the Run rule button.",
+                &[],
+            ),
+            h(
+                "scheduled",
+                "Scheduled",
+                "On a timetable (UTC): `every` hour, day, week or month, at `at` (08:00), on `weekday` (0 = Monday) or `day` (1-28). With `stage_id` the rule runs for every issue in that status.",
+                &["every", "at", "weekday", "day", "stage_id"],
+            ),
+            h(
                 "date_arrives",
                 "Date arrives",
                 "A date field of a card (`field`, default `due_at`) is reached. `offset_minutes` shifts the moment (negative = before). Date-only values count as 00:00 UTC.",
@@ -140,6 +154,36 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
             ),
         ],
         actions: vec![
+            h(
+                "condition",
+                "Condition",
+                "Go on only if `field` (a slug, or `stage`) `operator` (equals, not_equals, contains, not_contains, is_empty, is_not_empty, greater, less) `value`; otherwise the rule stops here.",
+                &["field", "operator", "value"],
+            ),
+            h(
+                "else_branch",
+                "Otherwise",
+                "Splits the rule: when a condition before it fails, the steps after it run; when it passes, the rule ends here.",
+                &[],
+            ),
+            h(
+                "clone_card",
+                "Clone the issue",
+                "Creates a copy of the issue in its board and status and links it as `clones`. `prefix` goes before the summary.",
+                &["prefix"],
+            ),
+            h(
+                "link_issues",
+                "Link issues",
+                "Links the issue to `issue_key` (such as WORK-12) with `link_type`: blocks, duplicates, relates or clones.",
+                &["link_type", "issue_key"],
+            ),
+            h(
+                "log_action",
+                "Log action",
+                "Writes `message` into the log of the run.",
+                &["message"],
+            ),
             h(
                 "set_field",
                 "Set a field",
@@ -280,6 +324,9 @@ fn check_def(
         if trigger == Some("date_arrives") {
             crate::services::scheduler::DateConfig::parse(c).map_err(bad)?;
         }
+        if trigger == Some("scheduled") {
+            crate::services::scheduler::ScheduleConfig::parse(c).map_err(bad)?;
+        }
     }
     if let Some(steps) = steps {
         if steps.is_empty() || steps.len() > 20 {
@@ -292,6 +339,57 @@ fn check_def(
             if !st.config.is_object() || st.config.to_string().len() > 64 * 1024 {
                 return Err(bad("step config must be an object under 64 KB"));
             }
+            if st.action_type == "condition" {
+                let ops = [
+                    "equals",
+                    "not_equals",
+                    "contains",
+                    "not_contains",
+                    "is_empty",
+                    "is_not_empty",
+                    "greater",
+                    "less",
+                ];
+                let field_ok = st
+                    .config
+                    .get("field")
+                    .and_then(Value::as_str)
+                    .is_some_and(|f| !f.is_empty());
+                let op_ok = st
+                    .config
+                    .get("operator")
+                    .and_then(Value::as_str)
+                    .is_some_and(|o| ops.contains(&o));
+                if !field_ok || !op_ok {
+                    return Err(bad("a condition needs a `field` and a known `operator`"));
+                }
+            }
+            if st.action_type == "link_issues" {
+                let ok = st
+                    .config
+                    .get("issue_key")
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| k.contains('-'))
+                    && st
+                        .config
+                        .get("link_type")
+                        .and_then(Value::as_str)
+                        .is_none_or(|t| ["blocks", "duplicates", "relates", "clones"].contains(&t));
+                if !ok {
+                    return Err(bad(
+                        "link_issues needs an `issue_key` like WORK-12 and a known `link_type`",
+                    ));
+                }
+            }
+            if st.action_type == "log_action"
+                && st
+                    .config
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .is_none_or(str::is_empty)
+            {
+                return Err(bad("log_action needs a `message`"));
+            }
             if st.action_type == "send_webhook" {
                 let url = st
                     .config
@@ -300,6 +398,22 @@ fn check_def(
                     .ok_or_else(|| bad("send_webhook needs a `url`"))?;
                 crate::security::ssrf::validate_url(url, allow_http)
                     .map_err(|e| bad(e.to_string()))?;
+                if let Some(m) = st.config.get("method").and_then(Value::as_str) {
+                    if !["GET", "POST", "PUT", "PATCH", "DELETE"]
+                        .contains(&m.to_ascii_uppercase().as_str())
+                    {
+                        return Err(bad(
+                            "send_webhook `method` must be GET, POST, PUT, PATCH or DELETE",
+                        ));
+                    }
+                }
+                if let Some(m) = st.config.get("mode").and_then(Value::as_str) {
+                    if !["issue", "automation", "custom"].contains(&m) {
+                        return Err(bad(
+                            "send_webhook `mode` must be issue, automation or custom",
+                        ));
+                    }
+                }
             }
             if st.action_type == "send_email"
                 && st
@@ -503,6 +617,8 @@ pub struct RunOut {
     pub card_id: Option<Uuid>,
     pub status: String,
     pub error: Option<String>,
+    /// What `log_action` steps wrote.
+    pub log: Option<String>,
     pub started_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
 }
@@ -515,7 +631,103 @@ async fn list_runs(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<Vec<RunOut>>> {
     authorize(&s, &user, id).await?;
-    Ok(Json(sqlx::query_as("SELECT id, card_id, status, error, started_at, finished_at FROM automation_runs WHERE automation_id = $1 ORDER BY started_at DESC LIMIT 50").bind(id).fetch_all(&s.db).await?))
+    Ok(Json(sqlx::query_as("SELECT id, card_id, status, error, log, started_at, finished_at FROM automation_runs WHERE automation_id = $1 ORDER BY started_at DESC LIMIT 50").bind(id).fetch_all(&s.db).await?))
+}
+
+#[derive(Serialize, ToSchema, sqlx::FromRow)]
+pub struct ManualRule {
+    pub id: Uuid,
+    pub name: String,
+}
+
+/// The enabled rules with the `manual` trigger that apply to this issue: what the Run rule menu of
+/// the issue offers. Any member of the project may ask.
+#[utoipa::path(get, operation_id = "listManualRules", path = "/cards/{id}/manual-rules", tag = "automations",
+    params(("id" = Uuid, Path)), responses((status = 200, body = Vec<ManualRule>), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn manual_rules_for_card(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(card): Path<Uuid>,
+) -> ApiResult<Json<Vec<ManualRule>>> {
+    let ws: Option<(Uuid,)> =
+        sqlx::query_as("SELECT workspace_id FROM cards WHERE id = $1 AND deleted_at IS NULL")
+            .bind(card)
+            .fetch_optional(&s.db)
+            .await?;
+    let (workspace_id,) = ws.ok_or(ApiError::NotFound)?;
+    require_workspace_role(&s.db, user.id, workspace_id, Role::Member).await?;
+    let rules: Vec<ManualRule> = sqlx::query_as(
+        "SELECT id, name FROM automations
+         WHERE workspace_id = $1 AND is_enabled AND deleted_at IS NULL AND trigger_type = 'manual'
+         ORDER BY name",
+    )
+    .bind(workspace_id)
+    .fetch_all(&s.db)
+    .await?;
+    let mut out = Vec::new();
+    for r in rules {
+        if super::engine::card_in_scope(&s, r.id, card).await? {
+            out.push(r);
+        }
+    }
+    Ok(Json(out))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct ManualRunBody {
+    /// The issue to run the rule on.
+    pub card_id: Uuid,
+}
+
+/// Starts a rule with the `manual` trigger on one issue. Any member of the project may do it; the
+/// rule still acts with its owner's rights, and only on issues in its scope.
+#[utoipa::path(post, operation_id = "runAutomationManually", path = "/automations/{id}/run", tag = "automations",
+    params(("id" = Uuid, Path)), request_body = ManualRunBody,
+    responses((status = 202, body = HookAccepted), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn run_manually(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<ManualRunBody>,
+) -> ApiResult<(axum::http::StatusCode, Json<HookAccepted>)> {
+    let row: Option<(Uuid, Option<Uuid>)> = sqlx::query_as(
+        "SELECT workspace_id, created_by FROM automations
+         WHERE id = $1 AND is_enabled AND deleted_at IS NULL AND trigger_type = 'manual'",
+    )
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await?;
+    let (workspace_id, creator) = row.ok_or(ApiError::NotFound)?;
+    require_workspace_role(&s.db, user.id, workspace_id, Role::Member).await?;
+    let in_ws: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT id FROM cards WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL",
+    )
+    .bind(b.card_id)
+    .bind(workspace_id)
+    .fetch_optional(&s.db)
+    .await?;
+    if in_ws.is_none() || !super::engine::card_in_scope(&s, id, b.card_id).await? {
+        return Err(bad("this rule does not apply to that issue"));
+    }
+    let input = RunInput {
+        automation: id,
+        creator,
+        card_id: Some(b.card_id),
+        workspace_id,
+        trigger: json!({"type": "manual", "actorId": user.id}),
+        depth: 0,
+    };
+    let run_id = start_run(&s, &input).await?;
+    let st = s.clone();
+    tokio::spawn(async move {
+        if let Err(e) = finish_run(&st, run_id, &input).await {
+            tracing::warn!(error = %e, "manual automation failed");
+        }
+    });
+    Ok((
+        axum::http::StatusCode::ACCEPTED,
+        Json(HookAccepted { run_id }),
+    ))
 }
 
 // ---- webhooks -------------------------------------------------------------------------------

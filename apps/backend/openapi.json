@@ -255,6 +255,35 @@
         ]
       }
     },
+    "/admin/ai/usage": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "How many requests and tokens the model has used so far, from the first day counted. Instance\nadmins only. Tokens are those the model reported (an estimate where it did not).",
+        "operationId": "getAiUsage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsageOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/audit": {
       "get": {
         "tags": [
@@ -3078,6 +3107,156 @@
         ]
       }
     },
+    "/ai/ask": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "Answers a question about the work of a workspace, from the issues the caller may see: the search\nfinds the best matches, the language model writes the answer from them and names the keys.\nWith `Accept: text/event-stream` the sources arrive first (event `sources`), then the answer\nword by word (`delta`), then `done`.",
+        "operationId": "askAi",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ai/automation": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "A rule draft from a sentence, with names where the builder keeps ids; the editor resolves them\nand the person reviews the draft before saving. Needs the language model; nothing is stored.",
+        "operationId": "automationFromText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationTextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ai/diagram": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "A diagram from words: a flowchart as nodes and links that the editor lays out and opens in\ndraw.io. Needs the language model; nothing is stored.",
+        "operationId": "diagramFromText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagramBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diagram"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ai/draft": {
       "post": {
         "tags": [
@@ -3114,6 +3293,51 @@
           },
           "502": {
             "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ai/prompts": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "What the AI could do with this very text: a few instructions the editor offers next to the fixed\nones, each one runs through `write` as the `instruction`. Needs the language model.",
+        "operationId": "suggestPrompts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "429": {
+            "description": "Too Many Requests"
           },
           "503": {
             "description": "Service Unavailable"
@@ -3334,6 +3558,38 @@
           },
           "502": {
             "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ai/verdict": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "What a person did with a text the model wrote: kept it or took it back. Only a count; it is how\nadmins see whether the answers are of use. Needs the language model.",
+        "operationId": "rateAiAnswer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerdictBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
           },
           "503": {
             "description": "Service Unavailable"
@@ -5452,6 +5708,62 @@
         ]
       }
     },
+    "/automations/{id}/run": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Starts a rule with the `manual` trigger on one issue. Any member of the project may do it; the\nrule still acts with its owner's rights, and only on issues in its scope.",
+        "operationId": "runAutomationManually",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualRunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/automations/{id}/runs": {
       "get": {
         "tags": [
@@ -7272,6 +7584,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/cards/{id}/manual-rules": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "The enabled rules with the `manual` trigger that apply to this issue: what the Run rule menu of\nthe issue offers. Any member of the project may ask.",
+        "operationId": "listManualRules",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManualRule"
+                  }
                 }
               }
             }
@@ -11141,6 +11499,157 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ViewOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/logos/{kind}/{id}": {
+      "get": {
+        "tags": [
+          "logos"
+        ],
+        "operationId": "getLogo",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "list, space or wiki_space",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the image bytes"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "logos"
+        ],
+        "operationId": "putLogo",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "PNG, JPEG, WebP or a plain SVG, at most 256 KB",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "logos"
+        ],
+        "operationId": "deleteLogo",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
                 }
               }
             }
@@ -20910,6 +21419,49 @@
         ]
       }
     },
+    "/workspaces/{id}/logos": {
+      "get": {
+        "tags": [
+          "logos"
+        ],
+        "summary": "Which boards, groups and wiki spaces of a project workspace have a logo.",
+        "operationId": "listLogos",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogoOut"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/workspaces/{id}/ops/alerts": {
       "get": {
         "tags": [
@@ -22721,6 +23273,132 @@
           }
         }
       },
+      "AiUsageDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "requests",
+          "prompt_tokens",
+          "completion_tokens",
+          "avg_ms"
+        ],
+        "properties": {
+          "avg_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Average time of an answer that day, in milliseconds."
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AiUsageOut": {
+        "type": "object",
+        "required": [
+          "requests",
+          "prompt_tokens",
+          "completion_tokens",
+          "total_tokens",
+          "avg_ms",
+          "slowest_ms",
+          "tokens_per_second",
+          "failures",
+          "success_rate",
+          "kept",
+          "discarded",
+          "days"
+        ],
+        "properties": {
+          "avg_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Average time to answer, in milliseconds (0 before the first answer)."
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiUsageDay"
+            },
+            "description": "The last 30 days with requests, newest first."
+          },
+          "discarded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failures": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requests the model could not answer."
+          },
+          "kept": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Texts people kept / took back after the model wrote them."
+          },
+          "kept_rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Share of the judged texts that were kept, 0 to 100; `None` while nobody judged one."
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day anything was counted."
+          },
+          "slowest_ms": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The slowest answer, in milliseconds."
+          },
+          "success_rate": {
+            "type": "number",
+            "format": "double",
+            "description": "Share of requests that were answered, 0 to 100 (100 before the first request)."
+          },
+          "tokens_per_second": {
+            "type": "number",
+            "format": "double",
+            "description": "Words the model wrote per second, on average (0 when unknown)."
+          },
+          "total_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`prompt_tokens + completion_tokens`."
+          }
+        }
+      },
       "AlertDetail": {
         "allOf": [
           {
@@ -23702,6 +24380,77 @@
           }
         }
       },
+      "AskBody": {
+        "type": "object",
+        "required": [
+          "workspace_id",
+          "question"
+        ],
+        "properties": {
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Answer language (`en`, `de`, ...). Default: the language of the question."
+          },
+          "question": {
+            "type": "string",
+            "description": "The question in the person's own words, 1 to 1000 characters."
+          },
+          "workspace_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "AskOut": {
+        "type": "object",
+        "required": [
+          "text",
+          "document",
+          "sources"
+        ],
+        "properties": {
+          "document": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AskSource"
+            },
+            "description": "The issues the answer is based on, best match first."
+          },
+          "text": {
+            "type": "string",
+            "description": "Markdown."
+          }
+        }
+      },
+      "AskSource": {
+        "type": "object",
+        "required": [
+          "card_id",
+          "key",
+          "title"
+        ],
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "AssertionResponse": {
         "type": "object",
         "required": [
@@ -24211,6 +24960,29 @@
           "workspace_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "AutomationTextBody": {
+        "type": "object",
+        "required": [
+          "description",
+          "known"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "The rule in words, 1 to 1000 characters."
+          },
+          "known": {
+            "$ref": "#/components/schemas/Known",
+            "description": "What the builder knows, as names."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -26421,6 +27193,51 @@
           }
         }
       },
+      "Diagram": {
+        "type": "object",
+        "required": [
+          "direction",
+          "nodes",
+          "edges"
+        ],
+        "properties": {
+          "direction": {
+            "type": "string",
+            "description": "`TD` (top down) or `LR` (left to right)."
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            }
+          }
+        }
+      },
+      "DiagramBody": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What to draw: a process, a flow or a structure, in words. 1 to 1000 characters."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Language of the labels (`de`, `en`, ...). Default: the language of the description."
+          }
+        }
+      },
       "DocBody": {
         "type": "object",
         "required": [
@@ -26550,6 +27367,76 @@
           "workspace_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "DraftRule": {
+        "type": "object",
+        "required": [
+          "name",
+          "trigger_type",
+          "trigger_config",
+          "steps"
+        ],
+        "properties": {
+          "left_out": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the sentence names that the draft does not do (after the model's second look)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftStep"
+            }
+          },
+          "trigger_config": {
+            "type": "object"
+          },
+          "trigger_type": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftStep": {
+        "type": "object",
+        "required": [
+          "action_type",
+          "config"
+        ],
+        "properties": {
+          "action_type": {
+            "type": "string"
+          },
+          "config": {
+            "type": "object",
+            "description": "The step as the model wrote it, with names where the builder keeps ids."
+          }
+        }
+      },
+      "Edge": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to": {
+            "type": "string"
           }
         }
       },
@@ -28890,6 +29777,53 @@
           }
         }
       },
+      "Known": {
+        "type": "object",
+        "description": "What the builder knows, as names: the model never sees an id.",
+        "required": [
+          "stages",
+          "fields",
+          "people"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnownField"
+            },
+            "description": "Field names, each with the values it can take (a select's options), if it has some."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "KnownField": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Labels": {
         "type": "object",
         "required": [
@@ -29399,6 +30333,28 @@
           }
         }
       },
+      "LogoOut": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Changes with every upload: part of the address so a new logo shows at once."
+          }
+        }
+      },
       "MailboxBody": {
         "type": "object",
         "required": [
@@ -29509,6 +30465,35 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "ManualRule": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualRunBody": {
+        "type": "object",
+        "required": [
+          "card_id"
+        ],
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The issue to run the rule on."
           }
         }
       },
@@ -29788,6 +30773,26 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "Node": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "shape"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "shape": {
+            "type": "string",
+            "description": "`process`, `decision`, `terminal` (start and end) or `circle`."
           }
         }
       },
@@ -31535,6 +32540,46 @@
           }
         }
       },
+      "PromptsBody": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it is: `issue`, `page` or `comment`."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "The text the editor holds (up to 6000 characters are read)."
+          }
+        }
+      },
+      "PromptsOut": {
+        "type": "object",
+        "required": [
+          "prompts"
+        ],
+        "properties": {
+          "prompts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to four short instructions that fit the text; empty when the model has none."
+          }
+        }
+      },
       "PropertiesReport": {
         "type": "object",
         "required": [
@@ -32462,7 +33507,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly` or `translate`."
+            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `user_story`, `acceptance`,\n`steps`, `simplify` or `translate`."
           },
           "language": {
             "type": [
@@ -32622,6 +33667,13 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "log": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `log_action` steps wrote."
           },
           "started_at": {
             "type": "string",
@@ -34729,7 +35781,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly` or `translate`."
+            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `user_story`, `acceptance`,\n`steps`, `simplify`, `translate`, or\n`write`: do what `instruction` says, with the text (if any) as material."
           },
           "document": {
             "type": [
@@ -34741,18 +35793,32 @@
             },
             "description": "A document from the editor."
           },
+          "instruction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to write, for `write`: 1 to 500 characters. Ignored when `template` is set."
+          },
           "language": {
             "type": [
               "string",
               "null"
             ]
           },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `write`: a ready-made use case instead of a free instruction (`continue`, `summarize`,\n`user_story`, `acceptance`, `subtasks`, `edge_cases`, `test_cases`, `bug_report`,\n`release_notes`, `status_update`, `meeting_actions`, `simple`). It works on the text."
+          },
           "text": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Markdown. Send this or `document`."
+            "description": "Markdown. Send this or `document` (with `write` both may be left out)."
           }
         }
       },
@@ -35153,6 +36219,18 @@
           },
           "valid": {
             "type": "boolean"
+          }
+        }
+      },
+      "VerdictBody": {
+        "type": "object",
+        "required": [
+          "kept"
+        ],
+        "properties": {
+          "kept": {
+            "type": "boolean",
+            "description": "`true`: the person kept the written text; `false`: they took it back."
           }
         }
       },

@@ -1,6 +1,7 @@
 'use client';
 
-import { Chip, Label, Switch } from '@heroui/react';
+import { Button, Chip, Label, Switch } from '@heroui/react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { explainFailure, summarizeRuns } from '../../lib/automation-text';
@@ -27,8 +28,12 @@ export const TRIGGERS = [
   'assignee_removed',
   'date_arrives',
   'webhook',
+  'manual',
+  'scheduled',
 ] as const;
 export const ACTIONS = [
+  'condition',
+  'else_branch',
   'set_field',
   'set_stage',
   'change_assignee',
@@ -37,6 +42,21 @@ export const ACTIONS = [
   'create_sub_card',
   'send_webhook',
   'send_email',
+  'clone_card',
+  'link_issues',
+  'log_action',
+] as const;
+
+/** What a condition can compare: the id is what the server understands. */
+export const OPERATORS = [
+  'equals',
+  'not_equals',
+  'contains',
+  'not_contains',
+  'is_empty',
+  'is_not_empty',
+  'greater',
+  'less',
 ] as const;
 
 /** A rule as the builder edits it. */
@@ -89,12 +109,28 @@ export function Runs({ id, locale }: { id: string; locale: string }) {
                   ? 'success'
                   : r.status === 'failed'
                     ? 'danger'
-                    : 'default'
+                    : r.status === 'stopped'
+                      ? 'warning'
+                      : 'default'
               }
             >
               <Chip.Label>{r.status}</Chip.Label>
             </Chip>
-            {r.error && <span className="text-xs text-danger">{r.error}</span>}
+            {r.error && (
+              <span
+                className={`text-xs ${r.status === 'stopped' ? 'text-muted' : 'text-danger'}`}
+              >
+                {r.error}
+              </span>
+            )}
+            {r.log && (
+              <pre
+                className="w-full whitespace-pre-wrap rounded-md bg-default px-2 py-1 text-xs text-muted"
+                data-testid="run-log"
+              >
+                {r.log.trim()}
+              </pre>
+            )}
             {ai && r.error && explainFailure(r.error, t) && (
               <span
                 className="w-full text-xs text-muted"
@@ -128,7 +164,12 @@ export function TriggerConfig({
   const t = useTranslations('automations');
   const list = body(
     useGetList(listId ?? '', {
-      query: { enabled: !!listId && draft.trigger_type === 'stage_changed' },
+      query: {
+        enabled:
+          !!listId &&
+          (draft.trigger_type === 'stage_changed' ||
+            draft.trigger_type === 'scheduled'),
+      },
     }).data,
   );
   const c = draft.trigger_config;
@@ -207,6 +248,64 @@ export function TriggerConfig({
       </div>
     );
   }
+  if (draft.trigger_type === 'scheduled') {
+    const every = (c.every as string) ?? 'day';
+    const stages = list?.stages ?? [];
+    return (
+      <div className="grid gap-3">
+        <SimpleSelect
+          label={t('every')}
+          value={every}
+          onChange={(v) => v && onChange({ ...c, every: v })}
+          options={['hour', 'day', 'week', 'month'].map((x) => ({
+            value: x,
+            label: t(`everyOptions.${x}`),
+          }))}
+          testId="schedule-every"
+        />
+        {every === 'week' && (
+          <SimpleSelect
+            label={t('weekday')}
+            value={String((c.weekday as number) ?? 0)}
+            onChange={(v) => v && onChange({ ...c, weekday: Number(v) })}
+            options={[0, 1, 2, 3, 4, 5, 6].map((d) => ({
+              value: String(d),
+              label: t(`weekdays.${d}`),
+            }))}
+          />
+        )}
+        {every === 'month' && (
+          <TextInput
+            label={t('dayOfMonth')}
+            value={String((c.day as number) ?? 1)}
+            onChange={(v) => {
+              const n = Math.min(28, Math.max(1, Number(v) || 1));
+              onChange({ ...c, day: n });
+            }}
+          />
+        )}
+        <TextInput
+          label={every === 'hour' ? t('atMinute') : t('atTime')}
+          value={(c.at as string) ?? '08:00'}
+          onChange={(v) => onChange({ ...c, at: v })}
+          placeholder="08:00"
+          maxLength={5}
+        />
+        {stages.length > 0 && (
+          <SimpleSelect
+            label={t('forIssuesIn')}
+            value={(c.stage_id as string) ?? null}
+            allowEmpty
+            onChange={(v) =>
+              onChange({ ...c, stage_id: v && v !== '__none' ? v : undefined })
+            }
+            options={stages.map((s) => ({ value: s.id, label: s.name }))}
+          />
+        )}
+        <p className="text-xs text-muted">{t('scheduleHint')}</p>
+      </div>
+    );
+  }
   if (draft.trigger_type === 'date_arrives') {
     const dates = fields.filter(
       (x) => x.type === 'date' || x.type === 'date_time',
@@ -282,7 +381,8 @@ export function StepConfig({
       query: {
         enabled:
           !!targetList &&
-          ['set_stage', 'create_card'].includes(step.action_type),
+          (['set_stage', 'create_card'].includes(step.action_type) ||
+            (step.action_type === 'condition' && c.field === 'stage')),
       },
     }).data,
   );
@@ -393,6 +493,114 @@ export function StepConfig({
           />
         </div>
       );
+    case 'condition': {
+      const isStage = c.field === 'stage';
+      const f = fields.find((x) => x.slug === c.field);
+      const noValue = ['is_empty', 'is_not_empty'].includes(
+        String(c.operator ?? 'equals'),
+      );
+      const opts = isStage
+        ? (list?.stages ?? []).map((s) => ({ value: s.id, label: s.name }))
+        : f
+          ? f.type === 'user'
+            ? members.map((m) => ({ value: m.user_id, label: fullName(m) }))
+            : itemsOf(f).map((o) => ({ value: o, label: o }))
+          : [];
+      return (
+        <div className="grid gap-3" data-testid="condition-config">
+          <SimpleSelect
+            label={t('field')}
+            value={(c.field as string) ?? null}
+            onChange={(v) =>
+              v && onChange({ field: v, operator: c.operator ?? 'equals' })
+            }
+            options={[
+              { value: 'stage', label: t('stage') },
+              ...fields
+                .filter((x) => !['rich', 'card'].includes(x.type))
+                .map((x) => ({ value: x.slug, label: x.name })),
+            ]}
+            testId="condition-field"
+          />
+          <SimpleSelect
+            label={t('operator')}
+            value={(c.operator as string) ?? 'equals'}
+            onChange={(v) => v && onChange({ ...c, operator: v })}
+            options={OPERATORS.map((o) => ({
+              value: o,
+              label: t(`operators.${o}`),
+            }))}
+            testId="condition-operator"
+          />
+          {!noValue &&
+            (opts.length > 0 ? (
+              <SimpleSelect
+                label={t('value')}
+                value={(c.value as string) ?? null}
+                onChange={(v) => v && onChange({ ...c, value: v })}
+                options={opts}
+                testId="condition-value"
+              />
+            ) : (
+              <TextInput
+                label={t('value')}
+                value={
+                  c.value === undefined || c.value === null
+                    ? ''
+                    : String(c.value)
+                }
+                onChange={(v) => onChange({ ...c, value: v })}
+              />
+            ))}
+          <p className="text-xs text-muted">{t('conditionHint')}</p>
+        </div>
+      );
+    }
+    case 'else_branch':
+      return <p className="text-sm text-muted">{t('elseHint')}</p>;
+    case 'clone_card':
+      return (
+        <div className="grid gap-3">
+          <TextInput
+            label={t('clonePrefix')}
+            value={(c.prefix as string) ?? 'CLONE - '}
+            onChange={(v) => onChange({ ...c, prefix: v })}
+            maxLength={40}
+          />
+          <p className="text-xs text-muted">{t('cloneHint')}</p>
+        </div>
+      );
+    case 'link_issues':
+      return (
+        <div className="grid gap-3">
+          <SimpleSelect
+            label={t('linkType')}
+            value={(c.link_type as string) ?? 'relates'}
+            onChange={(v) => v && onChange({ ...c, link_type: v })}
+            options={['blocks', 'duplicates', 'relates', 'clones'].map((x) => ({
+              value: x,
+              label: t(`linkTypes.${x}`),
+            }))}
+          />
+          <TextInput
+            label={t('issueKey')}
+            value={(c.issue_key as string) ?? ''}
+            onChange={(v) => onChange({ ...c, issue_key: v })}
+            placeholder="ACME-12"
+            maxLength={40}
+          />
+        </div>
+      );
+    case 'log_action':
+      return (
+        <TextAreaInput
+          label={t('logMessage')}
+          rows={2}
+          value={(c.message as string) ?? ''}
+          onChange={(v) => onChange({ message: v })}
+          maxLength={500}
+        />
+      );
     case 'create_comment':
       return (
         <TextAreaInput
@@ -435,65 +643,7 @@ export function StepConfig({
         </div>
       );
     case 'send_webhook':
-      return (
-        <div className="flex flex-col gap-2">
-          <TextInput
-            label={t('url')}
-            value={(c.url as string) ?? ''}
-            onChange={(v) => onChange({ ...c, url: v })}
-            placeholder="https://hooks.example.com/…"
-            maxLength={2000}
-          />
-          <TextAreaInput
-            label={t('payload')}
-            rows={3}
-            value={
-              typeof c.body === 'string'
-                ? c.body
-                : c.body
-                  ? JSON.stringify(c.body, null, 2)
-                  : ''
-            }
-            onChange={(v) => {
-              let parsed: unknown = v;
-              try {
-                parsed = v.trim() ? JSON.parse(v) : undefined;
-              } catch {
-                /* keep the raw text until it is valid JSON */
-              }
-              onChange({ ...c, body: parsed });
-            }}
-          />
-          <Switch
-            isSelected={c.raw === true}
-            onChange={(v) => onChange({ ...c, raw: v || undefined })}
-            data-testid="webhook-raw"
-          >
-            <Switch.Content>
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
-              <Label>{t('rawBody')}</Label>
-            </Switch.Content>
-          </Switch>
-          <p className="text-xs text-muted">
-            {c.raw === true
-              ? t('rawBodyHint', { example: '{{trigger.card.key}}' })
-              : t('payloadHint', { example: '{{trigger.card.key}}' })}
-          </p>
-          <p className="text-xs text-muted">
-            {t('placeholderList', {
-              list: '{{trigger.actor.name}}, {{trigger.card.title}}, {{trigger.card.url}}, {{trigger.change.field}}, {{trigger.change.from}}, {{trigger.change.to}}, {{trigger.comment.text}}, {{trigger.file.name}}, {{trigger.at}}',
-            })}
-          </p>
-          <p className="text-xs text-muted">
-            {t('issuePlaceholders', {
-              list: '{{issue.key}}, {{issue.summary}}, {{issue.url}}, {{issue.description}}, {{issue.status.name}}, {{issue.issueType.name}}, {{issue.priority.name}}, {{issue.assignee.displayName}}, {{issue.reporter.displayName}}, {{issue.duedate}}, {{issue.labels}}, {{issue.project.name}}, {{issue.fields.<slug>}}',
-              whole: '{{issue}}',
-            })}
-          </p>
-        </div>
-      );
+      return <WebRequestConfig c={c} onChange={onChange} />;
     case 'send_email':
       return (
         <div className="flex flex-col gap-2">
@@ -536,4 +686,181 @@ export function StepConfig({
     default:
       return null;
   }
+}
+
+type Header = { name: string; value: string; hidden?: boolean };
+
+/**
+ * The web request of Jira's automation ("Send web request"): the address, the method, what is
+ * sent (the issue as JSON, the signed event of this app, or text of one's own), headers, and
+ * whether the rule waits for the answer.
+ */
+function WebRequestConfig({
+  c,
+  onChange,
+}: {
+  c: Record<string, unknown>;
+  onChange: (c: Record<string, unknown>) => void;
+}) {
+  const t = useTranslations('automations');
+  const method = (c.method as string) ?? 'POST';
+  // Rules from before the choice: `raw` meant "as written", the rest the signed event.
+  const mode = (c.mode as string) ?? (c.raw === true ? 'custom' : 'automation');
+  const headers = (Array.isArray(c.headers) ? c.headers : []) as Header[];
+  const sendsBody = method !== 'GET' && method !== 'DELETE';
+  const setHeaders = (h: Header[]) =>
+    onChange({ ...c, headers: h.length ? h : undefined });
+  const custom =
+    typeof c.body === 'string'
+      ? c.body
+      : c.body
+        ? JSON.stringify(c.body, null, 2)
+        : '';
+  return (
+    <div className="flex flex-col gap-3" data-testid="web-request">
+      <TextInput
+        label={t('webhookUrl')}
+        value={(c.url as string) ?? ''}
+        onChange={(v) => onChange({ ...c, url: v })}
+        placeholder="https://hooks.example.com/…"
+        maxLength={2000}
+      />
+      <p className="-mt-1 text-xs text-muted">{t('webhookUrlHelp')}</p>
+      <SimpleSelect
+        label={t('httpMethod')}
+        value={method}
+        onChange={(v) => v && onChange({ ...c, method: v })}
+        options={['POST', 'GET', 'PUT', 'PATCH', 'DELETE'].map((m) => ({
+          value: m,
+          label: m,
+        }))}
+        testId="webhook-method"
+      />
+      {sendsBody && (
+        <>
+          <SimpleSelect
+            label={t('requestBody')}
+            value={mode}
+            onChange={(v) => v && onChange({ ...c, mode: v, raw: undefined })}
+            options={['issue', 'automation', 'custom'].map((m) => ({
+              value: m,
+              label: t(`bodyMode.${m}`),
+            }))}
+            testId="webhook-mode"
+          />
+          <p className="-mt-1 text-xs text-muted">
+            {t(`bodyModeHelp.${mode}`)}
+          </p>
+          {mode === 'custom' && (
+            <>
+              <TextAreaInput
+                label={t('customData')}
+                rows={6}
+                value={custom}
+                onChange={(v) => onChange({ ...c, body: v || undefined })}
+              />
+              <p className="-mt-1 text-xs text-muted">
+                {t('customDataHelp', { example: '{{issue.key}}' })}
+              </p>
+            </>
+          )}
+        </>
+      )}
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium">{t('headers')}</p>
+        {headers.map((h, i) => (
+          <div
+            key={i}
+            className="flex items-end gap-2"
+            data-testid={`header-${i}`}
+          >
+            <div className="min-w-0 flex-1">
+              <TextInput
+                label={t('headerName')}
+                value={h.name}
+                onChange={(v) =>
+                  setHeaders(
+                    headers.map((x, j) => (j === i ? { ...x, name: v } : x)),
+                  )
+                }
+                placeholder="Authorization"
+                maxLength={100}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <TextInput
+                label={t('headerValue')}
+                type={h.hidden ? 'password' : 'text'}
+                value={h.value}
+                onChange={(v) =>
+                  setHeaders(
+                    headers.map((x, j) => (j === i ? { ...x, value: v } : x)),
+                  )
+                }
+                maxLength={2000}
+              />
+            </div>
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label={t('removeHeader')}
+              onPress={() => setHeaders(headers.filter((_, j) => j !== i))}
+            >
+              <Trash2 size={14} />
+            </Button>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => setHeaders([...headers, { name: '', value: '' }])}
+            data-testid="add-header"
+          >
+            <Plus size={14} />
+            {t('addHeader')}
+          </Button>
+          {headers.length > 0 && (
+            <Switch
+              isSelected={headers.some((h) => h.hidden)}
+              onChange={(v) =>
+                setHeaders(headers.map((h) => ({ ...h, hidden: v })))
+              }
+            >
+              <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
+                <Label>{t('hideHeaderValues')}</Label>
+              </Switch.Content>
+            </Switch>
+          )}
+        </div>
+      </div>
+      <Switch
+        isSelected={c.wait !== false}
+        onChange={(v) => onChange({ ...c, wait: v ? undefined : false })}
+        data-testid="webhook-wait"
+      >
+        <Switch.Content>
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
+          <Label>{t('waitForResponse')}</Label>
+        </Switch.Content>
+      </Switch>
+      <p className="-mt-1 text-xs text-muted">
+        {t('waitForResponseHelp', {
+          example: '{{webhookResponse.status}}, {{webhookResponse.body}}',
+        })}
+      </p>
+      <p className="text-xs text-muted">
+        {t('issuePlaceholders', {
+          list: '{{issue.key}}, {{issue.summary}}, {{issue.url}}, {{issue.description}}, {{issue.status.name}}, {{issue.issueType.name}}, {{issue.priority.name}}, {{issue.assignee.displayName}}, {{issue.reporter.displayName}}, {{issue.duedate}}, {{issue.labels}}, {{issue.project.name}}, {{issue.fields.<slug>}}',
+          whole: '{{issue}}',
+        })}
+      </p>
+    </div>
+  );
 }

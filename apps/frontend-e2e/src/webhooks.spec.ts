@@ -33,8 +33,8 @@ test('incoming webhook creates an issue; rotating the URL invalidates the old on
   await openBuilder(page);
   await page.getByLabel('Rule name').fill('From monitoring');
   await page.getByTestId('node-trigger-select').click();
-  await page.getByTestId('trigger-type').click();
-  await page.getByRole('option', { name: 'Incoming webhook' }).click();
+  await page.getByTestId('change-trigger').click();
+  await page.getByTestId('palette-webhook').click();
   await page.getByTestId('node-step-0-select').click();
   await page.getByTestId('action-type-0').click();
   await page.getByRole('option', { name: 'Create an issue' }).click();
@@ -117,12 +117,12 @@ test('outgoing webhook is signed with a key the admin can read', async ({
     await page.getByTestId('node-step-0-select').click();
     await page.getByTestId('action-type-0').click();
     await page.getByRole('option', { name: 'Send a webhook' }).click();
-    await page.getByLabel('URL').fill(`http://127.0.0.1:${port}/hook`);
+    await page.getByLabel('Webhook URL').fill(`http://127.0.0.1:${port}/hook`);
+    // The signed event is the format that carries the signature checked below.
+    await page.getByTestId('webhook-mode').click();
     await page
-      .getByLabel('Payload (JSON, optional)')
-      .fill(
-        '{"issue": "{{trigger.card.key}}", "title": "{{trigger.card.data.title}}"}',
-      );
+      .getByRole('option', { name: 'Automation format (signed event)' })
+      .click();
     await saveAndLeave(page);
     await expect(page.getByTestId('automation-Notify chat')).toBeVisible();
 
@@ -135,10 +135,7 @@ test('outgoing webhook is signed with a key the admin can read', async ({
 
     const hit = hits[0];
     const payload = JSON.parse(hit.body);
-    expect(payload.data).toEqual({
-      issue: `${workspaceKey(page)}-1`,
-      title: 'Ship it',
-    });
+    expect(JSON.stringify(payload)).toContain(`${workspaceKey(page)}-1`);
     expect(hit.headers['x-work-event']).toBe('automation.run');
 
     // Read the signing secret in the UI and verify the signature like a receiver would.

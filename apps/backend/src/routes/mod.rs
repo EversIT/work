@@ -30,6 +30,7 @@ pub mod home;
 pub mod imports;
 pub mod links;
 pub mod lists;
+pub mod logos;
 pub mod mcp;
 pub mod mcp_services;
 pub mod mcp_wiki;

@@ -64,9 +64,14 @@ struct AiSlot {
 }
 
 impl AiSlot {
-    fn from_env(config: &Config) -> Result<Self, String> {
+    fn from_env(config: &Config, db: &PgPool) -> Result<Self, String> {
         Ok(Self {
-            client: config.ai.clone().map(Ai::new).transpose()?.map(Arc::new),
+            client: config
+                .ai
+                .clone()
+                .map(|c| Ai::new(c).map(|a| a.counting(db.clone())))
+                .transpose()?
+                .map(Arc::new),
             loaded: Instant::now(),
         })
     }
@@ -102,7 +107,9 @@ impl AppState {
                 return slot.client.clone();
             }
         };
-        slot.client = config.and_then(|c| Ai::new(c).ok()).map(Arc::new);
+        slot.client = config
+            .and_then(|c| Ai::new(c).ok())
+            .map(|a| Arc::new(a.counting(self.db.clone())));
         slot.loaded = Instant::now();
         slot.client.clone()
     }
@@ -129,7 +136,7 @@ impl AppState {
         );
         let app_hook_limiter = limiter("apphook", 60, 60);
         let app_egress_limiter = limiter("appegress", 60, 60);
-        let ai = AiSlot::from_env(&config).map_err(|e| format!("AI client: {e}"))?;
+        let ai = AiSlot::from_env(&config, &db).map_err(|e| format!("AI client: {e}"))?;
         let dummy_hash = hash_password(&random_token()).map_err(|e| e.to_string())?;
         let storage = Storage::from_config(&config).map_err(|e| format!("file storage: {e}"))?;
         let (events, receiver) = events::channel();
@@ -163,7 +170,7 @@ impl AppState {
         let big = |max: u32, secs: u64| Arc::new(RateLimiter::new(max, Duration::from_secs(secs)));
         let storage = Storage::from_config(&config).expect("test storage");
         let (events, receiver) = events::channel();
-        let ai = AiSlot::from_env(&config).expect("test AI client");
+        let ai = AiSlot::from_env(&config, &db).expect("test AI client");
         let state = Self {
             db,
             config: Arc::new(config),

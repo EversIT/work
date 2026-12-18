@@ -24,7 +24,8 @@ pub fn substitute(value: &Value, trigger: &Value) -> Value {
         Value::String(s) => {
             let s = &s
                 .replace("{{issue.", "{{trigger.issue.")
-                .replace("{{issue}}", "{{trigger.issue}}");
+                .replace("{{issue}}", "{{trigger.issue}}")
+                .replace("{{webhookResponse.", "{{trigger.webhookResponse.");
             // Whole-string placeholder keeps the original JSON type (e.g. a user id array).
             if let Some(path) = s
                 .strip_prefix("{{trigger.")
@@ -69,6 +70,53 @@ pub fn substitute(value: &Value, trigger: &Value) -> Value {
     }
 }
 
+/// The headers a person added to a web request: `[{"name": "Authorization", "value": "Bearer …"}]`.
+/// A few are the server's own business, and none may start with `x-work-` (those say who sent it).
+fn custom_headers(cfg: &Value) -> ApiResult<Vec<(String, String)>> {
+    const OWN: [&str; 8] = [
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "upgrade",
+        "te",
+        "trailer",
+        "proxy-authorization",
+    ];
+    let Some(list) = cfg.get("headers").and_then(Value::as_array) else {
+        return Ok(Vec::new());
+    };
+    if list.len() > 20 {
+        return Err(bad("send_webhook takes at most 20 headers"));
+    }
+    let mut out = Vec::new();
+    for h in list {
+        let name = h["name"].as_str().unwrap_or_default().trim();
+        if name.is_empty() {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        if OWN.contains(&lower.as_str()) || lower.starts_with("x-work-") {
+            return Err(bad(format!("the header `{name}` cannot be set")));
+        }
+        if reqwest::header::HeaderName::from_bytes(name.as_bytes()).is_err() {
+            return Err(bad(format!("`{name}` is not a valid header name")));
+        }
+        let value = match &h["value"] {
+            Value::String(v) => v.clone(),
+            Value::Null => String::new(),
+            o => o.to_string(),
+        };
+        if value.len() > 2000 || value.chars().any(|c| c.is_control()) {
+            return Err(bad(format!(
+                "the value of the header `{name}` is not valid"
+            )));
+        }
+        out.push((lower, value));
+    }
+    Ok(out)
+}
+
 fn lookup<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
     path.split('.').try_fold(root, |cur, part| match cur {
         Value::Object(o) => o.get(part),
@@ -98,7 +146,7 @@ fn trigger_matches(kind: &str, cfg: &Value, ev: &Value) -> bool {
         // `date_arrives` cards are selected by the scheduler's query, not by an event.
         "card_created" | "comment_created" | "comment_updated" | "comment_deleted"
         | "card_deleted" | "attachment_added" | "attachment_removed" | "webhook"
-        | "date_arrives" => true,
+        | "date_arrives" | "manual" | "scheduled" => true,
         "field_updated" => {
             if let Some(f) = want("field") {
                 if ev["field"].as_str() != f.as_str() {
@@ -300,7 +348,7 @@ pub(crate) async fn run_scheduled(
     s: &AppState,
     automation: Uuid,
     creator: Option<Uuid>,
-    card_id: Uuid,
+    card_id: Option<Uuid>,
     workspace_id: Uuid,
     trigger: Value,
 ) -> Result<Uuid, sqlx::Error> {
@@ -309,7 +357,7 @@ pub(crate) async fn run_scheduled(
         RunInput {
             automation,
             creator,
-            card_id: Some(card_id),
+            card_id,
             workspace_id,
             trigger,
             depth: 0,
@@ -347,7 +395,9 @@ pub(super) async fn finish_run(
 ) -> Result<(), sqlx::Error> {
     let result = execute_steps(s, run_id, input).await;
     let (status, error) = match result {
-        Ok(()) => ("completed", None),
+        Ok(None) => ("completed", None),
+        // A condition that is not met ends the rule quietly: nothing went wrong.
+        Ok(Some(why)) => ("stopped", Some(why)),
         Err(e) => (
             "failed",
             Some(e.to_string().chars().take(500).collect::<String>()),
@@ -396,7 +446,8 @@ fn plain_text_to_html(text: &str) -> String {
     )
 }
 
-async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResult<()> {
+/// Runs the steps. `Ok(Some(reason))`: a condition was not met and the rule stopped there.
+async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResult<Option<String>> {
     let RunInput {
         automation,
         creator,
@@ -446,9 +497,156 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
         card_id.ok_or_else(|| bad("this action needs a card: send `card_id` in the webhook body"))
     };
     let next = depth + 1;
-    for (action, SqlJson(raw)) in steps {
+    // An `else_branch` step splits the rule: when a condition fails, the run goes on after it; when
+    // the steps before it were all run, the rule ends there.
+    let else_at = steps.iter().position(|(a, _)| a == "else_branch");
+    let mut skipping = false;
+    for (at, (action, SqlJson(raw))) in steps.into_iter().enumerate() {
+        if action == "else_branch" {
+            if skipping {
+                skipping = false;
+                continue;
+            }
+            return Ok(None);
+        }
+        if skipping {
+            continue;
+        }
         let cfg = substitute(&raw, &ctx);
         match action.as_str() {
+            "condition" => {
+                let stage: Option<(String,)> = match card_id {
+                    Some(c) => {
+                        sqlx::query_as(
+                            "SELECT cl.list_stage_id::text FROM card_lists cl WHERE cl.card_id = $1 LIMIT 1",
+                        )
+                        .bind(c)
+                        .fetch_optional(&s.db)
+                        .await?
+                    }
+                    None => None,
+                };
+                if !condition_met(
+                    &cfg,
+                    &ctx["card"]["data"],
+                    stage.as_ref().map(|x| x.0.as_str()),
+                ) {
+                    if else_at.is_some_and(|e| e > at) {
+                        skipping = true;
+                        continue;
+                    }
+                    return Ok(Some(format!(
+                        "condition not met: {}",
+                        describe_condition(&cfg)
+                    )));
+                }
+            }
+            "clone_card" => {
+                let card_id = need_card()?;
+                let src: Option<(SqlJson<Value>, Uuid, Uuid, Option<Uuid>)> = sqlx::query_as(
+                    "SELECT c.data, c.card_type_id, cl.list_id, cl.list_stage_id
+                       FROM cards c JOIN card_lists cl ON cl.card_id = c.id
+                      WHERE c.id = $1 AND c.deleted_at IS NULL ORDER BY cl.created_at LIMIT 1",
+                )
+                .bind(card_id)
+                .fetch_optional(&s.db)
+                .await?;
+                let (SqlJson(data), card_type, list, stage) =
+                    src.ok_or_else(|| bad("card is in no list"))?;
+                crate::security::authz::require_list_role(&s.db, creator, list, Role::Member)
+                    .await
+                    .map_err(|_| bad("automation owner cannot write to that list"))?;
+                let mut data = data.as_object().cloned().unwrap_or_default();
+                let prefix = cfg["prefix"].as_str().unwrap_or("CLONE - ");
+                if let Some(Value::String(t)) = data.get("title").cloned() {
+                    data.insert("title".into(), json!(format!("{prefix}{t}")));
+                }
+                let made = create_card_in_list(
+                    s,
+                    list,
+                    &scope,
+                    CreateCardBody {
+                        card_type_id: Some(card_type),
+                        data,
+                        stage_id: stage,
+                        parent_id: None,
+                    },
+                    None,
+                    true,
+                    next,
+                )
+                .await?;
+                sqlx::query(
+                    "INSERT INTO card_links (id, source_card_id, target_card_id, link_type, created_by)
+                     VALUES ($1,$2,$3,'clones',$4) ON CONFLICT DO NOTHING",
+                )
+                .bind(Uuid::new_v4())
+                .bind(made.id)
+                .bind(card_id)
+                .bind(creator)
+                .execute(&s.db)
+                .await?;
+            }
+            "link_issues" => {
+                let card_id = need_card()?;
+                let kind = cfg["link_type"].as_str().unwrap_or("relates");
+                if !["blocks", "duplicates", "relates", "clones"].contains(&kind) {
+                    return Err(bad("link_issues needs a known `link_type`"));
+                }
+                let key = cfg["issue_key"]
+                    .as_str()
+                    .ok_or_else(|| bad("link_issues needs `issue_key`"))?;
+                let (prefix, number) = key
+                    .rsplit_once('-')
+                    .and_then(|(p, n)| n.trim().parse::<i32>().ok().map(|n| (p.trim(), n)))
+                    .ok_or_else(|| bad("link_issues needs `issue_key` like WORK-12"))?;
+                let (own,): (String,) =
+                    sqlx::query_as("SELECT key_prefix FROM workspaces WHERE id = $1")
+                        .bind(workspace_id)
+                        .fetch_one(&s.db)
+                        .await?;
+                if !own.eq_ignore_ascii_case(prefix) {
+                    return Err(bad("link_issues can link issues of this board only"));
+                }
+                let other: Option<(Uuid,)> = sqlx::query_as(
+                    "SELECT id FROM cards WHERE workspace_id = $1 AND number = $2 AND deleted_at IS NULL",
+                )
+                .bind(workspace_id)
+                .bind(number)
+                .fetch_optional(&s.db)
+                .await?;
+                let (other,) = other.ok_or_else(|| bad("the issue to link was not found"))?;
+                if other != card_id {
+                    sqlx::query(
+                        "INSERT INTO card_links (id, source_card_id, target_card_id, link_type, created_by)
+                         VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+                    )
+                    .bind(Uuid::new_v4())
+                    .bind(card_id)
+                    .bind(other)
+                    .bind(kind)
+                    .bind(creator)
+                    .execute(&s.db)
+                    .await?;
+                }
+            }
+            "log_action" => {
+                let line: String = cfg["message"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .chars()
+                    .filter(|c| !c.is_control() || *c == '\n')
+                    .take(500)
+                    .collect();
+                // The log of one run is capped, so a loop cannot fill the table.
+                sqlx::query(
+                    "UPDATE automation_runs SET log = left(coalesce(log, '') || $2 || E'\n', 4000) WHERE id = $1",
+                )
+                .bind(run_id)
+                .bind(line)
+                .execute(&s.db)
+                .await?;
+            }
             "set_field" => {
                 let card_id = need_card()?;
                 let field = cfg["field"]
@@ -592,41 +790,131 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                 let url = raw["url"]
                     .as_str()
                     .ok_or_else(|| bad("send_webhook needs `url`"))?; // the URL itself is never templated
-                let payload = match cfg.get("body") {
-                    Some(b) if !b.is_null() => b.clone(),
-                    _ => json!({"automation": automation, "trigger": ctx}),
-                };
-                // `raw`: the body exactly as written, for targets with their own format (a Discord
-                // or Slack webhook); otherwise wrapped in the event envelope.
-                let envelope = if raw["raw"] == json!(true) {
-                    if !payload.is_object() {
-                        return Err(bad("send_webhook with `raw` needs a JSON object as body"));
+                let method = match cfg["method"]
+                    .as_str()
+                    .unwrap_or("POST")
+                    .to_ascii_uppercase()
+                    .as_str()
+                {
+                    "GET" => reqwest::Method::GET,
+                    "POST" => reqwest::Method::POST,
+                    "PUT" => reqwest::Method::PUT,
+                    "PATCH" => reqwest::Method::PATCH,
+                    "DELETE" => reqwest::Method::DELETE,
+                    _ => {
+                        return Err(bad(
+                            "send_webhook `method` must be GET, POST, PUT, PATCH or DELETE",
+                        ))
                     }
-                    payload
-                } else {
-                    json!({"event": "automation.run", "run_id": run_id, "data": payload})
                 };
-                let body =
-                    serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?;
-                if body.len() > 256 * 1024 {
-                    return Err(bad("webhook payload too large"));
+                // What is sent: the issue as JSON (`issue`), the event envelope with the whole
+                // trigger (`automation`, the default of rules made before the choice existed), or
+                // text of one's own with placeholders (`custom`, which `raw` used to mean).
+                let mode = cfg["mode"]
+                    .as_str()
+                    .unwrap_or(if raw["raw"] == json!(true) {
+                        "custom"
+                    } else {
+                        "automation"
+                    });
+                let body: Option<Vec<u8>> = if matches!(
+                    method,
+                    reqwest::Method::GET | reqwest::Method::DELETE
+                ) {
+                    None
+                } else {
+                    let bytes = match mode {
+                        "issue" => serde_json::to_vec(&substitute(&json!("{{issue}}"), &ctx)),
+                        "custom" => match cfg.get("body") {
+                            Some(Value::String(t)) => Ok(t.clone().into_bytes()),
+                            Some(b) if !b.is_null() => serde_json::to_vec(b),
+                            _ => Ok(Vec::new()),
+                        },
+                        _ => {
+                            let payload = match cfg.get("body") {
+                                Some(b) if !b.is_null() => b.clone(),
+                                _ => json!({"automation": automation, "trigger": ctx}),
+                            };
+                            serde_json::to_vec(
+                                &json!({"event": "automation.run", "run_id": run_id, "data": payload}),
+                            )
+                        }
+                    }
+                    .map_err(|e| ApiError::Internal(Box::new(e)))?;
+                    if bytes.len() > 256 * 1024 {
+                        return Err(bad("webhook payload too large"));
+                    }
+                    Some(bytes)
+                };
+                let mut headers: Vec<(String, String)> = vec![
+                    ("x-work-event".into(), "automation.run".into()),
+                    ("x-work-delivery".into(), run_id.to_string()),
+                ];
+                if let Some(b) = &body {
+                    headers.push((
+                        "x-work-signature".into(),
+                        sign(&signing_key(&s.config.jwt_secret, automation), b),
+                    ));
                 }
-                let sig = sign(&signing_key(&s.config.jwt_secret, automation), &body);
-                let status = crate::security::ssrf::deliver(crate::security::ssrf::Delivery {
+                headers.extend(custom_headers(&cfg)?);
+                let delivery = crate::security::ssrf::Delivery {
                     url,
+                    method,
                     body,
-                    headers: vec![
-                        ("x-work-event", "automation.run".into()),
-                        ("x-work-delivery", run_id.to_string()),
-                        ("x-work-signature", sig),
-                    ],
+                    headers,
                     allow_http: s.config.webhook_allow_http,
                     allow_private: s.config.webhook_allow_private,
-                })
-                .await
-                .map_err(|e| bad(e.to_string()))?;
-                if !(200..300).contains(&status) {
-                    return Err(bad(format!("webhook target answered HTTP {status}")));
+                };
+                if cfg["wait"] == json!(false) {
+                    // Like Jira's choice not to wait for the answer: the rule goes on, and what the
+                    // target says is not looked at.
+                    let url = url.to_owned();
+                    let delivery = (
+                        delivery.method,
+                        delivery.body,
+                        delivery.headers,
+                        delivery.allow_http,
+                        delivery.allow_private,
+                    );
+                    tokio::spawn(async move {
+                        let (method, body, headers, allow_http, allow_private) = delivery;
+                        let r = crate::security::ssrf::deliver(crate::security::ssrf::Delivery {
+                            url: &url,
+                            method,
+                            body,
+                            headers,
+                            allow_http,
+                            allow_private,
+                        })
+                        .await;
+                        if let Err(e) = r {
+                            tracing::debug!("webhook without waiting failed: {e}");
+                        }
+                    });
+                } else {
+                    let answer = crate::security::ssrf::deliver(delivery)
+                        .await
+                        .map_err(|e| bad(e.to_string()))?;
+                    // The answer is there for the steps after this one: {{webhookResponse.status}}.
+                    let parsed = serde_json::from_str::<Value>(&answer.body).ok();
+                    ctx["webhookResponse"] = json!({
+                        "status": answer.status,
+                        "body": answer.body,
+                        "json": parsed,
+                    });
+                    sqlx::query(
+                        "UPDATE automation_runs SET log = left(coalesce(log, '') || $2 || E'\n', 4000) WHERE id = $1",
+                    )
+                    .bind(run_id)
+                    .bind(format!("webhook answered HTTP {}", answer.status))
+                    .execute(&s.db)
+                    .await?;
+                    if !(200..300).contains(&answer.status) {
+                        return Err(bad(format!(
+                            "webhook target answered HTTP {}",
+                            answer.status
+                        )));
+                    }
                 }
             }
             "send_email" => {
@@ -686,7 +974,60 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
             other => return Err(bad(format!("unknown action {other}"))),
         }
     }
-    Ok(())
+    Ok(None)
+}
+
+/// The text of a value, as a comparison sees it: strings as they are, numbers and booleans written
+/// out, lists joined by commas, nothing as the empty text.
+fn plain(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a.iter().map(plain).collect::<Vec<_>>().join(","),
+        Value::Object(_) => v.to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// An "if" step: does the card satisfy `field` `operator` `value`? `field` is a field slug, or
+/// `stage` (then `value` is a stage id). Texts compare without regard to case; `greater` and
+/// `less` compare numbers (and ISO dates, which sort as text). An unknown operator never matches.
+pub(crate) fn condition_met(cfg: &Value, data: &Value, stage: Option<&str>) -> bool {
+    let field = cfg["field"].as_str().unwrap_or_default();
+    let actual = if field == "stage" {
+        stage.unwrap_or_default().to_owned()
+    } else {
+        plain(&data[field])
+    };
+    let wanted = plain(&cfg["value"]);
+    let (a, w) = (actual.to_lowercase(), wanted.to_lowercase());
+    // A list matches when it holds the wanted entry.
+    let holds = |x: &str| a.split(',').any(|p| p.trim() == x.trim()) || a.contains(x);
+    match cfg["operator"].as_str().unwrap_or("equals") {
+        "equals" => a == w || (a.contains(',') && holds(&w)),
+        "not_equals" => !(a == w || (a.contains(',') && holds(&w))),
+        "contains" => !w.is_empty() && a.contains(&w),
+        "not_contains" => w.is_empty() || !a.contains(&w),
+        "is_empty" => a.trim().is_empty(),
+        "is_not_empty" => !a.trim().is_empty(),
+        op @ ("greater" | "less") => match (actual.parse::<f64>(), wanted.parse::<f64>()) {
+            (Ok(x), Ok(y)) => (op == "greater" && x > y) || (op == "less" && x < y),
+            _ => !actual.is_empty() && ((op == "greater" && a > w) || (op == "less" && a < w)),
+        },
+        _ => false,
+    }
+}
+
+fn describe_condition(cfg: &Value) -> String {
+    format!(
+        "{} {} {}",
+        cfg["field"].as_str().unwrap_or("?"),
+        cfg["operator"].as_str().unwrap_or("equals"),
+        plain(&cfg["value"])
+    )
+    .chars()
+    .take(200)
+    .collect()
 }
 
 #[cfg(test)]
@@ -728,6 +1069,63 @@ mod tests {
             substitute(&json!({"a": ["{{trigger.type}}", 5]}), &t),
             json!({"a": ["x", 5]})
         );
+    }
+
+    #[test]
+    fn web_request_headers_are_checked() {
+        let ok = custom_headers(&json!({"headers": [
+            {"name": "Authorization", "value": "Bearer abc"},
+            {"name": "", "value": "skipped"},
+        ]}))
+        .unwrap();
+        assert_eq!(
+            ok,
+            vec![("authorization".to_string(), "Bearer abc".to_string())]
+        );
+        for bad_name in ["Host", "X-Work-Signature", "bad name", "Content-Length"] {
+            assert!(
+                custom_headers(&json!({"headers": [{"name": bad_name, "value": "x"}]})).is_err(),
+                "{bad_name}"
+            );
+        }
+        assert!(custom_headers(&json!({"headers": [{"name": "X-A", "value": "a\nb"}]})).is_err());
+    }
+
+    #[test]
+    fn the_answer_of_a_web_request_can_be_used_later() {
+        let ctx = json!({"webhookResponse": {"status": 201, "json": {"id": 7}}});
+        assert_eq!(
+            substitute(&json!("{{webhookResponse.status}}"), &ctx),
+            json!(201)
+        );
+        assert_eq!(
+            substitute(&json!("id {{webhookResponse.json.id}}"), &ctx),
+            json!("id 7")
+        );
+    }
+
+    #[test]
+    fn conditions_compare_fields_and_stage() {
+        let data = json!({"priority": "High", "points": 5, "labels": ["bug", "ui"], "due": "2026-12-20", "note": ""});
+        let c = |f: &str, op: &str, v: Value| {
+            condition_met(
+                &json!({"field": f, "operator": op, "value": v}),
+                &data,
+                Some("st-1"),
+            )
+        };
+        assert!(c("priority", "equals", json!("high")));
+        assert!(c("priority", "not_equals", json!("low")));
+        assert!(c("labels", "equals", json!("bug")));
+        assert!(c("labels", "contains", json!("ui")));
+        assert!(c("points", "greater", json!(3)));
+        assert!(!c("points", "less", json!(3)));
+        assert!(c("due", "less", json!("2026-12-31")));
+        assert!(c("note", "is_empty", json!(null)));
+        assert!(c("priority", "is_not_empty", json!(null)));
+        assert!(c("stage", "equals", json!("st-1")));
+        assert!(!c("stage", "equals", json!("st-2")));
+        assert!(!c("priority", "nonsense", json!("high")));
     }
 
     #[test]
