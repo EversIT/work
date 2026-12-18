@@ -62,6 +62,12 @@ for (const [name, path, text, { height = 900, dark = false } = {}] of SHOTS) {
       'nextjs-portal, [data-testid="demo-banner"] { display: none !important }',
   });
   await page.waitForLoadState('networkidle');
+  // The portal as the customer sees it: they have no board to open.
+  if (name === 'servicedesk-portal')
+    await page
+      .getByRole('link', { name: 'Open in board' })
+      .or(page.getByRole('button', { name: 'Open in board' }))
+      .evaluate((el) => el.remove());
   // The agent's view is about the conversation with the customer, further down.
   if (name === 'servicedesk-agent')
     await page

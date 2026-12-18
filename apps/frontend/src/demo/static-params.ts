@@ -18,7 +18,7 @@ import {
 } from '../lib/sections';
 import { titleSlug } from '../lib/routes';
 import { demoAssetKeys } from './assets';
-import { lists, seedCards, workspace } from './seed';
+import { lists, requesters, seedCards, workspace } from './seed';
 import { demoWikiPages, demoWikiSpaceKeys } from './wiki';
 
 export const STATIC_EXPORT = process.env.STATIC_EXPORT === '1';
@@ -47,12 +47,10 @@ const KEY = workspace.key_prefix;
  * `ACME-30` shows an issue made in the demo once it gets that number. Every page weighs a few
  * hundred kilobytes, so the room is small.
  */
-const ROOM = { issues: 15, objects: 12, pages: 10 };
+const ROOM = { issues: 15, objects: 12, pages: 10, ops: 12 };
 const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 const keys = () =>
   upTo(seedCards().length + ROOM.issues).map((n) => `${KEY}-${n}`);
-/** Routes the demo has no data for still need one address to be built. */
-const NONE = '0';
 
 /** Every page number of every space, with room for new pages. */
 const wikiNumbers = () =>
@@ -75,8 +73,18 @@ export const staticParams = {
       objectKey: `${schema}-${n}`,
     }));
   }),
-  serviceDesk: only(() => [{ deskId: NONE }]),
-  serviceRequest: only(() => [{ requestKey: NONE }]),
+  serviceDesk: only(() =>
+    lists
+      .filter((l) => l.type === 'service_desk')
+      .map((l) => ({ deskId: l.id })),
+  ),
+  // The seeded requests, and room for those a visitor raises.
+  serviceRequest: only(() => [
+    ...Object.keys(requesters).map((n) => ({ requestKey: `${KEY}-${n}` })),
+    ...upTo(ROOM.issues).map((n) => ({
+      requestKey: `${KEY}-${seedCards().length + n}`,
+    })),
+  ]),
   wikiSpace: only(() => demoWikiSpaceKeys().map((spaceKey) => ({ spaceKey }))),
   wikiSpaceSettings: only(() =>
     demoWikiSpaceKeys().flatMap((spaceKey) =>
@@ -115,5 +123,8 @@ export const staticParams = {
     ),
   ),
   issue: only(() => keys().map((issueKey) => ({ key: KEY, issueKey }))),
-  opsNumber: only(() => [{ key: KEY, number: NONE }]),
+  // Alerts and incidents by number, with room for new ones.
+  opsNumber: only(() =>
+    upTo(ROOM.ops).map((n) => ({ key: KEY, number: String(n) })),
+  ),
 };
