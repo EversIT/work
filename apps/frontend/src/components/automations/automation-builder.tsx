@@ -26,6 +26,7 @@ import {
   MessageSquareDiff,
   MessageSquareX,
   MousePointerClick,
+  Loader2,
   Paperclip,
   Pencil,
   Play,
@@ -266,6 +267,8 @@ function BuilderInner({
     [rule, listId],
   );
   const [draft, setDraft] = useState<Draft>(initial);
+  /** The AI is still writing steps: the place of the next one is shown in the flow. */
+  const [writing, setWriting] = useState(false);
   // Stable keys, so a step keeps its identity (and does not replay its entrance) when moved.
   const [keys, setKeys] = useState<string[]>(() =>
     initial.steps.map(() => nextKey()),
@@ -591,6 +594,7 @@ function BuilderInner({
             members: members as RuleLookups['members'],
           }}
           initialText={describe}
+          onWriting={setWriting}
           onProgress={(r) => {
             // The steps appear as the model writes them; the selection stays where it is.
             setDraft((d) => ({
@@ -730,6 +734,18 @@ function BuilderInner({
                 />
               </div>
             ))}
+            {writing && (
+              <div className="flex flex-col items-stretch" aria-live="polite">
+                <div className="mx-auto h-6 w-px bg-separator" />
+                <div
+                  className="flex animate-pulse items-center gap-3 rounded-xl border border-dashed border-accent/50 bg-surface px-4 py-3 text-sm text-muted"
+                  data-testid="writing-step"
+                >
+                  <Loader2 size={16} className="animate-spin text-accent" />
+                  {t('writingNext')}
+                </div>
+              </div>
+            )}
             <Connector
               index={draft.steps.length}
               active={

@@ -1082,6 +1082,16 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
     };
     // A condition the model forgot or left empty: the field and the value the sentence compares.
     for st in d.steps.iter_mut().filter(|s| s.action_type == "condition") {
+        // A field the sentence never names was made up by the model: the condition is left to fill in.
+        if let Some(f) = st.config["field"].as_str() {
+            if !tail.contains(&stem(f)) {
+                if let Some(o) = st.config.as_object_mut() {
+                    o.remove("field");
+                    o.remove("value");
+                    o.remove("operator");
+                }
+            }
+        }
         let has = |k: &str| st.config[k].as_str().is_some_and(|v| !v.trim().is_empty());
         if has("field") && has("value") {
             continue;

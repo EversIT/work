@@ -28,6 +28,7 @@ function AiRuleBarPanel({
   initialText,
   onDraft,
   onProgress,
+  onWriting,
 }: {
   /** The rule as it stands in the builder. */
   rule: RuleLike;
@@ -37,6 +38,8 @@ function AiRuleBarPanel({
   onDraft: (rule: RuleLike) => void;
   /** What is written so far, while the model still writes: the builder shows it without moving the selection. */
   onProgress?: (rule: RuleLike) => void;
+  /** True while the model still writes: the builder shows the place of the next step. */
+  onWriting?: (writing: boolean) => void;
 }) {
   const t = useTranslations('automations');
   const [text, setText] = useState(initialText ?? '');
@@ -62,6 +65,7 @@ function AiRuleBarPanel({
   /** The model writes the rule; where it fails or has no answer, the rules of thumb try the sentence. */
   const draft = async (sentence: string) => {
     setBusy(true);
+    onWriting?.(true);
     setExplained(null);
     setResult(null);
     setLive({ trigger: null, steps: [], again: null });
@@ -139,6 +143,7 @@ function AiRuleBarPanel({
     }
     d ??= parseRuleText(sentence, lookups);
     setBusy(false);
+    onWriting?.(false);
     setLive(null);
     if (!d) return setResult({ understood: [], unknown: [], none: true });
     onDraft(d.rule);
@@ -242,12 +247,6 @@ function AiRuleBarPanel({
               <span className="text-xs text-muted">{t('stepDone')}</span>
             </li>
           ))}
-          {live.trigger && (
-            <li className="flex items-center gap-2 text-muted">
-              <Loader2 size={14} className="animate-spin" />
-              {t('writingNext')}
-            </li>
-          )}
         </ol>
       )}
       {explained && (
