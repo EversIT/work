@@ -15,6 +15,7 @@ import {
   Clock,
   Copy,
   Download,
+  Globe,
   FolderPlus,
   History,
   LayoutTemplate,
@@ -57,6 +58,7 @@ import { headings } from '../../lib/wiki';
 import { FileViewer } from '../cards/issue-files';
 import { ImageOpenContext } from '../editor/shared';
 import { CollabField } from '../rich/lazy';
+import { SharePanel } from './share-panel';
 import { pageTextClass, RichView } from '../rich/rich-view';
 import { WikiSpaceProvider } from './properties-report';
 import { UserAvatar } from '../shell/user-avatar';
@@ -409,9 +411,9 @@ function Header({
   const qc = useQueryClient();
   const router = useRouter();
   const tc = useTranslations('common');
-  const [dialog, setDialog] = useState<'restrictions' | 'move' | 'copy' | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    'restrictions' | 'move' | 'copy' | 'share' | null
+  >(null);
   const [title, setTitle] = useState(page.title);
   const [titleError, setTitleError] = useState(false);
   const createPage = useCreatePage(page.space_id, spaceKey);
@@ -618,6 +620,7 @@ function Header({
                     void createPage.create(page.id, 'folder');
                   else if (key === 'delete') void moveToTrash();
                   else if (key === 'restrictions') setDialog('restrictions');
+                  else if (key === 'share') setDialog('share');
                   else if (key === 'move' || key === 'copy') setDialog(key);
                   else if (key === 'pdf') window.print();
                   else if (key === 'markdown') void exportMarkdown();
@@ -711,6 +714,16 @@ function Header({
                   ),
                   page.can_edit && (
                     <Dropdown.Item
+                      key="share"
+                      id="share"
+                      textValue={t('share')}
+                    >
+                      <Globe size={14} />
+                      {t('share')}
+                    </Dropdown.Item>
+                  ),
+                  page.can_edit && (
+                    <Dropdown.Item
                       key="restrictions"
                       id="restrictions"
                       textValue={t('restrictions')}
@@ -774,6 +787,9 @@ function Header({
           spaceKey={spaceKey}
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog === 'share' && (
+        <SharePanel page={page} onClose={() => setDialog(null)} />
       )}
       {dialog === 'restrictions' && (
         <RestrictionsDialog page={page} onClose={() => setDialog(null)} />

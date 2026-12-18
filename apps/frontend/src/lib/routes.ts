@@ -118,6 +118,8 @@ export const routes = {
   },
   wikiHistory: (space: string, page: number | string) =>
     `/wiki/spaces/${space}/history/${page}`,
+  /** A page shared with a link; opens without a login. */
+  sharedPage: (token: string) => `/shared?token=${encodeURIComponent(token)}`,
   wikiTrash: (space: string) => `/wiki/spaces/${space}/trash`,
   /** Settings of one wiki space. */
   wikiSpaceSettings: (space: string, section?: string) =>

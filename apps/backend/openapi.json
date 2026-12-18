@@ -15435,6 +15435,131 @@
         ]
       }
     },
+    "/pages/{id}/share": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Whether the page has a public link.",
+        "operationId": "getWikiPageShare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Creates the public link. A page that is shared already keeps its link.",
+        "operationId": "enableWikiPageShare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShareOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Ends the public link; the old address stops working for good.",
+        "operationId": "disableWikiPageShare",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/pages/{id}/star": {
       "get": {
         "tags": [
@@ -17562,6 +17687,40 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/shared/{token}": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "A shared page, for anybody with the link. No login: the token is the access.",
+        "operationId": "readSharedWikiPage",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SharedPageOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
       }
     },
     "/shortcuts/{id}": {
@@ -33016,6 +33175,45 @@
               "null"
             ],
             "description": "Browser / device, as reported when the session was last used."
+          }
+        }
+      },
+      "ShareOut": {
+        "type": "object",
+        "properties": {
+          "shared_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "token": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The secret of the public link; absent while the page is not shared."
+          }
+        }
+      },
+      "SharedPageOut": {
+        "type": "object",
+        "required": [
+          "title",
+          "body",
+          "updated_at"
+        ],
+        "properties": {
+          "body": {
+            "description": "The published page, as the editor stores it."
+          },
+          "title": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

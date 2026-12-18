@@ -1502,3 +1502,48 @@ async fn drafts_stay_private_until_published_and_can_be_thrown_away(db: PgPool) 
     assert_eq!(out["body"], doc("second"));
     assert!(out["draft"].is_null());
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn a_shared_page_is_read_with_its_link_until_sharing_ends(db: PgPool) {
+    let f = fixture(db).await;
+    let s = id(&f.space(&f.member, "SHARE", "public").await);
+    let p = f
+        .page(&f.member, &s, "Handbook", None, "for everybody")
+        .await;
+    let share = format!("/pages/{p}/share");
+
+    // Not shared yet; only editors may ask or change it.
+    assert!(f.c.ok("GET", &share, &f.member, None).await["token"].is_null());
+    assert_eq!(
+        f.c.api("PUT", &share, &f.viewer, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // The link works without a login, and a second call keeps it.
+    let on = f.c.ok("PUT", &share, &f.member, None).await;
+    let token = on["token"].as_str().unwrap().to_string();
+    assert_eq!(
+        f.c.ok("PUT", &share, &f.member, None).await["token"],
+        token.as_str()
+    );
+    let (status, page, _) =
+        f.c.call("GET", &format!("/shared/{token}"), None, None, None)
+            .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["title"], "Handbook");
+    assert_eq!(page["body"], doc("for everybody"));
+
+    // A wrong token finds nothing.
+    let (status, _, _) =
+        f.c.call("GET", "/shared/not-a-token", None, None, None)
+            .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Ending sharing ends the link for good.
+    f.c.ok("DELETE", &share, &f.member, None).await;
+    let (status, _, _) =
+        f.c.call("GET", &format!("/shared/{token}"), None, None, None)
+            .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

@@ -1153,6 +1153,33 @@ export function wikiRoutes(on: On) {
       .join('\n\n');
     return ok({ title: x.title, markdown: `# ${x.title}\n\n${text}\n` });
   });
+  // Public links: the token is made from the page, so a link of the demo works after a reload.
+  const shared = new Map<string, string>();
+  const tokenOf = (id: string) => `demo-${id.slice(-8)}`;
+  const share = (id: string) => ({
+    token: shared.get(id) ?? null,
+    shared_at: shared.has(id) ? iso() : null,
+  });
+  on('GET', '/pages/{id}/share', ({ p: [id] }) =>
+    byId(id) ? ok(share(id)) : missing(),
+  );
+  on('PUT', '/pages/{id}/share', ({ p: [id] }) => {
+    if (!byId(id)) return missing();
+    if (!shared.has(id)) shared.set(id, tokenOf(id));
+    return ok(share(id));
+  });
+  on('DELETE', '/pages/{id}/share', ({ p: [id] }) => {
+    shared.delete(id);
+    return ok({ ok: true });
+  });
+  on('GET', '/shared/{token}', ({ p: [token] }) => {
+    // A link opens in a new tab, which starts the demo afresh: any link of the demo works.
+    const id = pages.find((x) => tokenOf(x.id) === token)?.id;
+    const x = id ? byId(id) : undefined;
+    return x
+      ? ok({ title: x.title, body: x.body, updated_at: x.updated_at })
+      : missing();
+  });
   on('GET', '/pages/{id}/labels', ({ p: [id] }) =>
     ok({ labels: labels.get(id) ?? [] }),
   );
