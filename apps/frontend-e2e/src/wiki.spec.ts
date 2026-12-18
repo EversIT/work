@@ -435,6 +435,7 @@ test('what is written stays a draft that can be continued, published or thrown a
   await dialog.getByLabel('Name').fill('Drafts');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await page.getByTestId('wiki-open-home').click();
+  await expect(page.getByTestId('wiki-title')).toHaveText('Drafts');
   await page.getByTestId('wiki-new-page').click();
   await newPage(page, 'Plan');
   const editor = page
