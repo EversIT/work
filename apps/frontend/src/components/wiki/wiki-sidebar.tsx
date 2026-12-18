@@ -33,6 +33,7 @@ import {
 } from '../../api/generated/wiki/wiki';
 import { body } from '../../lib/api';
 import { routes } from '../../lib/routes';
+import { useSidebarIcons } from '../shell/resizable-sidebar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { useCreatePage } from './create-page';
 import { usePageActions } from './page-actions';
@@ -63,6 +64,8 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const createPage = useCreatePage(space?.id ?? '', space?.key ?? '');
   const pathname = usePathname();
   const [filter, setFilter] = useState('');
+  // The narrow rail of icons: the navigation stays, the page tree needs room and goes.
+  const icons = useSidebarIcons();
   if (!space) return <div className="h-full" data-testid="wiki-sidebar" />;
   const where = {
     workspaceKey,
@@ -121,22 +124,8 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
       >
         {t('spaceSettings')}
       </NavItem>
-      <div className="flex items-center justify-between px-2 pt-3 pb-1">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted/80">
-          {t('pages')}
-        </p>
-        <div className="flex items-center">
-          <Button
-            isIconOnly
-            size="sm"
-            variant="ghost"
-            aria-label={t('newFolder')}
-            isDisabled={createPage.pending}
-            onPress={() => void createPage.create(null, 'folder')}
-            data-testid="wiki-new-folder"
-          >
-            <FolderPlus size={16} />
-          </Button>
+      {icons ? (
+        <div className="flex flex-col items-center gap-1 pt-3">
           <Button
             isIconOnly
             size="sm"
@@ -149,31 +138,63 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
             <Plus size={16} />
           </Button>
         </div>
-      </div>
-      <TitleFilter value={filter} onChange={setFilter} />
-      <nav
-        aria-label={t('pages')}
-        className="-mx-1 min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
-        data-testid="wiki-tree"
-      >
-        {filter.trim() ? (
-          <FilterResults
-            where={where}
-            text={filter.trim()}
-            current={page?.id}
-            onNavigate={onNavigate}
-          />
-        ) : (
-          <Level
-            where={where}
-            parentId={null}
-            depth={0}
-            path={path}
-            current={page?.id}
-            onNavigate={onNavigate}
-          />
-        )}
-      </nav>
+      ) : (
+        <>
+          <div className="flex items-center justify-between px-2 pt-3 pb-1">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted/80">
+              {t('pages')}
+            </p>
+            <div className="flex items-center">
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label={t('newFolder')}
+                isDisabled={createPage.pending}
+                onPress={() => void createPage.create(null, 'folder')}
+                data-testid="wiki-new-folder"
+              >
+                <FolderPlus size={16} />
+              </Button>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label={t('newPage')}
+                isPending={createPage.pending}
+                onPress={() => void createPage.create()}
+                data-testid="wiki-new-page"
+              >
+                <Plus size={16} />
+              </Button>
+            </div>
+          </div>
+          <TitleFilter value={filter} onChange={setFilter} />
+          <nav
+            aria-label={t('pages')}
+            className="-mx-1 min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+            data-testid="wiki-tree"
+          >
+            {filter.trim() ? (
+              <FilterResults
+                where={where}
+                text={filter.trim()}
+                current={page?.id}
+                onNavigate={onNavigate}
+              />
+            ) : (
+              <Level
+                where={where}
+                parentId={null}
+                depth={0}
+                path={path}
+                current={page?.id}
+                onNavigate={onNavigate}
+              />
+            )}
+          </nav>
+        </>
+      )}
     </div>
   );
 }
