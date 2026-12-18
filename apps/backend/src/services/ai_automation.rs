@@ -99,6 +99,7 @@ Answer with one JSON object only, no code fence, no explanation:\n\
 {{\"type\":\"set_stage\",\"stage\":\"<stage>\"}}; {{\"type\":\"set_field\",\"field\":\"<field>\",\"value\":\"...\"}}; \
 {{\"type\":\"change_assignee\",\"add\":\"<person>\"}} (or \"remove\"); {{\"type\":\"create_comment\",\"content\":\"...\"}}; \
 {{\"type\":\"create_sub_card\",\"title\":\"...\"}}; {{\"type\":\"send_email\",\"to\":\"<person>\",\"subject\":\"...\",\"body\":\"...\"}}; \
+{{\"type\":\"send_webhook\",\"url\":\"https://...\",\"text\":\"...\"}} (calls the address with the whole issue as JSON and the text next to it; leave \"url\" empty when none is named); \
 {{\"type\":\"log_action\",\"message\":\"...\"}}; {{\"type\":\"else_branch\"}} (what follows runs only when the condition before failed); \
 {{\"type\":\"clone_card\"}}; {{\"type\":\"link_issues\",\"link_type\":\"blocks|duplicates|relates\",\"issue_key\":\"WORK-12\"}}.\n\
 Use only these stages: {stages}. Only these people: {people}. Only these fields: {fields}. \
@@ -107,7 +108,10 @@ Write only what the DESCRIPTION asks for.\n\n\
 Example for \"when an issue moves to Done, say thanks in a comment and tell Anna\":\n\
 {{\"name\":\"Thank on done\",\"when\":{{\"type\":\"stage_changed\",\"to\":\"Done\"}},\"then\":[\
 {{\"type\":\"create_comment\",\"content\":\"Thanks, this is done.\"}},\
-{{\"type\":\"send_email\",\"to\":\"Anna\",\"subject\":\"{{{{issue.key}}}} is done\",\"body\":\"{{{{issue.title}}}} was finished.\"}}]}}",
+{{\"type\":\"send_email\",\"to\":\"Anna\",\"subject\":\"{{{{issue.key}}}} is done\",\"body\":\"{{{{issue.title}}}} was finished.\"}}]}}\n\n\
+Example for \"when a comment is added, send a webhook to https://example.com/hook with the text test\":\n\
+{{\"name\":\"Comment webhook\",\"when\":{{\"type\":\"comment_created\"}},\"then\":[\
+{{\"type\":\"send_webhook\",\"url\":\"https://example.com/hook\",\"text\":\"test\"}}]}}",
         stages = list(&known.stages),
         people = list(&known.people),
     );
@@ -223,6 +227,14 @@ pub fn parse(answer: &str) -> Option<DraftRule> {
             "create_comment" => pick(raw, &["content"]),
             "create_sub_card" => pick(raw, &["title"]),
             "send_email" => pick(raw, &["to", "subject", "body"]),
+            "send_webhook" => {
+                let url = text(&raw["url"], 2000).unwrap_or_default();
+                let mut body = json!({"issue": "{{issue}}"});
+                if let Some(t) = text(&raw["text"], 500) {
+                    body["text"] = json!(t);
+                }
+                json!({"url": url, "body": body})
+            }
             "log_action" => pick(raw, &["message"]),
             "link_issues" => pick(raw, &["link_type", "issue_key"]),
             "else_branch" | "clone_card" => json!({}),
@@ -251,6 +263,18 @@ pub fn parse(answer: &str) -> Option<DraftRule> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_webhook_carries_the_issue_and_a_text() {
+        let d = parse(
+            "{\"name\":\"Hook\",\"when\":{\"type\":\"comment_created\"},\"then\":[{\"type\":\"send_webhook\",\"url\":\"\",\"text\":\"test\"}]}",
+        )
+        .unwrap();
+        assert_eq!(d.steps[0].action_type, "send_webhook");
+        assert_eq!(d.steps[0].config["body"]["issue"], "{{issue}}");
+        assert_eq!(d.steps[0].config["body"]["text"], "test");
+        assert_eq!(d.steps[0].config["url"], "");
+    }
 
     #[test]
     fn reads_a_rule_from_a_fenced_answer() {

@@ -221,7 +221,7 @@ export function aiRoutes(on: On, db: Deps) {
     );
     const when = stage
       ? { type: 'stage_changed', to: stage }
-      : /comment/.test(text)
+      : /comment|kommentar/.test(text)
         ? { type: 'comment_created' }
         : { type: 'card_created' };
     const then: Record<string, unknown>[] = [];
@@ -233,12 +233,15 @@ export function aiRoutes(on: On, db: Deps) {
         value: 'High',
       });
     if (person) then.push({ type: 'change_assignee', add: person });
-    then.push({
-      type: 'create_comment',
-      content: /thank|danke/.test(text)
-        ? 'Thanks, this is handled.'
-        : 'We saw this and will take a look.',
-    });
+    if (/webhook/.test(text))
+      then.push({ type: 'send_webhook', url: '', text: 'test' });
+    else
+      then.push({
+        type: 'create_comment',
+        content: /thank|danke/.test(text)
+          ? 'Thanks, this is handled.'
+          : 'We saw this and will take a look.',
+      });
     return ok({
       name: stage ? `When moved to ${stage}` : 'Welcome new issues',
       trigger_type: when.type,

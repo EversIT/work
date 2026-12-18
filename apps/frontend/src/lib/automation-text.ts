@@ -295,7 +295,7 @@ export function parseRuleText(text: string, lk: RuleLookups): DraftRule | null {
   );
   const m = parked.match(
     re(
-      `^\\s*(?:when|if|wenn|sobald)\\s+(.*?)\\s*(?:,|;|\\bthen\\b|\\bdann\\b)\\s*(.+)$`,
+      `^\\s*(?:when|if|wenn|sobald)\\s+(.*?)\\s*(?:,|;|\\bthen\\b|\\bdann\\b|\\bsoll(?:en)?\\b|\\bshould\\b)\\s*(.+)$`,
     ),
   );
   if (!m) return null;
@@ -374,8 +374,25 @@ export function parseRuleText(text: string, lk: RuleLookups): DraftRule | null {
   understood.push(triggerText.trim());
 
   const steps: RuleLike['steps'] = [];
+  // A webhook takes the rest of the sentence: its address and text are not separate actions.
+  const hook = re(`${W}webhook${E}`).test(actionText);
+  if (hook) {
+    const url = actionText.match(/https?:\/\/[^\s§"”]+/)?.[0] ?? '';
+    const quoted = actionText.match(/§(\d+)§/);
+    const text =
+      (quoted ? quotes[Number(quoted[1])] : undefined) ??
+      actionText.match(
+        /.*(?:\bund\b|\band\b)\s+(.+?)(?:\s+(?:string|text))?\s*$/s,
+      )?.[1] ??
+      '';
+    steps.push({
+      action_type: 'send_webhook',
+      config: webhookConfig(url, text),
+    });
+    understood.push(actionText.replace(/§\d+§/g, '').trim());
+  }
   // Actions are split at commas, "and" and "then", after the quotes are parked.
-  for (const raw of actionText.split(
+  for (const raw of (hook ? '' : actionText).split(
     re(`\\s*(?:,|;|\\band\\b|\\bthen\\b|\\bund\\b|\\bdann\\b)\\s*`),
   )) {
     const clause = raw.trim();
@@ -431,6 +448,14 @@ export function parseRuleText(text: string, lk: RuleLookups): DraftRule | null {
     rule: { trigger_type: trigger.type, trigger_config: trigger.config, steps },
     understood,
     unknown,
+  };
+}
+
+/** A webhook that sends the whole issue as JSON, and a text next to it. */
+function webhookConfig(url: string, text: string) {
+  return {
+    url,
+    body: { issue: '{{issue}}', ...(text.trim() ? { text: text.trim() } : {}) },
   };
 }
 
@@ -636,6 +661,12 @@ export function resolveDraft(
           };
         break;
       }
+      case 'send_webhook':
+        step = {
+          action_type: 'send_webhook',
+          config: webhookConfig(String(c.url ?? ''), String(c.text ?? '')),
+        };
+        break;
       case 'log_action':
         step = {
           action_type: 'log_action',

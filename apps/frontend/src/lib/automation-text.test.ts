@@ -144,6 +144,33 @@ describe('failed runs', () => {
   });
 });
 
+describe('parseRuleText: webhooks', () => {
+  it('reads a German sentence without commas', () => {
+    const d = parseRuleText(
+      'wenn ein kommentar hinzugefügt wird soll ein webhook gesendet werden mit dem json payload des issues und test string',
+      lk,
+    );
+    expect(d?.rule.trigger_type).toBe('comment_created');
+    expect(d?.rule.steps).toEqual([
+      {
+        action_type: 'send_webhook',
+        config: { url: '', body: { issue: '{{issue}}', text: 'test' } },
+      },
+    ]);
+  });
+
+  it('takes the address and a quoted text', () => {
+    const d = parseRuleText(
+      'when a comment is added, send a webhook to https://example.com/hook with "hello"',
+      lk,
+    );
+    expect(d?.rule.steps[0].config).toEqual({
+      url: 'https://example.com/hook',
+      body: { issue: '{{issue}}', text: 'hello' },
+    });
+  });
+});
+
 describe('parseRuleText', () => {
   it('drafts the example: created, assign, comment', () => {
     const d = parseRuleText(
