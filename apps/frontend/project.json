@@ -44,6 +44,7 @@
     "container": {
       "options": {
         "file": "{workspaceRoot}/packages/docker/next.Dockerfile",
+        "platforms": ["linux/amd64", "linux/arm64"],
         "cache-from": ["type=registry,ref=${EVERSIT_WORK_FRONTEND}:buildcache"],
         "cache-to": [
           "type=registry,ref=${EVERSIT_WORK_FRONTEND}:buildcache,mode=max"
