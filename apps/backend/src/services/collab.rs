@@ -537,8 +537,15 @@ pub async fn discard(s: &AppState, card: Uuid, slugs: &[String]) -> Result<(), s
     Ok(())
 }
 
-/// Called when a page's body was written outside the editor: the session document is stale.
+/// Called when a page's body was written outside the editor: the session document is stale, and so
+/// is the draft that was made from it.
 pub(crate) async fn discard_page(s: &AppState, page: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "UPDATE pages SET draft_body = NULL, draft_by = NULL, draft_at = NULL WHERE id = $1",
+    )
+    .bind(page)
+    .execute(&s.db)
+    .await?;
     let gone = sqlx::query("DELETE FROM page_collab_docs WHERE page_id = $1")
         .bind(page)
         .execute(&s.db)

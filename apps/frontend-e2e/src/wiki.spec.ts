@@ -62,7 +62,7 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await expect(page.getByTestId('collab-status')).toContainText('saved', {
     timeout: 15_000,
   });
-  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-publish').click();
   const article = page.getByTestId('wiki-page');
   await expect(article.locator('h3')).toHaveText('Install');
   await expect(article).toContainText('Clone the repository');
@@ -75,7 +75,7 @@ test('a wiki space with pages that are written live, found, versioned and restor
   await page.getByTestId('wiki-more').click();
   await page.getByRole('menuitem', { name: 'Create child page' }).click();
   await newPage(page, 'Troubleshooting');
-  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-publish').click();
   await expect(page.getByTestId('wiki-breadcrumbs')).toContainText(
     'Setup guide',
   );
@@ -197,7 +197,7 @@ test('pages get labels, images, attachments and comments with mentions', async (
   await expect(page.getByTestId('collab-status')).toContainText('saved', {
     timeout: 15_000,
   });
-  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-publish').click();
   await expect(
     page.getByTestId('wiki-page').locator('article img, img').first(),
   ).toHaveAttribute('src', /^blob:/);
@@ -296,7 +296,7 @@ test('a new page starts from a template, and a page becomes a template of its sp
   await expect(editor).toContainText('Attendees');
   await expect(editor).toContainText('Action items');
   await expect(page.getByTestId('collab-status')).toContainText('Live');
-  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-publish').click();
   await expect(page.getByTestId('rich-view')).toContainText('Agenda');
 
   // Saved as a template, it is offered for the next new page of the space.
@@ -389,7 +389,7 @@ test('a page properties report collects the facts of labelled pages and stays cu
   await expect(page.getByTestId('collab-status')).toContainText('saved', {
     timeout: 15_000,
   });
-  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-publish').click();
   await page.getByTestId('wiki-add-label').click();
   await page.getByTestId('wiki-label-input').fill('service');
   await page.keyboard.press('Enter');
@@ -417,8 +417,73 @@ test('a page properties report collects the facts of labelled pages and stays cu
   await expect(page.getByTestId('collab-status')).toContainText('saved', {
     timeout: 15_000,
   });
-  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-publish').click();
   await expect(report.getByRole('link', { name: 'Billing' })).toBeVisible();
   await report.getByRole('link', { name: 'Billing' }).click();
   await expect(page.getByTestId('wiki-page')).toContainText('Ada');
+});
+
+test('what is written stays a draft that can be continued, published or thrown away', async ({
+  page,
+}) => {
+  await register(page);
+  await createWorkspaceSpaceList(page);
+  await page.getByTestId('app-switcher').click();
+  await page.getByTestId('wiki-link').click();
+  await page.getByTestId('wiki-new-space').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Drafts');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await page.getByTestId('wiki-open-home').click();
+  await page.getByTestId('wiki-new-page').click();
+  await newPage(page, 'Plan');
+  const editor = page
+    .getByTestId('wiki-editor')
+    .getByRole('textbox', { name: 'Page content' });
+  await editor.click();
+  await page.keyboard.type('First published text');
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-publish').click();
+  await expect(page.getByTestId('wiki-page')).toContainText('First published');
+  await expect(page.getByTestId('wiki-draft-banner')).toBeHidden();
+
+  // Writing more and closing the editor keeps a draft; the page still shows what was published.
+  await page.getByTestId('wiki-edit').click();
+  await expect(page.getByTestId('collab-status')).toContainText('Live');
+  await editor.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' and a draft');
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-close').click();
+  await expect(page.getByTestId('wiki-draft-banner')).toBeVisible();
+  await expect(page.getByTestId('wiki-page')).not.toContainText('a draft');
+
+  // The draft is still there after a reload and continues where it was left.
+  await page.reload();
+  await expect(page.getByTestId('wiki-draft-banner')).toBeVisible();
+  await page.getByTestId('wiki-draft-continue').click();
+  await expect(page.getByTestId('collab-status')).toContainText('Live');
+  await expect(page.getByTestId('wiki-editor')).toContainText('and a draft');
+
+  // Publishing makes it the page; a second draft can be thrown away.
+  await page.getByTestId('wiki-publish').click();
+  await expect(page.getByTestId('wiki-page')).toContainText('and a draft');
+  await expect(page.getByTestId('wiki-draft-banner')).toBeHidden();
+  await page.getByTestId('wiki-edit').click();
+  await expect(page.getByTestId('collab-status')).toContainText('Live');
+  await editor.click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type(' regret');
+  await expect(page.getByTestId('collab-status')).toContainText('saved', {
+    timeout: 15_000,
+  });
+  await page.getByTestId('wiki-close').click();
+  await page.getByTestId('wiki-draft-discard').click();
+  await page.getByTestId('wiki-draft-discard-confirm').click();
+  await expect(page.getByTestId('wiki-draft-banner')).toBeHidden();
+  await expect(page.getByTestId('wiki-page')).not.toContainText('regret');
 });

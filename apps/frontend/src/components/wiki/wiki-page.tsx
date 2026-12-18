@@ -1,6 +1,13 @@
 'use client';
 
-import { Button, Dropdown, Spinner, toast } from '@heroui/react';
+import {
+  Alert,
+  Button,
+  Dropdown,
+  Popover,
+  Spinner,
+  toast,
+} from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Check,
@@ -26,12 +33,16 @@ import {
   createWikiPageTemplate,
   deleteWikiPage,
   deleteWikiPageTemplate,
+  discardWikiPageDraft,
   getGetWikiPageQueryKey,
+  publishWikiPage,
+  putWikiPageDraft,
   getListWikiPageTemplatesQueryKey,
+  getListWikiPageVersionsQueryKey,
   restoreWikiPage,
   updateWikiPage,
 } from '../../api/generated/wiki/wiki';
-import { body, errorKind } from '../../lib/api';
+import { body, errorKind, serverMessage } from '../../lib/api';
 import { fullName, relativeTime } from '../../lib/format';
 import { EMPTY_DOC, isEmptyDoc, plainText } from '../../lib/rich';
 import { rememberVisit } from '../../lib/recent';
@@ -187,6 +198,7 @@ function PageLayout({
     () => (comments ?? []).filter((c) => !c.parent_id),
     [comments],
   );
+  const flushRef = useRef<(() => Promise<void>) | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [active, setActive] = useState<string | null>(null);
   const [panel, setPanel] = useState<'comments' | 'attachments' | null>(null);
@@ -234,11 +246,15 @@ function PageLayout({
             spaceKey={spaceKey}
             isHome={isHome}
             onPanel={setPanel}
+            flushRef={flushRef}
           />
+          {!editing && page.can_edit && page.draft && (
+            <DraftBanner page={page} onContinue={() => setEditing(true)} />
+          )}
           {choosing ? (
             <TemplatePicker page={page} onDone={startWriting} />
           ) : editing ? (
-            <PageEditor page={page} />
+            <PageEditor page={page} flushRef={flushRef} />
           ) : isEmptyDoc(page.body) ? (
             <p className="py-8 text-muted" data-testid="wiki-page-empty">
               {page.can_edit ? t('emptyEditable') : t('empty')}
@@ -367,6 +383,7 @@ function Header({
   spaceKey,
   isHome,
   onPanel,
+  flushRef,
 }: {
   page: PageOut;
   editing: boolean;
@@ -374,6 +391,7 @@ function Header({
   spaceKey: string;
   isHome: boolean;
   onPanel: (panel: 'comments' | 'attachments') => void;
+  flushRef: { current: (() => Promise<void>) | null };
 }) {
   const t = useTranslations('wiki');
   const locale = useLocale();
@@ -388,6 +406,26 @@ function Header({
   const titleRef = useRef<HTMLInputElement>(null);
   const search = useSearchParams();
   const isNew = search.get('new') === '1';
+  const [publishing, setPublishing] = useState(false);
+  const publish = async () => {
+    setPublishing(true);
+    try {
+      // What was typed a moment ago is in the draft before it is published.
+      await flushRef.current?.();
+      const saved = body(await publishWikiPage(page.id, {}));
+      if (saved)
+        qc.setQueryData(getGetWikiPageQueryKey(page.id), cached(saved));
+      await qc.invalidateQueries({
+        queryKey: getListWikiPageVersionsQueryKey(page.id),
+      });
+      setEditing(false);
+      toast.success(t('published'));
+    } catch (e) {
+      toast.danger(serverMessage(e) ?? t('failed'));
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   // A page just created opens with its made-up title selected: typing replaces it.
   // Only while it still has the made-up title: once named, the page is drawn again under its new
@@ -501,14 +539,27 @@ function Header({
           <StarButton pageId={page.id} />
           {page.can_edit &&
             (editing ? (
-              <Button
-                size="sm"
-                onPress={() => setEditing(false)}
-                data-testid="wiki-done"
-              >
-                <Check size={14} />
-                {t('done')}
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setEditing(false)}
+                  data-testid="wiki-close"
+                >
+                  {t('close')}
+                </Button>
+                <Button
+                  size="sm"
+                  isPending={publishing}
+                  onPress={() => void publish()}
+                  data-testid="wiki-publish"
+                >
+                  <Check size={14} />
+                  {page.version <= 1 && !page.draft
+                    ? t('publish')
+                    : t('update')}
+                </Button>
+              </>
             ) : (
               <Button
                 size="sm"
@@ -668,8 +719,119 @@ function Header({
   );
 }
 
+const cached = <T,>(data: T) => ({
+  status: 200 as const,
+  data,
+  headers: new Headers(),
+});
+
+/**
+ * What a page with unpublished changes shows its editors: readers still see the published page.
+ * Continue the draft, publish it, or throw it away (asked in place, not in a dialog).
+ */
+function DraftBanner({
+  page,
+  onContinue,
+}: {
+  page: PageOut;
+  onContinue: () => void;
+}) {
+  const t = useTranslations('wiki');
+  const locale = useLocale();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState<'publish' | 'discard' | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const run = async (kind: 'publish' | 'discard') => {
+    setBusy(kind);
+    try {
+      const saved = body(
+        kind === 'publish'
+          ? await publishWikiPage(page.id, {})
+          : await discardWikiPageDraft(page.id),
+      );
+      if (saved)
+        qc.setQueryData(getGetWikiPageQueryKey(page.id), cached(saved));
+      setConfirming(false);
+      toast.success(kind === 'publish' ? t('published') : t('draftDiscarded'));
+    } catch (e) {
+      toast.danger(serverMessage(e) ?? t('failed'));
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (!page.draft) return null;
+  return (
+    <Alert status="accent" className="mb-4" data-testid="wiki-draft-banner">
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>{t('draftTitle')}</Alert.Title>
+        <Alert.Description>
+          {t('draftSince', {
+            when: relativeTime(page.draft.updated_at, locale),
+          })}
+        </Alert.Description>
+      </Alert.Content>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Button
+          size="sm"
+          onPress={onContinue}
+          data-testid="wiki-draft-continue"
+        >
+          {t('draftContinue')}
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          isPending={busy === 'publish'}
+          onPress={() => void run('publish')}
+          data-testid="wiki-draft-publish"
+        >
+          {t('update')}
+        </Button>
+        <Popover isOpen={confirming} onOpenChange={setConfirming}>
+          <Button size="sm" variant="ghost" data-testid="wiki-draft-discard">
+            {t('draftDiscard')}
+          </Button>
+          <Popover.Content placement="bottom end" className="w-72">
+            <Popover.Dialog>
+              <Popover.Heading className="text-sm font-semibold">
+                {t('draftDiscardAsk')}
+              </Popover.Heading>
+              <p className="mt-1 text-xs text-muted">{t('draftDiscardHint')}</p>
+              <div className="mt-3 flex justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => setConfirming(false)}
+                >
+                  {t('cancel')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  isPending={busy === 'discard'}
+                  onPress={() => void run('discard')}
+                  data-testid="wiki-draft-discard-confirm"
+                >
+                  {t('draftDiscard')}
+                </Button>
+              </div>
+            </Popover.Dialog>
+          </Popover.Content>
+        </Popover>
+      </div>
+    </Alert>
+  );
+}
+
 /** The live editor of the page body; everything typed is saved a moment later. */
-function PageEditor({ page }: { page: PageOut }) {
+function PageEditor({
+  page,
+  flushRef,
+}: {
+  page: PageOut;
+  flushRef: { current: (() => Promise<void>) | null };
+}) {
   const t = useTranslations('wiki');
   const qc = useQueryClient();
   const people = usePeople();
@@ -681,24 +843,18 @@ function PageEditor({ page }: { page: PageOut }) {
         label={t('content')}
         endpoints={pageEndpoints(page.id)}
         docKey={`page:${page.id}`}
-        value={page.body}
+        value={page.draft?.body ?? page.body}
         people={people}
         uploadImage={uploadImage}
         canWrite
+        flushRef={flushRef}
         onSave={async (doc) => {
-          // `keep_collab`: this save belongs to the live session, so it stays open.
+          // The editor saves a draft: readers see the page as published until it is.
           const saved = body(
-            await updateWikiPage(page.id, {
-              body: doc ?? EMPTY_DOC,
-              keep_collab: true,
-            }),
+            await putWikiPageDraft(page.id, { body: doc ?? EMPTY_DOC }),
           );
           if (saved)
-            qc.setQueryData(getGetWikiPageQueryKey(page.id), {
-              status: 200,
-              data: saved,
-              headers: new Headers(),
-            });
+            qc.setQueryData(getGetWikiPageQueryKey(page.id), cached(saved));
         }}
       />
     </div>

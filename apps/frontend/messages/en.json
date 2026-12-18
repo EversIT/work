@@ -2678,7 +2678,18 @@
     "noDescription": "No description yet.",
     "add": "Add",
     "labelPlaceholder": "e.g. release-notes",
-    "labelHint": "Spaces become hyphens."
+    "labelHint": "Spaces become hyphens.",
+    "close": "Close",
+    "publish": "Publish",
+    "update": "Update",
+    "published": "Page published",
+    "draftDiscarded": "Draft discarded",
+    "draftTitle": "You have unpublished changes",
+    "draftSince": "Saved as a draft {when}. Only people who can edit see it; everyone else sees the published page.",
+    "draftContinue": "Continue editing",
+    "draftDiscard": "Discard draft",
+    "draftDiscardAsk": "Discard the draft?",
+    "draftDiscardHint": "The page goes back to how it was published. This cannot be undone."
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",

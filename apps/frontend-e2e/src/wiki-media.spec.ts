@@ -98,7 +98,7 @@ test('images dropped or pasted into a wiki page are uploaded and shown; other fi
   await expect(page.getByTestId('collab-status')).toContainText('saved', {
     timeout: 15_000,
   });
-  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-publish').click();
   await expect(page.getByTestId('wiki-page').locator('img')).toHaveCount(2);
 
   // A click shows a picture large, with the other one a step away; Escape closes.
@@ -199,7 +199,7 @@ test('an image is made smaller in the editor, and the page keeps its size', asyn
   await expect(page.getByTestId('collab-status')).toContainText('saved', {
     timeout: 15_000,
   });
-  await page.getByTestId('wiki-done').click();
+  await page.getByTestId('wiki-publish').click();
   await expect(page.getByTestId('wiki-page').locator('img')).toHaveAttribute(
     'width',
     String(width),

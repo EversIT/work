@@ -63,6 +63,7 @@ export function CollabField({
   page = false,
   people,
   uploadImage,
+  flushRef,
   ...target
 }: {
   label: string;
@@ -75,6 +76,8 @@ export function CollabField({
   people?: People;
   /** Offers "insert image" in the toolbar. */
   uploadImage?: UploadImage;
+  /** Filled with a function that saves what was typed and waits for it. */
+  flushRef?: { current: (() => Promise<void>) | null };
 } & Target) {
   const endpoints =
     target.endpoints ?? cardEndpoints(target.cardId, target.slug);
@@ -118,6 +121,7 @@ export function CollabField({
       page={page}
       people={people}
       uploadImage={uploadImage}
+      flushRef={flushRef}
     />
   );
 }
@@ -132,6 +136,7 @@ function Session({
   page,
   people,
   uploadImage,
+  flushRef,
 }: {
   label: string;
   endpoints: CollabEndpoints;
@@ -142,6 +147,7 @@ function Session({
   page: boolean;
   people?: People;
   uploadImage?: UploadImage;
+  flushRef?: { current: (() => Promise<void>) | null };
 }) {
   // A session belongs to one document (the key of this component says which), so the endpoints
   // of the first render are the ones; later renders pass equal, new objects.
@@ -201,6 +207,7 @@ function Session({
       page={page}
       people={people}
       uploadImage={uploadImage}
+      flushRef={flushRef}
     />
   );
 }
@@ -218,6 +225,7 @@ function Editing({
   page,
   people,
   uploadImage,
+  flushRef,
 }: {
   /** What the card or page holds now; a save that would not change it is skipped. */
   stored: { current: unknown };
@@ -232,6 +240,7 @@ function Editing({
   page: boolean;
   people?: People;
   uploadImage?: UploadImage;
+  flushRef?: { current: (() => Promise<void>) | null };
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The parent re-renders often and passes a new function each time; saving must not restart.
@@ -290,6 +299,14 @@ function Editing({
       }
     };
   }, [client, editor, setSaved, stored]);
+
+  useEffect(() => {
+    if (!flushRef) return;
+    flushRef.current = () => saveRef.current();
+    return () => {
+      flushRef.current = null;
+    };
+  }, [flushRef]);
 
   // Leaving the page or the card must not lose the last edits.
   useEffect(() => {

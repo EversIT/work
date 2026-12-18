@@ -61,6 +61,8 @@ pub fn router() -> OpenApiRouter<AppState> {
                 .layer(DefaultBodyLimit::max(PAGE_BODY_LIMIT)),
         )
         .routes(routes!(move_page))
+        .routes(routes!(put_draft, discard_draft))
+        .routes(routes!(publish_page))
         .routes(routes!(restore_page))
         .routes(routes!(list_versions))
         .routes(routes!(get_version))
@@ -565,6 +567,17 @@ pub struct PageOut {
     /// Can change restrictions, restore from the trash and manage the space.
     pub can_admin: bool,
     pub restricted: bool,
+    /// Unpublished changes; only editors see them.
+    pub draft: Option<PageDraft>,
+}
+
+/// What the editor has saved but not published yet.
+#[derive(Serialize, ToSchema)]
+pub struct PageDraft {
+    #[schema(value_type = Vec<Object>)]
+    pub body: Value,
+    pub updated_by: Option<Uuid>,
+    pub updated_at: DateTime<Utc>,
 }
 
 async fn page_out(s: &AppState, id: Uuid, scope: WikiScope) -> ApiResult<PageOut> {
@@ -592,6 +605,18 @@ async fn page_out(s: &AppState, id: Uuid, scope: WikiScope) -> ApiResult<PageOut
             .bind(id)
             .fetch_one(&s.db)
             .await?;
+    let draft: Option<(sqlx::types::Json<Value>, Option<Uuid>, DateTime<Utc>)> =
+        if scope.role >= Role::Member {
+            sqlx::query_as(
+                "SELECT draft_body, draft_by, draft_at FROM pages
+                  WHERE id = $1 AND draft_body IS NOT NULL",
+            )
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?
+        } else {
+            None
+        };
     Ok(PageOut {
         id: p.id,
         number: p.number,
@@ -609,6 +634,11 @@ async fn page_out(s: &AppState, id: Uuid, scope: WikiScope) -> ApiResult<PageOut
         can_edit: scope.role >= Role::Member,
         can_admin: scope.role >= Role::Admin,
         restricted: restricted.0,
+        draft: draft.map(|(body, updated_by, updated_at)| PageDraft {
+            body: body.0,
+            updated_by,
+            updated_at,
+        }),
     })
 }
 
@@ -785,6 +815,100 @@ pub(crate) async fn update_page_for(
         collab::discard_page(s, id).await?;
     }
     page_out(s, id, scope).await
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct DraftBody {
+    /// The page as the editor has it now.
+    #[schema(value_type = Vec<Object>)]
+    pub body: Value,
+}
+
+/// Saves the editor's document as the page's draft. Readers keep the published page; a draft equal
+/// to the published page is no draft.
+#[utoipa::path(put, operation_id = "putWikiPageDraft", path = "/pages/{id}/draft", tag = "wiki",
+    params(("id" = Uuid, Path)), request_body = DraftBody,
+    responses((status = 200, body = PageOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn put_draft(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<DraftBody>,
+) -> ApiResult<Json<PageOut>> {
+    let scope = require_page_role(&s.db, user.id, id, Role::Member).await?;
+    page_body(&b.body)?;
+    let done = sqlx::query(
+        "UPDATE pages
+            SET draft_body = CASE WHEN body = $2 THEN NULL ELSE $2 END,
+                draft_by   = CASE WHEN body = $2 THEN NULL ELSE $3 END,
+                draft_at   = CASE WHEN body = $2 THEN NULL ELSE now() END
+          WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(id)
+    .bind(sqlx::types::Json(&b.body))
+    .bind(user.id)
+    .execute(&s.db)
+    .await?;
+    if done.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(Json(page_out(&s, id, scope).await?))
+}
+
+/// Throws the draft away: the page is as published again.
+#[utoipa::path(delete, operation_id = "discardWikiPageDraft", path = "/pages/{id}/draft", tag = "wiki",
+    params(("id" = Uuid, Path)), responses((status = 200, body = PageOut), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn discard_draft(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<PageOut>> {
+    let scope = require_page_role(&s.db, user.id, id, Role::Member).await?;
+    collab::discard_page(&s, id).await?;
+    Ok(Json(page_out(&s, id, scope).await?))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PublishBody {
+    /// Describes the change; shown in the history.
+    pub message: Option<String>,
+}
+
+/// Makes the draft the published page: a new version. Without a draft nothing happens.
+#[utoipa::path(post, operation_id = "publishWikiPage", path = "/pages/{id}/publish", tag = "wiki",
+    params(("id" = Uuid, Path)), request_body = PublishBody,
+    responses((status = 200, body = PageOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn publish_page(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(b): Json<PublishBody>,
+) -> ApiResult<Json<PageOut>> {
+    let scope = require_page_role(&s.db, user.id, id, Role::Member).await?;
+    let message = b.message.as_deref().map(str::trim).unwrap_or("");
+    if message.chars().count() > 500 {
+        return Err(ApiError::BadRequest("message is too long".into()));
+    }
+    let draft: Option<(sqlx::types::Json<Value>,)> = sqlx::query_as(
+        "SELECT draft_body FROM pages WHERE id = $1 AND deleted_at IS NULL AND draft_body IS NOT NULL",
+    )
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await?;
+    if let Some((body,)) = draft {
+        let text = page_body(&body.0)?;
+        save_version(&s, id, user.id, None, Some((&body.0, &text)), message).await?;
+        // Only the draft that was published: a save that came in meanwhile stays.
+        sqlx::query(
+            "UPDATE pages SET draft_body = NULL, draft_by = NULL, draft_at = NULL
+              WHERE id = $1 AND draft_body = $2",
+        )
+        .bind(id)
+        .bind(&body)
+        .execute(&s.db)
+        .await?;
+    }
+    Ok(Json(page_out(&s, id, scope).await?))
 }
 
 /// Writes the page and its history: either a new version, or the author's latest one again when

@@ -2678,7 +2678,18 @@
     "noDescription": "Noch keine Beschreibung.",
     "add": "Hinzufügen",
     "labelPlaceholder": "z. B. release-notes",
-    "labelHint": "Leerzeichen werden zu Bindestrichen."
+    "labelHint": "Leerzeichen werden zu Bindestrichen.",
+    "close": "Schließen",
+    "publish": "Veröffentlichen",
+    "update": "Aktualisieren",
+    "published": "Seite veröffentlicht",
+    "draftDiscarded": "Entwurf verworfen",
+    "draftTitle": "Du hast unveröffentlichte Änderungen",
+    "draftSince": "Als Entwurf gespeichert {when}. Nur wer bearbeiten darf sieht ihn, alle anderen sehen die veröffentlichte Seite.",
+    "draftContinue": "Weiterbearbeiten",
+    "draftDiscard": "Entwurf verwerfen",
+    "draftDiscardAsk": "Entwurf verwerfen?",
+    "draftDiscardHint": "Die Seite ist danach wieder so, wie sie veröffentlicht wurde. Das lässt sich nicht rückgängig machen."
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",
