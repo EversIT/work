@@ -818,7 +818,7 @@ pub(crate) async fn update_page_for(
 }
 
 #[derive(Deserialize, ToSchema)]
-pub struct DraftBody {
+pub struct PageDraftBody {
     /// The page as the editor has it now.
     #[schema(value_type = Vec<Object>)]
     pub body: Value,
@@ -827,13 +827,13 @@ pub struct DraftBody {
 /// Saves the editor's document as the page's draft. Readers keep the published page; a draft equal
 /// to the published page is no draft.
 #[utoipa::path(put, operation_id = "putWikiPageDraft", path = "/pages/{id}/draft", tag = "wiki",
-    params(("id" = Uuid, Path)), request_body = DraftBody,
+    params(("id" = Uuid, Path)), request_body = PageDraftBody,
     responses((status = 200, body = PageOut), (status = 400), (status = 403), (status = 404)), security(("bearer" = [])))]
 async fn put_draft(
     State(s): State<AppState>,
     user: AuthUser,
     Path(id): Path<Uuid>,
-    Json(b): Json<DraftBody>,
+    Json(b): Json<PageDraftBody>,
 ) -> ApiResult<Json<PageOut>> {
     let scope = require_page_role(&s.db, user.id, id, Role::Member).await?;
     page_body(&b.body)?;

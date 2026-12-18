@@ -14519,7 +14519,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DraftBody"
+                "$ref": "#/components/schemas/PageDraftBody"
               }
             }
           },
@@ -29823,6 +29823,21 @@
               "null"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "PageDraftBody": {
+        "type": "object",
+        "required": [
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "The page as the editor has it now."
           }
         }
       },
