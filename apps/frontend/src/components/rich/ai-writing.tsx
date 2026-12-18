@@ -12,8 +12,11 @@ import { Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useAiStatus, streamAi } from '../../lib/ai';
+import { diagramFromText } from '../../api/generated/ai/ai';
 import type { RewriteOut } from '../../api/generated/model';
-import { errorKind, serverMessage } from '../../lib/api';
+import { drawioXml } from '../../lib/diagram';
+import { useMedia } from '../editor/media';
+import { body, errorKind, serverMessage } from '../../lib/api';
 import { cleanDoc, isEmptyDoc, toDoc, type Doc } from '../../lib/rich';
 import { markdownToDoc } from '../editor/markdown';
 
@@ -30,14 +33,19 @@ const ACTIONS = [
   'professional',
 ] as const;
 
-/** Suggested prompts, as Atlassian offers them: each has an instruction in `ai.promptText.<id>`. */
+/** Ready-made use cases: each is a template of the server (shape of the answer and an example). */
 export const PROMPTS = [
   'continue',
   'summarize',
-  'userStory',
+  'user_story',
   'acceptance',
   'subtasks',
-  'edgeCases',
+  'edge_cases',
+  'test_cases',
+  'bug_report',
+  'release_notes',
+  'status_update',
+  'meeting_actions',
   'simple',
 ] as const;
 
@@ -46,9 +54,15 @@ export type AiCommand = {
   action: string;
   language?: string;
   instruction?: string;
+  /** One of `PROMPTS`: works on the text, in the shape that use case needs. */
+  template?: string;
 };
 
-type Controller = { run: (cmd: AiCommand) => void; ask: () => void };
+type Controller = {
+  run: (cmd: AiCommand) => void;
+  ask: (mode?: AskMode) => void;
+};
+type AskMode = 'text' | 'diagram';
 const controllers = new WeakMap<object, Controller>();
 const named = new Map<string, PlateEditor>();
 
@@ -56,7 +70,8 @@ const named = new Map<string, PlateEditor>();
 export const aiEditor = {
   run: (editor: PlateEditor, cmd: AiCommand) =>
     controllers.get(editor)?.run(cmd),
-  ask: (editor: PlateEditor) => controllers.get(editor)?.ask(),
+  ask: (editor: PlateEditor, mode?: AskMode) =>
+    controllers.get(editor)?.ask(mode),
   /** Lets a field be found by name (`card:<id>:<slug>`) from outside, e.g. by the issue's AI menu. */
   name(key: string, editor: PlateEditor) {
     named.set(key, editor);
@@ -133,7 +148,10 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
   const t = useTranslations('ai');
   const te = useTranslations('errors');
   const status = useAiStatus();
+  const media = useMedia();
   const [phase, setPhase] = useState<Phase>('idle');
+  const [askMode, setAskMode] = useState<AskMode>('text');
+  const [drawing, setDrawing] = useState(false);
   const [instruction, setInstruction] = useState('');
   const abort = useRef<AbortController | null>(null);
   const writer = useRef<ReturnType<typeof makeWriter> | null>(null);
@@ -154,8 +172,8 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
     const partial = !!selection && !editor.api.isCollapsed();
     const text = partial ? editor.api.string(selection) : '';
     const doc = cleanDoc(editor.children as Doc);
-    const writing = cmd.action === 'write';
-    // Rewriting needs something to work on; writing may start from nothing.
+    const writing = cmd.action === 'write' && !cmd.template;
+    // Rewriting and the templates need something to work on; free writing may start from nothing.
     if (!writing && (partial ? !text.trim() : isEmptyDoc(doc))) {
       toast.warning(t('nothingToWrite'));
       return;
@@ -165,7 +183,13 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
       : isEmptyDoc(doc)
         ? {}
         : { document: doc };
-    const mode = partial ? 'range' : writing ? 'cursor' : 'whole';
+    const mode = cmd.template
+      ? 'cursor'
+      : partial
+        ? 'range'
+        : writing
+          ? 'cursor'
+          : 'whole';
     const w = makeWriter(editor, mode);
     writer.current = w;
     const ac = new AbortController();
@@ -220,25 +244,54 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
     setPhase('idle');
     editor.tf.focus();
   };
+  /** A diagram from words: the server draws it as nodes and links, draw.io opens with it. */
+  const draw = async (description: string) => {
+    const text = description.trim().slice(0, 1000);
+    if (!text) return;
+    setDrawing(true);
+    try {
+      const res = body(await diagramFromText({ description: text }));
+      if (!res) throw new Error('empty');
+      media.openDiagram({ xml: drawioXml(res) });
+    } catch (e) {
+      fail(e);
+    } finally {
+      setDrawing(false);
+    }
+  };
   const send = () => {
     const text = instruction.trim();
     if (!text) return;
     setInstruction('');
     setPhase('idle');
+    if (askMode === 'diagram') return void draw(text);
     void run({ action: 'write', instruction: text.slice(0, 500) });
+  };
+  /** The diagram entry: the selected text is the description; without one, ask for it. */
+  const diagramFromSelection = () => {
+    const sel = editor.selection;
+    const text =
+      sel && !editor.api.isCollapsed() ? editor.api.string(sel).trim() : '';
+    if (text) return void draw(text);
+    setAskMode('diagram');
+    setPhase('ask');
   };
 
   // Lets the `/` menu start the same commands.
   useEffect(() => {
     live.current = {
       run,
-      ask: () => setPhase((p) => (p === 'writing' ? p : 'ask')),
+      ask: (mode = 'text') => {
+        if (mode === 'diagram') return diagramFromSelection();
+        setAskMode('text');
+        setPhase((p) => (p === 'writing' ? p : 'ask'));
+      },
     };
   });
   useEffect(() => {
     controllers.set(editor, {
       run: (cmd) => live.current.run(cmd),
-      ask: () => live.current.ask(),
+      ask: (mode) => live.current.ask(mode),
     });
     return () => {
       controllers.delete(editor);
@@ -252,12 +305,13 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
   if (!status) return null;
 
   const choose = (choice: string) => {
-    if (choice === 'ask') return setPhase('ask');
+    if (choice === 'ask') {
+      setAskMode('text');
+      return setPhase('ask');
+    }
+    if (choice === 'diagram') return diagramFromSelection();
     if (choice.startsWith('prompt:'))
-      return void run({
-        action: 'write',
-        instruction: t(`promptText.${choice.slice(7)}`),
-      });
+      return void run({ action: 'write', template: choice.slice(7) });
     const [action, language] = choice.split(':');
     void run({ action, language });
   };
@@ -289,6 +343,16 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
           </Button>
         </span>
       )}
+      {drawing && (
+        <span
+          className="flex items-center gap-2 px-1 text-sm text-muted"
+          data-testid="ai-drawing-status"
+          aria-live="polite"
+        >
+          <Spinner size="sm" />
+          {t('drawing')}
+        </span>
+      )}
       {phase === 'review' && (
         <span className="flex items-center gap-1 px-1" data-testid="ai-review">
           <Sparkles size={14} aria-hidden className="text-accent" />
@@ -317,8 +381,16 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
             ref={prompt}
             value={instruction}
             maxLength={500}
-            aria-label={t('askPlaceholder')}
-            placeholder={t('askPlaceholder')}
+            aria-label={
+              askMode === 'diagram'
+                ? t('diagramPlaceholder')
+                : t('askPlaceholder')
+            }
+            placeholder={
+              askMode === 'diagram'
+                ? t('diagramPlaceholder')
+                : t('askPlaceholder')
+            }
             data-testid="ai-prompt"
             onChange={(e) => setInstruction(e.target.value)}
             onKeyDown={(e) => {
@@ -336,7 +408,7 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
           />
         </span>
       )}
-      {(phase === 'idle' || phase === 'ask') && (
+      {(phase === 'idle' || phase === 'ask') && !drawing && (
         // A button, so the toolbar shows the group (it hides groups without one).
         <Dropdown>
           <Dropdown.Trigger
@@ -355,6 +427,11 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
               <Dropdown.Item id="ask" textValue={t('askAi')}>
                 {t('askAi')}
               </Dropdown.Item>
+              {media.diagrams ? (
+                <Dropdown.Item id="diagram" textValue={t('drawDiagram')}>
+                  {t('drawDiagram')}
+                </Dropdown.Item>
+              ) : null}
               {PROMPTS.map((p) => (
                 <Dropdown.Item
                   key={p}

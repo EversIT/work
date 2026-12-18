@@ -2402,7 +2402,7 @@
       "user_story": "In eine User Story umwandeln",
       "acceptance": "In Akzeptanzkriterien umwandeln",
       "steps": "In Schritte umwandeln",
-      "simplify": "Einfach erklären"
+      "simplify": "In einfachen Worten umschreiben"
     },
     "translate": "Beschreibung übersetzen",
     "translateRun": "Übersetzen",
@@ -2448,22 +2448,21 @@
     "editText": "Text ändern",
     "prompt": {
       "continue": "Weiterschreiben",
-      "summarize": "Zu einer Beschreibung zusammenfassen",
-      "userStory": "User Story schreiben",
+      "summarize": "Notizen → Beschreibung",
+      "user_story": "User Story schreiben",
       "acceptance": "Akzeptanzkriterien schreiben",
       "subtasks": "Unteraufgaben vorschlagen",
-      "edgeCases": "Testfälle und Randfälle auflisten",
+      "edge_cases": "Randfälle zum Testen auflisten",
+      "test_cases": "Testfälle schreiben",
+      "bug_report": "Fehlerbericht schreiben",
+      "release_notes": "Release Notes schreiben",
+      "status_update": "Statusbericht schreiben",
+      "meeting_actions": "Entscheidungen und Aufgaben",
       "simple": "Einfach erklären"
     },
-    "promptText": {
-      "continue": "Schreibe den Text im gleichen Stil und in der gleichen Sprache weiter.",
-      "summarize": "Mache aus diesen groben Notizen eine klare Beschreibung mit kurzer Zusammenfassung und einer Aufzählung der Details.",
-      "userStory": "Schreibe dazu eine User Story (Als ... möchte ich ..., damit ...).",
-      "acceptance": "Schreibe dazu Akzeptanzkriterien als Aufzählung.",
-      "subtasks": "Schlage dazu Unteraufgaben als Aufzählung vor, jede ein kurzer Titel im Imperativ.",
-      "edgeCases": "Liste als Aufzählung die Rand- und Fehlerfälle auf, die dazu getestet werden sollten.",
-      "simple": "Erkläre das in einfachen Worten, die auch jemand außerhalb des Teams versteht."
-    },
+    "drawing": "Zeichnet das Diagramm…",
+    "drawDiagram": "Diagramm aus Text zeichnen…",
+    "diagramPlaceholder": "Beschreibe den Ablauf, der gezeichnet werden soll, und drücke Enter",
     "discard": "Verwerfen",
     "changed": "Der Text hat sich inzwischen geändert, deshalb wurde nichts ersetzt.",
     "nothingToWrite": "Es gibt keinen Text zum Bearbeiten.",

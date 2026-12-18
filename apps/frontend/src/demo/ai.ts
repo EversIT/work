@@ -178,31 +178,66 @@ export function aiRoutes(on: On, db: Deps) {
       .split('\n')[0]
       .slice(0, 90);
     const topic = about || 'this change';
-    const ask = String(b.instruction ?? '').toLowerCase();
-    if (/akzeptanz|acceptance/.test(ask))
-      return written(
-        `**Acceptance criteria**\n- ${topic} works for a signed-in person\n- A wrong entry shows a clear message and keeps what was typed\n- The change is covered by an automated test`,
-      );
-    if (/user story/.test(ask))
-      return written(
-        `**User story**\nAs a team member, I want ${topic.toLowerCase()}, so that I do not have to work around it.`,
-      );
-    if (/subtask|unteraufgabe/.test(ask))
-      return written(
-        `- Agree on the expected behaviour\n- Implement ${topic.toLowerCase()}\n- Write the failing test first\n- Update the documentation`,
-      );
-    if (/edge|rand/.test(ask))
-      return written(
-        `**Edge cases**\n- Empty input\n- Very long input\n- Two people changing it at the same time\n- No permission`,
-      );
-    if (/simple|einfach/.test(ask))
-      return written(
-        `In short: ${topic}. Today it takes extra steps; after the change it just works.`,
-      );
+    const t = topic.toLowerCase();
+    const templates: Record<string, string> = {
+      continue: `Next, ${t} should be checked with the people who use it, and the open questions written down.`,
+      summarize: `${topic}.\n\n**Details**\n- What changes for people\n- Why it is needed\n\n**Open questions**\n- Who has to agree?`,
+      user_story: `As a team member, I want ${t}, so that I do not have to work around it.\n\n**Acceptance criteria**\n- It works for a signed-in person\n- A wrong entry shows a clear message\n- The change is covered by a test`,
+      acceptance: `**Acceptance criteria**\n- Given a signed-in person, when they use this, then ${t}\n- Given a wrong entry, when they save, then a clear message appears\n- Given a viewer, when they open it, then they cannot change it`,
+      subtasks: `- Agree on the expected behaviour\n- Implement ${t}\n- Write the tests\n- Update the documentation`,
+      edge_cases: `**Edge cases**\n\n**Input**\n- Empty input\n- Very long input\n\n**State**\n- Two people change it at the same time\n\n**Permissions**\n- A viewer tries it`,
+      test_cases: `- **Normal case** Steps: 1) open the page 2) ${t}. Expected: it works.\n- **Empty input** Steps: 1) leave the field empty 2) save. Expected: a clear message.`,
+      bug_report: `**Summary**\n${topic}.\n\n**Steps to reproduce**\n1. Open the page\n2. [what you did]\n\n**Expected result**\nIt works.\n\n**Actual result**\n[what happens]\n\n**Environment**\n[browser version]`,
+      release_notes: `**New**\n- ${topic}.\n\n**Fixed**\n- Cards no longer jump back after a drag.`,
+      status_update: `On track, with one open risk.\n\n**Done**\n- ${topic}\n\n**Risks and blockers**\n- Review is still open\n\n**Next**\n- Finish the tests`,
+      meeting_actions: `**Decisions**\n- ${topic}\n\n**Action items**\n- Write it down (owner: Sam, due: Friday)`,
+      simple: `In short: ${topic}. Today it takes extra steps; after the change it just works.`,
+    };
+    const hit = templates[String(b.template ?? '')];
+    if (hit) return written(hit);
     return written(
       `${topic}.\n\n**Details**\n- What changes for people\n- Why it is needed\n- How to check that it works`,
     );
   };
+  // A diagram from words: the demo draws one of three fixed flows, picked by words in the text.
+  on('POST', '/ai/diagram', ({ b }) => {
+    const text = String(b.description ?? '').toLowerCase();
+    if (/release|deploy|ship/.test(text))
+      return ok({
+        direction: 'LR',
+        nodes: [
+          { id: 'A', label: 'Merge', shape: 'terminal' },
+          { id: 'B', label: 'Build', shape: 'process' },
+          { id: 'C', label: 'Tests green?', shape: 'decision' },
+          { id: 'D', label: 'Deploy', shape: 'process' },
+          { id: 'E', label: 'Fix', shape: 'process' },
+        ],
+        edges: [
+          { from: 'A', to: 'B' },
+          { from: 'B', to: 'C' },
+          { from: 'C', to: 'D', label: 'yes' },
+          { from: 'C', to: 'E', label: 'no' },
+          { from: 'E', to: 'B' },
+        ],
+      });
+    return ok({
+      direction: 'TD',
+      nodes: [
+        { id: 'A', label: 'Request received', shape: 'terminal' },
+        { id: 'B', label: 'Approved?', shape: 'decision' },
+        { id: 'C', label: 'Do the work', shape: 'process' },
+        { id: 'D', label: 'Send it back', shape: 'process' },
+        { id: 'E', label: 'Done', shape: 'terminal' },
+      ],
+      edges: [
+        { from: 'A', to: 'B' },
+        { from: 'B', to: 'C', label: 'yes' },
+        { from: 'B', to: 'D', label: 'no' },
+        { from: 'C', to: 'E' },
+        { from: 'D', to: 'E' },
+      ],
+    });
+  });
   on('POST', '/ai/text', ({ b }) =>
     ok(b.action === 'write' ? wrote(b) : rewritten(b)),
   );

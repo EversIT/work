@@ -25,7 +25,9 @@ type Media = {
   /** Diagrams can be drawn here (files can be stored, and a draw.io editor is configured). */
   diagrams: boolean;
   /** Opens draw.io: on a diagram in the text (`at` its block id), or for a new one at the caret. */
-  openDiagram: (target?: { id?: string; fileId: string }) => void;
+  openDiagram: (
+    target?: { id?: string; fileId: string } | { xml: string },
+  ) => void;
 };
 
 const MediaContext = createContext<Media>({
@@ -96,6 +98,7 @@ export function MediaProvider({
   const editor = useEditorRef();
   const [diagram, setDiagram] = useState<{
     png?: string;
+    xml?: string;
     id?: string;
     at: TRange | null;
   } | null>(null);
@@ -105,6 +108,10 @@ export function MediaProvider({
       const at = editor.selection;
       if (!target) {
         setDiagram({ at });
+        return;
+      }
+      if ('xml' in target) {
+        setDiagram({ xml: target.xml, at });
         return;
       }
       apiFetchBlob(`/api/v1/files/${target.fileId}`)
@@ -151,6 +158,7 @@ export function MediaProvider({
       {diagram && (
         <DrawioDialog
           png={diagram.png}
+          xml={diagram.xml}
           onSave={saveDiagram}
           onClose={() => {
             setDiagram(null);

@@ -96,12 +96,29 @@ function useGroups(): { group: string; items: Item[] }[] {
               keywords: ['ai', 'ki', 'rovo', p],
               onSelect: (editor: PlateEditor) =>
                 later(() =>
-                  aiEditor.run(editor, {
-                    action: 'write',
-                    instruction: ta(`promptText.${p}`),
-                  }),
+                  aiEditor.run(editor, { action: 'write', template: p }),
                 ),
             })),
+            ...(media.diagrams
+              ? [
+                  {
+                    icon: <Shapes />,
+                    value: 'ai_diagram',
+                    label: ta('drawDiagram'),
+                    description: ta('diagramPlaceholder'),
+                    keywords: [
+                      'ai',
+                      'ki',
+                      'diagram',
+                      'diagramm',
+                      'drawio',
+                      'flowchart',
+                    ],
+                    onSelect: (editor: PlateEditor) =>
+                      later(() => aiEditor.ask(editor, 'diagram')),
+                  },
+                ]
+              : []),
           ],
         },
       ]

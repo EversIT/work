@@ -43,6 +43,8 @@ use crate::{
     },
     services::{
         ai::{self, Rewrite},
+        ai_templates::Template,
+        diagram::{self, Diagram},
         intel::{self, Doc, Index},
     },
     state::AppState,
@@ -62,6 +64,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(rewrite))
         .routes(routes!(rewrite_text))
         .routes(routes!(draft_description))
+        .routes(routes!(diagram))
         .routes(routes!(check_tone))
         .routes(routes!(suggest_replies))
         .routes(routes!(similar_issues))
@@ -1112,8 +1115,12 @@ pub struct TextBody {
     /// `steps`, `simplify`, `translate`, or
     /// `write`: do what `instruction` says, with the text (if any) as material.
     pub action: String,
-    /// What to write, for `write`: 1 to 500 characters.
+    /// What to write, for `write`: 1 to 500 characters. Ignored when `template` is set.
     pub instruction: Option<String>,
+    /// For `write`: a ready-made use case instead of a free instruction (`continue`, `summarize`,
+    /// `user_story`, `acceptance`, `subtasks`, `edge_cases`, `test_cases`, `bug_report`,
+    /// `release_notes`, `status_update`, `meeting_actions`, `simple`). It works on the text.
+    pub template: Option<String>,
     pub language: Option<String>,
     /// Markdown. Send this or `document` (with `write` both may be left out).
     pub text: Option<String>,
@@ -1137,8 +1144,18 @@ async fn rewrite_text(
     let lang = language(b.language.as_deref())?;
     let (system, msg);
     if b.action == "write" {
-        let instruction = b.instruction.as_deref().unwrap_or_default().trim();
-        if instruction.is_empty() || instruction.chars().count() > 500 {
+        let template = match b.template.as_deref() {
+            Some(t) => Some(Template::parse(t).ok_or_else(|| bad("unknown template"))?),
+            None => None,
+        };
+        let instruction = match template {
+            Some(t) => t.instruction(),
+            None => b.instruction.as_deref().unwrap_or_default().trim(),
+        };
+        if instruction.is_empty() || instruction.chars().count() > 2000 {
+            return Err(bad("the instruction must be 1-500 characters"));
+        }
+        if template.is_none() && instruction.chars().count() > 500 {
             return Err(bad("the instruction must be 1-500 characters"));
         }
         let context = if b.text.is_none() && b.document.is_none() {
@@ -1146,6 +1163,9 @@ async fn rewrite_text(
         } else {
             input_markdown(b.text, b.document)?
         };
+        if template.is_some() && context.trim().is_empty() {
+            return Err(bad("this needs a text to work on"));
+        }
         model(&s).await?;
         throttle(&s, &user).await?;
         (system, msg) = ai::write_prompt(instruction, lang, &context);
@@ -1200,6 +1220,43 @@ async fn draft_description(
         return Ok(stream_answer(ai, system, msg, |t| answer_value(&t)));
     }
     answer(ai.complete(&system, &msg).await?)
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct DiagramBody {
+    /// What to draw: a process, a flow or a structure, in words. 1 to 1000 characters.
+    pub description: String,
+    /// Language of the labels (`de`, `en`, ...). Default: the language of the description.
+    pub language: Option<String>,
+}
+
+/// A diagram from words: a flowchart as nodes and links that the editor lays out and opens in
+/// draw.io. Needs the language model; nothing is stored.
+#[utoipa::path(post, operation_id = "diagramFromText", path = "/ai/diagram", tag = "ai",
+    request_body = DiagramBody,
+    responses((status = 200, body = Diagram), (status = 400), (status = 429), (status = 502), (status = 503)),
+    security(("bearer" = [])))]
+async fn diagram(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Json(b): Json<DiagramBody>,
+) -> ApiResult<Json<Diagram>> {
+    let lang = language(b.language.as_deref())?;
+    let text = b.description.trim();
+    if text.is_empty() || text.chars().count() > 1000 {
+        return Err(bad("the description must be 1-1000 characters"));
+    }
+    let ai = model(&s).await?;
+    throttle(&s, &user).await?;
+    let (system, msg) = diagram::prompt(text, lang);
+    // The model sometimes answers in prose once; one more try is cheaper than an error.
+    for _ in 0..2 {
+        let answer = ai.complete(&system, &msg).await?;
+        if let Some(d) = diagram::parse(&answer) {
+            return Ok(Json(d));
+        }
+    }
+    Err(ApiError::BadGateway("the model did not draw a diagram"))
 }
 
 #[derive(Deserialize, ToSchema)]

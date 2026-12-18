@@ -3161,6 +3161,54 @@
         ]
       }
     },
+    "/ai/diagram": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "A diagram from words: a flowchart as nodes and links that the editor lays out and opens in\ndraw.io. Needs the language model; nothing is stored.",
+        "operationId": "diagramFromText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiagramBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Diagram"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ai/draft": {
       "post": {
         "tags": [
@@ -26646,6 +26694,51 @@
           }
         }
       },
+      "Diagram": {
+        "type": "object",
+        "required": [
+          "direction",
+          "nodes",
+          "edges"
+        ],
+        "properties": {
+          "direction": {
+            "type": "string",
+            "description": "`TD` (top down) or `LR` (left to right)."
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Node"
+            }
+          }
+        }
+      },
+      "DiagramBody": {
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "What to draw: a process, a flow or a structure, in words. 1 to 1000 characters."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Language of the labels (`de`, `en`, ...). Default: the language of the description."
+          }
+        }
+      },
       "DocBody": {
         "type": "object",
         "required": [
@@ -26775,6 +26868,27 @@
           "workspace_id": {
             "type": "string",
             "format": "uuid"
+          }
+        }
+      },
+      "Edge": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "to": {
+            "type": "string"
           }
         }
       },
@@ -30013,6 +30127,26 @@
         "properties": {
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "Node": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "shape"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "shape": {
+            "type": "string",
+            "description": "`process`, `decision`, `terminal` (start and end) or `circle`."
           }
         }
       },
@@ -34971,13 +35105,20 @@
               "string",
               "null"
             ],
-            "description": "What to write, for `write`: 1 to 500 characters."
+            "description": "What to write, for `write`: 1 to 500 characters. Ignored when `template` is set."
           },
           "language": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "template": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For `write`: a ready-made use case instead of a free instruction (`continue`, `summarize`,\n`user_story`, `acceptance`, `subtasks`, `edge_cases`, `test_cases`, `bug_report`,\n`release_notes`, `status_update`, `meeting_actions`, `simple`). It works on the text."
           },
           "text": {
             "type": [

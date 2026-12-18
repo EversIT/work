@@ -2402,7 +2402,7 @@
       "user_story": "Turn into a user story",
       "acceptance": "Turn into acceptance criteria",
       "steps": "Turn into steps",
-      "simplify": "Explain it simply"
+      "simplify": "Rewrite in plain words"
     },
     "translate": "Translate description",
     "translateRun": "Translate",
@@ -2448,22 +2448,21 @@
     "editText": "Change the text",
     "prompt": {
       "continue": "Continue writing",
-      "summarize": "Summarize into a description",
-      "userStory": "Write a user story",
+      "summarize": "Notes → description",
+      "user_story": "Write a user story",
       "acceptance": "Write acceptance criteria",
       "subtasks": "Suggest subtasks",
-      "edgeCases": "List edge cases to test",
+      "edge_cases": "List edge cases to test",
+      "test_cases": "Write test cases",
+      "bug_report": "Write a bug report",
+      "release_notes": "Write release notes",
+      "status_update": "Write a status update",
+      "meeting_actions": "Decisions and action items",
       "simple": "Explain it simply"
     },
-    "promptText": {
-      "continue": "Continue writing the text, in the same style and language.",
-      "summarize": "Turn these rough notes into a clear description with a short summary and a bullet list of details.",
-      "userStory": "Write a user story (As a ..., I want ..., so that ...) for this.",
-      "acceptance": "Write acceptance criteria for this as a bullet list.",
-      "subtasks": "Suggest subtasks for this as a bullet list, each a short imperative title.",
-      "edgeCases": "List the edge cases and failure cases that should be tested for this, as a bullet list.",
-      "simple": "Explain this in simple words that someone outside the team understands."
-    },
+    "drawing": "Drawing the diagram…",
+    "drawDiagram": "Draw a diagram from text…",
+    "diagramPlaceholder": "Describe the process to draw, then press Enter",
     "discard": "Discard",
     "changed": "The text changed in the meantime, so nothing was replaced.",
     "nothingToWrite": "There is no text to work on.",
