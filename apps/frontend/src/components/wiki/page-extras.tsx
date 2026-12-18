@@ -1,8 +1,9 @@
 'use client';
 
-import { Avatar, Button } from '@heroui/react';
+import { FileCard } from '../rich/file-card';
+import { Avatar, Button, Chip, Input, Popover } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Download, Pencil, Tag, Trash2, X } from 'lucide-react';
+import { Download, Pencil, Plus, Tag, Trash2, X } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
@@ -22,7 +23,7 @@ import {
 } from '../../api/generated/wiki/wiki';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate, relativeTime } from '../../lib/format';
-import { imagesIn } from '../../lib/issue-files';
+import { imagesIn, filesIn } from '../../lib/issue-files';
 import {
   isEmptyDoc,
   mentionedIds,
@@ -66,11 +67,13 @@ export function PageLabels({ page }: { page: PageOut }) {
   const t = useTranslations('wiki');
   const qc = useQueryClient();
   const labels = body(useGetWikiPageLabels(page.id).data)?.labels ?? [];
-  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const save = async (next: string[]) => {
     setError(null);
+    setBusy(true);
     try {
       const saved = body(await putWikiPageLabels(page.id, { labels: next }));
       if (saved)
@@ -79,80 +82,150 @@ export function PageLabels({ page }: { page: PageOut }) {
           data: saved,
           headers: new Headers(),
         });
+      return true;
     } catch (e) {
       setError(serverMessage(e) ?? t('failed'));
+      return false;
+    } finally {
+      setBusy(false);
     }
+  };
+  const add = async () => {
+    if (!draft.trim() || busy) return;
+    // The text stays when the server refuses it, to be corrected.
+    if (!(await save([...labels, draft.trim()]))) return;
+    setDraft('');
+    setAdding(false);
   };
   if (!labels.length && !page.can_edit) return null;
   return (
     <div
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap items-center gap-2"
       data-testid="wiki-labels"
     >
-      <Tag size={14} className="text-muted" aria-label={t('labels')} />
+      <Tag size={16} className="text-muted" aria-label={t('labels')} />
       {labels.map((l) => (
-        <span
-          key={l}
-          className="flex items-center gap-1 rounded-sm bg-surface-tertiary px-1.5 py-0.5 text-xs"
-        >
-          <Link
-            href={`${routes.wiki()}?label=${encodeURIComponent(l)}`}
-            className="hover:underline"
-            data-testid={`wiki-label-${l}`}
-          >
-            {l}
-          </Link>
+        <Chip key={l} variant="soft" color="accent">
+          <Chip.Label>
+            <Link
+              href={`${routes.wiki()}?label=${encodeURIComponent(l)}`}
+              className="hover:underline"
+              data-testid={`wiki-label-${l}`}
+            >
+              {l}
+            </Link>
+          </Chip.Label>
           {page.can_edit && (
             <button
               type="button"
               aria-label={t('removeLabel', { label: l })}
               onClick={() => void save(labels.filter((x) => x !== l))}
-              className="text-muted hover:text-foreground"
+              className="rounded-full p-0.5 opacity-60 transition hover:bg-accent/15 hover:opacity-100"
             >
               <X size={12} />
             </button>
           )}
-        </span>
+        </Chip>
       ))}
-      {page.can_edit &&
-        (adding ? (
-          <input
-            ref={(el) => el?.focus()}
-            value={draft}
-            maxLength={50}
-            aria-label={t('addLabel')}
-            placeholder={t('addLabel')}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={() => {
-              setAdding(false);
-              setDraft('');
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && draft.trim()) {
-                e.preventDefault();
-                void save([...labels, draft]);
-                setDraft('');
-              } else if (e.key === 'Escape') setAdding(false);
-            }}
-            className="h-6 w-32 rounded-sm border border-field-border bg-surface px-1.5 text-xs outline-none focus:border-accent"
-            data-testid="wiki-label-input"
-          />
-        ) : (
-          <button
-            type="button"
-            onClick={() => setAdding(true)}
-            className="rounded-sm px-1.5 py-0.5 text-xs text-muted hover:bg-default hover:text-foreground"
-            data-testid="wiki-add-label"
-          >
-            + {t('addLabel')}
-          </button>
-        ))}
-      {error && <span className="text-xs text-danger">{error}</span>}
+      {page.can_edit && (
+        <Popover
+          isOpen={adding}
+          onOpenChange={(open) => {
+            setAdding(open);
+            setError(null);
+          }}
+        >
+          <Button size="sm" variant="tertiary" data-testid="wiki-add-label">
+            <Plus size={14} />
+            {t('addLabel')}
+          </Button>
+          <Popover.Content placement="top start" className="w-72">
+            <Popover.Dialog>
+              <Popover.Heading className="text-sm font-semibold">
+                {t('addLabel')}
+              </Popover.Heading>
+              <form
+                className="mt-2 flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void add();
+                }}
+              >
+                <Input
+                  ref={(el: HTMLInputElement | null) => el?.focus()}
+                  fullWidth
+                  value={draft}
+                  maxLength={50}
+                  aria-label={t('addLabel')}
+                  placeholder={t('labelPlaceholder')}
+                  onChange={(e) => setDraft(e.target.value)}
+                  data-testid="wiki-label-input"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  isPending={busy}
+                  isDisabled={!draft.trim()}
+                >
+                  {t('add')}
+                </Button>
+              </form>
+              <p
+                className={`mt-2 text-xs ${error ? 'text-danger' : 'text-muted'}`}
+                role={error ? 'alert' : undefined}
+              >
+                {error ?? t('labelHint')}
+              </p>
+            </Popover.Dialog>
+          </Popover.Content>
+        </Popover>
+      )}
     </div>
   );
 }
 
 // ---- attachments ---------------------------------------------------------------------------
+
+/**
+ * Files of the page that its text does not show, as cards below it, so a reader sees there is
+ * more. Files of the same name are versions: the newest one.
+ */
+export function PageFileCards({ page }: { page: PageOut }) {
+  const t = useTranslations('wiki');
+  const files = body(useListWikiPageAttachments(page.id).data) ?? [];
+  const shown = new Set(
+    [...imagesIn(page.body), ...filesIn(page.body)].map((f) => f.id),
+  );
+  const newest = new Map<string, (typeof files)[number]>();
+  for (const f of [...files].sort((a, b) =>
+    a.added_at.localeCompare(b.added_at),
+  ))
+    newest.set(f.name, f);
+  const rest = [...newest.values()].filter((f) => !shown.has(f.id));
+  if (rest.length === 0) return null;
+  return (
+    <section
+      aria-label={t('attachments')}
+      className="mt-6 flex flex-col gap-1 border-t border-separator pt-4"
+      data-testid="wiki-page-files"
+    >
+      <h2 className="text-sm font-semibold text-muted">
+        {t('attachments')} ({rest.length})
+      </h2>
+      <div className="grid gap-x-3 sm:grid-cols-2">
+        {rest.map((f) => (
+          <FileCard
+            key={f.id}
+            fileId={f.id}
+            name={f.name}
+            contentType={f.content_type}
+            bytes={f.size}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 /**
  * The page's files.
@@ -176,7 +249,9 @@ export function PageAttachments({ page }: { page: PageOut }) {
     else byName.set(f.name, [f]);
   }
   // A file the page shows stays: without its link the page's restrictions would not cover it.
-  const shown = new Set(imagesIn(page.body).map((i) => i.id));
+  const shown = new Set(
+    [...imagesIn(page.body), ...filesIn(page.body)].map((i) => i.id),
+  );
   const row = (f: (typeof files)[number], label: string) => (
     <div className="flex items-center gap-3">
       <span className="min-w-0 flex-1 truncate">{label}</span>

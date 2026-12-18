@@ -58,6 +58,19 @@ async function asDataUri(blob: Blob): Promise<string> {
   });
 }
 
+/** The card a file other than an image becomes in the text. */
+export function fileNode(id: string, name: string, file: File) {
+  return {
+    id: nanoid(10),
+    type: 'file',
+    fileId: id,
+    name: name.slice(0, 200),
+    contentType: file.type.slice(0, 200),
+    size: file.size,
+    children: [{ text: '' }],
+  };
+}
+
 /** Where a block with this id is now (the text may have changed meanwhile, by anyone). */
 function pathOf(editor: PlateEditor, id: string | undefined) {
   if (!id) return undefined;
@@ -157,8 +170,8 @@ export function MediaProvider({
 }
 
 /**
- * Dropping or pasting files into the text: images are uploaded and appear where they were dropped
- * (or at the caret when pasted); any other file is uploaded as an attachment.
+ * Dropping or pasting files into the text: they are uploaded and appear where they were dropped
+ * (or at the caret when pasted), images as pictures and any other file as a card.
  */
 export function useFileDrop(upload: UploadImage | undefined) {
   const t = useTranslations('editor');
@@ -174,13 +187,12 @@ export function useFileDrop(upload: UploadImage | undefined) {
         try {
           const stored = await upload(file);
           if (!stored) throw new Error('upload failed');
-          if (INLINE_IMAGES.has(file.type)) {
-            editor.tf.insertNodes(imageNode(stored.id, stored.name), {
-              select: true,
-            });
-          } else {
-            toast.success(t('attached', { name: stored.name }));
-          }
+          editor.tf.insertNodes(
+            INLINE_IMAGES.has(file.type)
+              ? imageNode(stored.id, stored.name)
+              : fileNode(stored.id, stored.name, file),
+            { select: true },
+          );
         } catch {
           toast.danger(t('uploadFailed', { name }));
         } finally {

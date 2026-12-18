@@ -103,6 +103,7 @@ import {
 import { CodeLeaf } from './plate/ui/code-node';
 import { CursorOverlay } from './plate/ui/cursor-overlay';
 import {
+  FileElement,
   ImageElement,
   LegacyMacroElement,
   PropertiesReportElement,
@@ -171,6 +172,10 @@ const CustomNodes = [
   createPlatePlugin({
     key: KEYS.img,
     node: { isElement: true, isVoid: true, component: ImageElement },
+  }),
+  createPlatePlugin({
+    key: 'file',
+    node: { isElement: true, isVoid: true, component: FileElement },
   }),
   createPlatePlugin({
     key: 'status',

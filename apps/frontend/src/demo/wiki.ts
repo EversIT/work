@@ -11,7 +11,7 @@ import type {
   WikiSpaceOut,
 } from '../api/generated/model';
 import { plainText } from '../lib/rich';
-import { demoAttachment } from './files';
+import { demoAttachment, seedDemoFile } from './files';
 import { ME, WORKSPACE, iso, people, uid } from './seed';
 
 // Small builders for page content, in the stored (Plate) format.
@@ -476,6 +476,9 @@ const bad = (error: string): Result => ({ status: 400, data: { error } });
 
 /** Files attached to each page, by page id. */
 const attachments = new Map<string, AttachmentOut[]>();
+// The release page carries a PDF its text does not show: a card below the page.
+seedDemoFile(uid(9800), 'Release checklist.pdf');
+attachments.set(uid(9102), [demoAttachment(uid(9800)) as AttachmentOut]);
 
 /** Who reacted to a page with what, and the pages the demo user starred. */
 const reactions = new Map<

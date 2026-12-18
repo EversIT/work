@@ -57,7 +57,12 @@ import {
   usePageAt,
   useWikiSpaces,
 } from './wiki-api';
-import { PageAttachments, PageLabels, useAttachUpload } from './page-extras';
+import {
+  PageAttachments,
+  PageFileCards,
+  PageLabels,
+  useAttachUpload,
+} from './page-extras';
 import {
   CommentsColumn,
   SelectionCommentButton,
@@ -245,6 +250,7 @@ function PageLayout({
               </ImageOpenContext.Provider>
             </div>
           )}
+          {!editing && <PageFileCards page={page} />}
           {!editing && viewing !== null && images[viewing] && (
             <FileViewer files={images} index={viewing} onIndex={setViewing} />
           )}
@@ -257,6 +263,13 @@ function PageLayout({
                 setPanel('comments');
               }}
             />
+          )}
+          {/* What belongs to the page as a whole sits below it, with the comments. */}
+          {!editing && (
+            <footer className="mt-8 flex flex-col gap-3">
+              <PageReactions pageId={page.id} />
+              <PageLabels page={page} />
+            </footer>
           )}
           {!editing && (
             <PageComments page={page} comments={comments} reload={reload} />
@@ -651,8 +664,6 @@ function Header({
           </span>
         )}
       </div>
-      <PageReactions pageId={page.id} />
-      <PageLabels page={page} />
       {dialog === 'restrictions' && (
         <RestrictionsDialog page={page} onClose={() => setDialog(null)} />
       )}

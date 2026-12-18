@@ -68,7 +68,7 @@ async function dispatchFiles(
   );
 }
 
-test('images dropped or pasted into a wiki page are uploaded and shown; other files are attached', async ({
+test('images dropped or pasted into a wiki page are uploaded and shown; other files become cards', async ({
   page,
 }) => {
   await editablePage(page);
@@ -86,13 +86,13 @@ test('images dropped or pasted into a wiki page are uploaded and shown; other fi
   ]);
   await expect(images).toHaveCount(2);
 
-  // A file that is not an image becomes an attachment of the page.
+  // A file that is not an image is shown as a card in the text.
   await dispatchFiles(page, 'drop', [
     { name: 'notes.txt', mime: 'text/plain', base64: btoa('some notes') },
   ]);
   await expect(
-    page.getByText('notes.txt was attached to the page.'),
-  ).toBeVisible();
+    page.getByTestId('wiki-editor').getByTestId('rich-file'),
+  ).toContainText('notes.txt');
   await expect(images).toHaveCount(2);
 
   await expect(page.getByTestId('collab-status')).toContainText('saved', {

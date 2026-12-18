@@ -1,5 +1,6 @@
 'use client';
 
+import { FileCard } from './file-card';
 import { useTranslations } from 'next-intl';
 import {
   Fragment,
@@ -311,6 +312,17 @@ function Block({
             width={b.width}
             align={b.align}
             diagram={b.diagram === true}
+          />
+        </div>
+      );
+    case 'file':
+      return (
+        <div style={style}>
+          <FileCard
+            fileId={b.fileId}
+            name={b.name}
+            contentType={b.contentType}
+            bytes={b.size}
           />
         </div>
       );
