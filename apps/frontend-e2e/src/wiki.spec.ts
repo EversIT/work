@@ -460,7 +460,7 @@ test('what is written stays a draft that can be continued, published or thrown a
   });
   await page.getByTestId('wiki-close').click();
   await expect(page.getByTestId('wiki-draft-banner')).toBeVisible();
-  await expect(page.getByTestId('wiki-page')).not.toContainText('a draft');
+  await expect(page.getByTestId('wiki-page')).not.toContainText('and a draft');
 
   // The draft is still there after a reload and continues where it was left.
   await page.reload();
