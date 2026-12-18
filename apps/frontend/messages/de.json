@@ -995,7 +995,9 @@
       "create_card": "Issue erstellen",
       "create_sub_card": "Unteraufgabe erstellen",
       "send_webhook": "Webhook senden",
-      "send_email": "E-Mail senden"
+      "send_email": "E-Mail senden",
+      "condition": "Bedingung",
+      "log_action": "Ins Protokoll schreiben"
     },
     "actionLabel": "Aktion",
     "add": "Hinzufügen",
@@ -1056,7 +1058,8 @@
       "assignee_added": "Zuständige Person hinzugefügt",
       "assignee_removed": "Zuständige Person entfernt",
       "webhook": "Eingehender Webhook",
-      "date_arrives": "Datum erreicht"
+      "date_arrives": "Datum erreicht",
+      "manual": "Manueller Auslöser"
     },
     "triggerLabel": "Auslöser",
     "url": "URL",
@@ -1135,7 +1138,11 @@
       "create_sub_card": "lege eine Unteraufgabe an",
       "send_webhook": "rufe {host} auf",
       "send_email": "sende eine E-Mail an {to}",
-      "unknown_action": "tue etwas"
+      "unknown_action": "tue etwas",
+      "manual": "Wenn jemand die Regel von Hand startet",
+      "condition": "prüfen, dass {field} {operator} {value}",
+      "log_action": "ins Protokoll schreiben",
+      "stageWord": "der Status"
     },
     "fail": {
       "https": "Webhook-Adressen müssen mit https:// beginnen. Ändere die Adresse in der Aktion.",
@@ -1156,6 +1163,21 @@
       "noRuns": "Noch keine Läufe.",
       "allFine": "Alle {total, plural, one {# Lauf} other {# Läufe}} liefen gut.",
       "summary": "{failed} von {total} Läufen sind fehlgeschlagen: {reasons}"
+    },
+    "ifLabel": "Wenn",
+    "conditionLabel": "Bedingung",
+    "operator": "Vergleich",
+    "conditionHint": "Die Regel läuft nur weiter, wenn das stimmt. Sonst endet sie hier und der Lauf steht auf „gestoppt“.",
+    "logMessage": "Text für das Protokoll",
+    "operators": {
+      "equals": "ist",
+      "not_equals": "ist nicht",
+      "contains": "enthält",
+      "not_contains": "enthält nicht",
+      "is_empty": "ist leer",
+      "is_not_empty": "ist nicht leer",
+      "greater": "ist größer als",
+      "less": "ist kleiner als"
     }
   },
   "backlog": {
@@ -1287,7 +1309,9 @@
     "releases": "Releases",
     "archive": "Archivieren",
     "archived": "Vorgang archiviert.",
-    "components": "Komponenten"
+    "components": "Komponenten",
+    "runRule": "Regel ausführen: {name}",
+    "ruleStarted": "Die Regel wurde gestartet."
   },
   "nav": {
     "tools": "Projekt",

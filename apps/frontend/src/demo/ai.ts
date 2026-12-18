@@ -199,6 +199,46 @@ export function aiRoutes(on: On, db: Deps) {
       `${topic}.\n\n**Details**\n- What changes for people\n- Why it is needed\n- How to check that it works`,
     );
   };
+  // A rule from a sentence: the demo reads a few words and answers with names, like the model does.
+  on('POST', '/ai/automation', ({ b }) => {
+    const text = String(b.description ?? '').toLowerCase();
+    const known = (b.known ?? {}) as { stages?: string[]; people?: string[] };
+    const stage = (known.stages ?? []).find((s) =>
+      text.includes(s.toLowerCase()),
+    );
+    const person = (known.people ?? []).find((p) =>
+      text.includes(p.split(' ')[0].toLowerCase()),
+    );
+    const when = stage
+      ? { type: 'stage_changed', to: stage }
+      : /comment/.test(text)
+        ? { type: 'comment_created' }
+        : { type: 'card_created' };
+    const then: Record<string, unknown>[] = [];
+    if (/high|urgent|critical/.test(text))
+      then.push({
+        type: 'condition',
+        field: 'Priority',
+        operator: 'equals',
+        value: 'High',
+      });
+    if (person) then.push({ type: 'change_assignee', add: person });
+    then.push({
+      type: 'create_comment',
+      content: /thank|danke/.test(text)
+        ? 'Thanks, this is handled.'
+        : 'We saw this and will take a look.',
+    });
+    return ok({
+      name: stage ? `When moved to ${stage}` : 'Welcome new issues',
+      trigger_type: when.type,
+      trigger_config: when.type === 'stage_changed' ? { to: when.to } : {},
+      steps: then.map((t) => {
+        const { type, ...config } = t;
+        return { action_type: type, config };
+      }),
+    });
+  });
   // Ideas for a text: the demo has a few that fit the words of the text.
   on('POST', '/ai/prompts', ({ b }) => {
     const text = String(b.text ?? '').toLowerCase();

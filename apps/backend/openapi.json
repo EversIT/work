@@ -3161,6 +3161,54 @@
         ]
       }
     },
+    "/ai/automation": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "A rule draft from a sentence, with names where the builder keeps ids; the editor resolves them\nand the person reviews the draft before saving. Needs the language model; nothing is stored.",
+        "operationId": "automationFromText",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AutomationTextBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftRule"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ai/diagram": {
       "post": {
         "tags": [
@@ -5628,6 +5676,62 @@
         ]
       }
     },
+    "/automations/{id}/run": {
+      "post": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "Starts a rule with the `manual` trigger on one issue. Any member of the project may do it; the\nrule still acts with its owner's rights, and only on issues in its scope.",
+        "operationId": "runAutomationManually",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualRunBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/automations/{id}/runs": {
       "get": {
         "tags": [
@@ -7448,6 +7552,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/cards/{id}/manual-rules": {
+      "get": {
+        "tags": [
+          "automations"
+        ],
+        "summary": "The enabled rules with the `manual` trigger that apply to this issue: what the Run rule menu of\nthe issue offers. Any member of the project may ask.",
+        "operationId": "listManualRules",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManualRule"
+                  }
                 }
               }
             }
@@ -24532,6 +24682,29 @@
           }
         }
       },
+      "AutomationTextBody": {
+        "type": "object",
+        "required": [
+          "description",
+          "known"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "The rule in words, 1 to 1000 characters."
+          },
+          "known": {
+            "$ref": "#/components/schemas/Known",
+            "description": "What the builder knows, as names."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "BackupNowBody": {
         "type": "object",
         "properties": {
@@ -26916,6 +27089,48 @@
           }
         }
       },
+      "DraftRule": {
+        "type": "object",
+        "required": [
+          "name",
+          "trigger_type",
+          "trigger_config",
+          "steps"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DraftStep"
+            }
+          },
+          "trigger_config": {
+            "type": "object"
+          },
+          "trigger_type": {
+            "type": "string"
+          }
+        }
+      },
+      "DraftStep": {
+        "type": "object",
+        "required": [
+          "action_type",
+          "config"
+        ],
+        "properties": {
+          "action_type": {
+            "type": "string"
+          },
+          "config": {
+            "type": "object",
+            "description": "The step as the model wrote it, with names where the builder keeps ids."
+          }
+        }
+      },
       "Edge": {
         "type": "object",
         "required": [
@@ -29274,6 +29489,53 @@
           }
         }
       },
+      "Known": {
+        "type": "object",
+        "description": "What the builder knows, as names: the model never sees an id.",
+        "required": [
+          "stages",
+          "fields",
+          "people"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnownField"
+            },
+            "description": "Field names, each with the values it can take (a select's options), if it has some."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "KnownField": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Labels": {
         "type": "object",
         "required": [
@@ -29893,6 +30155,35 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "ManualRule": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ManualRunBody": {
+        "type": "object",
+        "required": [
+          "card_id"
+        ],
+        "properties": {
+          "card_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The issue to run the rule on."
           }
         }
       },
@@ -33066,6 +33357,13 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "log": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What `log_action` steps wrote."
           },
           "started_at": {
             "type": "string",

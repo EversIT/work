@@ -4,6 +4,7 @@ import {
   explainFailure,
   explainRule,
   parseRuleText,
+  resolveDraft,
   summarizeRuns,
   type RuleLookups,
   type T,
@@ -214,6 +215,67 @@ describe('parseRuleText', () => {
     expect(parseRuleText('when an issue is created, juggle', lk)).toBeNull();
     expect(
       parseRuleText('when the moon is full, assign it to Anna', lk),
+    ).toBeNull();
+  });
+});
+
+describe('resolveDraft', () => {
+  const lk = {
+    fields: [
+      {
+        slug: 'priority',
+        name: 'Priority',
+        type: 'dropdown',
+        multiple: false,
+        items: [{ item: 'High' }, { item: 'Low' }],
+      },
+    ],
+    stages: [
+      { id: 's1', name: 'To do' },
+      { id: 's2', name: 'Done' },
+    ],
+    members: [{ user_id: 'u1', first_name: 'Anna', last_name: 'Meyer' }],
+  } as unknown as Parameters<typeof resolveDraft>[1];
+
+  it('turns names into ids and reports what it could not place', () => {
+    const d = resolveDraft(
+      {
+        name: 'x',
+        trigger_type: 'stage_changed',
+        trigger_config: { to: 'done' },
+        steps: [
+          {
+            action_type: 'condition',
+            config: { field: 'priority', operator: 'equals', value: 'high' },
+          },
+          { action_type: 'change_assignee', config: { add: 'Anna' } },
+          { action_type: 'set_stage', config: { stage: 'Nowhere' } },
+        ],
+      },
+      lk,
+    )!;
+    expect(d.rule.trigger_config).toEqual({ to: ['s2'] });
+    expect(d.rule.steps[0].config).toEqual({
+      field: 'priority',
+      operator: 'equals',
+      value: 'High',
+    });
+    expect(d.rule.steps[1].config).toEqual({ add: ['u1'] });
+    expect(d.rule.steps).toHaveLength(2);
+    expect(d.unknown).toHaveLength(1);
+  });
+
+  it('is nothing without a step it can place', () => {
+    expect(
+      resolveDraft(
+        {
+          name: 'x',
+          trigger_type: 'card_created',
+          trigger_config: {},
+          steps: [{ action_type: 'set_stage', config: { stage: 'zzz' } }],
+        },
+        lk,
+      ),
     ).toBeNull();
   });
 });

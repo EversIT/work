@@ -582,6 +582,11 @@ on('DELETE', '/automations/{id}', ({ p }) => {
   return done();
 });
 on('GET', '/automations/{id}/runs', () => ok([]));
+// A rule a person starts by hand from the issue menu.
+on('GET', '/cards/{id}/manual-rules', () =>
+  ok([{ id: uid(7100), name: 'Escalate to the lead' }]),
+);
+on('POST', '/automations/{id}/run', () => ok({ run_id: uid(7101) }));
 
 // projects and workspaces
 on('GET', '/projects', () => ok(db.projects));

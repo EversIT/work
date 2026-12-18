@@ -7,10 +7,14 @@ import { type ComponentProps, useState } from 'react';
 import {
   explainRule,
   parseRuleText,
+  resolveDraft,
+  type DraftRule,
   type RuleLike,
   type RuleLookups,
 } from '../../lib/automation-text';
+import { automationFromText } from '../../api/generated/ai/ai';
 import { useAiStatus } from '../../lib/ai';
+import { body } from '../../lib/api';
 import { TextInput } from '../ui/inputs';
 
 /**
@@ -40,12 +44,39 @@ function AiRuleBarPanel({
   } | null>(null);
   const [explained, setExplained] = useState<string | null>(null);
   const [auto, setAuto] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const draft = (sentence: string) => {
-    const d = parseRuleText(sentence, lookups);
+  /** The model writes the rule; where it fails or has no answer, the rules of thumb try the sentence. */
+  const draft = async (sentence: string) => {
+    setBusy(true);
+    setExplained(null);
+    let d: DraftRule | null = null;
+    try {
+      const res = body(
+        await automationFromText({
+          description: sentence,
+          known: {
+            stages: lookups.stages.map((s) => s.name),
+            fields: lookups.fields.map((f) => ({
+              name: f.name,
+              options: Array.isArray(f.items)
+                ? (f.items as { item: unknown }[]).map((i) => String(i.item))
+                : [],
+            })),
+            people: lookups.members.map(
+              (m) => `${m.first_name} ${m.last_name}`,
+            ),
+          },
+        }),
+      );
+      if (res) d = resolveDraft(res, lookups);
+    } catch {
+      // No model answer: fall through to the rules of thumb.
+    }
+    d ??= parseRuleText(sentence, lookups);
+    setBusy(false);
     if (!d) return setResult({ understood: [], unknown: [], none: true });
     onDraft(d.rule);
-    setExplained(null);
     setResult({ understood: d.understood, unknown: d.unknown, none: false });
   };
   // A sentence that came with the link is drafted once, when the fields, statuses and people it refers to are loaded.
@@ -56,7 +87,7 @@ function AiRuleBarPanel({
     lookups.members.length > 0
   ) {
     setAuto(true);
-    draft(initialText);
+    void draft(initialText);
   }
 
   return (
@@ -68,7 +99,7 @@ function AiRuleBarPanel({
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) draft(text);
+          if (text.trim()) void draft(text);
         }}
       >
         <div className="min-w-64 flex-1">
@@ -85,6 +116,7 @@ function AiRuleBarPanel({
           size="sm"
           variant="secondary"
           isDisabled={!text.trim()}
+          isPending={busy}
           data-testid="draft-rule"
         >
           <Sparkles size={14} />

@@ -27,8 +27,10 @@ export const TRIGGERS = [
   'assignee_removed',
   'date_arrives',
   'webhook',
+  'manual',
 ] as const;
 export const ACTIONS = [
+  'condition',
   'set_field',
   'set_stage',
   'change_assignee',
@@ -37,6 +39,19 @@ export const ACTIONS = [
   'create_sub_card',
   'send_webhook',
   'send_email',
+  'log_action',
+] as const;
+
+/** What a condition can compare: the id is what the server understands. */
+export const OPERATORS = [
+  'equals',
+  'not_equals',
+  'contains',
+  'not_contains',
+  'is_empty',
+  'is_not_empty',
+  'greater',
+  'less',
 ] as const;
 
 /** A rule as the builder edits it. */
@@ -89,12 +104,28 @@ export function Runs({ id, locale }: { id: string; locale: string }) {
                   ? 'success'
                   : r.status === 'failed'
                     ? 'danger'
-                    : 'default'
+                    : r.status === 'stopped'
+                      ? 'warning'
+                      : 'default'
               }
             >
               <Chip.Label>{r.status}</Chip.Label>
             </Chip>
-            {r.error && <span className="text-xs text-danger">{r.error}</span>}
+            {r.error && (
+              <span
+                className={`text-xs ${r.status === 'stopped' ? 'text-muted' : 'text-danger'}`}
+              >
+                {r.error}
+              </span>
+            )}
+            {r.log && (
+              <pre
+                className="w-full whitespace-pre-wrap rounded-md bg-default px-2 py-1 text-xs text-muted"
+                data-testid="run-log"
+              >
+                {r.log.trim()}
+              </pre>
+            )}
             {ai && r.error && explainFailure(r.error, t) && (
               <span
                 className="w-full text-xs text-muted"
@@ -282,7 +313,8 @@ export function StepConfig({
       query: {
         enabled:
           !!targetList &&
-          ['set_stage', 'create_card'].includes(step.action_type),
+          (['set_stage', 'create_card'].includes(step.action_type) ||
+            (step.action_type === 'condition' && c.field === 'stage')),
       },
     }).data,
   );
@@ -392,6 +424,79 @@ export function StepConfig({
             }))}
           />
         </div>
+      );
+    case 'condition': {
+      const isStage = c.field === 'stage';
+      const f = fields.find((x) => x.slug === c.field);
+      const noValue = ['is_empty', 'is_not_empty'].includes(
+        String(c.operator ?? 'equals'),
+      );
+      const opts = isStage
+        ? (list?.stages ?? []).map((s) => ({ value: s.id, label: s.name }))
+        : f
+          ? f.type === 'user'
+            ? members.map((m) => ({ value: m.user_id, label: fullName(m) }))
+            : itemsOf(f).map((o) => ({ value: o, label: o }))
+          : [];
+      return (
+        <div className="grid gap-3" data-testid="condition-config">
+          <SimpleSelect
+            label={t('field')}
+            value={(c.field as string) ?? null}
+            onChange={(v) =>
+              v && onChange({ field: v, operator: c.operator ?? 'equals' })
+            }
+            options={[
+              { value: 'stage', label: t('stage') },
+              ...fields
+                .filter((x) => !['rich', 'card'].includes(x.type))
+                .map((x) => ({ value: x.slug, label: x.name })),
+            ]}
+            testId="condition-field"
+          />
+          <SimpleSelect
+            label={t('operator')}
+            value={(c.operator as string) ?? 'equals'}
+            onChange={(v) => v && onChange({ ...c, operator: v })}
+            options={OPERATORS.map((o) => ({
+              value: o,
+              label: t(`operators.${o}`),
+            }))}
+            testId="condition-operator"
+          />
+          {!noValue &&
+            (opts.length > 0 ? (
+              <SimpleSelect
+                label={t('value')}
+                value={(c.value as string) ?? null}
+                onChange={(v) => v && onChange({ ...c, value: v })}
+                options={opts}
+                testId="condition-value"
+              />
+            ) : (
+              <TextInput
+                label={t('value')}
+                value={
+                  c.value === undefined || c.value === null
+                    ? ''
+                    : String(c.value)
+                }
+                onChange={(v) => onChange({ ...c, value: v })}
+              />
+            ))}
+          <p className="text-xs text-muted">{t('conditionHint')}</p>
+        </div>
+      );
+    }
+    case 'log_action':
+      return (
+        <TextAreaInput
+          label={t('logMessage')}
+          rows={2}
+          value={(c.message as string) ?? ''}
+          onChange={(v) => onChange({ message: v })}
+          maxLength={500}
+        />
       );
     case 'create_comment':
       return (

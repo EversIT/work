@@ -995,7 +995,9 @@
       "create_card": "Create an issue",
       "create_sub_card": "Create a sub-task",
       "send_webhook": "Send a webhook",
-      "send_email": "Send an e-mail"
+      "send_email": "Send an e-mail",
+      "condition": "Condition",
+      "log_action": "Log action"
     },
     "actionLabel": "Action",
     "add": "Add",
@@ -1056,7 +1058,8 @@
       "assignee_added": "Assignee added",
       "assignee_removed": "Assignee removed",
       "webhook": "Incoming webhook",
-      "date_arrives": "Date arrives"
+      "date_arrives": "Date arrives",
+      "manual": "Manual trigger"
     },
     "triggerLabel": "Trigger",
     "url": "URL",
@@ -1135,7 +1138,11 @@
       "create_sub_card": "create a child issue",
       "send_webhook": "call {host}",
       "send_email": "send an e-mail to {to}",
-      "unknown_action": "do something"
+      "unknown_action": "do something",
+      "manual": "When someone runs the rule by hand",
+      "condition": "check that {field} {operator} {value}",
+      "log_action": "write to the log",
+      "stageWord": "the status"
     },
     "fail": {
       "https": "Webhook addresses must start with https://. Change the address in the action.",
@@ -1156,6 +1163,21 @@
       "noRuns": "No runs yet.",
       "allFine": "All {total, plural, one {# run} other {# runs}} went well.",
       "summary": "{failed} of {total} runs failed: {reasons}"
+    },
+    "ifLabel": "If",
+    "conditionLabel": "Condition",
+    "operator": "Comparison",
+    "conditionHint": "The rule goes on only if this is true. Otherwise it stops here and the run shows “stopped”.",
+    "logMessage": "Message for the log",
+    "operators": {
+      "equals": "is",
+      "not_equals": "is not",
+      "contains": "contains",
+      "not_contains": "does not contain",
+      "is_empty": "is empty",
+      "is_not_empty": "is not empty",
+      "greater": "is greater than",
+      "less": "is less than"
     }
   },
   "backlog": {
@@ -1287,7 +1309,9 @@
     "releases": "Releases",
     "archive": "Archive",
     "archived": "Issue archived.",
-    "components": "Components"
+    "components": "Components",
+    "runRule": "Run rule: {name}",
+    "ruleStarted": "The rule was started."
   },
   "nav": {
     "tools": "Project",

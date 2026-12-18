@@ -66,6 +66,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(draft_description))
         .routes(routes!(diagram))
         .routes(routes!(suggest_prompts))
+        .routes(routes!(automation_from_text))
         .routes(routes!(check_tone))
         .routes(routes!(suggest_replies))
         .routes(routes!(similar_issues))
@@ -1302,6 +1303,43 @@ async fn suggest_prompts(
     Ok(Json(PromptsOut {
         prompts: crate::services::ai_templates::parse_suggestions(&answer),
     }))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct AutomationTextBody {
+    /// The rule in words, 1 to 1000 characters.
+    pub description: String,
+    /// What the builder knows, as names.
+    pub known: crate::services::ai_automation::Known,
+    pub language: Option<String>,
+}
+
+/// A rule draft from a sentence, with names where the builder keeps ids; the editor resolves them
+/// and the person reviews the draft before saving. Needs the language model; nothing is stored.
+#[utoipa::path(post, operation_id = "automationFromText", path = "/ai/automation", tag = "ai",
+    request_body = AutomationTextBody,
+    responses((status = 200, body = crate::services::ai_automation::DraftRule), (status = 400), (status = 429), (status = 502), (status = 503)),
+    security(("bearer" = [])))]
+async fn automation_from_text(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Json(b): Json<AutomationTextBody>,
+) -> ApiResult<Json<crate::services::ai_automation::DraftRule>> {
+    let lang = language(b.language.as_deref())?;
+    let text = b.description.trim();
+    if text.is_empty() || text.chars().count() > 1000 {
+        return Err(bad("the description must be 1-1000 characters"));
+    }
+    let ai = model(&s).await?;
+    throttle(&s, &user).await?;
+    let (system, msg) = crate::services::ai_automation::prompt(text, &b.known, lang);
+    for _ in 0..2 {
+        let answer = ai.complete(&system, &msg).await?;
+        if let Some(d) = crate::services::ai_automation::parse(&answer) {
+            return Ok(Json(d));
+        }
+    }
+    Err(ApiError::BadGateway("the model did not write a rule"))
 }
 
 #[derive(Deserialize, ToSchema)]

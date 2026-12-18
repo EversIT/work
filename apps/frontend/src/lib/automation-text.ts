@@ -50,6 +50,8 @@ function when(rule: RuleLike, lk: RuleLookups, t: T): string {
       return t(`explain.${rule.trigger_type}`);
     case 'webhook':
       return t('explain.webhook');
+    case 'manual':
+      return t('explain.manual');
     case 'field_updated': {
       const field = fieldName(lk, c.field);
       if (!field) return t('explain.field_any');
@@ -126,6 +128,22 @@ function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
         text: text.length > 60 ? `${text.slice(0, 57)}…` : text,
       });
     }
+    case 'condition': {
+      const field =
+        c.field === 'stage' ? t('explain.stageWord') : fieldName(lk, c.field);
+      const op = String(c.operator ?? 'equals');
+      const value =
+        c.field === 'stage'
+          ? stageName(lk, c.value)
+          : person(lk, c.value) || show(c.value);
+      return t('explain.condition', {
+        field: field || '?',
+        operator: t(`operators.${op}`),
+        value,
+      });
+    }
+    case 'log_action':
+      return t('explain.log_action');
     case 'create_card':
       return t('explain.create_card');
     case 'create_sub_card':
@@ -399,6 +417,216 @@ export function parseRuleText(text: string, lk: RuleLookups): DraftRule | null {
   if (steps.length === 0) return null;
   return {
     rule: { trigger_type: trigger.type, trigger_config: trigger.config, steps },
+    understood,
+    unknown,
+  };
+}
+
+// ---- the model's draft (names) -> a rule (ids) --------------------------------------------------
+
+/** What the server returns for a sentence: the model's rule, with names where the builder has ids. */
+export type ModelDraft = {
+  name: string;
+  trigger_type: string;
+  trigger_config: Record<string, unknown>;
+  steps: { action_type: string; config: Record<string, unknown> }[];
+};
+
+const norm = (s: unknown) =>
+  String(s ?? '')
+    .trim()
+    .toLowerCase();
+
+/** The best match for a name in a list: the same text, else one that contains the other. */
+function byName<T>(list: T[], name: unknown, label: (x: T) => string[]) {
+  const n = norm(name);
+  if (!n) return undefined;
+  return (
+    list.find((x) => label(x).some((l) => norm(l) === n)) ??
+    list.find((x) =>
+      label(x).some(
+        (l) =>
+          norm(l).length >= 3 && (norm(l).includes(n) || n.includes(norm(l))),
+      ),
+    )
+  );
+}
+
+/**
+ * Turns the model's draft into a rule the builder can edit: names become ids (a status, a person, a
+ * field and the value of a select). What does not match anything the project has is left out and
+ * reported, so the person sees what is missing instead of a rule that quietly does something else.
+ */
+export function resolveDraft(
+  draft: ModelDraft,
+  lk: RuleLookups,
+): DraftRule | null {
+  const unknown: string[] = [];
+  const understood: string[] = [];
+  const stage = (n: unknown) => byName(lk.stages, n, (s) => [s.name]);
+  const member = (n: unknown) =>
+    byName(lk.members, n, (m) => [
+      `${m.first_name} ${m.last_name}`,
+      m.first_name,
+      m.last_name,
+    ]);
+  const field = (n: unknown) => byName(lk.fields, n, (f) => [f.name, f.slug]);
+  const itemsOf = (f: (typeof lk.fields)[number]) =>
+    Array.isArray(f.items)
+      ? (f.items as { item: unknown }[]).map((i) => String(i.item))
+      : [];
+  /** A value for a field: a person's id, or the select option it names, else the text itself. */
+  const valueFor = (f: (typeof lk.fields)[number] | undefined, v: unknown) => {
+    if (f?.type === 'user') return member(v)?.user_id;
+    const opt = f ? byName(itemsOf(f), v, (o) => [o]) : undefined;
+    const val = opt ?? v;
+    return f?.multiple ? [val] : val;
+  };
+
+  const tc = draft.trigger_config;
+  let config: Record<string, unknown> = {};
+  switch (draft.trigger_type) {
+    case 'stage_changed': {
+      const to = tc.to ? stage(tc.to) : undefined;
+      const from = tc.from ? stage(tc.from) : undefined;
+      if (tc.to && !to) unknown.push(String(tc.to));
+      if (tc.from && !from) unknown.push(String(tc.from));
+      config = {
+        ...(to ? { to: [to.id] } : {}),
+        ...(from ? { from: [from.id] } : {}),
+      };
+      break;
+    }
+    case 'field_updated': {
+      const f = field(tc.field);
+      if (!f) unknown.push(String(tc.field ?? ''));
+      else {
+        const to = tc.to ? valueFor(f, tc.to) : undefined;
+        config = { field: f.slug, ...(to !== undefined ? { to } : {}) };
+      }
+      break;
+    }
+    case 'assignee_added': {
+      const m = tc.user ? member(tc.user) : undefined;
+      if (tc.user && !m) unknown.push(String(tc.user));
+      config = m ? { user_id: m.user_id } : {};
+      break;
+    }
+    case 'date_arrives': {
+      const f = field(tc.field) ?? lk.fields.find((x) => x.slug === 'due_at');
+      if (!f) return null;
+      config = {
+        field: f.slug,
+        ...(typeof tc.offset_minutes === 'number'
+          ? { offset_minutes: tc.offset_minutes }
+          : {}),
+      };
+      break;
+    }
+    default:
+      break;
+  }
+  understood.push(draft.trigger_type);
+
+  const steps: RuleLike['steps'] = [];
+  for (const s of draft.steps) {
+    const c = s.config;
+    let step: RuleLike['steps'][number] | null = null;
+    switch (s.action_type) {
+      case 'condition': {
+        const isStage =
+          norm(c.field) === 'stage' || (!!stage(c.field) && !field(c.field));
+        const f = isStage ? undefined : field(c.field);
+        if (!isStage && !f) break;
+        const value = isStage
+          ? stage(c.value)?.id
+          : f && ['is_empty', 'is_not_empty'].includes(String(c.operator))
+            ? undefined
+            : valueFor(f, c.value);
+        step = {
+          action_type: 'condition',
+          config: {
+            field: isStage ? 'stage' : f!.slug,
+            operator: c.operator,
+            ...(value !== undefined
+              ? { value: Array.isArray(value) ? value[0] : value }
+              : {}),
+          },
+        };
+        break;
+      }
+      case 'set_stage': {
+        const st = stage(c.stage);
+        if (st)
+          step = { action_type: 'set_stage', config: { stage_id: st.id } };
+        break;
+      }
+      case 'set_field': {
+        const f = field(c.field);
+        const v = f ? valueFor(f, c.value) : undefined;
+        if (f && v !== undefined)
+          step = {
+            action_type: 'set_field',
+            config: { field: f.slug, value: v },
+          };
+        break;
+      }
+      case 'change_assignee': {
+        const add = c.add ? member(c.add) : undefined;
+        const remove = c.remove ? member(c.remove) : undefined;
+        if (add || remove)
+          step = {
+            action_type: 'change_assignee',
+            config: {
+              ...(add ? { add: [add.user_id] } : {}),
+              ...(remove ? { remove: [remove.user_id] } : {}),
+            },
+          };
+        break;
+      }
+      case 'create_comment':
+        step = {
+          action_type: 'create_comment',
+          config: { content: String(c.content ?? '') },
+        };
+        break;
+      case 'create_sub_card':
+        step = {
+          action_type: 'create_sub_card',
+          config: { data: { title: String(c.title ?? '') } },
+        };
+        break;
+      case 'send_email': {
+        const to = member(c.to);
+        if (to)
+          step = {
+            action_type: 'send_email',
+            config: {
+              to: to.user_id,
+              subject: String(c.subject ?? ''),
+              body: String(c.body ?? ''),
+            },
+          };
+        break;
+      }
+      case 'log_action':
+        step = {
+          action_type: 'log_action',
+          config: { message: String(c.message ?? '') },
+        };
+        break;
+      default:
+        break;
+    }
+    const label = `${s.action_type}: ${Object.values(c).map(String).join(' ').slice(0, 60)}`;
+    if (step) {
+      steps.push(step);
+      understood.push(label);
+    } else unknown.push(label);
+  }
+  if (steps.length === 0) return null;
+  return {
+    rule: { trigger_type: draft.trigger_type, trigger_config: config, steps },
     understood,
     unknown,
   };

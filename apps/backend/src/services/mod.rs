@@ -2,6 +2,7 @@
 //! scheduler, live collaboration, third-party integrations and the one-off upstream import.
 
 pub mod ai;
+pub mod ai_automation;
 pub mod ai_templates;
 pub mod assets;
 pub mod backup;

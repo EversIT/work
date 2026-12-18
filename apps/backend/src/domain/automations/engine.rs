@@ -98,7 +98,7 @@ fn trigger_matches(kind: &str, cfg: &Value, ev: &Value) -> bool {
         // `date_arrives` cards are selected by the scheduler's query, not by an event.
         "card_created" | "comment_created" | "comment_updated" | "comment_deleted"
         | "card_deleted" | "attachment_added" | "attachment_removed" | "webhook"
-        | "date_arrives" => true,
+        | "date_arrives" | "manual" => true,
         "field_updated" => {
             if let Some(f) = want("field") {
                 if ev["field"].as_str() != f.as_str() {
@@ -347,7 +347,9 @@ pub(super) async fn finish_run(
 ) -> Result<(), sqlx::Error> {
     let result = execute_steps(s, run_id, input).await;
     let (status, error) = match result {
-        Ok(()) => ("completed", None),
+        Ok(None) => ("completed", None),
+        // A condition that is not met ends the rule quietly: nothing went wrong.
+        Ok(Some(why)) => ("stopped", Some(why)),
         Err(e) => (
             "failed",
             Some(e.to_string().chars().take(500).collect::<String>()),
@@ -396,7 +398,8 @@ fn plain_text_to_html(text: &str) -> String {
     )
 }
 
-async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResult<()> {
+/// Runs the steps. `Ok(Some(reason))`: a condition was not met and the rule stopped there.
+async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResult<Option<String>> {
     let RunInput {
         automation,
         creator,
@@ -449,6 +452,46 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
     for (action, SqlJson(raw)) in steps {
         let cfg = substitute(&raw, &ctx);
         match action.as_str() {
+            "condition" => {
+                let stage: Option<(String,)> = match card_id {
+                    Some(c) => {
+                        sqlx::query_as(
+                            "SELECT cl.list_stage_id::text FROM card_lists cl WHERE cl.card_id = $1 LIMIT 1",
+                        )
+                        .bind(c)
+                        .fetch_optional(&s.db)
+                        .await?
+                    }
+                    None => None,
+                };
+                if !condition_met(
+                    &cfg,
+                    &ctx["card"]["data"],
+                    stage.as_ref().map(|x| x.0.as_str()),
+                ) {
+                    return Ok(Some(format!(
+                        "condition not met: {}",
+                        describe_condition(&cfg)
+                    )));
+                }
+            }
+            "log_action" => {
+                let line: String = cfg["message"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .chars()
+                    .filter(|c| !c.is_control() || *c == '\n')
+                    .take(500)
+                    .collect();
+                // The log of one run is capped, so a loop cannot fill the table.
+                sqlx::query(
+                    "UPDATE automation_runs SET log = left(coalesce(log, '') || $2 || E'\n', 4000) WHERE id = $1",
+                )
+                .bind(run_id)
+                .bind(line)
+                .execute(&s.db)
+                .await?;
+            }
             "set_field" => {
                 let card_id = need_card()?;
                 let field = cfg["field"]
@@ -686,7 +729,60 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
             other => return Err(bad(format!("unknown action {other}"))),
         }
     }
-    Ok(())
+    Ok(None)
+}
+
+/// The text of a value, as a comparison sees it: strings as they are, numbers and booleans written
+/// out, lists joined by commas, nothing as the empty text.
+fn plain(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Array(a) => a.iter().map(plain).collect::<Vec<_>>().join(","),
+        Value::Object(_) => v.to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// An "if" step: does the card satisfy `field` `operator` `value`? `field` is a field slug, or
+/// `stage` (then `value` is a stage id). Texts compare without regard to case; `greater` and
+/// `less` compare numbers (and ISO dates, which sort as text). An unknown operator never matches.
+pub(crate) fn condition_met(cfg: &Value, data: &Value, stage: Option<&str>) -> bool {
+    let field = cfg["field"].as_str().unwrap_or_default();
+    let actual = if field == "stage" {
+        stage.unwrap_or_default().to_owned()
+    } else {
+        plain(&data[field])
+    };
+    let wanted = plain(&cfg["value"]);
+    let (a, w) = (actual.to_lowercase(), wanted.to_lowercase());
+    // A list matches when it holds the wanted entry.
+    let holds = |x: &str| a.split(',').any(|p| p.trim() == x.trim()) || a.contains(x);
+    match cfg["operator"].as_str().unwrap_or("equals") {
+        "equals" => a == w || (a.contains(',') && holds(&w)),
+        "not_equals" => !(a == w || (a.contains(',') && holds(&w))),
+        "contains" => !w.is_empty() && a.contains(&w),
+        "not_contains" => w.is_empty() || !a.contains(&w),
+        "is_empty" => a.trim().is_empty(),
+        "is_not_empty" => !a.trim().is_empty(),
+        op @ ("greater" | "less") => match (actual.parse::<f64>(), wanted.parse::<f64>()) {
+            (Ok(x), Ok(y)) => (op == "greater" && x > y) || (op == "less" && x < y),
+            _ => !actual.is_empty() && ((op == "greater" && a > w) || (op == "less" && a < w)),
+        },
+        _ => false,
+    }
+}
+
+fn describe_condition(cfg: &Value) -> String {
+    format!(
+        "{} {} {}",
+        cfg["field"].as_str().unwrap_or("?"),
+        cfg["operator"].as_str().unwrap_or("equals"),
+        plain(&cfg["value"])
+    )
+    .chars()
+    .take(200)
+    .collect()
 }
 
 #[cfg(test)]
@@ -728,6 +824,30 @@ mod tests {
             substitute(&json!({"a": ["{{trigger.type}}", 5]}), &t),
             json!({"a": ["x", 5]})
         );
+    }
+
+    #[test]
+    fn conditions_compare_fields_and_stage() {
+        let data = json!({"priority": "High", "points": 5, "labels": ["bug", "ui"], "due": "2026-12-20", "note": ""});
+        let c = |f: &str, op: &str, v: Value| {
+            condition_met(
+                &json!({"field": f, "operator": op, "value": v}),
+                &data,
+                Some("st-1"),
+            )
+        };
+        assert!(c("priority", "equals", json!("high")));
+        assert!(c("priority", "not_equals", json!("low")));
+        assert!(c("labels", "equals", json!("bug")));
+        assert!(c("labels", "contains", json!("ui")));
+        assert!(c("points", "greater", json!(3)));
+        assert!(!c("points", "less", json!(3)));
+        assert!(c("due", "less", json!("2026-12-31")));
+        assert!(c("note", "is_empty", json!(null)));
+        assert!(c("priority", "is_not_empty", json!(null)));
+        assert!(c("stage", "equals", json!("st-1")));
+        assert!(!c("stage", "equals", json!("st-2")));
+        assert!(!c("priority", "nonsense", json!("high")));
     }
 
     #[test]

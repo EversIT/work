@@ -122,7 +122,7 @@ pub fn suggestions_prompt(text: &str, kind: &str, language: Option<&str>) -> (St
         "{}\n\nTask: the TEXT is {what}. Suggest four different things an editor could ask an AI to do with it, \
 that fit exactly this text (what is missing, unclear or could be added). One instruction per line, \
 an order such as \"List the open questions\", at most eight words, in {lang}, no numbering, no quotes, \
-no explanation. Do not repeat the TEXT.",
+no explanation. Write the instructions in the language of the TEXT: a German TEXT gets German instructions (for example \"Nenne die offenen Fragen\"). Do not repeat the TEXT.",
         super::ai::BASE_RULES
     );
     (system, super::ai::fenced("TEXT", text))

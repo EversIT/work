@@ -20,15 +20,18 @@ import {
   FilePlus2,
   FileX,
   Flag,
+  GitBranch,
   GripVertical,
   ListTree,
   Mail,
   MessageSquare,
   MessageSquareDiff,
   MessageSquareX,
+  MousePointerClick,
   Paperclip,
   Pencil,
   Play,
+  ScrollText,
   SlidersHorizontal,
   Plus,
   Trash2,
@@ -72,6 +75,8 @@ const ACTION_ICON: Record<string, LucideIcon> = {
   create_sub_card: ListTree,
   send_webhook: Webhook,
   send_email: Mail,
+  condition: GitBranch,
+  log_action: ScrollText,
 };
 const TRIGGER_ICON: Record<string, LucideIcon> = {
   card_created: FilePlus2,
@@ -87,6 +92,7 @@ const TRIGGER_ICON: Record<string, LucideIcon> = {
   assignee_removed: UserRoundPlus,
   date_arrives: CalendarClock,
   webhook: Webhook,
+  manual: MousePointerClick,
 };
 
 let keySeq = 0;
@@ -97,7 +103,14 @@ const NEW_ACTION = 'application/x-work-action';
 
 const blankStep = (action: string) => ({
   action_type: action,
-  config: action === 'create_comment' ? { content: '' } : {},
+  config:
+    action === 'create_comment'
+      ? { content: '' }
+      : action === 'condition'
+        ? { operator: 'equals' }
+        : action === 'log_action'
+          ? { message: '' }
+          : {},
 });
 
 type Selection = 'trigger' | 'rule' | number;
@@ -337,6 +350,23 @@ function BuilderInner({
         }
       case 'send_email':
         return String(c.subject ?? '');
+      case 'log_action':
+        return String(c.message ?? '').slice(0, 80);
+      case 'condition':
+        return c.field
+          ? [
+              c.field === 'stage'
+                ? t('stage')
+                : (fields.find((f) => f.slug === c.field)?.name ??
+                  String(c.field)),
+              t(`operators.${String(c.operator ?? 'equals')}`),
+              ['is_empty', 'is_not_empty'].includes(String(c.operator))
+                ? ''
+                : String(c.value ?? ''),
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : '';
       default:
         return '';
     }
@@ -545,8 +575,17 @@ function BuilderInner({
                   onDrop={(e) => dropAt(i, e)}
                 />
                 <FlowNode
-                  tone="success"
-                  label={`${t('then')} · ${t('step', { n: i + 1 })}`}
+                  tone={s.action_type === 'condition' ? 'warning' : 'success'}
+                  label={
+                    s.action_type === 'condition'
+                      ? `${t('ifLabel')} · ${t('conditionLabel')}`
+                      : `${t('then')} · ${t('step', {
+                          n: draft.steps
+                            .slice(0, i + 1)
+                            .filter((x) => x.action_type !== 'condition')
+                            .length,
+                        })}`
+                  }
                   icon={ACTION_ICON[s.action_type] ?? Play}
                   title={t(`action.${s.action_type}`)}
                   summary={summarise(s)}
@@ -765,7 +804,7 @@ function FlowNode({
   removeLabel,
   testId,
 }: {
-  tone: 'accent' | 'success';
+  tone: 'accent' | 'success' | 'warning';
   label: string;
   icon: LucideIcon;
   title: string;
@@ -780,11 +819,18 @@ function FlowNode({
   removeLabel?: string;
   testId: string;
 }) {
-  const edge = tone === 'accent' ? 'border-l-accent' : 'border-l-success';
+  const edge =
+    tone === 'accent'
+      ? 'border-l-accent'
+      : tone === 'warning'
+        ? 'border-l-warning'
+        : 'border-l-success';
   const tint =
     tone === 'accent'
       ? 'bg-accent-soft text-accent'
-      : 'bg-success/10 text-success';
+      : tone === 'warning'
+        ? 'bg-warning/10 text-warning'
+        : 'bg-success/10 text-success';
   return (
     <div
       data-testid={testId}
