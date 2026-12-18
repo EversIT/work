@@ -97,6 +97,7 @@ const OWN_PROPS: Record<string, string[]> = {
   date: ['date'],
   status: ['label', 'color'],
   properties_report: ['label', 'columns'],
+  issue_embed: ['issueKey'],
   toc: [],
   child_pages: [],
   // Columns side by side: a group holds columns, each takes a share (`width`, such as "40%").
@@ -123,6 +124,7 @@ const VOID = new Set([
   'file',
   'legacy_macro',
   'properties_report',
+  'issue_embed',
   'toc',
   'child_pages',
   'mention',

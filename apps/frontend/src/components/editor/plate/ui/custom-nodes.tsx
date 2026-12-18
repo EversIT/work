@@ -1,6 +1,7 @@
 'use client';
 
 import { FileCard } from '@/components/rich/file-card';
+import { IssueEmbed, ISSUE_KEY } from '@/components/rich/issue-embed';
 import * as React from 'react';
 
 import type { PlateElementProps } from 'platejs/react';
@@ -408,6 +409,67 @@ export function LegacyMacroElement(props: PlateElementProps) {
  * A page properties report in the text. Until it has a label it asks for one; afterwards it shows
  * the live table, and the label can be changed in place.
  */
+/** An issue card in the text; empty, it asks for the key. */
+export function IssueEmbedElement(props: PlateElementProps) {
+  const { element } = props;
+  const editor = useEditorRef();
+  const readOnly = useReadOnly();
+  const t = useTranslations('wiki');
+  const key = typeof element.issueKey === 'string' ? element.issueKey : '';
+  const [draft, setDraft] = React.useState(key);
+  const [editing, setEditing] = React.useState(!key);
+  const save = () => {
+    const next = draft.trim().toUpperCase();
+    if (!ISSUE_KEY.test(next)) return;
+    editor.tf.setNodes(
+      { issueKey: next },
+      { at: editor.api.findPath(element) },
+    );
+    setEditing(false);
+  };
+  return (
+    <PlateElement
+      {...props}
+      className="my-2"
+      attributes={{ ...props.attributes, contentEditable: false }}
+    >
+      {!readOnly && editing ? (
+        <form
+          className="flex items-center gap-2 text-xs text-muted"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <label htmlFor={`issue-${element.id ?? 'key'}`}>
+            {t('issueKey')}
+          </label>
+          <input
+            id={`issue-${element.id ?? 'key'}`}
+            ref={(el) => {
+              if (el && !key) el.focus();
+            }}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={() => (key ? setEditing(false) : save())}
+            placeholder="ACME-12"
+            className="h-7 w-40 rounded-field border border-separator bg-transparent px-2 text-sm text-foreground"
+            data-testid="issue-embed-key"
+          />
+        </form>
+      ) : (
+        <div
+          onDoubleClick={() => !readOnly && setEditing(true)}
+          title={readOnly ? undefined : t('issueEdit')}
+        >
+          {key && <IssueEmbed issueKey={key} link={false} />}
+        </div>
+      )}
+      {props.children}
+    </PlateElement>
+  );
+}
+
 export function PropertiesReportElement(props: PlateElementProps) {
   const { element } = props;
   const editor = useEditorRef();

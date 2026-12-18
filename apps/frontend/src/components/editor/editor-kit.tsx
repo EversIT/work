@@ -107,6 +107,7 @@ import {
   ImageElement,
   LegacyMacroElement,
   PropertiesReportElement,
+  IssueEmbedElement,
   ChildPagesElement,
   ColumnElement,
   ColumnGroupElement,
@@ -197,6 +198,10 @@ const CustomNodes = [
   createPlatePlugin({
     key: 'toc',
     node: { isElement: true, isVoid: true, component: TocElement },
+  }),
+  createPlatePlugin({
+    key: 'issue_embed',
+    node: { isElement: true, isVoid: true, component: IssueEmbedElement },
   }),
   createPlatePlugin({
     key: 'properties_report',

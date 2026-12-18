@@ -363,6 +363,21 @@ pages.push(
           ['On call', onCall],
         ),
         p(`What ${name} does and how to run it.`),
+        ...(n === 9121
+          ? [
+              p('Open work on this service:'),
+              {
+                type: 'issue_embed',
+                issueKey: 'ACME-4',
+                children: [{ text: '' }],
+              },
+              {
+                type: 'issue_embed',
+                issueKey: 'ACME-1',
+                children: [{ text: '' }],
+              },
+            ]
+          : []),
       ),
       4,
       2 + i,
