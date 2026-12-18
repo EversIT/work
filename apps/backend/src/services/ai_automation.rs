@@ -166,6 +166,49 @@ Fields: {fields}
 If the DESCRIPTION names a status, person or field that is not in these lists, pick the closest one, or leave that step out.
 Texts you write are in {lang}. Now write the rule for the DESCRIPTION below."#;
 
+/// A small model sometimes breaks an umlaut into a replacement character ("pr\u{FFFD}fen"). Such a
+/// word is mended from the words of the sentence (same length, the other letters equal); a lone
+/// character that cannot be matched is dropped, so no broken sign reaches the rule.
+pub fn mend_umlauts(answer: &str, description: &str) -> String {
+    if !answer.contains('\u{FFFD}') {
+        return answer.to_owned();
+    }
+    let words: Vec<Vec<char>> = description
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(|w| w.chars().collect())
+        .collect();
+    let mut out = String::new();
+    let mut word: Vec<char> = Vec::new();
+    let flush = |word: &mut Vec<char>, out: &mut String| {
+        if word.contains(&'\u{FFFD}') {
+            let hit = words.iter().find(|w| {
+                w.len() == word.len()
+                    && w.iter()
+                        .zip(word.iter())
+                        .all(|(a, b)| *b == '\u{FFFD}' || a.to_lowercase().eq(b.to_lowercase()))
+            });
+            match hit {
+                Some(w) => out.extend(w.iter()),
+                None => out.extend(word.iter().filter(|c| **c != '\u{FFFD}')),
+            }
+        } else {
+            out.extend(word.iter());
+        }
+        word.clear();
+    };
+    for c in answer.chars() {
+        if c.is_alphanumeric() || c == '\u{FFFD}' {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
+}
+
 /// What the sentence asks for that the draft does not do: a small model drops the end of a long
 /// sentence or copies an example. The names are the cues the sentence gives for sure (a webhook, a
 /// mail, a status or person of the project), so what is left out can be told back to the model.
@@ -492,6 +535,19 @@ mod tests {
             ]
         );
         assert!(left_out("send a webhook", &known, &draft).is_empty());
+    }
+
+    #[test]
+    fn broken_umlauts_are_mended_from_the_sentence() {
+        let said = "kommentieren \"Bitte prüfen\" und Größe";
+        assert_eq!(
+            mend_umlauts(
+                "{\"content\":\"Bitte pr\u{FFFD}fen\",\"x\":\"Gr\u{FFFD}\u{FFFD}e\"}",
+                said
+            ),
+            "{\"content\":\"Bitte prüfen\",\"x\":\"Größe\"}"
+        );
+        assert_eq!(mend_umlauts("na\u{FFFD}me ü", said), "name ü");
     }
 
     #[test]

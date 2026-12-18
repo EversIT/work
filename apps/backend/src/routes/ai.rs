@@ -1415,6 +1415,7 @@ async fn automation_from_text(
     let mut ask = msg.clone();
     for _ in 0..3 {
         let answer = ai.complete_long(&system, &ask).await?;
+        let answer = crate::services::ai_automation::mend_umlauts(&answer, text);
         let Some(d) = crate::services::ai_automation::parse(&answer) else {
             continue;
         };
