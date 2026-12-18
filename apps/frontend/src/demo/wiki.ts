@@ -548,6 +548,7 @@ function pageProperties(body: unknown) {
         if (inner) return inner;
       }
     }
+    return undefined;
   };
   const table = find(top);
   const out: { key: string; value: string }[] = [];
