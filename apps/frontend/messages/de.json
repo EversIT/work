@@ -847,7 +847,22 @@
     "component": "Komponente",
     "release": "Release",
     "allComponents": "Alle Komponenten",
-    "allReleases": "Alle Releases"
+    "allReleases": "Alle Releases",
+    "lane": {
+      "label": "Zeilen",
+      "none": "Keine Zeilen",
+      "assignee": "Zeilen nach Bearbeiter",
+      "epic": "Zeilen nach übergeordnetem Issue",
+      "unassigned": "Nicht zugewiesen",
+      "noEpic": "Ohne übergeordnetes Issue"
+    },
+    "wipTitle": "Limit: {limit} Issues",
+    "wipTitleFor": "Limit für „{name}“",
+    "wipEdit": "Limit von {name} setzen",
+    "wipLimit": "Limit",
+    "wipNone": "Kein Limit",
+    "wipSave": "Speichern",
+    "wipHint": "Die Spalte wird rot, wenn sie mehr Issues enthält. Leer lassen für kein Limit."
   },
   "workspace": {
     "lists": "Boards",

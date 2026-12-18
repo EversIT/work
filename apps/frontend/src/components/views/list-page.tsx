@@ -469,6 +469,26 @@ export function ListPage({
           </div>
         )}
         {view?.type === 'board' && (
+          <div className="w-56">
+            <SimpleSelect
+              label={t('lane.label')}
+              hideLabel
+              value={opts.swimlanes ?? 'none'}
+              onChange={(v) =>
+                void saveOptions({
+                  swimlanes: v === 'assignee' || v === 'epic' ? v : 'none',
+                })
+              }
+              options={[
+                { value: 'none', label: t('lane.none') },
+                { value: 'assignee', label: t('lane.assignee') },
+                { value: 'epic', label: t('lane.epic') },
+              ]}
+              testId="swimlane-select"
+            />
+          </div>
+        )}
+        {view?.type === 'board' && (
           <BoardSummaryButton
             listId={list.id}
             keyPrefix={ctx.workspace?.key_prefix ?? ''}

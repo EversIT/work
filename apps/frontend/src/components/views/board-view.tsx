@@ -4,6 +4,7 @@ import {
   Button,
   Dropdown,
   Input,
+  Popover,
   TextField,
   buttonVariants,
   toast,
@@ -28,7 +29,8 @@ import {
   useReorderStages,
   useUpdateStage,
 } from '../../api/generated/lists/lists';
-import type { CardOut, StageOut } from '../../api/generated/model';
+import type { CardOut, CardTypeOut, StageOut } from '../../api/generated/model';
+import { fullName } from '../../lib/format';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import {
   moveColumn,
@@ -103,6 +105,7 @@ export function BoardView({
     setOver(null);
   };
   const [showOld, setShowOld] = useState<Set<string>>(new Set());
+  const [collapsedLanes, setCollapsedLanes] = useState<Set<string>>(new Set());
   const [renaming, setRenaming] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const source = stages.find((s) => s.id === from);
@@ -252,13 +255,17 @@ export function BoardView({
     );
   };
 
-  return (
-    <div
-      className="flex items-start gap-3 overflow-x-auto px-1 pb-4 pt-1"
-      data-testid="board"
-    >
+  const renderRow = (laneCards: CardOut[], laneIndex: number) => (
+    <div className="flex items-start gap-3">
       {stages.map((stage, i) => {
-        const inStage = cards.filter((c) => stageOf(c, list.id) === stage.id);
+        const inStage = laneCards.filter(
+          (c) => stageOf(c, list.id) === stage.id,
+        );
+        // The limit counts the whole column, whichever row an issue sits in.
+        const inColumn = cards.filter(
+          (c) => stageOf(c, list.id) === stage.id,
+        ).length;
+        const wipOver = !!stage.wip_limit && inColumn > stage.wip_limit;
         const { recent, old } = splitOld(
           inStage,
           list.id,
@@ -276,7 +283,7 @@ export function BoardView({
               aria-label={stage.name}
               data-testid={`stage-${stage.name}`}
               data-blocked={open ? undefined : 'true'}
-              className={`flex w-[272px] shrink-0 flex-col rounded-2xl bg-surface-secondary p-2 transition-opacity ${over === stage.id ? 'ring-2 ring-accent' : ''} ${open ? '' : 'opacity-40'} ${dragColumn === stage.id ? 'hidden' : ''}`}
+              className={`flex w-[272px] shrink-0 flex-col rounded-2xl p-2 transition-opacity ${wipOver ? 'bg-danger-soft ring-1 ring-danger/40' : 'bg-surface-secondary'} ${over === stage.id ? 'ring-2 ring-accent' : ''} ${open ? '' : 'opacity-40'} ${dragColumn === stage.id ? 'hidden' : ''}`}
               onDragOver={(e) => {
                 if (dragColumn) {
                   e.preventDefault();
@@ -304,114 +311,129 @@ export function BoardView({
                 dropCard(stage, recent);
               }}
             >
-              <header
-                className={`flex items-center gap-1 px-1.5 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted ${isAdmin && renaming !== stage.id ? 'cursor-grab' : ''}`}
-                draggable={isAdmin && renaming !== stage.id}
-                onDragStart={(e) => {
-                  const column = e.currentTarget.parentElement;
-                  if (column) e.dataTransfer.setDragImage(column, 24, 16);
-                  e.dataTransfer.setData('text/column-id', stage.id);
-                  e.dataTransfer.effectAllowed = 'move';
-                  // Hidden (the placeholder takes its place) only once the browser has its picture.
-                  requestAnimationFrame(() => {
-                    setDragColumn(stage.id);
-                    setColumnDrop(i);
-                  });
-                }}
-                onDragEnd={() => {
-                  setDragColumn(null);
-                  setColumnDrop(null);
-                }}
-                data-testid={`column-handle-${stage.name}`}
-              >
-                {renaming === stage.id ? (
-                  <ColumnName
-                    label={t('columnName')}
-                    initial={stage.name}
-                    onDone={(name) => {
-                      setRenaming(null);
-                      if (name && name !== stage.name)
-                        act(() =>
-                          updateStage.mutateAsync({
-                            id: stage.id,
-                            data: { name },
-                          }),
-                        );
-                    }}
-                  />
-                ) : (
-                  <span className="min-w-0 flex-1 truncate">
-                    <span
-                      className="mr-1.5 inline-block size-2.5 rounded-full border border-(--pill-fg) bg-(--pill-bg) align-[-1px]"
-                      style={statusVars(statusColor(stage, i === 0))}
-                      aria-hidden
+              {laneIndex === 0 && (
+                <header
+                  className={`flex items-center gap-1 px-1.5 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted ${isAdmin && renaming !== stage.id ? 'cursor-grab' : ''}`}
+                  draggable={isAdmin && renaming !== stage.id}
+                  onDragStart={(e) => {
+                    const column = e.currentTarget.parentElement;
+                    if (column) e.dataTransfer.setDragImage(column, 24, 16);
+                    e.dataTransfer.setData('text/column-id', stage.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                    // Hidden (the placeholder takes its place) only once the browser has its picture.
+                    requestAnimationFrame(() => {
+                      setDragColumn(stage.id);
+                      setColumnDrop(i);
+                    });
+                  }}
+                  onDragEnd={() => {
+                    setDragColumn(null);
+                    setColumnDrop(null);
+                  }}
+                  data-testid={`column-handle-${stage.name}`}
+                >
+                  {renaming === stage.id ? (
+                    <ColumnName
+                      label={t('columnName')}
+                      initial={stage.name}
+                      onDone={(name) => {
+                        setRenaming(null);
+                        if (name && name !== stage.name)
+                          act(() =>
+                            updateStage.mutateAsync({
+                              id: stage.id,
+                              data: { name },
+                            }),
+                          );
+                      }}
                     />
-                    {isAdmin ? (
-                      <button
-                        type="button"
-                        className="cursor-text uppercase hover:text-foreground"
-                        title={t('renameColumn')}
-                        onClick={() => setRenaming(stage.id)}
-                        data-testid={`column-name-${stage.name}`}
-                      >
-                        {stage.name}
-                      </button>
-                    ) : (
-                      stage.name
-                    )}{' '}
-                    <span className="ml-1 font-normal">{inStage.length}</span>
-                    {stage.is_completed && (
-                      <span className="ml-1 text-success">✓</span>
-                    )}
-                  </span>
-                )}
-                {isAdmin && renaming !== stage.id && (
-                  <Dropdown>
-                    <Dropdown.Trigger
-                      className={buttonVariants({
-                        variant: 'ghost',
-                        isIconOnly: true,
-                        size: 'sm',
-                      })}
-                      aria-label={t('columnMenu', { name: stage.name })}
-                      data-testid={`column-menu-${stage.name}`}
-                    >
-                      <MoreHorizontal size={14} />
-                    </Dropdown.Trigger>
-                    <Dropdown.Popover>
-                      <Dropdown.Menu
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate">
+                      <span
+                        className="mr-1.5 inline-block size-2.5 rounded-full border border-(--pill-fg) bg-(--pill-bg) align-[-1px]"
+                        style={statusVars(statusColor(stage, i === 0))}
+                        aria-hidden
+                      />
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          className="cursor-text uppercase hover:text-foreground"
+                          title={t('renameColumn')}
+                          onClick={() => setRenaming(stage.id)}
+                          data-testid={`column-name-${stage.name}`}
+                        >
+                          {stage.name}
+                        </button>
+                      ) : (
+                        stage.name
+                      )}{' '}
+                      <WipCount
+                        count={inColumn}
+                        limit={stage.wip_limit ?? null}
+                        canEdit={isAdmin}
+                        name={stage.name}
+                        onSave={(limit) =>
+                          act(() =>
+                            updateStage.mutateAsync({
+                              id: stage.id,
+                              data: { wip_limit: limit ?? 0 },
+                            }),
+                          )
+                        }
+                      />
+                      {stage.is_completed && (
+                        <span className="ml-1 text-success">✓</span>
+                      )}
+                    </span>
+                  )}
+                  {isAdmin && renaming !== stage.id && (
+                    <Dropdown>
+                      <Dropdown.Trigger
+                        className={buttonVariants({
+                          variant: 'ghost',
+                          isIconOnly: true,
+                          size: 'sm',
+                        })}
                         aria-label={t('columnMenu', { name: stage.name })}
-                        onAction={(k) => columnAction(stage, String(k))}
-                        disabledKeys={[
-                          ...(i === 0 ? ['left'] : []),
-                          ...(i === stages.length - 1 ? ['right'] : []),
-                          ...(stages.length === 1 ? ['delete'] : []),
-                        ]}
+                        data-testid={`column-menu-${stage.name}`}
                       >
-                        <Dropdown.Item
-                          id="rename"
-                          textValue={t('renameColumn')}
+                        <MoreHorizontal size={14} />
+                      </Dropdown.Trigger>
+                      <Dropdown.Popover>
+                        <Dropdown.Menu
+                          aria-label={t('columnMenu', { name: stage.name })}
+                          onAction={(k) => columnAction(stage, String(k))}
+                          disabledKeys={[
+                            ...(i === 0 ? ['left'] : []),
+                            ...(i === stages.length - 1 ? ['right'] : []),
+                            ...(stages.length === 1 ? ['delete'] : []),
+                          ]}
                         >
-                          {t('renameColumn')}
-                        </Dropdown.Item>
-                        <Dropdown.Item id="left" textValue={t('moveLeft')}>
-                          {t('moveLeft')}
-                        </Dropdown.Item>
-                        <Dropdown.Item id="right" textValue={t('moveRight')}>
-                          {t('moveRight')}
-                        </Dropdown.Item>
-                        <Dropdown.Item
-                          id="delete"
-                          textValue={t('deleteColumn')}
-                          className="text-danger"
-                        >
-                          {t('deleteColumn')}
-                        </Dropdown.Item>
-                      </Dropdown.Menu>
-                    </Dropdown.Popover>
-                  </Dropdown>
-                )}
-              </header>
+                          <Dropdown.Item
+                            id="rename"
+                            textValue={t('renameColumn')}
+                          >
+                            {t('renameColumn')}
+                          </Dropdown.Item>
+                          <Dropdown.Item id="left" textValue={t('moveLeft')}>
+                            {t('moveLeft')}
+                          </Dropdown.Item>
+                          <Dropdown.Item id="right" textValue={t('moveRight')}>
+                            {t('moveRight')}
+                          </Dropdown.Item>
+                          <Dropdown.Item
+                            id="delete"
+                            textValue={t('deleteColumn')}
+                            className="text-danger"
+                          >
+                            {t('deleteColumn')}
+                          </Dropdown.Item>
+                        </Dropdown.Menu>
+                      </Dropdown.Popover>
+                    </Dropdown>
+                  )}
+                </header>
+              )}
               <div className="flex flex-col gap-1.5">
                 {(() => {
                   const others = recent.filter((c) => c.id !== dragged);
@@ -517,6 +539,7 @@ export function BoardView({
       )}
       {/* A small "+" after the last column; it opens a new column to name in place. */}
       {isAdmin &&
+        laneIndex === 0 &&
         (adding ? (
           <div
             className="flex w-[272px] shrink-0 flex-col gap-2 rounded-2xl bg-surface-secondary p-2"
@@ -545,6 +568,58 @@ export function BoardView({
             <Plus size={16} />
           </Button>
         ))}
+    </div>
+  );
+
+  const swim =
+    (view.options as { swimlanes?: 'none' | 'assignee' | 'epic' } | null)
+      ?.swimlanes ?? 'none';
+  const lanes = swimlanes(cards, swim, ctx.cardTypes, members, {
+    none: t('lane.none'),
+    unassigned: t('lane.unassigned'),
+    noEpic: t('lane.noEpic'),
+  });
+  return (
+    <div
+      className="flex flex-col gap-3 overflow-x-auto px-1 pb-4 pt-1"
+      data-testid="board"
+    >
+      {lanes.map((lane, li) =>
+        lane.label === null ? (
+          <Fragment key={lane.key}>{renderRow(lane.cards, li)}</Fragment>
+        ) : (
+          <section
+            key={lane.key}
+            aria-label={lane.label}
+            data-testid={`lane-${lane.key}`}
+          >
+            <button
+              type="button"
+              aria-expanded={!collapsedLanes.has(lane.key)}
+              onClick={() =>
+                setCollapsedLanes((s) => {
+                  const next = new Set(s);
+                  if (next.has(lane.key)) next.delete(lane.key);
+                  else next.add(lane.key);
+                  return next;
+                })
+              }
+              className="mb-2 flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-sm font-semibold hover:bg-default"
+            >
+              {collapsedLanes.has(lane.key) ? (
+                <ChevronRight size={14} />
+              ) : (
+                <ChevronDown size={14} />
+              )}
+              {lane.label}
+              <span className="font-normal text-muted">
+                {lane.cards.length}
+              </span>
+            </button>
+            {!collapsedLanes.has(lane.key) && renderRow(lane.cards, li)}
+          </section>
+        ),
+      )}
     </div>
   );
 }
@@ -636,5 +711,135 @@ function ColumnName({
         </Button>
       </div>
     </>
+  );
+}
+
+type Lane = { key: string; label: string | null; cards: CardOut[] };
+
+/** The rows of the board: all issues in one, or one row per assignee or per parent issue. */
+function swimlanes(
+  cards: CardOut[],
+  by: 'none' | 'assignee' | 'epic',
+  types: CardTypeOut[],
+  members: ViewProps['members'],
+  text: { none: string; unassigned: string; noEpic: string },
+): Lane[] {
+  if (by === 'none') return [{ key: 'all', label: null, cards }];
+  const lanes = new Map<string, Lane>();
+  const put = (key: string, label: string, card: CardOut) => {
+    const lane = lanes.get(key) ?? { key, label, cards: [] };
+    lane.cards.push(card);
+    lanes.set(key, lane);
+  };
+  for (const card of cards) {
+    if (by === 'assignee') {
+      const who = issueAssignees(card, types, members)[0];
+      if (who) put(who.user_id, fullName(who), card);
+      else put('none', text.unassigned, card);
+    } else {
+      const parent = card.parent_id
+        ? cards.find((c) => c.id === card.parent_id)
+        : undefined;
+      if (parent)
+        put(parent.id, `${parent.key} ${issueTitle(parent, types)}`, card);
+      else put('none', text.noEpic, card);
+    }
+  }
+  // The issues without an owner or parent come last.
+  return [...lanes.values()].sort(
+    (a, b) =>
+      Number(a.key === 'none') - Number(b.key === 'none') ||
+      (a.label ?? '').localeCompare(b.label ?? ''),
+  );
+}
+
+/**
+ * The number of issues in a column; with a limit it reads `3/5` and turns amber at the limit and
+ * red beyond it. Admins set the limit from here.
+ */
+function WipCount({
+  count,
+  limit,
+  canEdit,
+  name,
+  onSave,
+}: {
+  count: number;
+  limit: number | null;
+  canEdit: boolean;
+  name: string;
+  onSave: (limit: number | null) => void;
+}) {
+  const t = useTranslations('views');
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const over = limit !== null && count > limit;
+  const full = limit !== null && count === limit;
+  const tone = over
+    ? 'font-semibold text-danger'
+    : full
+      ? 'font-semibold text-warning'
+      : 'font-normal';
+  const shown = limit === null ? String(count) : `${count}/${limit}`;
+  if (!canEdit)
+    return (
+      <span
+        className={`ml-1 ${tone}`}
+        title={limit === null ? undefined : t('wipTitle', { limit })}
+      >
+        {shown}
+      </span>
+    );
+  return (
+    <Popover
+      isOpen={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (v) setText(limit === null ? '' : String(limit));
+      }}
+    >
+      <Button
+        size="sm"
+        variant="ghost"
+        className={`ml-0.5 h-5 min-w-0 px-1 text-xs ${tone}`}
+        aria-label={t('wipEdit', { name })}
+        data-testid={`wip-${name}`}
+      >
+        {shown}
+      </Button>
+      <Popover.Content placement="bottom start" className="w-64">
+        <Popover.Dialog>
+          <Popover.Heading className="text-sm font-semibold normal-case tracking-normal text-foreground">
+            {t('wipTitleFor', { name })}
+          </Popover.Heading>
+          <form
+            className="mt-2 flex items-center gap-2 normal-case tracking-normal"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = Number.parseInt(text, 10);
+              onSave(Number.isFinite(n) && n > 0 ? n : null);
+              setOpen(false);
+            }}
+          >
+            <Input
+              type="number"
+              min={1}
+              max={1000}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              aria-label={t('wipLimit')}
+              placeholder={t('wipNone')}
+              data-testid="wip-input"
+            />
+            <Button type="submit" size="sm" data-testid="wip-save">
+              {t('wipSave')}
+            </Button>
+          </form>
+          <p className="mt-2 text-xs font-normal normal-case tracking-normal text-muted">
+            {t('wipHint')}
+          </p>
+        </Popover.Dialog>
+      </Popover.Content>
+    </Popover>
   );
 }

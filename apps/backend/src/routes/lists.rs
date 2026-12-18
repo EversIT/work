@@ -53,10 +53,13 @@ pub struct StageOut {
     /// The statuses an issue in this one may move to. Empty: any status (no rule).
     #[sqlx(default)]
     pub next: Vec<Uuid>,
+    /// The most issues the column should hold; the board warns beyond it.
+    #[sqlx(default)]
+    pub wip_limit: Option<i32>,
 }
 
 /// The column with a stage's allowed next statuses, for `SELECT`/`RETURNING` on `list_stages`.
-const NEXT_COL: &str = "COALESCE((SELECT array_agg(t.to_stage) FROM list_stage_transitions t WHERE t.from_stage = list_stages.id), '{}') AS next";
+const NEXT_COL: &str = "COALESCE((SELECT array_agg(t.to_stage) FROM list_stage_transitions t WHERE t.from_stage = list_stages.id), '{}') AS next, list_stages.wip_limit AS wip_limit";
 
 #[derive(Serialize, ToSchema, sqlx::FromRow, Clone)]
 pub struct ViewOut {
@@ -455,6 +458,8 @@ pub struct StagePatch {
     pub name: Option<String>,
     pub color: Option<String>,
     pub is_completed: Option<bool>,
+    /// The most issues the column should hold; `0` removes the limit, left out keeps it.
+    pub wip_limit: Option<i32>,
 }
 
 #[utoipa::path(patch, operation_id = "updateStage", path = "/stages/{id}", tag = "lists",
@@ -471,11 +476,17 @@ async fn update_stage(
     if let Some(n) = &b.name {
         short(n, 100, "name")?;
     }
+    if b.wip_limit.is_some_and(|w| !(0..=1000).contains(&w)) {
+        return Err(ApiError::BadRequest(
+            "wip_limit must be between 0 and 1000".into(),
+        ));
+    }
     let row = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "UPDATE list_stages SET name = COALESCE($2,name), color = COALESCE($3,color), is_completed = COALESCE($4,is_completed)
+        "UPDATE list_stages SET name = COALESCE($2,name), color = COALESCE($3,color), is_completed = COALESCE($4,is_completed),
+                wip_limit = CASE WHEN $5::int IS NULL THEN wip_limit WHEN $5 = 0 THEN NULL ELSE $5 END
          WHERE id = $1 RETURNING id, list_id, name, color, sort_order, is_completed, {NEXT_COL}"
     )))
-    .bind(id).bind(b.name.as_deref().map(str::trim)).bind(&b.color).bind(b.is_completed)
+    .bind(id).bind(b.name.as_deref().map(str::trim)).bind(&b.color).bind(b.is_completed).bind(b.wip_limit)
     .fetch_one(&s.db).await?;
     Ok(Json(row))
 }
