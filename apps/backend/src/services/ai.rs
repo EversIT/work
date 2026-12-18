@@ -231,6 +231,13 @@ pub struct Ai {
 }
 
 impl Ai {
+    /// How long an answer may get: in proportion to what it works on (a small model keeps on writing
+    /// otherwise), never above the configured limit.
+    fn output_limit(&self, user: &str) -> u32 {
+        let wanted = (user.chars().count() as u32 / 2).clamp(400, 1024);
+        wanted.min(self.cfg.max_output_tokens)
+    }
+
     pub fn new(cfg: AiConfig) -> Result<Self, String> {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(180)) // a small model on a CPU is slow
@@ -296,8 +303,9 @@ impl Ai {
             .post(format!("{}/v1/chat/completions", self.cfg.model_url))
             .json(&json!({
                 "model": self.cfg.model_name,
-                "max_tokens": self.cfg.max_output_tokens,
+                "max_tokens": self.output_limit(user),
                 "temperature": 0.2,
+                "frequency_penalty": 0.3,
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
@@ -341,8 +349,9 @@ impl Ai {
             .post(format!("{}/v1/chat/completions", self.cfg.model_url))
             .json(&json!({
                 "model": self.cfg.model_name,
-                "max_tokens": self.cfg.max_output_tokens,
+                "max_tokens": self.output_limit(user),
                 "temperature": 0.2,
+                "frequency_penalty": 0.3,
                 "stream": true,
                 "messages": [
                     {"role": "system", "content": system},
