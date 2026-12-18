@@ -365,15 +365,30 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
                   {t(`rewrite.${a}`)}
                 </Dropdown.Item>
               ))}
-              {status.languages.map((l) => (
-                <Dropdown.Item
-                  key={l.code}
-                  id={`translate:${l.code}`}
-                  textValue={t('translateTo', { language: l.name })}
-                >
-                  {t('translateTo', { language: l.name })}
-                </Dropdown.Item>
-              ))}
+              {status.languages.length > 0 && (
+                <Dropdown.SubmenuTrigger>
+                  <Dropdown.Item id="translate" textValue={t('translate')}>
+                    {t('translate')}
+                    <Dropdown.SubmenuIndicator />
+                  </Dropdown.Item>
+                  <Dropdown.Popover>
+                    <Dropdown.Menu
+                      aria-label={t('translate')}
+                      onAction={(k) => choose(`translate:${String(k)}`)}
+                    >
+                      {status.languages.map((l) => (
+                        <Dropdown.Item
+                          key={l.code}
+                          id={l.code}
+                          textValue={l.name}
+                        >
+                          {l.name}
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown.SubmenuTrigger>
+              )}
             </Dropdown.Menu>
           </Dropdown.Popover>
         </Dropdown>

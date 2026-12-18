@@ -34,7 +34,6 @@ import { aiEditor } from '../rich/ai-writing';
 import { RichView } from '../rich/rich-view';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { PanelDialog } from '../ui/panel-dialog';
-import { SimpleSelect } from '../ui/inputs';
 
 type Rewrite =
   | 'improve'
@@ -58,7 +57,6 @@ type View =
   | { kind: 'fields'; data: FieldSuggestion[] }
   | { kind: 'subtasks'; data: string[] }
   | { kind: 'rewrite'; data: RewriteOut; action: string }
-  | { kind: 'translate' }
   /** The answer is being written: `text` is what has arrived so far. */
   | { kind: 'live'; label: string; text: string };
 
@@ -98,7 +96,6 @@ export function AiAssistant({
   const status = useAiStatus();
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState<View | null>(null);
-  const [language, setLanguage] = useState('en');
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const abort = useRef<AbortController | null>(null);
 
@@ -175,9 +172,6 @@ export function AiAssistant({
 
   const hasDescription = !!descriptionSlug && !!card.data[descriptionSlug];
   const languages = status.languages;
-  const lang = languages.some((l) => l.code === language)
-    ? language
-    : languages[0]?.code;
   const canTranslate = languages.length > 0 && canWrite && hasDescription;
   /** The description's own editor writes the answer, in place, with Keep and Undo there. */
   const inEditor = (cmd: {
@@ -187,17 +181,16 @@ export function AiAssistant({
   }) =>
     !!descriptionSlug &&
     aiEditor.runNamed(`card:${card.id}:${descriptionSlug}`, cmd);
-  const translate = () =>
-    lang && inEditor({ action: 'translate', language: lang })
-      ? setView(null)
-      : lang
-        ? live<RewriteOut>(
-            t('rewriteTitle'),
-            `/cards/${card.id}/ai/rewrite`,
-            { action: 'translate', language: lang },
-            (data) => ({ kind: 'rewrite', data, action: 'translate' }),
-          )
-        : undefined;
+
+  const translateTo = (code: string) =>
+    inEditor({ action: 'translate', language: code })
+      ? undefined
+      : live<RewriteOut>(
+          t('rewriteTitle'),
+          `/cards/${card.id}/ai/rewrite`,
+          { action: 'translate', language: code },
+          (data) => ({ kind: 'rewrite', data, action: 'translate' }),
+        );
 
   const onAction = (key: React.Key) => {
     const k = String(key);
@@ -242,7 +235,6 @@ export function AiAssistant({
         const r = body(await suggestSubtasks(card.id));
         return r && { kind: 'subtasks', data: r.suggestions };
       });
-    if (k === 'translate') return setView({ kind: 'translate' });
     if (REWRITES.includes(k as Rewrite))
       return live<RewriteOut>(
         t('rewriteTitle'),
@@ -250,6 +242,7 @@ export function AiAssistant({
         { action: k },
         (data) => ({ kind: 'rewrite', data, action: k }),
       );
+    return undefined;
   };
 
   const applyDescription = async (doc: unknown) => {
@@ -308,9 +301,7 @@ export function AiAssistant({
             ? t('fieldsTitle')
             : view?.kind === 'subtasks'
               ? t('subtasksTitle')
-              : view?.kind === 'translate'
-                ? t('translate')
-                : t('rewriteTitle');
+              : t('rewriteTitle');
 
   const empty = !!descriptionSlug && !hasDescription;
   const shortcutLabel = {
@@ -384,9 +375,28 @@ export function AiAssistant({
                   ))
                 : null}
               {canTranslate ? (
-                <Dropdown.Item id="translate" textValue={t('translate')}>
-                  {t('translate')}
-                </Dropdown.Item>
+                <Dropdown.SubmenuTrigger>
+                  <Dropdown.Item id="translate" textValue={t('translate')}>
+                    {t('translate')}
+                    <Dropdown.SubmenuIndicator />
+                  </Dropdown.Item>
+                  <Dropdown.Popover>
+                    <Dropdown.Menu
+                      aria-label={t('translate')}
+                      onAction={(k) => translateTo(String(k))}
+                    >
+                      {languages.map((l) => (
+                        <Dropdown.Item
+                          key={l.code}
+                          id={l.code}
+                          textValue={l.name}
+                        >
+                          {l.name}
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown.SubmenuTrigger>
               ) : null}
             </Dropdown.Menu>
           </Dropdown.Popover>
@@ -440,16 +450,6 @@ export function AiAssistant({
                   data-testid="ai-create-children"
                 >
                   {t('createChildren', { count: picked.size })}
-                </Button>
-              )}
-              {view.kind === 'translate' && (
-                <Button
-                  variant="primary"
-                  isDisabled={busy}
-                  onPress={translate}
-                  data-testid="ai-translate-run"
-                >
-                  {t('translateRun')}
                 </Button>
               )}
               <Button variant="tertiary" onPress={close}>
@@ -584,18 +584,6 @@ export function AiAssistant({
                 <RichView value={view.data.document} />
                 <p className="text-xs text-muted">{t('reviewHint')}</p>
               </>
-            )}
-            {view.kind === 'translate' && (
-              <SimpleSelect
-                label={t('language')}
-                value={lang}
-                onChange={(v) => v && setLanguage(v)}
-                options={languages.map((l) => ({
-                  value: l.code,
-                  label: l.name,
-                }))}
-                testId="ai-language"
-              />
             )}
           </div>
         </PanelDialog>
