@@ -26,6 +26,7 @@ import {
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { rememberIssue } from '../../lib/recent-issues';
 import {
   useCreateCard,
   useArchiveCard,
@@ -131,6 +132,17 @@ export function IssueView({
   const type = card ? issueType(card, ctx.cardTypes) : undefined;
   const fields = type?.fields ?? [];
   const title = fields.find((f) => f.is_title);
+  const key = card?.key;
+  const typeId = card?.card_type_id;
+  const titleValue =
+    card && title && typeof card.data[title.slug] === 'string'
+      ? (card.data[title.slug] as string)
+      : '';
+  // The search offers the issues opened last.
+  useEffect(() => {
+    if (key && typeId && titleValue)
+      rememberIssue(ctx.workspaceId, { key, title: titleValue, typeId });
+  }, [ctx.workspaceId, key, typeId, titleValue]);
   const description = fields.find((f) => f.is_description);
   const details = fields
     .filter(
@@ -459,7 +471,7 @@ export function IssueView({
           />
         </div>
 
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:self-start">
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto lg:pr-1">
           {list && stage && (
             <StatusPicker
               size="md"

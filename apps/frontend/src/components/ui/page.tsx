@@ -3,6 +3,8 @@
  * alike: a soft glow behind the header, section headings with a count, dashed empty states.
  */
 
+import type { LucideIcon } from 'lucide-react';
+
 /** The page's ground: a glow in the app's colour behind the header. */
 export function GlowPage({ children }: { children: React.ReactNode }) {
   return (
@@ -46,21 +48,30 @@ export function SectionTitle({
   );
 }
 
-/** Where a list would be, when it is empty. */
+/**
+ * Where a list would be, when it is empty: a dashed frame with an optional icon and title, and a
+ * line that says what to do. The same everywhere, so empty pages read alike.
+ */
 export function EmptyState({
   children,
   testId,
+  icon: Icon,
+  title,
 }: {
-  children: React.ReactNode;
+  children?: React.ReactNode;
   testId?: string;
+  icon?: LucideIcon;
+  title?: React.ReactNode;
 }) {
   return (
-    <p
-      className="rounded-2xl border border-dashed border-separator px-6 py-8 text-center text-sm text-muted"
+    <div
+      className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-separator px-6 py-10 text-center text-sm text-muted"
       data-testid={testId}
     >
-      {children}
-    </p>
+      {Icon && <Icon size={24} aria-hidden className="text-muted" />}
+      {title && <p className="font-semibold text-foreground">{title}</p>}
+      {children && <p className="max-w-md">{children}</p>}
+    </div>
   );
 }
 

@@ -19,6 +19,7 @@ import { rowsToFilter } from '../views/filter-builder';
 import { IssueTypeIcon } from '../issue/issue-ui';
 import { useWorkspaceCtx } from './workspace-context';
 import { useAiStatus } from '../../lib/ai';
+import { recentIssues, type Recent } from '../../lib/recent-issues';
 
 /** Top-bar issue search: type a summary, or an issue key such as WORK-12 and press Enter. */
 export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
@@ -28,6 +29,7 @@ export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
   const [q, setQ] = useState('');
   const [results, setResults] = useState<CardOut[]>([]);
   const [open, setOpen] = useState(false);
+  const [recent, setRecent] = useState<Recent[]>([]);
   const box = useRef<HTMLElement>(null);
   const ai = useAiStatus();
   const [asking, setAsking] = useState(false);
@@ -163,7 +165,10 @@ export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
           setAnswer(null);
           setOpen(true);
         }}
-        onFocus={() => setOpen(true)}
+        onFocus={() => {
+          setRecent(recentIssues(ctx.workspaceId));
+          setOpen(true);
+        }}
         onClear={() => setQ('')}
         onKeyDown={async (e) => {
           if (e.key === 'Escape') setOpen(false);
@@ -190,6 +195,30 @@ export function SearchBox({ className = 'max-w-xs' }: { className?: string }) {
           <SearchField.ClearButton />
         </SearchField.Group>
       </SearchField>
+      {open && q.trim().length < 2 && recent.length > 0 && (
+        <div
+          className="absolute left-0 right-0 top-10 z-50 max-h-80 overflow-y-auto rounded-lg border border-border bg-overlay p-1 shadow-overlay"
+          data-testid="top-search-recent"
+        >
+          <p className="px-3 pt-2 pb-1 text-xs font-semibold text-muted">
+            {t('recent')}
+          </p>
+          <ListBox aria-label={t('recent')} onAction={(key) => go(String(key))}>
+            {recent.map((r) => {
+              const type = ctx.cardTypes.find((x) => x.id === r.typeId);
+              return (
+                <ListBox.Item key={r.key} id={r.key} textValue={r.key}>
+                  <IssueTypeIcon icon={type?.icon} color={type?.color} />
+                  <span className="shrink-0 whitespace-nowrap text-xs text-muted">
+                    {r.key}
+                  </span>
+                  <span className="truncate">{r.title}</span>
+                </ListBox.Item>
+              );
+            })}
+          </ListBox>
+        </div>
+      )}
       {open && q.trim().length >= 2 && (
         <div
           className="absolute left-0 right-0 top-10 z-50 max-h-80 overflow-y-auto rounded-lg border border-border bg-overlay p-1 shadow-overlay"

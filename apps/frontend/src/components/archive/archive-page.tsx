@@ -14,7 +14,7 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { formatDate } from '../../lib/format';
 import { invalidateCards } from '../../lib/query';
 import { useCanEdit } from '../shell/workspace-context';
-import { GlowPage } from '../ui/page';
+import { GlowPage, EmptyState } from '../ui/page';
 import { Panel } from '../ui/settings';
 
 /**
@@ -53,13 +53,9 @@ export function ArchivePage({
             <Spinner />
           </div>
         ) : rows.length === 0 ? (
-          <div
-            className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-separator py-14 text-center"
-            data-testid="archive-empty"
-          >
-            <Archive size={22} className="text-muted" />
-            <p className="text-sm text-muted">{t('empty')}</p>
-          </div>
+          <EmptyState testId="archive-empty" icon={Archive}>
+            {t('empty')}
+          </EmptyState>
         ) : (
           <Panel testId="archive-list">
             <ul className="divide-y divide-separator">
