@@ -1299,12 +1299,13 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
                 if let Some(m) = method {
                     st.config["method"] = json!(m);
                 }
-                if st.config["text"]
-                    .as_str()
-                    .is_some_and(|t| t.trim_start().starts_with('{') || t.contains("{{"))
-                {
-                    // A model likes to write the JSON itself; the issue goes along anyway.
-                    st.config.as_object_mut().unwrap().remove("text");
+                // The text of a web request is the sentence's, never the model's (it likes to copy the
+                // text of a comment, or to write the JSON itself; the issue goes along anyway).
+                match webhook_text(description) {
+                    Some(t) => st.config["text"] = json!(t),
+                    None => {
+                        st.config.as_object_mut().unwrap().remove("text");
+                    }
                 }
             }
             "link_issues" => {
@@ -1324,6 +1325,44 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
         }
     }
     d
+}
+
+/// The text a sentence says to send along: a quoted one after "text", or "test string" → `test`.
+fn webhook_text(description: &str) -> Option<String> {
+    let low = description.to_lowercase();
+    for key in ["text", "string", "nachricht", "message"] {
+        let mut at = 0;
+        while let Some(i) = low[at..].find(key) {
+            let after = description[at + i + key.len()..].trim_start();
+            if let Some(q) = after
+                .chars()
+                .next()
+                .filter(|c| matches!(c, '"' | '\'' | '„' | '“'))
+            {
+                let close = if q == '„' { '“' } else { q };
+                if let Some(e) = after[q.len_utf8()..].find([close, '”', '"']) {
+                    let t = after[q.len_utf8()..q.len_utf8() + e].trim();
+                    if !t.is_empty() {
+                        return Some(t.to_owned());
+                    }
+                }
+            }
+            at += i + key.len();
+        }
+    }
+    any_of(
+        &low,
+        &[
+            "test string",
+            "teststring",
+            "test-string",
+            "test text",
+            "testtext",
+            "test-text",
+            "testnachricht",
+        ],
+    )
+    .then(|| "test".to_owned())
 }
 
 fn any_of(t: &str, words: &[&str]) -> bool {
@@ -2245,6 +2284,18 @@ mod tests {
             "WHEN: comment_created\nTHEN: send_webhook url=\"https://invented.example/x\"",
         );
         assert_eq!(d.steps[0].config["url"], "");
+        assert!(d.steps[0].config.get("text").is_none());
+        // the text is the sentence's: a test string, or a quoted text
+        let d = pipeline(
+            "wenn ein kommentar hinzugefügt wird soll ein webhook gesendet werden mit dem json payload des issues und test string und danach einen kommentar setzen",
+            "WHEN: comment_created\nTHEN: send_webhook url=\"\" text=\"Thanks for the comment!\"\nTHEN: create_comment content=\"Zur Bearbeitung gesendet\"",
+        );
+        assert_eq!(d.steps[0].config["text"], "test");
+        let d = pipeline(
+            "wenn ein kommentar erstellt wird sende einen webhook mit dem text \"hallo welt\"",
+            "WHEN: comment_created\nTHEN: send_webhook url=\"\" text=\"x\"",
+        );
+        assert_eq!(d.steps[0].config["text"], "hallo welt");
         // a field trigger written with the wrong keys
         let d = pipeline(
             "wenn die Priorität auf High geändert wird, Tom zuweisen",
