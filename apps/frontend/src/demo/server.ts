@@ -1507,10 +1507,23 @@ on('GET', '/lists/{id}/metrics', ({ q }) => {
         }
       : { count: 0, median: null, p85: null, average: null };
   };
+  // Where the open issues stand, layer by layer: the finished ones add up.
+  let finishedTotal = 12;
+  const cfd = flow.map((f) => {
+    finishedTotal += f.done;
+    const review = Math.round(f.open * 0.25);
+    const doing = Math.round(f.open * 0.35);
+    return {
+      date: f.date,
+      counts: [f.open - review - doing, doing, review, finishedTotal],
+    };
+  });
   const total = 28;
   const span = 14;
   return ok({
     days,
+    statuses: ['To Do', 'In Progress', 'In Review', 'Done'],
+    cfd,
     flow,
     weeks,
     lead: spread(finished.map((f) => f.lead_days)),

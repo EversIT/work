@@ -3436,7 +3436,13 @@
     "remaining": "Übrig",
     "ideal": "Ideal",
     "noActive": "Kein Sprint ist aktiv.",
-    "note": "Ein Vorgang zählt, solange er in einer abgeschlossenen Spalte steht. Sprint-Zahlen nutzen die Vorgänge, die jetzt im Sprint sind; bei Abschluss übertragene Vorgänge zählen nicht mehr dazu."
+    "note": "Ein Vorgang zählt, solange er in einer abgeschlossenen Spalte steht. Sprint-Zahlen nutzen die Vorgänge, die jetzt im Sprint sind; bei Abschluss übertragene Vorgänge zählen nicht mehr dazu.",
+    "cumulative": "Kumulatives Flussdiagramm",
+    "cumulativeHelp": "Issues pro Status im Zeitverlauf. Ein Band, das breiter wird, zeigt: dort staut sich Arbeit.",
+    "createdResolved": "Erstellt vs. gelöst",
+    "createdResolvedHelp": "Erstellte und erledigte Issues, über den Zeitraum aufsummiert. Gehen die Linien auseinander, wächst der Rückstand.",
+    "created": "Erstellt",
+    "resolved": "Gelöst"
   },
   "archive": {
     "title": "Archiv",

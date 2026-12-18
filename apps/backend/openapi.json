@@ -24802,6 +24802,27 @@
           }
         }
       },
+      "CfdDay": {
+        "type": "object",
+        "description": "How many issues were in each status at the end of a day; in the order of `Metrics::statuses`.",
+        "required": [
+          "date",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
       "ChannelOut": {
         "type": "object",
         "required": [
@@ -29141,7 +29162,9 @@
           "lead",
           "cycle",
           "finished",
-          "sprints"
+          "sprints",
+          "statuses",
+          "cfd"
         ],
         "properties": {
           "burndown": {
@@ -29153,6 +29176,13 @@
                 "type": "null"
               }
             ]
+          },
+          "cfd": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CfdDay"
+            },
+            "description": "The cumulative flow: issues per status at the end of each day of the window."
           },
           "cycle": {
             "$ref": "#/components/schemas/Spread"
@@ -29182,6 +29212,13 @@
             "items": {
               "$ref": "#/components/schemas/SprintStat"
             }
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the board's statuses, left to right: the layers of the cumulative flow."
           },
           "weeks": {
             "type": "array",

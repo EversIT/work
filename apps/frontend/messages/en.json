@@ -3436,7 +3436,13 @@
     "remaining": "Left",
     "ideal": "Ideal",
     "noActive": "No sprint is active.",
-    "note": "An issue counts while it sits in a completed column. Sprint figures use the issues that are in the sprint now; issues carried over when a sprint closed no longer count."
+    "note": "An issue counts while it sits in a completed column. Sprint figures use the issues that are in the sprint now; issues carried over when a sprint closed no longer count.",
+    "cumulative": "Cumulative flow",
+    "cumulativeHelp": "Issues per status over time. A band that widens means work piles up there.",
+    "createdResolved": "Created vs resolved",
+    "createdResolvedHelp": "Issues created and finished, added up over the window. When the lines drift apart, the backlog grows.",
+    "created": "Created",
+    "resolved": "Resolved"
   },
   "archive": {
     "title": "Archive",
