@@ -14687,6 +14687,49 @@
         ]
       }
     },
+    "/pages/{id}/markdown": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "The page as Markdown, for download.",
+        "operationId": "exportWikiPageMarkdown",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarkdownOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/pages/{id}/move": {
       "post": {
         "tags": [
@@ -28764,6 +28807,22 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "MarkdownOut": {
+        "type": "object",
+        "required": [
+          "title",
+          "markdown"
+        ],
+        "properties": {
+          "markdown": {
+            "type": "string",
+            "description": "The published page as Markdown."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

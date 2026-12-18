@@ -785,3 +785,22 @@ body {
 .collaboration-carets__label::after {
   content: attr(data-name);
 }
+
+/* Printing a wiki page (Export as PDF): only the page itself, on white. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  [data-print-root],
+  [data-print-root] * {
+    visibility: visible;
+  }
+  [data-print-root] {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+  }
+  [data-print-root] [data-testid='wiki-draft-banner'] {
+    display: none;
+  }
+}

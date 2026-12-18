@@ -1129,6 +1129,15 @@ export function wikiRoutes(on: On) {
         }),
     ),
   );
+  on('GET', '/pages/{id}/markdown', ({ p: [id] }) => {
+    const x = byId(id);
+    if (!x) return missing();
+    const text = (Array.isArray(x.body) ? (x.body as Node[]) : [])
+      .map((b) => plainText(b))
+      .filter(Boolean)
+      .join('\n\n');
+    return ok({ title: x.title, markdown: `# ${x.title}\n\n${text}\n` });
+  });
   on('GET', '/pages/{id}/labels', ({ p: [id] }) =>
     ok({ labels: labels.get(id) ?? [] }),
   );

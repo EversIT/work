@@ -2689,7 +2689,20 @@
     "draftContinue": "Weiterbearbeiten",
     "draftDiscard": "Entwurf verwerfen",
     "draftDiscardAsk": "Entwurf verwerfen?",
-    "draftDiscardHint": "Die Seite ist danach wieder so, wie sie veröffentlicht wurde. Das lässt sich nicht rückgängig machen."
+    "draftDiscardHint": "Die Seite ist danach wieder so, wie sie veröffentlicht wurde. Das lässt sich nicht rückgängig machen.",
+    "copy": "Kopieren",
+    "move": "Verschieben",
+    "moveTitle": "„{title}“ verschieben",
+    "copyTitle": "„{title}“ kopieren",
+    "moveHint": "Wähle die Seite, unter die sie soll. Alles darunter wandert mit.",
+    "copyHint": "Wähle die Seite, unter die die Kopie soll.",
+    "findPlace": "Seite nach Titel suchen",
+    "topOfSpace": "Oberste Ebene des Bereichs",
+    "moved": "Seite verschoben",
+    "copied": "Seite kopiert",
+    "copyOf": "Kopie von {title}",
+    "exportPdf": "Als PDF exportieren",
+    "exportMarkdown": "Als Markdown exportieren"
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",

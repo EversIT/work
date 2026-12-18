@@ -63,6 +63,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(move_page))
         .routes(routes!(put_draft, discard_draft))
         .routes(routes!(publish_page))
+        .routes(routes!(export_markdown))
         .routes(routes!(restore_page))
         .routes(routes!(list_versions))
         .routes(routes!(get_version))
@@ -866,6 +867,34 @@ async fn discard_draft(
     let scope = require_page_role(&s.db, user.id, id, Role::Member).await?;
     collab::discard_page(&s, id).await?;
     Ok(Json(page_out(&s, id, scope).await?))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct MarkdownOut {
+    pub title: String,
+    /// The published page as Markdown.
+    pub markdown: String,
+}
+
+/// The page as Markdown, for download.
+#[utoipa::path(get, operation_id = "exportWikiPageMarkdown", path = "/pages/{id}/markdown", tag = "wiki",
+    params(("id" = Uuid, Path)), responses((status = 200, body = MarkdownOut), (status = 403), (status = 404)), security(("bearer" = [])))]
+async fn export_markdown(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<MarkdownOut>> {
+    require_page_role(&s.db, user.id, id, Role::Viewer).await?;
+    let (title, body): (String, sqlx::types::Json<Value>) =
+        sqlx::query_as("SELECT title, body FROM pages WHERE id = $1 AND deleted_at IS NULL")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    Ok(Json(MarkdownOut {
+        markdown: format!("# {title}\n\n{}\n", rich::to_markdown(&body.0)),
+        title,
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
