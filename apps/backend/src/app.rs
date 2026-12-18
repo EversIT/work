@@ -31,6 +31,7 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
     let (router, spec) = OpenApiRouter::with_openapi(crate::openapi::ApiDoc::openapi())
         .merge(crate::routes::auth::router())
         .merge(crate::routes::admin::router())
+        .merge(crate::routes::logos::router())
         .merge(crate::routes::backups::router())
         .merge(crate::routes::extensions::router())
         .merge(crate::routes::extension_pages::router())

@@ -11,6 +11,8 @@ import type { ListDetail } from '../../api/generated/model';
 import { errorKind, serverMessage } from '../../lib/api';
 import { useCardTypes, useWorkspace } from '../../lib/hooks';
 import { SimpleSelect, TextInput } from '../ui/inputs';
+import { LogoField } from '../ui/logo-field';
+import { ProjectAvatar } from '../shell/project-avatar';
 import {
   ConfirmByTyping,
   EditScope,
@@ -73,6 +75,21 @@ export function ProjectDetails({
               value={name ?? list.name}
               onChange={setName}
               maxLength={100}
+            />
+          </SettingsRow>
+          <SettingsRow label={t('logo')} help={t('logoHelp')}>
+            <LogoField
+              workspaceId={list.workspace_id}
+              kind="list"
+              id={list.id}
+              canEdit={canEdit}
+              fallback={
+                <ProjectAvatar
+                  name={list.name}
+                  slug={list.slug}
+                  className="size-14 text-lg"
+                />
+              }
             />
           </SettingsRow>
           <SettingsRow label={t('template')} help={t('templateHelp')}>

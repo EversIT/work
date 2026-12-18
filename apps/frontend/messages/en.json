@@ -2509,7 +2509,9 @@
     "transitions": "Transitions",
     "transitionsHelp": "Where an issue may go from each status. Without a rule it may go to any; with one only to those named, e.g. not from “Waiting for customer” back to “To do”.",
     "transitionsFrom": "From {status} on to",
-    "anyStatus": "Any status"
+    "anyStatus": "Any status",
+    "logo": "Logo",
+    "logoHelp": "Your own picture, shown in the navigation, lists and search instead of the initials."
   },
   "asettings": {
     "title": "Account settings",
@@ -3291,7 +3293,9 @@
     "spacesCount": "{count, plural, one {# space} other {# spaces}}",
     "newSpace": "New space",
     "openSettings": "Settings of {name}",
-    "inviteGuest": "Invite a guest"
+    "inviteGuest": "Invite a guest",
+    "logo": "Logo",
+    "logoHelp": "Your own picture, shown in the navigation, lists and search instead of the initials."
   },
   "homePage": {
     "title": "Home",
@@ -3966,5 +3970,15 @@
     "commentPlaceholder": "Add a note (optional)",
     "approve": "Approve",
     "decline": "Decline"
+  },
+  "logo": {
+    "current": "Current logo",
+    "upload": "Upload a logo",
+    "replace": "Replace the logo",
+    "remove": "Remove",
+    "saved": "Logo saved",
+    "removed": "Logo removed",
+    "tooBig": "The logo may be at most 256 KB.",
+    "hint": "PNG, JPEG, WebP or SVG, at most 256 KB. It is shown instead of the initials."
   }
 }

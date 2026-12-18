@@ -1,0 +1,67 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { apiFetchBlob } from '../api/blob';
+import { useListLogos } from '../api/generated/logos/logos';
+import { body } from './api';
+
+/** The pictures already fetched, by what they belong to and their version. */
+const pictures = new Map<string, string>();
+const pending = new Map<string, Promise<string | null>>();
+
+function picture(
+  kind: string,
+  id: string,
+  version: number,
+): Promise<string | null> {
+  const k = `${kind}/${id}?v=${version}`;
+  const known = pictures.get(k);
+  if (known) return Promise.resolve(known);
+  let p = pending.get(k);
+  if (!p) {
+    p = apiFetchBlob(`/api/v1/logos/${kind}/${id}?v=${version}`)
+      .then((b) => {
+        const url = URL.createObjectURL(b);
+        pictures.set(k, url);
+        return url;
+      })
+      .catch(() => null)
+      .finally(() => pending.delete(k));
+    pending.set(k, p);
+  }
+  return p;
+}
+
+/** Which boards, groups and wiki spaces of the workspace have a logo, and its version. */
+export function useLogoVersions(workspaceId: string | undefined) {
+  const q = useListLogos(workspaceId ?? '', {
+    query: { enabled: !!workspaceId, staleTime: 60_000 },
+  });
+  const map = new Map<string, number>();
+  for (const l of body(q.data) ?? []) map.set(`${l.kind}/${l.id}`, l.version);
+  return map;
+}
+
+/** The address of a logo to show in an `<img>`, or `null` while there is none. */
+export function useLogo(
+  workspaceId: string | undefined,
+  kind: 'list' | 'space' | 'wiki_space',
+  id: string | undefined,
+): string | null {
+  const version = useLogoVersions(workspaceId).get(`${kind}/${id}`);
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    if (!id || version === undefined) {
+      setSrc(null);
+      return;
+    }
+    void picture(kind, id, version).then((u) => {
+      if (!gone) setSrc(u);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [kind, id, version]);
+  return src;
+}

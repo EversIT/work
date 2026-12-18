@@ -2509,7 +2509,9 @@
     "transitions": "Übergänge",
     "transitionsHelp": "Wohin ein Issue aus jedem Status weiter darf. Ohne Regel geht es in jeden Status; mit Regel nur in die genannten, z.B. von „Warte auf Kunde“ nicht zurück auf „To Do“.",
     "transitionsFrom": "Von {status} weiter nach",
-    "anyStatus": "Jeder Status"
+    "anyStatus": "Jeder Status",
+    "logo": "Logo",
+    "logoHelp": "Ein eigenes Bild, das in Navigation, Listen und Suche statt der Initialen steht."
   },
   "asettings": {
     "title": "Kontoeinstellungen",
@@ -3291,7 +3293,9 @@
     "spacesCount": "{count, plural, one {# Bereich} other {# Bereiche}}",
     "newSpace": "Neuer Bereich",
     "openSettings": "Einstellungen von {name}",
-    "inviteGuest": "Gast einladen"
+    "inviteGuest": "Gast einladen",
+    "logo": "Logo",
+    "logoHelp": "Ein eigenes Bild, das in Navigation, Listen und Suche statt der Initialen steht."
   },
   "homePage": {
     "title": "Home",
@@ -3966,5 +3970,15 @@
     "commentPlaceholder": "Notiz hinzufügen (optional)",
     "approve": "Genehmigen",
     "decline": "Ablehnen"
+  },
+  "logo": {
+    "current": "Aktuelles Logo",
+    "upload": "Logo hochladen",
+    "replace": "Logo ersetzen",
+    "remove": "Entfernen",
+    "saved": "Logo gespeichert",
+    "removed": "Logo entfernt",
+    "tooBig": "Das Logo darf höchstens 256 KB groß sein.",
+    "hint": "PNG, JPEG, WebP oder SVG, höchstens 256 KB. Es steht statt der Initialen."
   }
 }

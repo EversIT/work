@@ -1,4 +1,5 @@
 import type { AttachmentOut, FileOut } from '../api/generated/model';
+import { demoLogoBlob } from './logos';
 
 /** Uploaded files of the demo, kept in this tab's memory like everything else there. */
 const files = new Map<string, { out: FileOut; blob: Blob }>();
@@ -40,6 +41,7 @@ export function seedDemoFile(id: string, name: string): FileOut {
 
 /** The bytes behind `/api/v1/files/{id}`; `null` for a file the demo does not know. */
 export function demoFileBlob(url: string): Blob | null {
+  if (url.includes('/logos/')) return demoLogoBlob(url);
   const id = /\/files\/([^/?#]+)/.exec(url)?.[1];
   return (id && files.get(id)?.blob) || null;
 }
