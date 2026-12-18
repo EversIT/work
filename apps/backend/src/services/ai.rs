@@ -361,6 +361,18 @@ impl Ai {
     /// One question, one answer. Nothing about the request or the answer is logged: it is the
     /// content of people's issues.
     pub async fn complete(&self, system: &str, user: &str) -> ApiResult<String> {
+        self.complete_up_to(system, user, self.output_limit(user))
+            .await
+    }
+
+    /// Like `complete` with room for a long answer: a rule of several steps as JSON does not fit
+    /// into what a short sentence is given.
+    pub async fn complete_long(&self, system: &str, user: &str) -> ApiResult<String> {
+        self.complete_up_to(system, user, 1024.min(self.cfg.max_output_tokens))
+            .await
+    }
+
+    async fn complete_up_to(&self, system: &str, user: &str, max_tokens: u32) -> ApiResult<String> {
         let started = std::time::Instant::now();
         let fail = |what: &str| {
             self.record_failure();
@@ -372,7 +384,7 @@ impl Ai {
             .post(format!("{}/v1/chat/completions", self.cfg.model_url))
             .json(&json!({
                 "model": self.cfg.model_name,
-                "max_tokens": self.output_limit(user),
+                "max_tokens": max_tokens,
                 "temperature": 0.2,
                 "frequency_penalty": 0.3,
                 "messages": [

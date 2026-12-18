@@ -1409,13 +1409,31 @@ async fn automation_from_text(
     let ai = model(&s).await?;
     throttle(&s, &user).await?;
     let (system, msg) = crate::services::ai_automation::prompt(text, &b.known, lang);
-    for _ in 0..2 {
-        let answer = ai.complete(&system, &msg).await?;
-        if let Some(d) = crate::services::ai_automation::parse(&answer) {
+    // Up to three tries. When a draft leaves out something the sentence names, the model is told
+    // what and tries again; the draft with the least left out is the one returned.
+    let mut best: Option<(usize, crate::services::ai_automation::DraftRule)> = None;
+    let mut ask = msg.clone();
+    for _ in 0..3 {
+        let answer = ai.complete_long(&system, &ask).await?;
+        let Some(d) = crate::services::ai_automation::parse(&answer) else {
+            continue;
+        };
+        let missing = crate::services::ai_automation::left_out(text, &b.known, &d);
+        if missing.is_empty() {
             return Ok(Json(d));
         }
+        ask = format!(
+            "{msg}\n\nYour last answer left out: {}. Write the whole rule again, with a step for each.",
+            missing.join(", ")
+        );
+        if best.as_ref().is_none_or(|(n, _)| missing.len() < *n) {
+            best = Some((missing.len(), d));
+        }
     }
-    Err(ApiError::BadGateway("the model did not write a rule"))
+    match best {
+        Some((_, d)) => Ok(Json(d)),
+        None => Err(ApiError::BadGateway("the model did not write a rule")),
+    }
 }
 
 #[derive(Deserialize, ToSchema)]
