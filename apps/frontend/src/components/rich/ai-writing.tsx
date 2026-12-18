@@ -20,6 +20,10 @@ import { markdownToDoc } from '../editor/markdown';
 const ACTIONS = [
   'improve',
   'fix_spelling',
+  'user_story',
+  'acceptance',
+  'steps',
+  'simplify',
   'shorten',
   'expand',
   'friendly',

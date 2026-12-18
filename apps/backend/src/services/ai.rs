@@ -46,6 +46,10 @@ pub enum Rewrite {
     Expand,
     Professional,
     Friendly,
+    UserStory,
+    Acceptance,
+    Steps,
+    Simplify,
     Translate,
 }
 
@@ -58,6 +62,10 @@ impl Rewrite {
             "expand" => Self::Expand,
             "professional" => Self::Professional,
             "friendly" => Self::Friendly,
+            "user_story" => Self::UserStory,
+            "acceptance" => Self::Acceptance,
+            "steps" => Self::Steps,
+            "simplify" => Self::Simplify,
             "translate" => Self::Translate,
             _ => return None,
         })
@@ -65,12 +73,16 @@ impl Rewrite {
 
     fn instruction(self, language: Option<&str>) -> String {
         match self {
-            Self::Improve => "Improve the text: clearer, better structured, free of mistakes. Keep the meaning and the author's voice.".into(),
+            Self::Improve => "Improve the text: clearer, better structured, free of mistakes. Where it is a description of work, give it a consistent structure: a one or two sentence summary first, then the details as short paragraphs or bullet lists. Keep the meaning and the author's voice.".into(),
             Self::FixSpelling => "Correct spelling, grammar and punctuation only. Change nothing else.".into(),
             Self::Shorten => "Make the text considerably shorter without losing facts or decisions.".into(),
             Self::Expand => "Expand the text with more detail and structure where the text itself supports it. Do not invent facts, names, numbers or requirements.".into(),
             Self::Professional => "Rewrite the text in a professional, neutral tone.".into(),
             Self::Friendly => "Rewrite the text in a friendly, approachable tone.".into(),
+            Self::UserStory => "Turn the text into a user story. First one sentence in the form \"As a <who>, I want <what>, so that <why>.\", then a bold heading **Acceptance criteria** with a bullet list of checkable criteria, then, only if the text has more to say, a bold heading **Details**. Use only what the text says or clearly implies; where who, what or why is not in the text, write a short placeholder in square brackets, for example [role].".into(),
+            Self::Acceptance => "Turn the text into acceptance criteria: a bullet list where every item is one checkable statement (\"Given ..., when ..., then ...\" or a plain testable sentence). Use only what the text says or clearly implies; do not invent requirements. Start with the heading **Acceptance criteria**.".into(),
+            Self::Steps => "Turn the text into a numbered list of concrete steps, each one a short imperative sentence, in the order they should happen. Use only what the text says or clearly implies.".into(),
+            Self::Simplify => "Rewrite the text in simple, plain words that someone outside the team understands. Short sentences, no jargon, the same facts.".into(),
             Self::Translate => format!(
                 "Translate the text into {}. Keep code, identifiers, issue keys (such as ABC-12), URLs and product names untranslated.",
                 language.unwrap_or("English")
@@ -456,6 +468,17 @@ impl FenceFilter {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_text_can_be_turned_into_a_user_story_or_criteria() {
+        for a in ["user_story", "acceptance", "steps", "simplify"] {
+            let action = Rewrite::parse(a).expect(a);
+            let (system, user) = rewrite_prompt(action, None, "Login is slow");
+            assert!(system.contains("Task:") && user.contains("Login is slow"));
+        }
+        let (story, _) = rewrite_prompt(Rewrite::UserStory, None, "x");
+        assert!(story.contains("As a <who>") && story.contains("Acceptance criteria"));
+    }
+
     #[test]
     fn a_free_instruction_carries_the_text_around_it_as_material() {
         let (system, user) =

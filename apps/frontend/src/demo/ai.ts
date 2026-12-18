@@ -117,8 +117,28 @@ export function aiRoutes(on: On, db: Deps) {
     ok({ ok: true, message: 'The demo has no model, this answer is made up.' }),
   );
 
-  const rewritten = (b: Json) =>
-    written(plainText(b.document ?? b.text).trim() || 'A clearer wording.');
+  const rewritten = (b: Json) => {
+    const text = plainText(b.document ?? b.text).trim() || 'A clearer wording.';
+    const first = text.split('\n')[0].replace(/[.!?]+$/, '');
+    switch (b.action) {
+      case 'user_story':
+        return written(
+          `As a team member, I want ${first.toLowerCase()}, so that I can get my work done faster.\n\n**Acceptance criteria**\n- ${first} works as described\n- Errors show a clear message\n- The change is covered by a test`,
+        );
+      case 'acceptance':
+        return written(
+          `**Acceptance criteria**\n- Given a signed-in person, when they use this, then ${first.toLowerCase()}\n- Given a wrong entry, when they save, then a clear message appears`,
+        );
+      case 'steps':
+        return written(
+          `1. Look at the current behaviour\n2. ${first}\n3. Check the result and write a test`,
+        );
+      case 'simplify':
+        return written(`In short: ${first}.`);
+      default:
+        return written(text);
+    }
+  };
   on('POST', '/ai/draft', ({ b }) =>
     ok(
       written(

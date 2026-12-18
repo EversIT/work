@@ -2387,7 +2387,11 @@
       "shorten": "Beschreibung kürzen",
       "expand": "Beschreibung ausführen",
       "professional": "Professioneller formulieren",
-      "friendly": "Freundlicher formulieren"
+      "friendly": "Freundlicher formulieren",
+      "user_story": "In eine User Story umwandeln",
+      "acceptance": "In Akzeptanzkriterien umwandeln",
+      "steps": "In Schritte umwandeln",
+      "simplify": "Einfach erklären"
     },
     "translate": "Beschreibung übersetzen",
     "translateRun": "Übersetzen",

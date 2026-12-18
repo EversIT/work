@@ -2387,7 +2387,11 @@
       "shorten": "Shorten description",
       "expand": "Expand description",
       "professional": "Make it professional",
-      "friendly": "Make it friendly"
+      "friendly": "Make it friendly",
+      "user_story": "Turn into a user story",
+      "acceptance": "Turn into acceptance criteria",
+      "steps": "Turn into steps",
+      "simplify": "Explain it simply"
     },
     "translate": "Translate description",
     "translateRun": "Translate",

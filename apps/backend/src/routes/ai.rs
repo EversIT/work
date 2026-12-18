@@ -970,7 +970,8 @@ async fn suggest_subtasks(
 
 #[derive(Deserialize, ToSchema)]
 pub struct RewriteBody {
-    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly` or `translate`.
+    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `user_story`, `acceptance`,
+    /// `steps`, `simplify` or `translate`.
     pub action: String,
     /// Target language for `translate`.
     pub language: Option<String>,
@@ -1042,7 +1043,8 @@ fn answer(text: String) -> ApiResult<Response> {
 
 #[derive(Deserialize, ToSchema)]
 pub struct TextBody {
-    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `translate`, or
+    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `user_story`, `acceptance`,
+    /// `steps`, `simplify`, `translate`, or
     /// `write`: do what `instruction` says, with the text (if any) as material.
     pub action: String,
     /// What to write, for `write`: 1 to 500 characters.

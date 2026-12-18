@@ -38,6 +38,10 @@ import { PanelDialog } from '../ui/panel-dialog';
 type Rewrite =
   | 'improve'
   | 'fix_spelling'
+  | 'user_story'
+  | 'acceptance'
+  | 'steps'
+  | 'simplify'
   | 'shorten'
   | 'expand'
   | 'professional'
@@ -45,6 +49,10 @@ type Rewrite =
 const REWRITES: Rewrite[] = [
   'improve',
   'fix_spelling',
+  'user_story',
+  'acceptance',
+  'steps',
+  'simplify',
   'shorten',
   'expand',
   'professional',

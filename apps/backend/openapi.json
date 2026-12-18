@@ -32587,7 +32587,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly` or `translate`."
+            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `user_story`, `acceptance`,\n`steps`, `simplify` or `translate`."
           },
           "language": {
             "type": [
@@ -34854,7 +34854,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `translate`, or\n`write`: do what `instruction` says, with the text (if any) as material."
+            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `user_story`, `acceptance`,\n`steps`, `simplify`, `translate`, or\n`write`: do what `instruction` says, with the text (if any) as material."
           },
           "document": {
             "type": [
