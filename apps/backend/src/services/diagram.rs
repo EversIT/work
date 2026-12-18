@@ -294,11 +294,61 @@ pub fn parse(text: &str) -> Option<Diagram> {
     edges.retain(|e| {
         e.from != e.to && nodes.iter().any(|n| n.id == e.from) && nodes.iter().any(|n| n.id == e.to)
     });
-    (nodes.len() >= 2).then(|| Diagram {
-        direction: direction.into(),
-        nodes,
-        edges,
+    (nodes.len() >= 2).then(|| {
+        let mut d = Diagram {
+            direction: direction.into(),
+            nodes,
+            edges,
+        };
+        tidy(&mut d);
+        d
     })
+}
+
+/// Makes what a small model drew read right: the shape of a node follows from what it does in the
+/// flow, not from what the model called it. A decision has two ways out (and ends with a question
+/// mark), a step has one and does not; only the start and the end are rounded terminals; a link
+/// that leaves a step carries no label; a step nothing follows is an end.
+fn tidy(d: &mut Diagram) {
+    let outs = |d: &Diagram, id: &str| d.edges.iter().filter(|e| e.from == id).count();
+    let ins = |d: &Diagram, id: &str| d.edges.iter().filter(|e| e.to == id).count();
+    let counts: Vec<(usize, usize)> = d
+        .nodes
+        .iter()
+        .map(|n| (ins(d, &n.id), outs(d, &n.id)))
+        .collect();
+    for (n, (inn, out)) in d.nodes.iter_mut().zip(counts) {
+        let was = n.shape.clone();
+        n.shape = if out >= 2 {
+            "decision"
+        } else if was == "decision" {
+            "process"
+        } else if was == "terminal" && inn > 0 && out > 0 {
+            // A rounded start or end in the middle of the flow is a step.
+            "process"
+        } else if out == 0 && inn > 0 {
+            "terminal"
+        } else {
+            was.as_str()
+        }
+        .into();
+        let label = n.label.trim_end_matches(['?', '？', ' ']).to_owned();
+        n.label = match n.shape.as_str() {
+            "decision" if !label.is_empty() => format!("{label}?"),
+            _ => label,
+        };
+    }
+    let decisions: Vec<String> = d
+        .nodes
+        .iter()
+        .filter(|n| n.shape == "decision")
+        .map(|n| n.id.clone())
+        .collect();
+    for e in &mut d.edges {
+        if !decisions.contains(&e.from) {
+            e.label = None;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -336,6 +386,32 @@ mod tests {
     fn nodes_named_only_in_a_link_get_their_id_as_label() {
         let d = parse("A[Start] --> B").unwrap();
         assert_eq!(d.nodes[1].label, "B");
+    }
+
+    #[test]
+    fn tidy_fixes_shapes_by_what_a_node_does() {
+        // A "decision" with one way out is a step; a start in the middle is a step; a step
+        // nothing follows is an end; a link leaving a step has no label.
+        let d = parse(
+            "flowchart TD\nA([Start]) --> B{Ticket anlegen?}\nB -->|yes| C[Beheben]\nC --> D([Daten eingeben])\nD --> E{Test ok}\nE -->|ja| F[Fertig]\nE -->|nein| C",
+        )
+        .unwrap();
+        let shape = |id: &str| d.nodes.iter().find(|n| n.id == id).unwrap();
+        assert_eq!(shape("A").shape, "terminal");
+        assert_eq!(shape("B").shape, "process");
+        assert_eq!(shape("B").label, "Ticket anlegen");
+        assert_eq!(shape("D").shape, "process");
+        assert_eq!(shape("E").shape, "decision");
+        assert_eq!(shape("E").label, "Test ok?");
+        assert_eq!(shape("F").shape, "terminal");
+        let b_to_c = d.edges.iter().find(|e| e.from == "B").unwrap();
+        assert_eq!(b_to_c.label, None);
+        let e_to_f = d
+            .edges
+            .iter()
+            .find(|e| e.from == "E" && e.to == "F")
+            .unwrap();
+        assert_eq!(e_to_f.label.as_deref(), Some("ja"));
     }
 
     #[test]
