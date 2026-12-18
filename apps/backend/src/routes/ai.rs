@@ -284,6 +284,11 @@ fn stream_answer_with(
 ) -> Response {
     let (out, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
     tokio::spawn(async move {
+        // Something to send at once: the response (and its headers) starts now, not when the model
+        // has loaded and written its first word, so no proxy in front gives up waiting for it.
+        let _ = out
+            .send(Ok(Event::default().event("start").data("{}")))
+            .await;
         if let Some((name, v)) = intro {
             let _ = out
                 .send(Ok(Event::default().event(name).data(v.to_string())))

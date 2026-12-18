@@ -1342,7 +1342,8 @@ async fn events(
             .lines()
             .find_map(|l| l.strip_prefix("data:"))
             .map(|s| s.trim().to_owned());
-        if let (Some(n), Some(d)) = (name, data) {
+        // `start` only opens the response at once; it carries nothing
+        if let (Some(n), Some(d)) = (name.filter(|n| n != "start"), data) {
             out.push((n, serde_json::from_str(&d).unwrap_or(Value::Null)));
         }
     }
