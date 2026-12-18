@@ -1928,6 +1928,17 @@
     "ai": {
       "title": "Language model",
       "help": "The AI features (writing help, summaries, related issues, suggestions, reports) are on while a self-hosted language model is set here, and off everywhere in the app while none is.",
+      "usageTitle": "Usage",
+      "usageSince": "Counted since {date}.",
+      "usageNone": "Nothing counted yet: the numbers start with the first AI request.",
+      "usageNote": "Tokens as the model counts them; where it does not say, about four characters make a token. Only the numbers are kept, never the texts.",
+      "usage": {
+        "total": "Tokens used",
+        "prompt": "Tokens in",
+        "completion": "Tokens out",
+        "requests": "Requests",
+        "day": "Day"
+      },
       "url": "Server address",
       "modelName": "Model name",
       "urlHint": "Any server that speaks the OpenAI chat protocol (/v1/chat/completions): llama.cpp, Ollama, vLLM, LocalAI. No API key; the address must not contain a login.",

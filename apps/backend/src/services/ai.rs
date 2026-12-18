@@ -228,6 +228,8 @@ pub fn parse_suggestions(answer: &str) -> Vec<String> {
 pub struct Ai {
     cfg: AiConfig,
     http: reqwest::Client,
+    /// Where the token counts are added up (`ai_usage`); without it nothing is counted.
+    db: Option<sqlx::PgPool>,
 }
 
 impl Ai {
@@ -245,7 +247,40 @@ impl Ai {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Self { cfg, http })
+        Ok(Self {
+            cfg,
+            http,
+            db: None,
+        })
+    }
+
+    /// Counts what this client uses in the database.
+    pub fn counting(mut self, db: sqlx::PgPool) -> Self {
+        self.db = Some(db);
+        self
+    }
+
+    /// Adds one request to today's count. Fire and forget: a failure to count never fails an answer.
+    fn record(&self, prompt: u64, completion: u64) {
+        let Some(db) = self.db.clone() else { return };
+        let model = self.cfg.model_name.clone();
+        tokio::spawn(async move {
+            let r = sqlx::query(
+                "INSERT INTO ai_usage (day, model, requests, prompt_tokens, completion_tokens)
+                 VALUES (current_date, $1, 1, $2, $3)
+                 ON CONFLICT (day, model) DO UPDATE SET requests = ai_usage.requests + 1,
+                     prompt_tokens = ai_usage.prompt_tokens + $2,
+                     completion_tokens = ai_usage.completion_tokens + $3",
+            )
+            .bind(model)
+            .bind(prompt as i64)
+            .bind(completion as i64)
+            .execute(&db)
+            .await;
+            if let Err(e) = r {
+                tracing::warn!("counting AI tokens failed: {e}");
+            }
+        });
     }
 
     pub fn model(&self) -> &str {
@@ -327,6 +362,8 @@ impl Ai {
         if text.is_empty() {
             return Err(fail("empty answer"));
         }
+        let (p, c) = tokens(&body["usage"], system.len() + user.len(), text.len());
+        self.record(p, c);
         Ok(text)
     }
 
@@ -353,6 +390,7 @@ impl Ai {
                 "temperature": 0.2,
                 "frequency_penalty": 0.3,
                 "stream": true,
+                "stream_options": {"include_usage": true},
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
@@ -366,6 +404,7 @@ impl Ai {
         }
         let mut filter = FenceFilter::default();
         let mut full = String::new();
+        let mut usage = Value::Null;
         let mut buf: Vec<u8> = Vec::new();
         'read: loop {
             let chunk = res
@@ -387,6 +426,9 @@ impl Ai {
                 let Ok(v) = serde_json::from_str::<Value>(data) else {
                     continue;
                 };
+                if v["usage"].is_object() {
+                    usage = v["usage"].clone();
+                }
                 let Some(piece) = v["choices"][0]["delta"]["content"].as_str() else {
                     continue;
                 };
@@ -410,8 +452,19 @@ impl Ai {
         if full.is_empty() {
             return Err(fail("empty answer"));
         }
+        let (p, c) = tokens(&usage, system.len() + user.len(), full.len());
+        self.record(p, c);
         Ok(full)
     }
+}
+
+/// The tokens of one request: what the model said it counted, else about four characters a token.
+fn tokens(usage: &Value, prompt_chars: usize, answer_chars: usize) -> (u64, u64) {
+    let counted = |k: &str| usage[k].as_u64();
+    (
+        counted("prompt_tokens").unwrap_or((prompt_chars / 4) as u64),
+        counted("completion_tokens").unwrap_or((answer_chars / 4) as u64),
+    )
 }
 
 /// `-----BEGIN TEXT 1a2b-----` / `-----END TEXT 1a2b-----`: the fence the prompts put around the

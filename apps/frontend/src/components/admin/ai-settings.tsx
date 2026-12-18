@@ -2,13 +2,14 @@
 
 import { Button, Chip, toast } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
   removeAiSettings,
   setAiSettings,
   testAiSettings,
   useGetAiSettings,
+  useGetAiUsage,
 } from '../../api/generated/ai/ai';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { Panel } from '../ui/settings';
@@ -24,6 +25,8 @@ export function AiSettings() {
   const te = useTranslations('errors');
   const qc = useQueryClient();
   const settings = body(useGetAiSettings().data);
+  const usage = body(useGetAiUsage().data);
+  const format = useFormatter();
   const [url, setUrl] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState<'test' | 'save' | 'remove' | null>(null);
@@ -182,6 +185,80 @@ export function AiSettings() {
           </form>
         </Panel.Content>
       </Panel>
+      {settings.enabled && usage && (
+        <Panel className="lg:col-span-2">
+          <Panel.Header>
+            <Panel.Title>{t('ai.usageTitle')}</Panel.Title>
+            <Panel.Description>
+              {usage.since
+                ? t('ai.usageSince', {
+                    date: format.dateTime(new Date(usage.since), {
+                      dateStyle: 'medium',
+                    }),
+                  })
+                : t('ai.usageNone')}
+            </Panel.Description>
+          </Panel.Header>
+          <Panel.Content>
+            <dl
+              className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-4"
+              data-testid="ai-usage"
+            >
+              {(
+                [
+                  ['total', usage.total_tokens],
+                  ['prompt', usage.prompt_tokens],
+                  ['completion', usage.completion_tokens],
+                  ['requests', usage.requests],
+                ] as const
+              ).map(([key, value]) => (
+                <div key={key}>
+                  <dt className="text-xs text-muted">{t(`ai.usage.${key}`)}</dt>
+                  <dd
+                    className="text-xl font-semibold tabular-nums"
+                    data-testid={`ai-usage-${key}`}
+                  >
+                    {format.number(value)}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {usage.days.length > 0 && (
+              <table className="mt-4 w-full text-sm">
+                <thead className="text-left text-xs text-muted">
+                  <tr>
+                    <th className="py-1 font-normal">{t('ai.usage.day')}</th>
+                    <th className="py-1 text-right font-normal">
+                      {t('ai.usage.requests')}
+                    </th>
+                    <th className="py-1 text-right font-normal">
+                      {t('ai.usage.total')}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usage.days.slice(0, 7).map((d) => (
+                    <tr key={d.day} className="border-t border-separator">
+                      <td className="py-1">
+                        {format.dateTime(new Date(d.day), {
+                          dateStyle: 'medium',
+                        })}
+                      </td>
+                      <td className="py-1 text-right tabular-nums">
+                        {format.number(d.requests)}
+                      </td>
+                      <td className="py-1 text-right tabular-nums">
+                        {format.number(d.prompt_tokens + d.completion_tokens)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <p className="mt-3 text-xs text-muted">{t('ai.usageNote')}</p>
+          </Panel.Content>
+        </Panel>
+      )}
       <Panel>
         <Panel.Header>
           <Panel.Title>{t('ai.whatTitle')}</Panel.Title>

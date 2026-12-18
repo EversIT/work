@@ -255,6 +255,35 @@
         ]
       }
     },
+    "/admin/ai/usage": {
+      "get": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "How many requests and tokens the model has used so far, from the first day counted. Instance\nadmins only. Tokens are those the model reported (an estimate where it did not).",
+        "operationId": "getAiUsage",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsageOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/audit": {
       "get": {
         "tags": [
@@ -22772,6 +22801,77 @@
           },
           "ok": {
             "type": "boolean"
+          }
+        }
+      },
+      "AiUsageDay": {
+        "type": "object",
+        "required": [
+          "day",
+          "requests",
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "properties": {
+          "completion_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AiUsageOut": {
+        "type": "object",
+        "required": [
+          "requests",
+          "prompt_tokens",
+          "completion_tokens",
+          "total_tokens",
+          "days"
+        ],
+        "properties": {
+          "completion_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiUsageDay"
+            },
+            "description": "The last 30 days with requests, newest first."
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day anything was counted."
+          },
+          "total_tokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "`prompt_tokens + completion_tokens`."
           }
         }
       },

@@ -53,6 +53,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(status))
         .routes(routes!(admin_get, admin_set, admin_remove))
         .routes(routes!(admin_test))
+        .routes(routes!(admin_usage))
         .routes(routes!(summarize))
         .routes(routes!(ask))
         .routes(routes!(related))
@@ -140,6 +141,70 @@ async fn settings_out(s: &AppState) -> ApiResult<AiSettingsOut> {
 async fn admin_get(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<AiSettingsOut>> {
     require_admin(&s, &user).await?;
     Ok(Json(settings_out(&s).await?))
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AiUsageDay {
+    pub day: chrono::NaiveDate,
+    pub requests: i64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct AiUsageOut {
+    pub requests: i64,
+    pub prompt_tokens: i64,
+    pub completion_tokens: i64,
+    /// `prompt_tokens + completion_tokens`.
+    pub total_tokens: i64,
+    /// The first day anything was counted.
+    pub since: Option<chrono::NaiveDate>,
+    /// The last 30 days with requests, newest first.
+    pub days: Vec<AiUsageDay>,
+}
+
+/// How many requests and tokens the model has used so far, from the first day counted. Instance
+/// admins only. Tokens are those the model reported (an estimate where it did not).
+#[utoipa::path(get, operation_id = "getAiUsage", path = "/admin/ai/usage", tag = "ai",
+    responses((status = 200, body = AiUsageOut), (status = 404)), security(("bearer" = [])))]
+async fn admin_usage(State(s): State<AppState>, user: AuthUser) -> ApiResult<Json<AiUsageOut>> {
+    require_admin(&s, &user).await?;
+    let (requests, prompt_tokens, completion_tokens, since): (
+        i64,
+        i64,
+        i64,
+        Option<chrono::NaiveDate>,
+    ) = sqlx::query_as(
+        "SELECT COALESCE(sum(requests), 0)::bigint, COALESCE(sum(prompt_tokens), 0)::bigint,
+                    COALESCE(sum(completion_tokens), 0)::bigint, min(day) FROM ai_usage",
+    )
+    .fetch_one(&s.db)
+    .await?;
+    let rows: Vec<(chrono::NaiveDate, i64, i64, i64)> = sqlx::query_as(
+        "SELECT day, sum(requests)::bigint, sum(prompt_tokens)::bigint, sum(completion_tokens)::bigint
+         FROM ai_usage GROUP BY day ORDER BY day DESC LIMIT 30",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(AiUsageOut {
+        requests,
+        prompt_tokens,
+        completion_tokens,
+        total_tokens: prompt_tokens + completion_tokens,
+        since,
+        days: rows
+            .into_iter()
+            .map(
+                |(day, requests, prompt_tokens, completion_tokens)| AiUsageDay {
+                    day,
+                    requests,
+                    prompt_tokens,
+                    completion_tokens,
+                },
+            )
+            .collect(),
+    }))
 }
 
 /// Sets the self-hosted model. This switches the AI features on for everyone. The address is

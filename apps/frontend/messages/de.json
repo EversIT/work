@@ -1928,6 +1928,17 @@
     "ai": {
       "title": "Sprachmodell",
       "help": "Die KI-Funktionen (Schreibhilfe, Zusammenfassungen, verwandte Vorgänge, Vorschläge, Berichte) sind an, solange hier ein selbst gehostetes Sprachmodell eingetragen ist, und überall in der App aus, solange keines eingetragen ist.",
+      "usageTitle": "Verbrauch",
+      "usageSince": "Gezählt seit {date}.",
+      "usageNone": "Noch nichts gezählt: die Zahlen beginnen mit der ersten KI-Anfrage.",
+      "usageNote": "Tokens so, wie das Modell sie zählt; sagt es nichts, gelten etwa vier Zeichen als ein Token. Gespeichert werden nur die Zahlen, nie die Texte.",
+      "usage": {
+        "total": "Tokens verbraucht",
+        "prompt": "Tokens hinein",
+        "completion": "Tokens heraus",
+        "requests": "Anfragen",
+        "day": "Tag"
+      },
       "url": "Serveradresse",
       "modelName": "Modellname",
       "urlHint": "Jeder Server mit dem OpenAI-Chat-Protokoll (/v1/chat/completions): llama.cpp, Ollama, vLLM, LocalAI. Kein API-Schlüssel; die Adresse darf keine Zugangsdaten enthalten.",

@@ -99,6 +99,31 @@ export function aiRoutes(on: On, db: Deps) {
     }),
   );
   on('GET', '/admin/ai', () => ok(settings));
+  // What the model has used so far: a week of made-up numbers.
+  on('GET', '/admin/ai/usage', () => {
+    const days = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const day = new Date(Date.now() - i * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const requests = 18 - i * 2;
+      return {
+        day,
+        requests,
+        prompt_tokens: requests * 420,
+        completion_tokens: requests * 260,
+      };
+    });
+    const sum = (k: 'requests' | 'prompt_tokens' | 'completion_tokens') =>
+      days.reduce((n, d) => n + d[k], 0);
+    return ok({
+      requests: sum('requests'),
+      prompt_tokens: sum('prompt_tokens'),
+      completion_tokens: sum('completion_tokens'),
+      total_tokens: sum('prompt_tokens') + sum('completion_tokens'),
+      since: days[days.length - 1].day,
+      days,
+    });
+  });
   on('PUT', '/admin/ai', ({ b }) => {
     settings = { ...settings, ...(b as Partial<typeof settings>) };
     settings.enabled = true;
