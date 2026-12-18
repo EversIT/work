@@ -20,18 +20,38 @@ import { body, errorKind, serverMessage } from '../../lib/api';
 import { cleanDoc, isEmptyDoc, toDoc, type Doc } from '../../lib/rich';
 import { markdownToDoc } from '../editor/markdown';
 
-const ACTIONS = [
-  'improve',
-  'fix_spelling',
-  'user_story',
-  'acceptance',
-  'steps',
-  'simplify',
-  'shorten',
-  'expand',
-  'friendly',
-  'professional',
+/** The tone submenu: the id is the server's action, the key the label under `ai.editor`. */
+const TONE = [
+  ['professional', 'professional'],
+  ['friendly', 'friendly'],
+  ['shorten', 'shorter'],
+  ['expand', 'longer'],
+  ['fix_spelling', 'spelling'],
 ] as const;
+
+/** What the "Generate" submenu holds, by where the editor is: an issue, a wiki page or a comment. */
+const GENERATE = {
+  issue: [
+    'user_story',
+    'acceptance',
+    'subtasks',
+    'test_cases',
+    'edge_cases',
+    'bug_report',
+    'summarize',
+    'simple',
+  ],
+  page: [
+    'summarize',
+    'status_update',
+    'release_notes',
+    'meeting_actions',
+    'simple',
+  ],
+  comment: [],
+} as const;
+
+export type AiKind = keyof typeof GENERATE;
 
 /** Ready-made use cases: each is a template of the server (shape of the answer and an example). */
 export const PROMPTS = [
@@ -144,7 +164,14 @@ type Phase = 'idle' | 'ask' | 'writing' | 'review';
  * in the place it belongs. Then Keep it or Undo it; Stop ends the writing early. There is no extra
  * window: the text is the preview.
  */
-export function AiWriting({ editor }: { editor: PlateEditor }) {
+export function AiWriting({
+  editor,
+  kind = 'issue',
+}: {
+  editor: PlateEditor;
+  /** Where the editor is: an issue, a wiki page or a comment; it decides what the menu offers. */
+  kind?: AiKind;
+}) {
   const t = useTranslations('ai');
   const te = useTranslations('errors');
   const status = useAiStatus();
@@ -427,34 +454,51 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
               <Dropdown.Item id="ask" textValue={t('askAi')}>
                 {t('askAi')}
               </Dropdown.Item>
-              {media.diagrams ? (
-                <Dropdown.Item id="diagram" textValue={t('drawDiagram')}>
-                  {t('drawDiagram')}
+              {kind !== 'comment' ? (
+                <Dropdown.Item
+                  id="prompt:continue"
+                  textValue={t('prompt.continue')}
+                >
+                  {t('prompt.continue')}
                 </Dropdown.Item>
               ) : null}
-              {PROMPTS.map((p) => (
-                <Dropdown.Item
-                  key={p}
-                  id={`prompt:${p}`}
-                  textValue={t(`prompt.${p}`)}
-                >
-                  {t(`prompt.${p}`)}
+              <Dropdown.Item id="improve" textValue={t('editor.improve')}>
+                {t('editor.improve')}
+              </Dropdown.Item>
+              <Dropdown.SubmenuTrigger>
+                <Dropdown.Item id="tone" textValue={t('editor.tone')}>
+                  {t('editor.tone')}
+                  <Dropdown.SubmenuIndicator />
                 </Dropdown.Item>
-              ))}
-              {ACTIONS.map((a) => (
-                <Dropdown.Item key={a} id={a} textValue={t(`rewrite.${a}`)}>
-                  {t(`rewrite.${a}`)}
-                </Dropdown.Item>
-              ))}
+                <Dropdown.Popover>
+                  <Dropdown.Menu
+                    aria-label={t('editor.tone')}
+                    onAction={(k) => choose(String(k))}
+                  >
+                    {TONE.map(([id, key]) => (
+                      <Dropdown.Item
+                        key={id}
+                        id={id}
+                        textValue={t(`editor.${key}`)}
+                      >
+                        {t(`editor.${key}`)}
+                      </Dropdown.Item>
+                    ))}
+                  </Dropdown.Menu>
+                </Dropdown.Popover>
+              </Dropdown.SubmenuTrigger>
               {status.languages.length > 0 && (
                 <Dropdown.SubmenuTrigger>
-                  <Dropdown.Item id="translate" textValue={t('translate')}>
-                    {t('translate')}
+                  <Dropdown.Item
+                    id="translate"
+                    textValue={t('editor.translate')}
+                  >
+                    {t('editor.translate')}
                     <Dropdown.SubmenuIndicator />
                   </Dropdown.Item>
                   <Dropdown.Popover>
                     <Dropdown.Menu
-                      aria-label={t('translate')}
+                      aria-label={t('editor.translate')}
                       onAction={(k) => choose(`translate:${String(k)}`)}
                     >
                       {status.languages.map((l) => (
@@ -470,6 +514,35 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
                   </Dropdown.Popover>
                 </Dropdown.SubmenuTrigger>
               )}
+              {GENERATE[kind].length > 0 && (
+                <Dropdown.SubmenuTrigger>
+                  <Dropdown.Item id="generate" textValue={t('editor.generate')}>
+                    {t('editor.generate')}
+                    <Dropdown.SubmenuIndicator />
+                  </Dropdown.Item>
+                  <Dropdown.Popover>
+                    <Dropdown.Menu
+                      aria-label={t('editor.generate')}
+                      onAction={(k) => choose(String(k))}
+                    >
+                      {GENERATE[kind].map((p) => (
+                        <Dropdown.Item
+                          key={p}
+                          id={`prompt:${p}`}
+                          textValue={t(`prompt.${p}`)}
+                        >
+                          {t(`prompt.${p}`)}
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown.SubmenuTrigger>
+              )}
+              {media.diagrams && kind !== 'comment' ? (
+                <Dropdown.Item id="diagram" textValue={t('drawDiagram')}>
+                  {t('drawDiagram')}
+                </Dropdown.Item>
+              ) : null}
             </Dropdown.Menu>
           </Dropdown.Popover>
         </Dropdown>

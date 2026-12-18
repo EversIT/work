@@ -2446,6 +2446,17 @@
     "askPlaceholder": "Tell the AI what to write, then press Enter",
     "suggestedPrompts": "Suggested prompts",
     "editText": "Change the text",
+    "editor": {
+      "translate": "Translate",
+      "improve": "Improve writing",
+      "tone": "Change tone",
+      "generate": "Generate",
+      "professional": "More professional",
+      "friendly": "More friendly",
+      "shorter": "Shorter",
+      "longer": "Longer",
+      "spelling": "Fix spelling and grammar"
+    },
     "prompt": {
       "continue": "Continue writing",
       "summarize": "Notes → description",

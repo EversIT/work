@@ -2446,6 +2446,17 @@
     "askPlaceholder": "Sag der KI, was sie schreiben soll, und drücke Enter",
     "suggestedPrompts": "Vorschläge",
     "editText": "Text ändern",
+    "editor": {
+      "translate": "Übersetzen",
+      "improve": "Text verbessern",
+      "tone": "Ton ändern",
+      "generate": "Erstellen",
+      "professional": "Professioneller",
+      "friendly": "Freundlicher",
+      "shorter": "Kürzer",
+      "longer": "Ausführlicher",
+      "spelling": "Rechtschreibung korrigieren"
+    },
     "prompt": {
       "continue": "Weiterschreiben",
       "summarize": "Notizen → Beschreibung",

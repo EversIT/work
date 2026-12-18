@@ -375,13 +375,43 @@ export function AiAssistant({
                   {t('draftDescription')}
                 </Dropdown.Item>
               ) : null}
-              {modelItems && hasDescription
-                ? REWRITES.map((r) => (
-                    <Dropdown.Item key={r} id={r} textValue={t(`rewrite.${r}`)}>
-                      {t(`rewrite.${r}`)}
-                    </Dropdown.Item>
-                  ))
-                : null}
+              {modelItems && hasDescription ? (
+                <Dropdown.Item id="improve" textValue={t('rewrite.improve')}>
+                  {t('rewrite.improve')}
+                </Dropdown.Item>
+              ) : null}
+              {modelItems && hasDescription ? (
+                <Dropdown.SubmenuTrigger>
+                  <Dropdown.Item id="tone" textValue={t('editor.tone')}>
+                    {t('editor.tone')}
+                    <Dropdown.SubmenuIndicator />
+                  </Dropdown.Item>
+                  <Dropdown.Popover>
+                    <Dropdown.Menu
+                      aria-label={t('editor.tone')}
+                      onAction={onAction}
+                    >
+                      {(
+                        [
+                          ['professional', 'professional'],
+                          ['friendly', 'friendly'],
+                          ['shorten', 'shorter'],
+                          ['expand', 'longer'],
+                          ['fix_spelling', 'spelling'],
+                        ] as const
+                      ).map(([id, key]) => (
+                        <Dropdown.Item
+                          key={id}
+                          id={id}
+                          textValue={t(`editor.${key}`)}
+                        >
+                          {t(`editor.${key}`)}
+                        </Dropdown.Item>
+                      ))}
+                    </Dropdown.Menu>
+                  </Dropdown.Popover>
+                </Dropdown.SubmenuTrigger>
+              ) : null}
               {canTranslate ? (
                 <Dropdown.SubmenuTrigger>
                   <Dropdown.Item id="translate" textValue={t('translate')}>
