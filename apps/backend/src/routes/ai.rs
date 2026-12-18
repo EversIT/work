@@ -1413,8 +1413,17 @@ async fn automation_from_text(
     // what and tries again; the draft with the least left out is the one returned.
     let mut best: Option<(usize, crate::services::ai_automation::DraftRule)> = None;
     let mut ask = msg.clone();
+    let mut last_error = None;
     for _ in 0..3 {
-        let answer = ai.complete_long(&system, &ask).await?;
+        // A try that fails (the model server answers 500 now and then) does not lose a draft the
+        // earlier tries gave.
+        let answer = match ai.complete_long(&system, &ask).await {
+            Ok(a) => a,
+            Err(e) => {
+                last_error = Some(e);
+                continue;
+            }
+        };
         let answer = crate::services::ai_automation::mend_umlauts(&answer, text);
         let Some(d) = crate::services::ai_automation::parse(&answer) else {
             continue;
@@ -1433,7 +1442,7 @@ async fn automation_from_text(
     }
     match best {
         Some((_, d)) => Ok(Json(d)),
-        None => Err(ApiError::BadGateway("the model did not write a rule")),
+        None => Err(last_error.unwrap_or(ApiError::BadGateway("the model did not write a rule"))),
     }
 }
 
