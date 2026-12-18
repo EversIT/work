@@ -398,6 +398,22 @@ fn check_def(
                     .ok_or_else(|| bad("send_webhook needs a `url`"))?;
                 crate::security::ssrf::validate_url(url, allow_http)
                     .map_err(|e| bad(e.to_string()))?;
+                if let Some(m) = st.config.get("method").and_then(Value::as_str) {
+                    if !["GET", "POST", "PUT", "PATCH", "DELETE"]
+                        .contains(&m.to_ascii_uppercase().as_str())
+                    {
+                        return Err(bad(
+                            "send_webhook `method` must be GET, POST, PUT, PATCH or DELETE",
+                        ));
+                    }
+                }
+                if let Some(m) = st.config.get("mode").and_then(Value::as_str) {
+                    if !["issue", "automation", "custom"].contains(&m) {
+                        return Err(bad(
+                            "send_webhook `mode` must be issue, automation or custom",
+                        ));
+                    }
+                }
             }
             if st.action_type == "send_email"
                 && st

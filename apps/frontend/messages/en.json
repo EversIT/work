@@ -1322,7 +1322,30 @@
     "pickActionHint": "Click a component to add it here, or drag it onto a line of the flow.",
     "describeWithAi": "Describe with AI",
     "inShort": "In short:",
-    "stillMissing": "Still to fill in:"
+    "stillMissing": "Still to fill in:",
+    "webhookUrlHelp": "Must be a public https address. Placeholders do not work in the address.",
+    "httpMethod": "HTTP method",
+    "requestBody": "Web request body",
+    "bodyMode": {
+      "issue": "Issue data (JSON)",
+      "automation": "Automation format (signed event)",
+      "custom": "Custom data"
+    },
+    "bodyModeHelp": {
+      "issue": "Sends the whole issue as JSON, exactly as it is, without a wrapper.",
+      "automation": "Wraps the data in an event with the run id and signs it (x-work-signature). The default for rules made before.",
+      "custom": "Sends the text below exactly as written: for targets with their own format, such as Discord or Slack."
+    },
+    "customData": "Custom data",
+    "customDataHelp": "JSON or any text. Use {example} to insert values.",
+    "headers": "Headers",
+    "headerName": "Name",
+    "headerValue": "Value",
+    "addHeader": "Add header",
+    "removeHeader": "Remove header",
+    "hideHeaderValues": "Hide the values",
+    "waitForResponse": "Wait for the response before the next action",
+    "waitForResponseHelp": "On: the next actions run after the target answered, a failure (not 2xx) stops the rule, and the answer is there as {example}. Off: the rule goes on at once and the answer is ignored."
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",

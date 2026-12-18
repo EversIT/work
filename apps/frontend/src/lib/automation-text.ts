@@ -453,9 +453,12 @@ export function parseRuleText(text: string, lk: RuleLookups): DraftRule | null {
 
 /** A webhook that sends the whole issue as JSON, and a text next to it. */
 function webhookConfig(url: string, text: string) {
+  const extra = text.trim() ? `, "text": ${JSON.stringify(text.trim())}` : '';
   return {
     url,
-    body: { issue: '{{issue}}', ...(text.trim() ? { text: text.trim() } : {}) },
+    method: 'POST',
+    mode: 'custom',
+    body: `{"issue": {{issue}}${extra}}`,
   };
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
-import { Chip, Label, Switch } from '@heroui/react';
+import { Button, Chip, Label, Switch } from '@heroui/react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { explainFailure, summarizeRuns } from '../../lib/automation-text';
@@ -642,65 +643,7 @@ export function StepConfig({
         </div>
       );
     case 'send_webhook':
-      return (
-        <div className="flex flex-col gap-2">
-          <TextInput
-            label={t('url')}
-            value={(c.url as string) ?? ''}
-            onChange={(v) => onChange({ ...c, url: v })}
-            placeholder="https://hooks.example.com/…"
-            maxLength={2000}
-          />
-          <TextAreaInput
-            label={t('payload')}
-            rows={3}
-            value={
-              typeof c.body === 'string'
-                ? c.body
-                : c.body
-                  ? JSON.stringify(c.body, null, 2)
-                  : ''
-            }
-            onChange={(v) => {
-              let parsed: unknown = v;
-              try {
-                parsed = v.trim() ? JSON.parse(v) : undefined;
-              } catch {
-                /* keep the raw text until it is valid JSON */
-              }
-              onChange({ ...c, body: parsed });
-            }}
-          />
-          <Switch
-            isSelected={c.raw === true}
-            onChange={(v) => onChange({ ...c, raw: v || undefined })}
-            data-testid="webhook-raw"
-          >
-            <Switch.Content>
-              <Switch.Control>
-                <Switch.Thumb />
-              </Switch.Control>
-              <Label>{t('rawBody')}</Label>
-            </Switch.Content>
-          </Switch>
-          <p className="text-xs text-muted">
-            {c.raw === true
-              ? t('rawBodyHint', { example: '{{trigger.card.key}}' })
-              : t('payloadHint', { example: '{{trigger.card.key}}' })}
-          </p>
-          <p className="text-xs text-muted">
-            {t('placeholderList', {
-              list: '{{trigger.actor.name}}, {{trigger.card.title}}, {{trigger.card.url}}, {{trigger.change.field}}, {{trigger.change.from}}, {{trigger.change.to}}, {{trigger.comment.text}}, {{trigger.file.name}}, {{trigger.at}}',
-            })}
-          </p>
-          <p className="text-xs text-muted">
-            {t('issuePlaceholders', {
-              list: '{{issue.key}}, {{issue.summary}}, {{issue.url}}, {{issue.description}}, {{issue.status.name}}, {{issue.issueType.name}}, {{issue.priority.name}}, {{issue.assignee.displayName}}, {{issue.reporter.displayName}}, {{issue.duedate}}, {{issue.labels}}, {{issue.project.name}}, {{issue.fields.<slug>}}',
-              whole: '{{issue}}',
-            })}
-          </p>
-        </div>
-      );
+      return <WebRequestConfig c={c} onChange={onChange} />;
     case 'send_email':
       return (
         <div className="flex flex-col gap-2">
@@ -743,4 +686,181 @@ export function StepConfig({
     default:
       return null;
   }
+}
+
+type Header = { name: string; value: string; hidden?: boolean };
+
+/**
+ * The web request of Jira's automation ("Send web request"): the address, the method, what is
+ * sent (the issue as JSON, the signed event of this app, or text of one's own), headers, and
+ * whether the rule waits for the answer.
+ */
+function WebRequestConfig({
+  c,
+  onChange,
+}: {
+  c: Record<string, unknown>;
+  onChange: (c: Record<string, unknown>) => void;
+}) {
+  const t = useTranslations('automations');
+  const method = (c.method as string) ?? 'POST';
+  // Rules from before the choice: `raw` meant "as written", the rest the signed event.
+  const mode = (c.mode as string) ?? (c.raw === true ? 'custom' : 'automation');
+  const headers = (Array.isArray(c.headers) ? c.headers : []) as Header[];
+  const sendsBody = method !== 'GET' && method !== 'DELETE';
+  const setHeaders = (h: Header[]) =>
+    onChange({ ...c, headers: h.length ? h : undefined });
+  const custom =
+    typeof c.body === 'string'
+      ? c.body
+      : c.body
+        ? JSON.stringify(c.body, null, 2)
+        : '';
+  return (
+    <div className="flex flex-col gap-3" data-testid="web-request">
+      <TextInput
+        label={t('webhookUrl')}
+        value={(c.url as string) ?? ''}
+        onChange={(v) => onChange({ ...c, url: v })}
+        placeholder="https://hooks.example.com/…"
+        maxLength={2000}
+      />
+      <p className="-mt-1 text-xs text-muted">{t('webhookUrlHelp')}</p>
+      <SimpleSelect
+        label={t('httpMethod')}
+        value={method}
+        onChange={(v) => v && onChange({ ...c, method: v })}
+        options={['POST', 'GET', 'PUT', 'PATCH', 'DELETE'].map((m) => ({
+          value: m,
+          label: m,
+        }))}
+        testId="webhook-method"
+      />
+      {sendsBody && (
+        <>
+          <SimpleSelect
+            label={t('requestBody')}
+            value={mode}
+            onChange={(v) => v && onChange({ ...c, mode: v, raw: undefined })}
+            options={['issue', 'automation', 'custom'].map((m) => ({
+              value: m,
+              label: t(`bodyMode.${m}`),
+            }))}
+            testId="webhook-mode"
+          />
+          <p className="-mt-1 text-xs text-muted">
+            {t(`bodyModeHelp.${mode}`)}
+          </p>
+          {mode === 'custom' && (
+            <>
+              <TextAreaInput
+                label={t('customData')}
+                rows={6}
+                value={custom}
+                onChange={(v) => onChange({ ...c, body: v || undefined })}
+              />
+              <p className="-mt-1 text-xs text-muted">
+                {t('customDataHelp', { example: '{{issue.key}}' })}
+              </p>
+            </>
+          )}
+        </>
+      )}
+      <div className="flex flex-col gap-2">
+        <p className="text-sm font-medium">{t('headers')}</p>
+        {headers.map((h, i) => (
+          <div
+            key={i}
+            className="flex items-end gap-2"
+            data-testid={`header-${i}`}
+          >
+            <div className="min-w-0 flex-1">
+              <TextInput
+                label={t('headerName')}
+                value={h.name}
+                onChange={(v) =>
+                  setHeaders(
+                    headers.map((x, j) => (j === i ? { ...x, name: v } : x)),
+                  )
+                }
+                placeholder="Authorization"
+                maxLength={100}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <TextInput
+                label={t('headerValue')}
+                type={h.hidden ? 'password' : 'text'}
+                value={h.value}
+                onChange={(v) =>
+                  setHeaders(
+                    headers.map((x, j) => (j === i ? { ...x, value: v } : x)),
+                  )
+                }
+                maxLength={2000}
+              />
+            </div>
+            <Button
+              isIconOnly
+              size="sm"
+              variant="ghost"
+              aria-label={t('removeHeader')}
+              onPress={() => setHeaders(headers.filter((_, j) => j !== i))}
+            >
+              <Trash2 size={14} />
+            </Button>
+          </div>
+        ))}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            size="sm"
+            variant="secondary"
+            onPress={() => setHeaders([...headers, { name: '', value: '' }])}
+            data-testid="add-header"
+          >
+            <Plus size={14} />
+            {t('addHeader')}
+          </Button>
+          {headers.length > 0 && (
+            <Switch
+              isSelected={headers.some((h) => h.hidden)}
+              onChange={(v) =>
+                setHeaders(headers.map((h) => ({ ...h, hidden: v })))
+              }
+            >
+              <Switch.Content>
+                <Switch.Control>
+                  <Switch.Thumb />
+                </Switch.Control>
+                <Label>{t('hideHeaderValues')}</Label>
+              </Switch.Content>
+            </Switch>
+          )}
+        </div>
+      </div>
+      <Switch
+        isSelected={c.wait !== false}
+        onChange={(v) => onChange({ ...c, wait: v ? undefined : false })}
+        data-testid="webhook-wait"
+      >
+        <Switch.Content>
+          <Switch.Control>
+            <Switch.Thumb />
+          </Switch.Control>
+          <Label>{t('waitForResponse')}</Label>
+        </Switch.Content>
+      </Switch>
+      <p className="-mt-1 text-xs text-muted">
+        {t('waitForResponseHelp', {
+          example: '{{webhookResponse.status}}, {{webhookResponse.body}}',
+        })}
+      </p>
+      <p className="text-xs text-muted">
+        {t('issuePlaceholders', {
+          list: '{{issue.key}}, {{issue.summary}}, {{issue.url}}, {{issue.description}}, {{issue.status.name}}, {{issue.issueType.name}}, {{issue.priority.name}}, {{issue.assignee.displayName}}, {{issue.reporter.displayName}}, {{issue.duedate}}, {{issue.labels}}, {{issue.project.name}}, {{issue.fields.<slug>}}',
+          whole: '{{issue}}',
+        })}
+      </p>
+    </div>
+  );
 }

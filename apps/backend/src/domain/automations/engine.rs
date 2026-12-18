@@ -24,7 +24,8 @@ pub fn substitute(value: &Value, trigger: &Value) -> Value {
         Value::String(s) => {
             let s = &s
                 .replace("{{issue.", "{{trigger.issue.")
-                .replace("{{issue}}", "{{trigger.issue}}");
+                .replace("{{issue}}", "{{trigger.issue}}")
+                .replace("{{webhookResponse.", "{{trigger.webhookResponse.");
             // Whole-string placeholder keeps the original JSON type (e.g. a user id array).
             if let Some(path) = s
                 .strip_prefix("{{trigger.")
@@ -67,6 +68,53 @@ pub fn substitute(value: &Value, trigger: &Value) -> Value {
         ),
         other => other.clone(),
     }
+}
+
+/// The headers a person added to a web request: `[{"name": "Authorization", "value": "Bearer …"}]`.
+/// A few are the server's own business, and none may start with `x-work-` (those say who sent it).
+fn custom_headers(cfg: &Value) -> ApiResult<Vec<(String, String)>> {
+    const OWN: [&str; 8] = [
+        "host",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "upgrade",
+        "te",
+        "trailer",
+        "proxy-authorization",
+    ];
+    let Some(list) = cfg.get("headers").and_then(Value::as_array) else {
+        return Ok(Vec::new());
+    };
+    if list.len() > 20 {
+        return Err(bad("send_webhook takes at most 20 headers"));
+    }
+    let mut out = Vec::new();
+    for h in list {
+        let name = h["name"].as_str().unwrap_or_default().trim();
+        if name.is_empty() {
+            continue;
+        }
+        let lower = name.to_ascii_lowercase();
+        if OWN.contains(&lower.as_str()) || lower.starts_with("x-work-") {
+            return Err(bad(format!("the header `{name}` cannot be set")));
+        }
+        if reqwest::header::HeaderName::from_bytes(name.as_bytes()).is_err() {
+            return Err(bad(format!("`{name}` is not a valid header name")));
+        }
+        let value = match &h["value"] {
+            Value::String(v) => v.clone(),
+            Value::Null => String::new(),
+            o => o.to_string(),
+        };
+        if value.len() > 2000 || value.chars().any(|c| c.is_control()) {
+            return Err(bad(format!(
+                "the value of the header `{name}` is not valid"
+            )));
+        }
+        out.push((lower, value));
+    }
+    Ok(out)
 }
 
 fn lookup<'a>(root: &'a Value, path: &str) -> Option<&'a Value> {
@@ -742,41 +790,131 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                 let url = raw["url"]
                     .as_str()
                     .ok_or_else(|| bad("send_webhook needs `url`"))?; // the URL itself is never templated
-                let payload = match cfg.get("body") {
-                    Some(b) if !b.is_null() => b.clone(),
-                    _ => json!({"automation": automation, "trigger": ctx}),
-                };
-                // `raw`: the body exactly as written, for targets with their own format (a Discord
-                // or Slack webhook); otherwise wrapped in the event envelope.
-                let envelope = if raw["raw"] == json!(true) {
-                    if !payload.is_object() {
-                        return Err(bad("send_webhook with `raw` needs a JSON object as body"));
+                let method = match cfg["method"]
+                    .as_str()
+                    .unwrap_or("POST")
+                    .to_ascii_uppercase()
+                    .as_str()
+                {
+                    "GET" => reqwest::Method::GET,
+                    "POST" => reqwest::Method::POST,
+                    "PUT" => reqwest::Method::PUT,
+                    "PATCH" => reqwest::Method::PATCH,
+                    "DELETE" => reqwest::Method::DELETE,
+                    _ => {
+                        return Err(bad(
+                            "send_webhook `method` must be GET, POST, PUT, PATCH or DELETE",
+                        ))
                     }
-                    payload
-                } else {
-                    json!({"event": "automation.run", "run_id": run_id, "data": payload})
                 };
-                let body =
-                    serde_json::to_vec(&envelope).map_err(|e| ApiError::Internal(Box::new(e)))?;
-                if body.len() > 256 * 1024 {
-                    return Err(bad("webhook payload too large"));
+                // What is sent: the issue as JSON (`issue`), the event envelope with the whole
+                // trigger (`automation`, the default of rules made before the choice existed), or
+                // text of one's own with placeholders (`custom`, which `raw` used to mean).
+                let mode = cfg["mode"]
+                    .as_str()
+                    .unwrap_or(if raw["raw"] == json!(true) {
+                        "custom"
+                    } else {
+                        "automation"
+                    });
+                let body: Option<Vec<u8>> = if matches!(
+                    method,
+                    reqwest::Method::GET | reqwest::Method::DELETE
+                ) {
+                    None
+                } else {
+                    let bytes = match mode {
+                        "issue" => serde_json::to_vec(&substitute(&json!("{{issue}}"), &ctx)),
+                        "custom" => match cfg.get("body") {
+                            Some(Value::String(t)) => Ok(t.clone().into_bytes()),
+                            Some(b) if !b.is_null() => serde_json::to_vec(b),
+                            _ => Ok(Vec::new()),
+                        },
+                        _ => {
+                            let payload = match cfg.get("body") {
+                                Some(b) if !b.is_null() => b.clone(),
+                                _ => json!({"automation": automation, "trigger": ctx}),
+                            };
+                            serde_json::to_vec(
+                                &json!({"event": "automation.run", "run_id": run_id, "data": payload}),
+                            )
+                        }
+                    }
+                    .map_err(|e| ApiError::Internal(Box::new(e)))?;
+                    if bytes.len() > 256 * 1024 {
+                        return Err(bad("webhook payload too large"));
+                    }
+                    Some(bytes)
+                };
+                let mut headers: Vec<(String, String)> = vec![
+                    ("x-work-event".into(), "automation.run".into()),
+                    ("x-work-delivery".into(), run_id.to_string()),
+                ];
+                if let Some(b) = &body {
+                    headers.push((
+                        "x-work-signature".into(),
+                        sign(&signing_key(&s.config.jwt_secret, automation), b),
+                    ));
                 }
-                let sig = sign(&signing_key(&s.config.jwt_secret, automation), &body);
-                let status = crate::security::ssrf::deliver(crate::security::ssrf::Delivery {
+                headers.extend(custom_headers(&cfg)?);
+                let delivery = crate::security::ssrf::Delivery {
                     url,
+                    method,
                     body,
-                    headers: vec![
-                        ("x-work-event", "automation.run".into()),
-                        ("x-work-delivery", run_id.to_string()),
-                        ("x-work-signature", sig),
-                    ],
+                    headers,
                     allow_http: s.config.webhook_allow_http,
                     allow_private: s.config.webhook_allow_private,
-                })
-                .await
-                .map_err(|e| bad(e.to_string()))?;
-                if !(200..300).contains(&status) {
-                    return Err(bad(format!("webhook target answered HTTP {status}")));
+                };
+                if cfg["wait"] == json!(false) {
+                    // Like Jira's choice not to wait for the answer: the rule goes on, and what the
+                    // target says is not looked at.
+                    let url = url.to_owned();
+                    let delivery = (
+                        delivery.method,
+                        delivery.body,
+                        delivery.headers,
+                        delivery.allow_http,
+                        delivery.allow_private,
+                    );
+                    tokio::spawn(async move {
+                        let (method, body, headers, allow_http, allow_private) = delivery;
+                        let r = crate::security::ssrf::deliver(crate::security::ssrf::Delivery {
+                            url: &url,
+                            method,
+                            body,
+                            headers,
+                            allow_http,
+                            allow_private,
+                        })
+                        .await;
+                        if let Err(e) = r {
+                            tracing::debug!("webhook without waiting failed: {e}");
+                        }
+                    });
+                } else {
+                    let answer = crate::security::ssrf::deliver(delivery)
+                        .await
+                        .map_err(|e| bad(e.to_string()))?;
+                    // The answer is there for the steps after this one: {{webhookResponse.status}}.
+                    let parsed = serde_json::from_str::<Value>(&answer.body).ok();
+                    ctx["webhookResponse"] = json!({
+                        "status": answer.status,
+                        "body": answer.body,
+                        "json": parsed,
+                    });
+                    sqlx::query(
+                        "UPDATE automation_runs SET log = left(coalesce(log, '') || $2 || E'\n', 4000) WHERE id = $1",
+                    )
+                    .bind(run_id)
+                    .bind(format!("webhook answered HTTP {}", answer.status))
+                    .execute(&s.db)
+                    .await?;
+                    if !(200..300).contains(&answer.status) {
+                        return Err(bad(format!(
+                            "webhook target answered HTTP {}",
+                            answer.status
+                        )));
+                    }
                 }
             }
             "send_email" => {
@@ -930,6 +1068,39 @@ mod tests {
         assert_eq!(
             substitute(&json!({"a": ["{{trigger.type}}", 5]}), &t),
             json!({"a": ["x", 5]})
+        );
+    }
+
+    #[test]
+    fn web_request_headers_are_checked() {
+        let ok = custom_headers(&json!({"headers": [
+            {"name": "Authorization", "value": "Bearer abc"},
+            {"name": "", "value": "skipped"},
+        ]}))
+        .unwrap();
+        assert_eq!(
+            ok,
+            vec![("authorization".to_string(), "Bearer abc".to_string())]
+        );
+        for bad_name in ["Host", "X-Work-Signature", "bad name", "Content-Length"] {
+            assert!(
+                custom_headers(&json!({"headers": [{"name": bad_name, "value": "x"}]})).is_err(),
+                "{bad_name}"
+            );
+        }
+        assert!(custom_headers(&json!({"headers": [{"name": "X-A", "value": "a\nb"}]})).is_err());
+    }
+
+    #[test]
+    fn the_answer_of_a_web_request_can_be_used_later() {
+        let ctx = json!({"webhookResponse": {"status": 201, "json": {"id": 7}}});
+        assert_eq!(
+            substitute(&json!("{{webhookResponse.status}}"), &ctx),
+            json!(201)
+        );
+        assert_eq!(
+            substitute(&json!("id {{webhookResponse.json.id}}"), &ctx),
+            json!("id 7")
         );
     }
 

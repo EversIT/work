@@ -154,7 +154,12 @@ describe('parseRuleText: webhooks', () => {
     expect(d?.rule.steps).toEqual([
       {
         action_type: 'send_webhook',
-        config: { url: '', body: { issue: '{{issue}}', text: 'test' } },
+        config: {
+          url: '',
+          method: 'POST',
+          mode: 'custom',
+          body: '{"issue": {{issue}}, "text": "test"}',
+        },
       },
     ]);
   });
@@ -166,7 +171,9 @@ describe('parseRuleText: webhooks', () => {
     );
     expect(d?.rule.steps[0].config).toEqual({
       url: 'https://example.com/hook',
-      body: { issue: '{{issue}}', text: 'hello' },
+      method: 'POST',
+      mode: 'custom',
+      body: '{"issue": {{issue}}, "text": "hello"}',
     });
   });
 });
