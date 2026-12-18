@@ -46,12 +46,27 @@ export type AiCommand = {
 
 type Controller = { run: (cmd: AiCommand) => void; ask: () => void };
 const controllers = new WeakMap<object, Controller>();
+const named = new Map<string, PlateEditor>();
 
 /** Starts an AI command in an editor from outside its toolbar (the `/` menu). */
 export const aiEditor = {
   run: (editor: PlateEditor, cmd: AiCommand) =>
     controllers.get(editor)?.run(cmd),
   ask: (editor: PlateEditor) => controllers.get(editor)?.ask(),
+  /** Lets a field be found by name (`card:<id>:<slug>`) from outside, e.g. by the issue's AI menu. */
+  name(key: string, editor: PlateEditor) {
+    named.set(key, editor);
+    return () => {
+      if (named.get(key) === editor) named.delete(key);
+    };
+  },
+  /** Runs a command in a named editor; `false` when there is none (the field is not on screen). */
+  runNamed(key: string, cmd: AiCommand) {
+    const editor = named.get(key);
+    if (!editor || !controllers.has(editor)) return false;
+    controllers.get(editor)!.run(cmd);
+    return true;
+  },
 };
 
 /**

@@ -30,6 +30,7 @@ import type {
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { routes } from '../../lib/routes';
 import { Lozenge } from '../issue/issue-ui';
+import { aiEditor } from '../rich/ai-writing';
 import { RichView } from '../rich/rich-view';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { PanelDialog } from '../ui/panel-dialog';
@@ -178,18 +179,40 @@ export function AiAssistant({
     ? language
     : languages[0]?.code;
   const canTranslate = languages.length > 0 && canWrite && hasDescription;
+  /** The description's own editor writes the answer, in place, with Keep and Undo there. */
+  const inEditor = (cmd: {
+    action: string;
+    language?: string;
+    instruction?: string;
+  }) =>
+    !!descriptionSlug &&
+    aiEditor.runNamed(`card:${card.id}:${descriptionSlug}`, cmd);
   const translate = () =>
-    lang
-      ? live<RewriteOut>(
-          t('rewriteTitle'),
-          `/cards/${card.id}/ai/rewrite`,
-          { action: 'translate', language: lang },
-          (data) => ({ kind: 'rewrite', data, action: 'translate' }),
-        )
-      : undefined;
+    lang && inEditor({ action: 'translate', language: lang })
+      ? setView(null)
+      : lang
+        ? live<RewriteOut>(
+            t('rewriteTitle'),
+            `/cards/${card.id}/ai/rewrite`,
+            { action: 'translate', language: lang },
+            (data) => ({ kind: 'rewrite', data, action: 'translate' }),
+          )
+        : undefined;
 
   const onAction = (key: React.Key) => {
     const k = String(key);
+    if (
+      k === 'draft' &&
+      inEditor({
+        action: 'write',
+        instruction: t('draftInstruction', {
+          title: issueText ?? '',
+          kind: kind ?? '',
+        }),
+      })
+    )
+      return;
+    if (REWRITES.includes(k as Rewrite) && inEditor({ action: k })) return;
     if (k === 'draft')
       return live<RewriteOut>(
         t('rewriteTitle'),

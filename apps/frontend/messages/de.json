@@ -2423,6 +2423,7 @@
     "after": "Vorschlag",
     "accept": "Übernehmen",
     "stop": "Stopp",
+    "draftInstruction": "Schreibe eine Beschreibung für das Ticket \"{title}\" (Typ {kind}): worum es geht, warum es wichtig ist und woran man erkennt, dass es erledigt ist.",
     "writingNow": "Schreibt…",
     "keep": "Behalten",
     "undo": "Rückgängig",

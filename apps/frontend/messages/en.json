@@ -2423,6 +2423,7 @@
     "after": "Suggestion",
     "accept": "Accept",
     "stop": "Stop",
+    "draftInstruction": "Write a description for the {kind} \"{title}\": what it is about, why it matters and how to check that it is done.",
     "writingNow": "Writing…",
     "keep": "Keep",
     "undo": "Undo",

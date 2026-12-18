@@ -19,6 +19,7 @@ import {
   type CollabStatus,
 } from './collab-client';
 import { RichView } from './rich-view';
+import { aiEditor } from './ai-writing';
 import { EditorFrame, type UploadImage } from './rich-editor';
 
 const SAVE_AFTER_MS = 1500;
@@ -112,6 +113,7 @@ export function CollabField({
   return (
     <Session
       key={`${docKey}#${generation}`}
+      aiKey={docKey}
       label={label}
       endpoints={endpoints}
       value={value}
@@ -127,6 +129,7 @@ export function CollabField({
 }
 
 function Session({
+  aiKey,
   label,
   endpoints,
   value,
@@ -138,6 +141,7 @@ function Session({
   uploadImage,
   flushRef,
 }: {
+  aiKey: string;
   label: string;
   endpoints: CollabEndpoints;
   value: unknown;
@@ -195,6 +199,7 @@ function Session({
   }
   return (
     <Editing
+      aiKey={aiKey}
       stored={valueRef}
       label={label}
       client={client}
@@ -213,6 +218,7 @@ function Session({
 }
 
 function Editing({
+  aiKey,
   stored,
   label,
   client,
@@ -227,6 +233,7 @@ function Editing({
   uploadImage,
   flushRef,
 }: {
+  aiKey: string;
   /** What the card or page holds now; a save that would not change it is skipped. */
   stored: { current: unknown };
   label: string;
@@ -277,6 +284,7 @@ function Editing({
     ensureBlockIds(editor);
     return () => YjsEditor.disconnect(yjs);
   }, [editor]);
+  useEffect(() => aiEditor.name(aiKey, editor), [aiKey, editor]);
 
   const saveRef = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => {
