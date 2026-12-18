@@ -27,7 +27,7 @@ describe('diagram', () => {
 
   it('writes every node and link as a draw.io cell, with escaped labels', () => {
     const xml = drawioXml(spec);
-    expect(xml.startsWith('<mxGraphModel>')).toBe(true);
+    expect(xml.startsWith('<mxGraphModel')).toBe(true);
     expect(xml.match(/vertex="1"/g)).toHaveLength(4);
     expect(xml.match(/edge="1"/g)).toHaveLength(4);
     expect(xml).toContain('Ship &lt;it&gt;');

@@ -10,37 +10,38 @@ export type DiagramSpec = {
   edges: DiagramEdge[];
 };
 
-const W = 160;
-const H = 60;
-const GAP_X = 50;
-const GAP_Y = 70;
+const GAP_X = 60;
+const GAP_Y = 80;
 
-const STYLE: Record<string, { style: string; w: number; h: number }> = {
-  process: {
-    style:
-      'rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#dae8fc;strokeColor=#6c8ebf;',
-    w: W,
-    h: H,
-  },
-  decision: {
-    style:
-      'rhombus;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;',
-    w: W + 20,
-    h: H + 30,
-  },
-  terminal: {
-    style:
-      'rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#d5e8d4;strokeColor=#82b366;',
-    w: W,
-    h: H,
-  },
-  circle: {
-    style:
-      'ellipse;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;',
-    w: H + 20,
-    h: H + 20,
-  },
+const COLOURS: Record<string, string> = {
+  process: 'fillColor=#dae8fc;strokeColor=#6c8ebf;',
+  decision: 'fillColor=#fff2cc;strokeColor=#d6b656;',
+  terminal: 'fillColor=#d5e8d4;strokeColor=#82b366;',
+  circle: 'fillColor=#e1d5e7;strokeColor=#9673a6;',
 };
+const BASE = 'whiteSpace=wrap;html=1;fontSize=13;strokeWidth=1.5;';
+const SHAPE: Record<string, string> = {
+  process: 'rounded=1;arcSize=14;',
+  decision: 'rhombus;',
+  terminal: 'rounded=1;arcSize=50;',
+  circle: 'ellipse;',
+};
+
+/** The size of a node from its text: wide enough for short labels, wrapped (and taller) for long ones. */
+function sizeOf(n: DiagramNode): { w: number; h: number; style: string } {
+  const shape = SHAPE[n.shape] ? n.shape : 'process';
+  const text = n.label.length * 8;
+  let w = Math.min(200, Math.max(120, text + 40));
+  let h = 56 + 18 * (Math.ceil(text / (w - 40)) - 1);
+  if (shape === 'decision') {
+    // A diamond has room for text only in its middle half.
+    w = Math.round(w * 1.35);
+    h = Math.round(h * 1.5);
+  } else if (shape === 'circle') {
+    w = h = Math.max(70, Math.min(w, 110));
+  }
+  return { w, h, style: SHAPE[shape] + BASE + COLOURS[shape] };
+}
 
 const escapeXml = (s: string) =>
   s
@@ -76,6 +77,45 @@ export function levels(spec: DiagramSpec): Map<string, number> {
   return level;
 }
 
+/** Nodes of a level in an order with few crossings: a few sweeps that put each at its neighbours' average place. */
+function order(
+  spec: DiagramSpec,
+  rows: Map<number, DiagramNode[]>,
+  level: Map<string, number>,
+) {
+  const levelsSorted = [...rows.keys()].sort((a, b) => a - b);
+  const index = new Map<string, number>();
+  const reindex = () =>
+    rows.forEach((list) => list.forEach((n, i) => index.set(n.id, i)));
+  reindex();
+  const sweep = (forward: boolean) => {
+    for (const l of forward ? levelsSorted : [...levelsSorted].reverse()) {
+      const list = rows.get(l) ?? [];
+      const score = (n: DiagramNode) => {
+        const near = spec.edges
+          .map((e) =>
+            forward && e.to === n.id && (level.get(e.from) ?? 0) < l
+              ? e.from
+              : !forward && e.from === n.id && (level.get(e.to) ?? 0) > l
+                ? e.to
+                : null,
+          )
+          .filter((x): x is string => x !== null);
+        if (!near.length) return index.get(n.id) ?? 0;
+        return (
+          near.reduce((sum, x) => sum + (index.get(x) ?? 0), 0) / near.length
+        );
+      };
+      list.sort((a, b) => score(a) - score(b));
+      reindex();
+    }
+  };
+  for (let i = 0; i < 3; i++) {
+    sweep(true);
+    sweep(false);
+  }
+}
+
 /** The draw.io XML (`mxGraphModel`) of the diagram. */
 export function drawioXml(spec: DiagramSpec): string {
   const level = levels(spec);
@@ -84,43 +124,106 @@ export function drawioXml(spec: DiagramSpec): string {
     const l = level.get(n.id) ?? 0;
     rows.set(l, [...(rows.get(l) ?? []), n]);
   }
+  order(spec, rows, level);
   const across = spec.direction === 'LR';
-  const size = (n: DiagramNode) => STYLE[n.shape] ?? STYLE.process;
-  // The widest level decides the middle line the others are centred on.
-  const extent = (list: DiagramNode[]) =>
-    list.reduce(
-      (sum, n) => sum + (across ? size(n).h : size(n).w) + GAP_X,
-      -GAP_X,
-    );
-  const widest = Math.max(...[...rows.values()].map(extent), 0);
-  const depth = (l: number) =>
-    [...rows.entries()]
-      .filter(([k]) => k < l)
-      .reduce(
-        (sum, [, list]) =>
-          sum +
-          Math.max(...list.map((n) => (across ? size(n).w : size(n).h))) +
-          GAP_Y,
-        0,
-      );
+  const sizes = new Map(spec.nodes.map((n) => [n.id, sizeOf(n)]));
+  const along = (n: DiagramNode) => {
+    const z = sizes.get(n.id)!;
+    return across ? z.h : z.w;
+  };
+  const thick = (n: DiagramNode) => {
+    const z = sizes.get(n.id)!;
+    return across ? z.w : z.h;
+  };
+  // Where each node sits along its level (the centre), first packed side by side and centred, then
+  // pulled towards the average centre of its neighbours so that a branch hangs under its parent.
+  const centre = new Map<string, number>();
+  const pack = (list: DiagramNode[], wanted: (n: DiagramNode) => number) => {
+    const sorted = list; // order is kept
+    const place: number[] = [];
+    let min = -Infinity;
+    sorted.forEach((n, i) => {
+      const half = along(n) / 2;
+      const at = Math.max(wanted(n), min + half);
+      place[i] = at;
+      min = at + half + GAP_X;
+    });
+    // Shift back so that the group as a whole is as near to what was wanted as it can be.
+    const drift =
+      sorted.reduce((sum, n, i) => sum + (wanted(n) - place[i]), 0) /
+      Math.max(sorted.length, 1);
+    sorted.forEach((n, i) => centre.set(n.id, place[i] + Math.min(drift, 0)));
+    // `drift` only pulls left: moving right could undo the gap already kept.
+  };
+  const sortedLevels = [...rows.keys()].sort((a, b) => a - b);
+  for (const l of sortedLevels) {
+    const list = rows.get(l) ?? [];
+    const total = list.reduce((sum, n) => sum + along(n) + GAP_X, -GAP_X);
+    let at = -total / 2;
+    list.forEach((n) => {
+      centre.set(n.id, at + along(n) / 2);
+      at += along(n) + GAP_X;
+    });
+  }
+  const near = (n: DiagramNode, down: boolean) => {
+    const l = level.get(n.id) ?? 0;
+    const xs = spec.edges
+      .map((e) =>
+        down && e.to === n.id && (level.get(e.from) ?? 0) < l
+          ? e.from
+          : !down && e.from === n.id && (level.get(e.to) ?? 0) > l
+            ? e.to
+            : null,
+      )
+      .filter((x): x is string => x !== null)
+      .map((x) => centre.get(x) ?? 0);
+    return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  };
+  for (let pass = 0; pass < 4; pass++) {
+    const down = pass % 2 === 0;
+    for (const l of down ? sortedLevels : [...sortedLevels].reverse()) {
+      const list = rows.get(l) ?? [];
+      pack(list, (n) => near(n, down) ?? centre.get(n.id) ?? 0);
+    }
+  }
+  const left = Math.min(
+    ...spec.nodes.map((n) => (centre.get(n.id) ?? 0) - along(n) / 2),
+  );
+  const depthOf = new Map<number, number>();
+  let top = 0;
+  for (const l of sortedLevels) {
+    depthOf.set(l, top);
+    top += Math.max(...(rows.get(l) ?? []).map(thick), 0) + GAP_Y;
+  }
   const cells: string[] = [];
   const key = (id: string) => `n-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-  for (const [l, list] of [...rows.entries()].sort((a, b) => a[0] - b[0])) {
-    let along = (widest - extent(list)) / 2 + 20;
-    for (const n of list) {
-      const s = size(n);
-      const x = across ? depth(l) + 20 : along;
-      const y = across ? along : depth(l) + 20;
-      along += (across ? s.h : s.w) + GAP_X;
+  for (const l of sortedLevels) {
+    const rowThick = Math.max(...(rows.get(l) ?? []).map(thick), 0);
+    for (const n of rows.get(l) ?? []) {
+      const z = sizes.get(n.id)!;
+      const a = (centre.get(n.id) ?? 0) - left - along(n) / 2 + 40;
+      // Nodes of one level are centred on the level's middle line.
+      const d = (depthOf.get(l) ?? 0) + (rowThick - thick(n)) / 2 + 40;
+      const x = across ? d : a;
+      const y = across ? a : d;
       cells.push(
-        `<mxCell id="${key(n.id)}" value="${escapeXml(n.label)}" style="${s.style}" vertex="1" parent="1"><mxGeometry x="${Math.round(x)}" y="${Math.round(y)}" width="${s.w}" height="${s.h}" as="geometry"/></mxCell>`,
+        `<mxCell id="${key(n.id)}" value="${escapeXml(n.label)}" style="${z.style}" vertex="1" parent="1"><mxGeometry x="${Math.round(x)}" y="${Math.round(y)}" width="${z.w}" height="${z.h}" as="geometry"/></mxCell>`,
       );
     }
   }
+  // Links leave and enter at the middle of the sides that face each other, so they run straight where
+  // they can; a link that goes back leaves and enters on the same side and is routed around.
+  const forward = across
+    ? 'exitX=1;exitY=0.5;entryX=0;entryY=0.5;'
+    : 'exitX=0.5;exitY=1;entryX=0.5;entryY=0;';
+  const back = across
+    ? 'exitX=0.5;exitY=1;entryX=0.5;entryY=1;'
+    : 'exitX=1;exitY=0.5;entryX=1;entryY=0.5;';
   spec.edges.forEach((e, i) => {
+    const goesBack = (level.get(e.to) ?? 0) <= (level.get(e.from) ?? 0);
     cells.push(
-      `<mxCell id="e-${i}" value="${escapeXml(e.label ?? '')}" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="${key(e.from)}" target="${key(e.to)}"><mxGeometry relative="1" as="geometry"/></mxCell>`,
+      `<mxCell id="e-${i}" value="${escapeXml(e.label ?? '')}" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;strokeWidth=1.5;endArrow=block;endFill=1;${goesBack ? back : forward}" edge="1" parent="1" source="${key(e.from)}" target="${key(e.to)}"><mxGeometry relative="1" as="geometry"/></mxCell>`,
     );
   });
-  return `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel>`;
+  return `<mxGraphModel grid="1" gridSize="10" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel>`;
 }
