@@ -15,6 +15,7 @@ import {
   ListOrdered,
   MinusIcon,
   PilcrowIcon,
+  SquareKanban,
   Table2,
   Columns2,
   Columns3,
@@ -225,6 +226,19 @@ function useGroups(): { group: string; items: Item[] }[] {
           onSelect: (editor: PlateEditor) =>
             editor.tf.insertNodes({
               type: 'child_pages',
+              children: [{ text: '' }],
+            }),
+        },
+        {
+          icon: <SquareKanban />,
+          value: 'issue_embed',
+          description: t('slashDesc.issueEmbed'),
+          label: t('issueEmbed'),
+          keywords: ['issue', 'jira', 'ticket', 'vorgang', 'karte'],
+          onSelect: (editor: PlateEditor) =>
+            editor.tf.insertNodes({
+              type: 'issue_embed',
+              issueKey: '',
               children: [{ text: '' }],
             }),
         },

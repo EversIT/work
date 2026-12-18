@@ -2717,7 +2717,10 @@
     "copied": "Seite kopiert",
     "copyOf": "Kopie von {title}",
     "exportPdf": "Als PDF exportieren",
-    "exportMarkdown": "Als Markdown exportieren"
+    "exportMarkdown": "Als Markdown exportieren",
+    "issueMissing": "Issue {key} wurde nicht gefunden oder du darfst es nicht sehen.",
+    "issueKey": "Issue-Schlüssel",
+    "issueEdit": "Doppelklick, um das Issue zu ändern"
   },
   "version": {
     "available": "Version {latest} ist verfügbar (installiert: {current}).",
@@ -2864,7 +2867,8 @@
       "toc": "Liste der Überschriften dieser Seite",
       "status": "Farbige Markierung wie IN PRÜFUNG",
       "columns": "Blöcke nebeneinander anordnen",
-      "childPages": "Eine Liste der Seiten unter dieser Seite"
+      "childPages": "Eine Liste der Seiten unter dieser Seite",
+      "issueEmbed": "Ein Issue als Karte, immer aktuell"
     },
     "toc": "Inhaltsverzeichnis",
     "tocEmpty": "Das Inhaltsverzeichnis erscheint, sobald die Seite Überschriften hat.",
@@ -2889,7 +2893,8 @@
     "attachFile": "Datei anhängen",
     "openFile": "{name} öffnen",
     "downloadFile": "{name} herunterladen",
-    "fileFailed": "{name} konnte nicht geladen werden."
+    "fileFailed": "{name} konnte nicht geladen werden.",
+    "issueEmbed": "Issue"
   },
   "apps": {
     "switch": "App wechseln",

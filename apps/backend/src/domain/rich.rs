@@ -74,9 +74,8 @@ fn kind(ty: &str) -> Option<Kind> {
         "p" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "code_line" | "toggle" => Kind::TextBlock,
         "blockquote" | "callout" | "table" | "tr" | "td" | "th" | "code_block" | "column_group"
         | "column" => Kind::Container,
-        "hr" | "img" | "file" | "legacy_macro" | "properties_report" | "toc" | "child_pages" => {
-            Kind::VoidBlock
-        }
+        "hr" | "img" | "file" | "legacy_macro" | "properties_report" | "issue_embed" | "toc"
+        | "child_pages" => Kind::VoidBlock,
         "a" => Kind::Inline,
         "mention" | "date" | "status" => Kind::VoidInline,
         _ => return None,
@@ -118,6 +117,8 @@ fn own_props(ty: &str) -> &'static [&'static str] {
         "status" => &["label", "color"],
         // A table of the page properties of every page with this label, kept up to date.
         "properties_report" => &["label", "columns"],
+        // An issue shown as a card, by its key.
+        "issue_embed" => &["issueKey"],
         _ => &[],
     }
 }
@@ -132,6 +133,7 @@ fn required_props(ty: &str) -> &'static [&'static str] {
         "date" => &["date"],
         "status" => &["label"],
         "properties_report" => &["label"],
+        "issue_embed" => &["issueKey"],
         _ => &[],
     }
 }
@@ -271,6 +273,17 @@ fn check_prop(ty: &str, k: &str, v: &Value) -> bool {
                     && l.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit())
                     && l.chars().all(|c| {
                         c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-'
+                    }))
+        }),
+        // An issue key such as `ACME-12`, or nothing yet (the editor asks for one).
+        ("issue_embed", "issueKey") => v.as_str().is_some_and(|k| {
+            k.is_empty()
+                || (k.len() <= 20
+                    && k.split_once('-').is_some_and(|(p, n)| {
+                        p.starts_with(|c: char| c.is_ascii_alphabetic())
+                            && p.chars().all(|c| c.is_ascii_alphanumeric())
+                            && !n.is_empty()
+                            && n.chars().all(|c| c.is_ascii_digit())
                     }))
         }),
         ("properties_report", "columns") => {
@@ -833,6 +846,10 @@ fn blocks_to_md(blocks: &[Value]) -> String {
                 prop_str(b, "name").unwrap_or("file"),
                 prop_str(b, "fileId").unwrap_or_default()
             ),
+            "issue_embed" => {
+                let key = prop_str(b, "issueKey").unwrap_or_default();
+                format!("[{key}](/browse/{key})")
+            }
             "legacy_macro" => format!("{{{{macro:{}}}}}", prop_str(b, "name").unwrap_or("?")),
             "code_block" => {
                 let lang = prop_str(b, "lang").unwrap_or("");
@@ -1693,6 +1710,7 @@ mod tests {
             {"type": "blockquote", "children": [{"type": "p", "children": [{"text": "quoted", "italic": true}]}]},
             void("hr", json!({})),
             void("toc", json!({})),
+            void("issue_embed", json!({"issueKey": "ACME-12"})),
             void("child_pages", json!({})),
             void("img", json!({"fileId": "00000000-0000-4000-8000-000000000001", "alt": "Flow", "diagram": true}))
         ]);

@@ -2717,7 +2717,10 @@
     "copied": "Page copied",
     "copyOf": "Copy of {title}",
     "exportPdf": "Export as PDF",
-    "exportMarkdown": "Export as Markdown"
+    "exportMarkdown": "Export as Markdown",
+    "issueMissing": "Issue {key} was not found, or you may not see it.",
+    "issueKey": "Issue key",
+    "issueEdit": "Double-click to change the issue"
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",
@@ -2864,7 +2867,8 @@
       "toc": "A list of this page's headings",
       "status": "A coloured label such as IN REVIEW",
       "columns": "Place blocks side by side",
-      "childPages": "A list of the pages below this page"
+      "childPages": "A list of the pages below this page",
+      "issueEmbed": "An issue as a card, always up to date"
     },
     "toc": "Table of contents",
     "tocEmpty": "The table of contents appears once the page has headings.",
@@ -2889,7 +2893,8 @@
     "attachFile": "Attach file",
     "openFile": "Open {name}",
     "downloadFile": "Download {name}",
-    "fileFailed": "{name} could not be loaded."
+    "fileFailed": "{name} could not be loaded.",
+    "issueEmbed": "Issue"
   },
   "apps": {
     "switch": "Switch app",

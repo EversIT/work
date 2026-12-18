@@ -1,6 +1,7 @@
 'use client';
 
 import { FileCard } from './file-card';
+import { IssueEmbed } from './issue-embed';
 import { useTranslations } from 'next-intl';
 import {
   Fragment,
@@ -350,6 +351,10 @@ function Block({
           <Blocks blocks={b.children.filter(isElement)} />
         </div>
       );
+    case 'issue_embed':
+      return typeof b.issueKey === 'string' && b.issueKey ? (
+        <IssueEmbed issueKey={b.issueKey} />
+      ) : null;
     case 'properties_report':
       return typeof b.label === 'string' && b.label ? (
         <PropertiesReport
