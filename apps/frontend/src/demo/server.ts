@@ -42,6 +42,12 @@ import { demoAttachment, demoStoreFile } from './files';
 import { wikiFeed, wikiRoutes } from './wiki';
 import { assetRoutes, demoObjectNames } from './assets';
 import { extensionRoutes } from './extensions';
+import { adminRoutes } from './admin';
+import { aiRoutes } from './ai';
+import { deskRoutes } from './desk';
+import { moreRoutes } from './more';
+import { opsRoutes } from './ops';
+import { starterWidgets } from '../lib/dashboards';
 import { parseDemo, runDemo, unknownField, type Getter } from './query';
 import type { QueryCatalogOut, SavedFilterOut } from '../api/generated/model';
 
@@ -1043,7 +1049,23 @@ type DashRow = {
   created_at: string;
   updated_at: string;
 };
-const dashRows: DashRow[] = [];
+const dashRows: DashRow[] = [
+  {
+    id: uid(9700),
+    workspace_id: WORKSPACE,
+    name: 'Sprint health',
+    owner_id: ME,
+    widgets: starterWidgets({
+      open: 'Open issues',
+      byStatus: 'By status',
+      byComponent: 'By component',
+      recent: 'Updated lately',
+      goals: 'Goals',
+    }).map((w, i) => ({ ...w, id: uid(9710 + i) })),
+    created_at: iso(-20),
+    updated_at: iso(-2),
+  },
+];
 const withIds = (ws: unknown): Json[] =>
   ((ws as Json[]) ?? []).map((w) => ({
     ...w,
@@ -2150,6 +2172,28 @@ on('POST', '/pages/{id}/collab/sync', ({ p, b }) =>
 );
 wikiRoutes(on);
 extensionRoutes(on);
+opsRoutes(on);
+adminRoutes(on);
+deskRoutes(on, {
+  lists: () => db.lists,
+  cards: () => db.cards,
+  stages: () => db.stages,
+  activities: () => db.activities,
+  addActivity: (a) => db.activities.push(a),
+  createCard,
+});
+moreRoutes(on, {
+  views: () => db.views,
+  removeView: (id) => {
+    db.views = db.views.filter((v) => v.id !== id);
+  },
+  cardTypes: () => cardTypes,
+});
+aiRoutes(on, {
+  cards: () => db.cards,
+  lists: () => db.lists,
+  stages: () => db.stages,
+});
 
 // ---- queries, saved filters and assets ----------------------------------------------------
 
@@ -2713,6 +2757,10 @@ on('GET', '/admin/audit', () =>
 );
 
 // ---- entry point --------------------------------------------------------------------------
+
+/** Has the demo an answer of its own for this call? Ids in `path` may be anything. */
+export const demoAnswers = (method: string, path: string) =>
+  routes.some(([m, re]) => m === method && re.test(path));
 
 /** Answers an API request from the in-memory data. Unknown writes succeed without effect. */
 export function demoRequest(url: string, options: RequestInit = {}): Result {

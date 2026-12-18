@@ -120,6 +120,10 @@ export const lists: ListRow[] = [
     'list',
     'orange',
   ),
+  {
+    ...list(43, 20, 'IT Support', 'it-support', 'kanban', 'list', 'teal'),
+    type: 'service_desk',
+  },
 ];
 
 const STAGES = [
@@ -603,10 +607,35 @@ const seeds: Seed[] = [
 
 const doc = (text: string) => [{ type: 'p', children: [{ text }] }];
 
+// Requests of the service desk, after all other issues so that their numbers stay where they are.
+const DESK: { title: string; text: string; stage: number; who?: number }[] = [
+  {
+    title: 'VPN disconnects every few minutes',
+    text: 'Since this morning the VPN drops every 5 to 10 minutes, on Wi-Fi and on cable.',
+    stage: 1,
+    who: 3,
+  },
+  {
+    title: 'New laptop for a colleague starting Monday',
+    text: 'Alex starts in the Lisbon office and needs a laptop with the standard setup.',
+    stage: 0,
+  },
+];
+const firstRequest = seeds.length + 1;
+seeds.push(
+  ...DESK.map((d): Seed => ({ ...d, list: 3, type: 'task', priority: 'High' })),
+);
+
+/** Who raised the requests, by issue number: customers, who are no members of the project. */
+export const requesters: Record<number, { name: string; email: string }> = {
+  [firstRequest]: { name: 'Lena Fischer', email: 'lena.fischer@example.com' },
+  [firstRequest + 1]: { name: 'Tom Becker', email: 'tom.becker@example.com' },
+};
+
 export function seedCards(): CardOut[] {
   // Of the issues in a done column, every other one has been there for weeks: the board folds
   // those away under "Load older", and shows the recent ones as usual.
-  const done = [0, 0, 0];
+  const done = lists.map(() => 0);
   return seeds.map((s, i) => {
     const number = i + 1;
     const l = lists[s.list];
@@ -701,6 +730,23 @@ export function seedActivities(): ActivityOut[] {
     'Draft is in the shared folder. Please add the numbers from the beta programme.',
     2,
   );
+  // The desk: a reply the customer sees, and their answer.
+  comment(
+    firstRequest,
+    3,
+    'Thanks for reporting. We found the cause and fix it today.',
+    1,
+  );
+  Object.assign(acts.at(-1)!.content as object, { public: true });
+  comment(firstRequest, 0, 'Great, thank you!', 0);
+  Object.assign(acts.at(-1)!.content as object, {
+    via: 'portal',
+    author: requesters[firstRequest],
+  });
+  // A customer is no member: the comment names its author itself.
+  acts.at(-1)!.created_by = uid(1900);
+  // An hour ago, whatever the time of day: a fixed hour of today may still be ahead.
+  acts.at(-1)!.created_at = new Date(now - 3_600_000).toISOString();
   return acts;
 }
 

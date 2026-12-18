@@ -386,16 +386,14 @@ function ReleaseCard({
               </Button>
             )}
             <Dropdown>
-              <Dropdown.Trigger>
-                <Button
-                  isIconOnly
-                  size="sm"
-                  variant="ghost"
-                  aria-label={t('more', { name: r.name })}
-                >
-                  <MoreHorizontal size={16} />
-                </Button>
-              </Dropdown.Trigger>
+              <Button
+                isIconOnly
+                size="sm"
+                variant="ghost"
+                aria-label={t('more', { name: r.name })}
+              >
+                <MoreHorizontal size={16} />
+              </Button>
               <Dropdown.Popover placement="bottom end">
                 <Dropdown.Menu
                   onAction={(key) => {
