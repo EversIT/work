@@ -28,9 +28,11 @@ export const TRIGGERS = [
   'date_arrives',
   'webhook',
   'manual',
+  'scheduled',
 ] as const;
 export const ACTIONS = [
   'condition',
+  'else_branch',
   'set_field',
   'set_stage',
   'change_assignee',
@@ -39,6 +41,8 @@ export const ACTIONS = [
   'create_sub_card',
   'send_webhook',
   'send_email',
+  'clone_card',
+  'link_issues',
   'log_action',
 ] as const;
 
@@ -159,7 +163,12 @@ export function TriggerConfig({
   const t = useTranslations('automations');
   const list = body(
     useGetList(listId ?? '', {
-      query: { enabled: !!listId && draft.trigger_type === 'stage_changed' },
+      query: {
+        enabled:
+          !!listId &&
+          (draft.trigger_type === 'stage_changed' ||
+            draft.trigger_type === 'scheduled'),
+      },
     }).data,
   );
   const c = draft.trigger_config;
@@ -235,6 +244,64 @@ export function TriggerConfig({
           options={stages.map((s) => ({ value: s.id, label: s.name }))}
           testId="trigger-to"
         />
+      </div>
+    );
+  }
+  if (draft.trigger_type === 'scheduled') {
+    const every = (c.every as string) ?? 'day';
+    const stages = list?.stages ?? [];
+    return (
+      <div className="grid gap-3">
+        <SimpleSelect
+          label={t('every')}
+          value={every}
+          onChange={(v) => v && onChange({ ...c, every: v })}
+          options={['hour', 'day', 'week', 'month'].map((x) => ({
+            value: x,
+            label: t(`everyOptions.${x}`),
+          }))}
+          testId="schedule-every"
+        />
+        {every === 'week' && (
+          <SimpleSelect
+            label={t('weekday')}
+            value={String((c.weekday as number) ?? 0)}
+            onChange={(v) => v && onChange({ ...c, weekday: Number(v) })}
+            options={[0, 1, 2, 3, 4, 5, 6].map((d) => ({
+              value: String(d),
+              label: t(`weekdays.${d}`),
+            }))}
+          />
+        )}
+        {every === 'month' && (
+          <TextInput
+            label={t('dayOfMonth')}
+            value={String((c.day as number) ?? 1)}
+            onChange={(v) => {
+              const n = Math.min(28, Math.max(1, Number(v) || 1));
+              onChange({ ...c, day: n });
+            }}
+          />
+        )}
+        <TextInput
+          label={every === 'hour' ? t('atMinute') : t('atTime')}
+          value={(c.at as string) ?? '08:00'}
+          onChange={(v) => onChange({ ...c, at: v })}
+          placeholder="08:00"
+          maxLength={5}
+        />
+        {stages.length > 0 && (
+          <SimpleSelect
+            label={t('forIssuesIn')}
+            value={(c.stage_id as string) ?? null}
+            allowEmpty
+            onChange={(v) =>
+              onChange({ ...c, stage_id: v && v !== '__none' ? v : undefined })
+            }
+            options={stages.map((s) => ({ value: s.id, label: s.name }))}
+          />
+        )}
+        <p className="text-xs text-muted">{t('scheduleHint')}</p>
       </div>
     );
   }
@@ -488,6 +555,41 @@ export function StepConfig({
         </div>
       );
     }
+    case 'else_branch':
+      return <p className="text-sm text-muted">{t('elseHint')}</p>;
+    case 'clone_card':
+      return (
+        <div className="grid gap-3">
+          <TextInput
+            label={t('clonePrefix')}
+            value={(c.prefix as string) ?? 'CLONE - '}
+            onChange={(v) => onChange({ ...c, prefix: v })}
+            maxLength={40}
+          />
+          <p className="text-xs text-muted">{t('cloneHint')}</p>
+        </div>
+      );
+    case 'link_issues':
+      return (
+        <div className="grid gap-3">
+          <SimpleSelect
+            label={t('linkType')}
+            value={(c.link_type as string) ?? 'relates'}
+            onChange={(v) => v && onChange({ ...c, link_type: v })}
+            options={['blocks', 'duplicates', 'relates', 'clones'].map((x) => ({
+              value: x,
+              label: t(`linkTypes.${x}`),
+            }))}
+          />
+          <TextInput
+            label={t('issueKey')}
+            value={(c.issue_key as string) ?? ''}
+            onChange={(v) => onChange({ ...c, issue_key: v })}
+            placeholder="ACME-12"
+            maxLength={40}
+          />
+        </div>
+      );
     case 'log_action':
       return (
         <TextAreaInput

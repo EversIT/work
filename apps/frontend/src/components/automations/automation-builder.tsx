@@ -20,7 +20,11 @@ import {
   FilePlus2,
   FileX,
   Flag,
+  Copy,
   GitBranch,
+  Link2,
+  CornerDownRight,
+  Clock,
   GripVertical,
   ListTree,
   Mail,
@@ -45,7 +49,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useGetList } from '../../api/generated/lists/lists';
-import type { RuleLookups } from '../../lib/automation-text';
+import { resolveDraft, type RuleLookups } from '../../lib/automation-text';
+import { TEMPLATES } from '../../lib/automation-templates';
 import { AiRuleBar } from './ai-rule';
 import {
   useCreateAutomation,
@@ -76,6 +81,9 @@ const ACTION_ICON: Record<string, LucideIcon> = {
   send_webhook: Webhook,
   send_email: Mail,
   condition: GitBranch,
+  else_branch: CornerDownRight,
+  clone_card: Copy,
+  link_issues: Link2,
   log_action: ScrollText,
 };
 const TRIGGER_ICON: Record<string, LucideIcon> = {
@@ -93,6 +101,7 @@ const TRIGGER_ICON: Record<string, LucideIcon> = {
   date_arrives: CalendarClock,
   webhook: Webhook,
   manual: MousePointerClick,
+  scheduled: Clock,
 };
 
 let keySeq = 0;
@@ -125,6 +134,7 @@ export function AutomationBuilder({
   id,
   listId,
   describe,
+  template,
 }: {
   workspaceId: string;
   /** `new`, or the id of the rule. */
@@ -133,6 +143,8 @@ export function AutomationBuilder({
   listId?: string;
   /** A sentence to draft the rule from ("Create with AI" in the list). */
   describe?: string;
+  /** A ready-made rule from the template library. */
+  template?: string;
 }) {
   const existing = useGetAutomation(id, { query: { enabled: id !== 'new' } });
   const rule = body(existing.data);
@@ -149,6 +161,7 @@ export function AutomationBuilder({
       rule={rule}
       listId={listId}
       describe={describe}
+      template={template}
     />
   );
 }
@@ -158,11 +171,13 @@ function BuilderInner({
   rule,
   listId,
   describe,
+  template,
 }: {
   workspaceId: string;
   rule?: AutomationOut;
   listId?: string;
   describe?: string;
+  template?: string;
 }) {
   const t = useTranslations('automations');
   const te = useTranslations('errors');
@@ -222,6 +237,43 @@ function BuilderInner({
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
 
+  const scopeList = body(
+    useGetList(draft.list ?? '', { query: { enabled: !!draft.list } }).data,
+  );
+  // A template from the library fills a new rule once the names it uses can be looked up.
+  const [templated, setTemplated] = useState(false);
+  const tplStages = scopeList?.stages;
+  const tplReady =
+    !rule &&
+    !templated &&
+    !!template &&
+    fields.length > 0 &&
+    members.length > 0 &&
+    (!draft.list || !!tplStages);
+  // Set while rendering, like the sentence of "Create with AI": once, when the lookups are there.
+  if (tplReady) {
+    setTemplated(true);
+    const tpl = TEMPLATES.find((x) => x.id === template);
+    const r =
+      tpl &&
+      resolveDraft(tpl.draft, {
+        fields,
+        stages: tplStages ?? [],
+        members: members as RuleLookups['members'],
+      });
+    if (tpl && r) {
+      setDraft({
+        ...draft,
+        name: t(`tpl.${tpl.id}`),
+        trigger_type: r.rule.trigger_type,
+        trigger_config: r.rule.trigger_config,
+        steps: r.rule.steps,
+      });
+      setKeys(r.rule.steps.map(() => nextKey()));
+      setSelected('trigger');
+    }
+  }
+
   const dirty = JSON.stringify({ d: draft, e: enabled }) !== saved;
   useEffect(() => {
     if (!dirty) return;
@@ -230,9 +282,6 @@ function BuilderInner({
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  const scopeList = body(
-    useGetList(draft.list ?? '', { query: { enabled: !!draft.list } }).data,
-  );
   const listName = lists.find((l) => l.id === draft.list);
   const wsKey = workspace?.key_prefix ?? '';
   const settingsPath = (() => {
@@ -352,6 +401,10 @@ function BuilderInner({
         return String(c.subject ?? '');
       case 'log_action':
         return String(c.message ?? '').slice(0, 80);
+      case 'link_issues':
+        return String(c.issue_key ?? '');
+      case 'clone_card':
+        return String(c.prefix ?? 'CLONE - ');
       case 'condition':
         return c.field
           ? [
@@ -575,16 +628,26 @@ function BuilderInner({
                   onDrop={(e) => dropAt(i, e)}
                 />
                 <FlowNode
-                  tone={s.action_type === 'condition' ? 'warning' : 'success'}
+                  tone={
+                    s.action_type === 'condition' ||
+                    s.action_type === 'else_branch'
+                      ? 'warning'
+                      : 'success'
+                  }
                   label={
                     s.action_type === 'condition'
                       ? `${t('ifLabel')} · ${t('conditionLabel')}`
-                      : `${t('then')} · ${t('step', {
-                          n: draft.steps
-                            .slice(0, i + 1)
-                            .filter((x) => x.action_type !== 'condition')
-                            .length,
-                        })}`
+                      : s.action_type === 'else_branch'
+                        ? t('elseLabel')
+                        : `${t('then')} · ${t('step', {
+                            n: draft.steps
+                              .slice(0, i + 1)
+                              .filter(
+                                (x) =>
+                                  x.action_type !== 'condition' &&
+                                  x.action_type !== 'else_branch',
+                              ).length,
+                          })}`
                   }
                   icon={ACTION_ICON[s.action_type] ?? Play}
                   title={t(`action.${s.action_type}`)}

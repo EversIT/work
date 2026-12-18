@@ -997,7 +997,10 @@
       "send_webhook": "Send a webhook",
       "send_email": "Send an e-mail",
       "condition": "Condition",
-      "log_action": "Log action"
+      "log_action": "Log action",
+      "else_branch": "Otherwise",
+      "clone_card": "Clone the issue",
+      "link_issues": "Link issues"
     },
     "actionLabel": "Action",
     "add": "Add",
@@ -1059,7 +1062,8 @@
       "assignee_removed": "Assignee removed",
       "webhook": "Incoming webhook",
       "date_arrives": "Date arrives",
-      "manual": "Manual trigger"
+      "manual": "Manual trigger",
+      "scheduled": "Scheduled"
     },
     "triggerLabel": "Trigger",
     "url": "URL",
@@ -1142,7 +1146,14 @@
       "manual": "When someone runs the rule by hand",
       "condition": "check that {field} {operator} {value}",
       "log_action": "write to the log",
-      "stageWord": "the status"
+      "stageWord": "the status",
+      "scheduled_hour": "Every hour at minute {at}",
+      "scheduled_day": "Every day at {at}",
+      "scheduled_week": "Every week at {at}",
+      "scheduled_month": "Every month at {at}",
+      "else_branch": "Otherwise, when the condition above is not met:",
+      "clone_card": "Clone the issue",
+      "link_issues": "Link the issue to {key}"
     },
     "fail": {
       "https": "Webhook addresses must start with https://. Change the address in the action.",
@@ -1178,7 +1189,51 @@
       "is_not_empty": "is not empty",
       "greater": "is greater than",
       "less": "is less than"
-    }
+    },
+    "elseHint": "The steps after this one run only when the condition before it is not met. When it is met, the rule ends here.",
+    "clonePrefix": "Text before the summary",
+    "cloneHint": "The copy lands in the same board and status and is linked to the original as \"clones\".",
+    "linkType": "Link type",
+    "issueKey": "Issue key",
+    "linkTypes": {
+      "blocks": "blocks",
+      "duplicates": "duplicates",
+      "relates": "relates to",
+      "clones": "clones"
+    },
+    "every": "Repeat",
+    "everyOptions": {
+      "hour": "Every hour",
+      "day": "Every day",
+      "week": "Every week",
+      "month": "Every month"
+    },
+    "weekday": "Weekday",
+    "dayOfMonth": "Day of the month (1-28)",
+    "atTime": "Time (UTC)",
+    "atMinute": "Time of the hour (UTC, such as 00:15)",
+    "forIssuesIn": "Run once for every issue in this status",
+    "scheduleHint": "Times are in UTC. Without a status the rule runs once per time and has no issue of its own.",
+    "weekdays": {
+      "0": "Monday",
+      "1": "Tuesday",
+      "2": "Wednesday",
+      "3": "Thursday",
+      "4": "Friday",
+      "5": "Saturday",
+      "6": "Sunday"
+    },
+    "templates": "Templates",
+    "templatesHint": "Start from a ready-made rule.",
+    "tpl": {
+      "welcome": "Welcome new issues",
+      "done": "Say thanks when done",
+      "priority": "Triage by priority",
+      "due": "Remind a day before the due date",
+      "weekly": "Weekly nudge for work in progress",
+      "clone": "Clone an issue by hand"
+    },
+    "elseLabel": "Else"
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",

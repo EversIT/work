@@ -997,7 +997,10 @@
       "send_webhook": "Webhook senden",
       "send_email": "E-Mail senden",
       "condition": "Bedingung",
-      "log_action": "Ins Protokoll schreiben"
+      "log_action": "Ins Protokoll schreiben",
+      "else_branch": "Sonst",
+      "clone_card": "Issue klonen",
+      "link_issues": "Issues verknüpfen"
     },
     "actionLabel": "Aktion",
     "add": "Hinzufügen",
@@ -1059,7 +1062,8 @@
       "assignee_removed": "Zuständige Person entfernt",
       "webhook": "Eingehender Webhook",
       "date_arrives": "Datum erreicht",
-      "manual": "Manueller Auslöser"
+      "manual": "Manueller Auslöser",
+      "scheduled": "Zeitplan"
     },
     "triggerLabel": "Auslöser",
     "url": "URL",
@@ -1142,7 +1146,14 @@
       "manual": "Wenn jemand die Regel von Hand startet",
       "condition": "prüfen, dass {field} {operator} {value}",
       "log_action": "ins Protokoll schreiben",
-      "stageWord": "der Status"
+      "stageWord": "der Status",
+      "scheduled_hour": "Jede Stunde zur Minute {at}",
+      "scheduled_day": "Jeden Tag um {at}",
+      "scheduled_week": "Jede Woche um {at}",
+      "scheduled_month": "Jeden Monat um {at}",
+      "else_branch": "Sonst, wenn die Bedingung davor nicht erfüllt ist:",
+      "clone_card": "Das Issue klonen",
+      "link_issues": "Das Issue mit {key} verknüpfen"
     },
     "fail": {
       "https": "Webhook-Adressen müssen mit https:// beginnen. Ändere die Adresse in der Aktion.",
@@ -1178,7 +1189,51 @@
       "is_not_empty": "ist nicht leer",
       "greater": "ist größer als",
       "less": "ist kleiner als"
-    }
+    },
+    "elseHint": "Die Schritte danach laufen nur, wenn die Bedingung davor nicht erfüllt ist. Ist sie erfüllt, endet die Regel hier.",
+    "clonePrefix": "Text vor der Zusammenfassung",
+    "cloneHint": "Die Kopie landet im selben Board und Status und ist mit dem Original als „klont\" verknüpft.",
+    "linkType": "Verknüpfungsart",
+    "issueKey": "Issue-Schlüssel",
+    "linkTypes": {
+      "blocks": "blockiert",
+      "duplicates": "dupliziert",
+      "relates": "hängt zusammen mit",
+      "clones": "klont"
+    },
+    "every": "Wiederholen",
+    "everyOptions": {
+      "hour": "Jede Stunde",
+      "day": "Jeden Tag",
+      "week": "Jede Woche",
+      "month": "Jeden Monat"
+    },
+    "weekday": "Wochentag",
+    "dayOfMonth": "Tag des Monats (1-28)",
+    "atTime": "Uhrzeit (UTC)",
+    "atMinute": "Zeit der Stunde (UTC, z. B. 00:15)",
+    "forIssuesIn": "Einmal für jedes Issue in diesem Status ausführen",
+    "scheduleHint": "Die Zeiten sind in UTC. Ohne Status läuft die Regel einmal pro Zeitpunkt und hat kein eigenes Issue.",
+    "weekdays": {
+      "0": "Montag",
+      "1": "Dienstag",
+      "2": "Mittwoch",
+      "3": "Donnerstag",
+      "4": "Freitag",
+      "5": "Samstag",
+      "6": "Sonntag"
+    },
+    "templates": "Vorlagen",
+    "templatesHint": "Mit einer fertigen Regel beginnen.",
+    "tpl": {
+      "welcome": "Neue Issues begrüßen",
+      "done": "Danke sagen, wenn erledigt",
+      "priority": "Nach Priorität sortieren",
+      "due": "Einen Tag vor Fälligkeit erinnern",
+      "weekly": "Wöchentlicher Anstoß für Arbeit in Bearbeitung",
+      "clone": "Ein Issue von Hand klonen"
+    },
+    "elseLabel": "Sonst"
   },
   "backlog": {
     "alreadyActive": "In diesem Board läuft bereits ein Sprint. Schließe ihn zuerst ab.",

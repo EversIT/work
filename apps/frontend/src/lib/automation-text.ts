@@ -52,6 +52,12 @@ function when(rule: RuleLike, lk: RuleLookups, t: T): string {
       return t('explain.webhook');
     case 'manual':
       return t('explain.manual');
+    case 'scheduled': {
+      const every = ['hour', 'day', 'week', 'month'].includes(String(c.every))
+        ? String(c.every)
+        : 'day';
+      return t(`explain.scheduled_${every}`, { at: show(c.at) || '08:00' });
+    }
     case 'field_updated': {
       const field = fieldName(lk, c.field);
       if (!field) return t('explain.field_any');
@@ -144,6 +150,12 @@ function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
     }
     case 'log_action':
       return t('explain.log_action');
+    case 'else_branch':
+      return t('explain.else_branch');
+    case 'clone_card':
+      return t('explain.clone_card');
+    case 'link_issues':
+      return t('explain.link_issues', { key: show(c.issue_key) || '?' });
     case 'create_card':
       return t('explain.create_card');
     case 'create_sub_card':
@@ -512,6 +524,21 @@ export function resolveDraft(
       config = m ? { user_id: m.user_id } : {};
       break;
     }
+    case 'scheduled': {
+      const st = tc.stage ? stage(tc.stage) : undefined;
+      if (tc.stage && !st) unknown.push(String(tc.stage));
+      const at = String(tc.at ?? '');
+      config = {
+        every: ['hour', 'day', 'week', 'month'].includes(String(tc.every))
+          ? tc.every
+          : 'day',
+        at: /^\d{1,2}:\d{2}$/.test(at) ? at.padStart(5, '0') : '08:00',
+        ...(typeof tc.weekday === 'number' ? { weekday: tc.weekday } : {}),
+        ...(typeof tc.day === 'number' ? { day: tc.day } : {}),
+        ...(st ? { stage_id: st.id } : {}),
+      };
+      break;
+    }
     case 'date_arrives': {
       const f = field(tc.field) ?? lk.fields.find((x) => x.slug === 'due_at');
       if (!f) return null;
@@ -614,6 +641,24 @@ export function resolveDraft(
           action_type: 'log_action',
           config: { message: String(c.message ?? '') },
         };
+        break;
+      case 'else_branch':
+      case 'clone_card':
+        step = { action_type: s.action_type, config: {} };
+        break;
+      case 'link_issues':
+        if (c.issue_key)
+          step = {
+            action_type: 'link_issues',
+            config: {
+              link_type: ['blocks', 'duplicates', 'relates'].includes(
+                String(c.link_type),
+              )
+                ? c.link_type
+                : 'relates',
+              issue_key: String(c.issue_key),
+            },
+          };
         break;
       default:
         break;

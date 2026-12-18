@@ -141,6 +141,12 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
                 &[],
             ),
             h(
+                "scheduled",
+                "Scheduled",
+                "On a timetable (UTC): `every` hour, day, week or month, at `at` (08:00), on `weekday` (0 = Monday) or `day` (1-28). With `stage_id` the rule runs for every issue in that status.",
+                &["every", "at", "weekday", "day", "stage_id"],
+            ),
+            h(
                 "date_arrives",
                 "Date arrives",
                 "A date field of a card (`field`, default `due_at`) is reached. `offset_minutes` shifts the moment (negative = before). Date-only values count as 00:00 UTC.",
@@ -153,6 +159,24 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
                 "Condition",
                 "Go on only if `field` (a slug, or `stage`) `operator` (equals, not_equals, contains, not_contains, is_empty, is_not_empty, greater, less) `value`; otherwise the rule stops here.",
                 &["field", "operator", "value"],
+            ),
+            h(
+                "else_branch",
+                "Otherwise",
+                "Splits the rule: when a condition before it fails, the steps after it run; when it passes, the rule ends here.",
+                &[],
+            ),
+            h(
+                "clone_card",
+                "Clone the issue",
+                "Creates a copy of the issue in its board and status and links it as `clones`. `prefix` goes before the summary.",
+                &["prefix"],
+            ),
+            h(
+                "link_issues",
+                "Link issues",
+                "Links the issue to `issue_key` (such as WORK-12) with `link_type`: blocks, duplicates, relates or clones.",
+                &["link_type", "issue_key"],
             ),
             h(
                 "log_action",
@@ -300,6 +324,9 @@ fn check_def(
         if trigger == Some("date_arrives") {
             crate::services::scheduler::DateConfig::parse(c).map_err(bad)?;
         }
+        if trigger == Some("scheduled") {
+            crate::services::scheduler::ScheduleConfig::parse(c).map_err(bad)?;
+        }
     }
     if let Some(steps) = steps {
         if steps.is_empty() || steps.len() > 20 {
@@ -335,6 +362,23 @@ fn check_def(
                     .is_some_and(|o| ops.contains(&o));
                 if !field_ok || !op_ok {
                     return Err(bad("a condition needs a `field` and a known `operator`"));
+                }
+            }
+            if st.action_type == "link_issues" {
+                let ok = st
+                    .config
+                    .get("issue_key")
+                    .and_then(Value::as_str)
+                    .is_some_and(|k| k.contains('-'))
+                    && st
+                        .config
+                        .get("link_type")
+                        .and_then(Value::as_str)
+                        .is_none_or(|t| ["blocks", "duplicates", "relates", "clones"].contains(&t));
+                if !ok {
+                    return Err(bad(
+                        "link_issues needs an `issue_key` like WORK-12 and a known `link_type`",
+                    ));
                 }
             }
             if st.action_type == "log_action"

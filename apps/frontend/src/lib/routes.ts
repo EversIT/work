@@ -137,10 +137,17 @@ export const routes = {
   opsOnCall: (key: string) => `${project(key)}/operations/on-call`,
   opsSettings: (key: string, section?: string) =>
     `${project(key)}/operations/settings${section ? `/${section}` : ''}`,
-  automation: (key: string, id: string, listId?: string, describe?: string) => {
+  automation: (
+    key: string,
+    id: string,
+    listId?: string,
+    describe?: string,
+    template?: string,
+  ) => {
     const q = new URLSearchParams();
     if (listId) q.set('list', listId);
     if (describe) q.set('describe', describe);
+    if (template) q.set('template', template);
     const query = q.toString();
     return `${project(key)}/settings/automations/rule/${id}${query ? `?${query}` : ''}`;
   },

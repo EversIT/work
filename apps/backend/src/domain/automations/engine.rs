@@ -98,7 +98,7 @@ fn trigger_matches(kind: &str, cfg: &Value, ev: &Value) -> bool {
         // `date_arrives` cards are selected by the scheduler's query, not by an event.
         "card_created" | "comment_created" | "comment_updated" | "comment_deleted"
         | "card_deleted" | "attachment_added" | "attachment_removed" | "webhook"
-        | "date_arrives" | "manual" => true,
+        | "date_arrives" | "manual" | "scheduled" => true,
         "field_updated" => {
             if let Some(f) = want("field") {
                 if ev["field"].as_str() != f.as_str() {
@@ -300,7 +300,7 @@ pub(crate) async fn run_scheduled(
     s: &AppState,
     automation: Uuid,
     creator: Option<Uuid>,
-    card_id: Uuid,
+    card_id: Option<Uuid>,
     workspace_id: Uuid,
     trigger: Value,
 ) -> Result<Uuid, sqlx::Error> {
@@ -309,7 +309,7 @@ pub(crate) async fn run_scheduled(
         RunInput {
             automation,
             creator,
-            card_id: Some(card_id),
+            card_id,
             workspace_id,
             trigger,
             depth: 0,
@@ -449,7 +449,21 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
         card_id.ok_or_else(|| bad("this action needs a card: send `card_id` in the webhook body"))
     };
     let next = depth + 1;
-    for (action, SqlJson(raw)) in steps {
+    // An `else_branch` step splits the rule: when a condition fails, the run goes on after it; when
+    // the steps before it were all run, the rule ends there.
+    let else_at = steps.iter().position(|(a, _)| a == "else_branch");
+    let mut skipping = false;
+    for (at, (action, SqlJson(raw))) in steps.into_iter().enumerate() {
+        if action == "else_branch" {
+            if skipping {
+                skipping = false;
+                continue;
+            }
+            return Ok(None);
+        }
+        if skipping {
+            continue;
+        }
         let cfg = substitute(&raw, &ctx);
         match action.as_str() {
             "condition" => {
@@ -469,10 +483,103 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                     &ctx["card"]["data"],
                     stage.as_ref().map(|x| x.0.as_str()),
                 ) {
+                    if else_at.is_some_and(|e| e > at) {
+                        skipping = true;
+                        continue;
+                    }
                     return Ok(Some(format!(
                         "condition not met: {}",
                         describe_condition(&cfg)
                     )));
+                }
+            }
+            "clone_card" => {
+                let card_id = need_card()?;
+                let src: Option<(SqlJson<Value>, Uuid, Uuid, Option<Uuid>)> = sqlx::query_as(
+                    "SELECT c.data, c.card_type_id, cl.list_id, cl.list_stage_id
+                       FROM cards c JOIN card_lists cl ON cl.card_id = c.id
+                      WHERE c.id = $1 AND c.deleted_at IS NULL ORDER BY cl.created_at LIMIT 1",
+                )
+                .bind(card_id)
+                .fetch_optional(&s.db)
+                .await?;
+                let (SqlJson(data), card_type, list, stage) =
+                    src.ok_or_else(|| bad("card is in no list"))?;
+                crate::security::authz::require_list_role(&s.db, creator, list, Role::Member)
+                    .await
+                    .map_err(|_| bad("automation owner cannot write to that list"))?;
+                let mut data = data.as_object().cloned().unwrap_or_default();
+                let prefix = cfg["prefix"].as_str().unwrap_or("CLONE - ");
+                if let Some(Value::String(t)) = data.get("title").cloned() {
+                    data.insert("title".into(), json!(format!("{prefix}{t}")));
+                }
+                let made = create_card_in_list(
+                    s,
+                    list,
+                    &scope,
+                    CreateCardBody {
+                        card_type_id: Some(card_type),
+                        data,
+                        stage_id: stage,
+                        parent_id: None,
+                    },
+                    None,
+                    true,
+                    next,
+                )
+                .await?;
+                sqlx::query(
+                    "INSERT INTO card_links (id, source_card_id, target_card_id, link_type, created_by)
+                     VALUES ($1,$2,$3,'clones',$4) ON CONFLICT DO NOTHING",
+                )
+                .bind(Uuid::new_v4())
+                .bind(made.id)
+                .bind(card_id)
+                .bind(creator)
+                .execute(&s.db)
+                .await?;
+            }
+            "link_issues" => {
+                let card_id = need_card()?;
+                let kind = cfg["link_type"].as_str().unwrap_or("relates");
+                if !["blocks", "duplicates", "relates", "clones"].contains(&kind) {
+                    return Err(bad("link_issues needs a known `link_type`"));
+                }
+                let key = cfg["issue_key"]
+                    .as_str()
+                    .ok_or_else(|| bad("link_issues needs `issue_key`"))?;
+                let (prefix, number) = key
+                    .rsplit_once('-')
+                    .and_then(|(p, n)| n.trim().parse::<i32>().ok().map(|n| (p.trim(), n)))
+                    .ok_or_else(|| bad("link_issues needs `issue_key` like WORK-12"))?;
+                let (own,): (String,) =
+                    sqlx::query_as("SELECT key_prefix FROM workspaces WHERE id = $1")
+                        .bind(workspace_id)
+                        .fetch_one(&s.db)
+                        .await?;
+                if !own.eq_ignore_ascii_case(prefix) {
+                    return Err(bad("link_issues can link issues of this board only"));
+                }
+                let other: Option<(Uuid,)> = sqlx::query_as(
+                    "SELECT id FROM cards WHERE workspace_id = $1 AND number = $2 AND deleted_at IS NULL",
+                )
+                .bind(workspace_id)
+                .bind(number)
+                .fetch_optional(&s.db)
+                .await?;
+                let (other,) = other.ok_or_else(|| bad("the issue to link was not found"))?;
+                if other != card_id {
+                    sqlx::query(
+                        "INSERT INTO card_links (id, source_card_id, target_card_id, link_type, created_by)
+                         VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+                    )
+                    .bind(Uuid::new_v4())
+                    .bind(card_id)
+                    .bind(other)
+                    .bind(kind)
+                    .bind(creator)
+                    .execute(&s.db)
+                    .await?;
                 }
             }
             "log_action" => {

@@ -24,6 +24,82 @@ const MAX_CATCH_UP: ChronoDuration = ChronoDuration::hours(1);
 const MAX_PER_TICK: i64 = 500;
 const LOCK_KEY: i64 = 0x7767_6b5f_7363_6864; // "wgk_schd": any constant, only used for this lock
 
+/// How often a `scheduled` rule fires: `{"every": "day", "at": "08:00"}` (UTC). `every` is `hour`
+/// (at the minute of `at`), `day`, `week` (on `weekday`, 0 = Monday) or `month` (on `day`, 1-28);
+/// an optional `stage_id` runs the rule once for every issue in that status instead of once.
+pub struct ScheduleConfig {
+    every: String,
+    hour: u32,
+    minute: u32,
+    weekday: u32,
+    day: u32,
+    pub stage_id: Option<Uuid>,
+}
+
+impl ScheduleConfig {
+    pub fn parse(cfg: &Value) -> Result<Self, String> {
+        let every = cfg["every"].as_str().unwrap_or("day");
+        if !["hour", "day", "week", "month"].contains(&every) {
+            return Err("every must be hour, day, week or month".into());
+        }
+        let at = cfg["at"].as_str().unwrap_or("08:00");
+        let (h, m) = at
+            .split_once(':')
+            .and_then(|(h, m)| Some((h.parse::<u32>().ok()?, m.parse::<u32>().ok()?)))
+            .filter(|(h, m)| *h < 24 && *m < 60)
+            .ok_or("at must be a time like 08:00")?;
+        let weekday = cfg["weekday"].as_u64().unwrap_or(0);
+        let day = cfg["day"].as_u64().unwrap_or(1);
+        if weekday > 6 || !(1..=28).contains(&day) {
+            return Err("weekday must be 0-6 and day 1-28".into());
+        }
+        let stage_id = match cfg["stage_id"].as_str().filter(|s| !s.is_empty()) {
+            Some(s) => Some(Uuid::parse_str(s).map_err(|_| "stage_id must be a uuid")?),
+            None => None,
+        };
+        Ok(Self {
+            every: every.into(),
+            hour: h,
+            minute: m,
+            weekday: weekday as u32,
+            day: day as u32,
+            stage_id,
+        })
+    }
+
+    /// The latest moment in `(from, now]` at which the rule is due: one catch-up run at most, so a
+    /// pause of the server never turns into a burst.
+    pub fn last_due(&self, from: DateTime<Utc>, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        use chrono::{Datelike, NaiveTime, TimeZone};
+        let mut best: Option<DateTime<Utc>> = None;
+        let mut day = from.date_naive();
+        while day <= now.date_naive() {
+            let on_day = match self.every.as_str() {
+                "week" => day.weekday().num_days_from_monday() == self.weekday,
+                "month" => day.day() == self.day,
+                _ => true,
+            };
+            if on_day {
+                let hours: Vec<u32> = if self.every == "hour" {
+                    (0..24).collect()
+                } else {
+                    vec![self.hour]
+                };
+                for h in hours {
+                    if let Some(t) = NaiveTime::from_hms_opt(h, self.minute, 0) {
+                        let at = Utc.from_utc_datetime(&day.and_time(t));
+                        if at > from && at <= now && best.is_none_or(|b| at > b) {
+                            best = Some(at);
+                        }
+                    }
+                }
+            }
+            day = day.succ_opt()?;
+        }
+        best
+    }
+}
+
 /// `{"field": "due_at", "offset_minutes": -60}`
 pub struct DateConfig {
     pub field: String,
@@ -124,6 +200,62 @@ pub async fn tick(s: &AppState, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
             Err(e) => {
                 tracing::warn!(error = %e, %automation, "date automation skipped in this tick");
                 sp.rollback().await?;
+            }
+        }
+    }
+    let timed: Vec<(Uuid, Uuid, Option<Uuid>, SqlJson<Value>)> = sqlx::query_as(
+        "SELECT id, workspace_id, created_by, trigger_config FROM automations
+         WHERE is_enabled AND deleted_at IS NULL AND trigger_type = 'scheduled'",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for (automation, workspace_id, creator, SqlJson(cfg)) in timed {
+        let Ok(cfg) = ScheduleConfig::parse(&cfg) else {
+            continue;
+        };
+        let Some(moment) = cfg.last_due(from, now) else {
+            continue;
+        };
+        // The marker is written outside the tick's transaction, like the date triggers' one: a run
+        // cannot be undone, so neither can its marker.
+        let fresh = sqlx::query(
+            "INSERT INTO automation_scheduled_fires (automation_id, fire_at) VALUES ($1,$2)
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(automation)
+        .bind(moment)
+        .execute(&s.db)
+        .await?
+        .rows_affected();
+        if fresh == 0 {
+            continue;
+        }
+        let cards: Vec<(Option<Uuid>,)> = match cfg.stage_id {
+            Some(stage) => sqlx::query_as(
+                "SELECT DISTINCT cl.card_id FROM card_lists cl JOIN cards c ON c.id = cl.card_id
+                  WHERE cl.list_stage_id = $1 AND c.workspace_id = $2 AND c.deleted_at IS NULL LIMIT 100",
+            )
+            .bind(stage)
+            .bind(workspace_id)
+            .fetch_all(&mut *tx)
+            .await?
+            .into_iter()
+            .map(|(c,): (Uuid,)| (Some(c),))
+            .collect(),
+            None => vec![(None,)],
+        };
+        for (card,) in cards {
+            if let Some(c) = card {
+                if !automations::card_in_scope(s, automation, c).await? {
+                    continue;
+                }
+            }
+            let trigger = json!({"type": "scheduled", "firedFor": moment});
+            if let Err(e) =
+                automations::run_scheduled(s, automation, creator, card, workspace_id, trigger)
+                    .await
+            {
+                tracing::warn!(error = %e, %automation, "scheduled automation run failed");
             }
         }
     }
@@ -311,7 +443,8 @@ async fn fire_due(
             "firedFor": fire_at,
         });
         if let Err(e) =
-            automations::run_scheduled(s, automation, creator, card_id, workspace_id, trigger).await
+            automations::run_scheduled(s, automation, creator, Some(card_id), workspace_id, trigger)
+                .await
         {
             tracing::warn!(error = %e, %automation, %card_id, "scheduled automation run failed");
         }
@@ -322,6 +455,42 @@ async fn fire_due(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schedules_find_their_latest_moment() {
+        let at = |s: &str| s.parse::<DateTime<Utc>>().unwrap();
+        let daily = ScheduleConfig::parse(&json!({"every": "day", "at": "08:00"})).unwrap();
+        // Between two ticks over 08:00 it is due; before or after, it is not.
+        assert_eq!(
+            daily.last_due(at("2026-12-18T07:59:30Z"), at("2026-12-18T08:00:30Z")),
+            Some(at("2026-12-18T08:00:00Z"))
+        );
+        assert_eq!(
+            daily.last_due(at("2026-12-18T08:00:00Z"), at("2026-12-18T08:01:00Z")),
+            None
+        );
+        // A catch-up over midnight finds the one moment, not a burst.
+        let hourly = ScheduleConfig::parse(&json!({"every": "hour", "at": "00:15"})).unwrap();
+        assert_eq!(
+            hourly.last_due(at("2026-12-18T09:00:00Z"), at("2026-12-18T11:30:00Z")),
+            Some(at("2026-12-18T11:15:00Z"))
+        );
+        // 2026-12-21 is a Monday.
+        let weekly =
+            ScheduleConfig::parse(&json!({"every": "week", "weekday": 0, "at": "09:30"})).unwrap();
+        assert_eq!(
+            weekly.last_due(at("2026-12-20T00:00:00Z"), at("2026-12-22T00:00:00Z")),
+            Some(at("2026-12-21T09:30:00Z"))
+        );
+        let monthly =
+            ScheduleConfig::parse(&json!({"every": "month", "day": 1, "at": "06:00"})).unwrap();
+        assert_eq!(
+            monthly.last_due(at("2026-12-31T00:00:00Z"), at("2027-01-01T07:00:00Z")),
+            Some(at("2027-01-01T06:00:00Z"))
+        );
+        assert!(ScheduleConfig::parse(&json!({"at": "25:00"})).is_err());
+        assert!(ScheduleConfig::parse(&json!({"every": "year"})).is_err());
+    }
 
     #[test]
     fn config_defaults_and_limits() {

@@ -90,14 +90,17 @@ Answer with one JSON object only, no code fence, no explanation:\n\
 {{\"type\":\"field_updated\",\"field\":\"<field>\",\"to\":\"<value>\"}} (a field changes; \"to\" is optional); \
 {{\"type\":\"comment_created\"}}; {{\"type\":\"assignee_added\",\"user\":\"<person>\"}} (\"user\" is optional); \
 {{\"type\":\"assignee_removed\"}}; {{\"type\":\"date_arrives\",\"field\":\"<date field>\",\"offset_minutes\":0}} \
-(a date is reached; negative minutes = before); {{\"type\":\"manual\"}} (a person starts the rule by hand).\n\
+(a date is reached; negative minutes = before); {{\"type\":\"manual\"}} (a person starts the rule by hand); \
+{{\"type\":\"scheduled\",\"every\":\"hour|day|week|month\",\"at\":\"08:00\",\"weekday\":0,\"day\":1,\"stage\":\"<stage>\"}} \
+(on a timetable, UTC; \"weekday\" 0 = Monday for week, \"day\" 1-28 for month; \"stage\" runs it for every issue in that status).\n\
 \"then\" has one to {MAX_STEPS} steps in order, each exactly one of:\n\
 {{\"type\":\"condition\",\"field\":\"<field>\",\"operator\":\"equals|not_equals|contains|is_empty|is_not_empty|greater|less\",\"value\":\"...\"}} \
 (go on only if true; use \"stage\" as the field to test the status); \
 {{\"type\":\"set_stage\",\"stage\":\"<stage>\"}}; {{\"type\":\"set_field\",\"field\":\"<field>\",\"value\":\"...\"}}; \
 {{\"type\":\"change_assignee\",\"add\":\"<person>\"}} (or \"remove\"); {{\"type\":\"create_comment\",\"content\":\"...\"}}; \
 {{\"type\":\"create_sub_card\",\"title\":\"...\"}}; {{\"type\":\"send_email\",\"to\":\"<person>\",\"subject\":\"...\",\"body\":\"...\"}}; \
-{{\"type\":\"log_action\",\"message\":\"...\"}}.\n\
+{{\"type\":\"log_action\",\"message\":\"...\"}}; {{\"type\":\"else_branch\"}} (what follows runs only when the condition before failed); \
+{{\"type\":\"clone_card\"}}; {{\"type\":\"link_issues\",\"link_type\":\"blocks|duplicates|relates\",\"issue_key\":\"WORK-12\"}}.\n\
 Use only these stages: {stages}. Only these people: {people}. Only these fields: {fields}. \
 Texts you write (comments, titles, mails) are in {lang}. Use placeholders like {{{{issue.key}}}} or {{{{issue.title}}}} only where useful. \
 Write only what the DESCRIPTION asks for.\n\n\
@@ -172,6 +175,15 @@ pub fn parse(answer: &str) -> Option<DraftRule> {
         "stage_changed" => pick(when, &["from", "to"]),
         "field_updated" => pick(when, &["field", "from", "to"]),
         "assignee_added" => pick(when, &["user"]),
+        "scheduled" => {
+            let mut c = pick(when, &["every", "at", "stage"]);
+            for k in ["weekday", "day"] {
+                if let Some(n) = when[k].as_u64() {
+                    c[k] = json!(n);
+                }
+            }
+            c
+        }
         "date_arrives" => {
             let mut c = pick(when, &["field"]);
             if let Some(n) = when["offset_minutes"].as_i64() {
@@ -212,9 +224,12 @@ pub fn parse(answer: &str) -> Option<DraftRule> {
             "create_sub_card" => pick(raw, &["title"]),
             "send_email" => pick(raw, &["to", "subject", "body"]),
             "log_action" => pick(raw, &["message"]),
+            "link_issues" => pick(raw, &["link_type", "issue_key"]),
+            "else_branch" | "clone_card" => json!({}),
             _ => continue,
         };
-        if config.as_object().is_none_or(|o| o.is_empty()) {
+        let bare = matches!(t, "else_branch" | "clone_card");
+        if !bare && config.as_object().is_none_or(|o| o.is_empty()) {
             continue;
         }
         steps.push(DraftStep {
