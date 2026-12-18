@@ -310,6 +310,64 @@ const pages: Page[] = [
   ),
 ];
 
+// A table that another page reads: every service has its properties in a table of two columns and
+// the label `service`; the catalogue page shows them all with a report, fresh on every visit.
+const properties = (...rows: [string, string][]): Node => ({
+  type: 'table',
+  children: rows.map(([key, value]) => ({
+    type: 'tr',
+    children: [cell(key, true), cell(value)],
+  })),
+});
+pages.push(
+  page(
+    9120,
+    ENG,
+    9100,
+    3,
+    'Service catalogue',
+    doc(
+      p(
+        'Every page labelled "service" shows up below, with what its table says. Change a table on one of them and this list follows.',
+      ),
+      {
+        type: 'properties_report',
+        label: 'service',
+        columns: ['Owner', 'Status', 'Tier', 'On call'],
+        children: [{ text: '' }],
+      },
+    ),
+    3,
+    1,
+  ),
+  ...(
+    [
+      [9121, 'Checkout API', 'Alex Rivera', 'Live', '1', 'SRE primary'],
+      [9122, 'E-mail worker', 'Priya Nair', 'Degraded', '2', 'SRE secondary'],
+      [9123, 'Reporting', 'Jonas Weber', 'In build', '3', 'None yet'],
+    ] as const
+  ).map(([n, name, owner, status, tier, onCall], i) =>
+    page(
+      n,
+      ENG,
+      9120,
+      i,
+      name,
+      doc(
+        properties(
+          ['Owner', owner],
+          ['Status', status],
+          ['Tier', tier],
+          ['On call', onCall],
+        ),
+        p(`What ${name} does and how to run it.`),
+      ),
+      4,
+      2 + i,
+    ),
+  ),
+);
+
 type DemoComment = {
   id: string;
   page_id: string;
@@ -372,6 +430,9 @@ const templates: {
 }[] = [];
 const labels = new Map<string, string[]>([
   [uid(9102), ['process', 'release']],
+  [uid(9121), ['service']],
+  [uid(9122), ['service']],
+  [uid(9123), ['service']],
   [uid(9201), ['onboarding']],
   [uid(9202), ['onboarding', 'how-to']],
 ]);
@@ -473,6 +534,32 @@ type On = (method: string, path: string, h: (c: Ctx) => Result) => void;
 const ok = (data: unknown): Result => ({ status: 200, data });
 const missing = (): Result => ({ status: 404, data: { error: 'not found' } });
 const bad = (error: string): Result => ({ status: 400, data: { error } });
+
+/** As the server reads them: the first table of two columns, a key and a value per row. */
+function pageProperties(body: unknown) {
+  const top = (Array.isArray(body) ? body : []) as Node[];
+  const kids = (n: Node) => (n.children as Node[] | undefined) ?? [];
+  const find = (blocks: Node[]): Node | undefined => {
+    for (const b of blocks) {
+      if (b.type === 'table' && kids(b).some((r) => kids(r).length >= 2))
+        return b;
+      if (b.type === 'column_group' || b.type === 'column') {
+        const inner = find(kids(b));
+        if (inner) return inner;
+      }
+    }
+  };
+  const table = find(top);
+  const out: { key: string; value: string }[] = [];
+  for (const row of table ? kids(table) : []) {
+    const [k, v] = kids(row);
+    if (!k || !v) continue;
+    const key = plainText(k).trim();
+    if (key && !out.some((o) => o.key === key))
+      out.push({ key, value: plainText(v).trim() });
+  }
+  return out;
+}
 
 /** Files attached to each page, by page id. */
 const attachments = new Map<string, AttachmentOut[]>();
@@ -604,10 +691,28 @@ export function wikiRoutes(on: On) {
     const s = spaces.find((x) => x.id === id);
     return s ? ok(spaceOut(s)) : missing();
   });
-  // Reports are computed by the server; the demo has no labelled property pages.
-  on('GET', '/wiki/spaces/{id}/properties', () =>
-    ok({ columns: [], rows: [] }),
-  );
+  on('GET', '/wiki/spaces/{id}/properties', ({ p: [space], q }) => {
+    const label = (q.get('label') ?? '').trim().toLowerCase();
+    if (!label) return bad('a label is needed');
+    const inSpace = pages.filter((x) => x.space_id === space);
+    const columns: string[] = [];
+    const rows = inSpace
+      .filter((x) => alive(x) && (labels.get(x.id) ?? []).includes(label))
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map((x) => {
+        const found = pageProperties(x.body);
+        for (const { key } of found)
+          if (!columns.includes(key)) columns.push(key);
+        return {
+          id: x.id,
+          number: inSpace.indexOf(x) + 1,
+          title: x.title,
+          updated_at: x.updated_at,
+          properties: found,
+        };
+      });
+    return ok({ columns, rows });
+  });
   on('POST', '/wiki/spaces/{id}/invites', () =>
     ok({ token: 'demo-guest-invite', expires_at: iso(3) }),
   );
