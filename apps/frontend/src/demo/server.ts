@@ -17,6 +17,7 @@ import type {
   StageOut,
   TaskOut,
   ViewOut,
+  WorklogOut,
 } from '../api/generated/model';
 import {
   ME,
@@ -1983,6 +1984,106 @@ on('POST', '/lists/{id}/import', ({ p, b }) => {
     checklists: 0,
     comments: 0,
   });
+});
+
+// Time tracking: an estimate and worklogs per issue; the first issues start with some.
+type DemoTime = {
+  original: number | null;
+  remaining: number | null;
+  logs: WorklogOut[];
+};
+const times = new Map<string, DemoTime>();
+const timeOf = (id: string): DemoTime => {
+  let t = times.get(id);
+  if (!t) times.set(id, (t = { original: null, remaining: null, logs: [] }));
+  return t;
+};
+const timeOut = (id: string) => {
+  const t = timeOf(id);
+  const logs = [...t.logs].sort((a, b) =>
+    b.started_on.localeCompare(a.started_on),
+  );
+  return {
+    original_minutes: t.original,
+    remaining_minutes: t.remaining,
+    spent_minutes: logs.reduce((n, w) => n + w.minutes, 0),
+    worklogs: logs,
+  };
+};
+const demoWorklog = (
+  who: number,
+  minutes: number,
+  ago: number,
+  comment: string,
+) => {
+  const person = people[who];
+  return {
+    id: crypto.randomUUID(),
+    author_id: person.id,
+    author_name: `${person.first} ${person.last}`,
+    minutes,
+    started_on: iso(-ago).slice(0, 10),
+    comment,
+    created_at: iso(-ago),
+  } satisfies WorklogOut;
+};
+[
+  [
+    0,
+    16 * 60,
+    5 * 60,
+    [
+      [1, 180, 3, 'Reproduced and found the cause'],
+      [0, 120, 1, 'Fix and tests'],
+    ],
+  ],
+  [1, 8 * 60, 6 * 60, [[2, 90, 2, 'First draft']]],
+  [2, 3 * 8 * 60, 3 * 8 * 60, []],
+].forEach(([i, original, remaining, logs]) => {
+  const c = db.cards[i as number];
+  if (!c) return;
+  const t = timeOf(c.id);
+  t.original = original as number;
+  t.remaining = remaining as number;
+  t.logs = (logs as [number, number, number, string][]).map((l) =>
+    demoWorklog(...l),
+  );
+});
+on('GET', '/cards/{id}/time', ({ p }) => ok(timeOut(p[0])));
+on('PUT', '/cards/{id}/time', ({ p, b }) => {
+  const t = timeOf(p[0]);
+  t.original =
+    typeof b.original_minutes === 'number' ? b.original_minutes : null;
+  t.remaining =
+    typeof b.remaining_minutes === 'number' ? b.remaining_minutes : null;
+  return ok(timeOut(p[0]));
+});
+on('POST', '/cards/{id}/worklogs', ({ p, b }) => {
+  const t = timeOf(p[0]);
+  const minutes = Number(b.minutes);
+  if (!(minutes >= 1))
+    return bad('minutes must be between 1 minute and a week');
+  t.logs.push({
+    ...demoWorklog(0, minutes, 0, String(b.comment ?? '')),
+    author_id: ME,
+    started_on:
+      typeof b.started_on === 'string' ? b.started_on : iso(0).slice(0, 10),
+  });
+  if (typeof b.remaining_minutes === 'number')
+    t.remaining = b.remaining_minutes;
+  else if (t.remaining !== null)
+    t.remaining = Math.max(0, t.remaining - minutes);
+  return ok(timeOut(p[0]));
+});
+on('DELETE', '/worklogs/{id}', ({ p }) => {
+  for (const [id, t] of times) {
+    const w = t.logs.find((x) => x.id === p[0]);
+    if (!w) continue;
+    t.logs = t.logs.filter((x) => x !== w);
+    if (t.remaining !== null) t.remaining += w.minutes;
+    return ok(timeOut(id));
+  }
+  return notFound();
 });
 
 // Checklists: on issues and one's own, with the counts on the issue kept up to date.
