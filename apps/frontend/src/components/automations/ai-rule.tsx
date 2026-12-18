@@ -15,6 +15,7 @@ import {
 import { automationFromText } from '../../api/generated/ai/ai';
 import { useAiStatus } from '../../lib/ai';
 import { body } from '../../lib/api';
+import { checkRule } from '../../lib/automation-check';
 import { TextInput } from '../ui/inputs';
 
 /**
@@ -40,6 +41,8 @@ function AiRuleBarPanel({
   const [result, setResult] = useState<{
     understood: string[];
     unknown: string[];
+    /** What the rule still needs before it can be saved. */
+    missing?: string[];
     none: boolean;
   } | null>(null);
   const [explained, setExplained] = useState<string | null>(null);
@@ -77,7 +80,21 @@ function AiRuleBarPanel({
     setBusy(false);
     if (!d) return setResult({ understood: [], unknown: [], none: true });
     onDraft(d.rule);
-    setResult({ understood: d.understood, unknown: d.unknown, none: false });
+    // What the sentence did not say (an address, a status) is asked for, not left to a failing save.
+    const missing = checkRule({
+      name: 'x',
+      trigger_type: d.rule.trigger_type,
+      trigger_config: d.rule.trigger_config,
+      steps: d.rule.steps,
+    })
+      .filter((p) => p.at !== 'rule')
+      .map((p) => t(`problem.${p.key}`));
+    setResult({
+      understood: d.understood,
+      unknown: d.unknown,
+      missing,
+      none: false,
+    });
   };
   // A sentence that came with the link is drafted once, when the fields, statuses and people it refers to are loaded.
   if (
@@ -134,6 +151,14 @@ function AiRuleBarPanel({
       {explained && (
         <p className="text-sm" data-testid="rule-explained">
           {explained}
+        </p>
+      )}
+      {result && !result.none && (result.missing?.length ?? 0) > 0 && (
+        <p
+          className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning"
+          data-testid="rule-missing"
+        >
+          {t('stillMissing')} {result.missing?.join(' ')}
         </p>
       )}
       {result?.none && (

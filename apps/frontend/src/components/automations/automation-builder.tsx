@@ -594,7 +594,14 @@ function BuilderInner({
               steps: r.steps,
             });
             setKeys(r.steps.map(() => nextKey()));
-            setSelected('trigger');
+            // Land on what still has to be filled in (a webhook's address), else on the trigger.
+            const first = checkRule({
+              name: 'x',
+              trigger_type: r.trigger_type,
+              trigger_config: r.trigger_config,
+              steps: r.steps,
+            }).find((p) => p.at !== 'rule');
+            setSelected(first ? first.at : 'trigger');
           }}
         />
       )}

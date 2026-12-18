@@ -985,8 +985,8 @@
   "automations": {
     "rawBody": "Send the payload as is (e.g. Discord or Slack)",
     "rawBodyHint": "The payload is sent exactly as written, without the signed envelope; for targets with their own format such as a Discord webhook. Use {example} to insert values.",
-    "placeholderList": "Readable values: {board}",
-    "issuePlaceholders": "The whole issue: {board}; {whole} alone is all of it as an object.",
+    "placeholderList": "Readable values: {list}",
+    "issuePlaceholders": "The whole issue: {list}; {whole} alone is all of it as an object.",
     "action": {
       "set_field": "Set a field",
       "set_stage": "Set stage",
@@ -1321,7 +1321,8 @@
     "close": "Close",
     "pickActionHint": "Click a component to add it here, or drag it onto a line of the flow.",
     "describeWithAi": "Describe with AI",
-    "inShort": "In short:"
+    "inShort": "In short:",
+    "stillMissing": "Still to fill in:"
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",
@@ -3271,8 +3272,8 @@
     "greetDay": "Hello, {name}",
     "greetEvening": "Good evening, {name}",
     "apps": "Your apps",
-    "projectsStat": "{boards, plural, one {# board} other {# boards}} · {assigned} assigned to you",
-    "wikiStat": "{groups, plural, one {# group} other {# groups}}",
+    "projectsStat": "{projects, plural, one {# board} other {# boards}} · {assigned} assigned to you",
+    "wikiStat": "{spaces, plural, one {# group} other {# groups}}",
     "assetsStat": "{schemas, plural, =0 {No object schemas yet} one {# object schema} other {# object schemas}}",
     "recent": "Recently opened",
     "assigned": "Assigned to me",

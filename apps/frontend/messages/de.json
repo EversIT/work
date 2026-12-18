@@ -1321,7 +1321,8 @@
     "close": "Schließen",
     "pickActionHint": "Klicke eine Komponente an, um sie hier einzufügen, oder ziehe sie auf eine Linie des Ablaufs.",
     "describeWithAi": "Mit KI beschreiben",
-    "inShort": "Kurz gesagt:"
+    "inShort": "Kurz gesagt:",
+    "stillMissing": "Noch auszufüllen:"
   },
   "backlog": {
     "alreadyActive": "In diesem Board läuft bereits ein Sprint. Schließe ihn zuerst ab.",
