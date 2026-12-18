@@ -9,8 +9,7 @@ use axum::{
     Json, Router,
 };
 use tower_http::{
-    compression::CompressionLayer, set_header::SetResponseHeaderLayer, timeout::TimeoutLayer,
-    trace::TraceLayer,
+    compression::CompressionLayer, set_header::SetResponseHeaderLayer, trace::TraceLayer,
 };
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
@@ -203,10 +202,7 @@ pub fn app(state: AppState) -> Router {
         // need not be compressed: server-sent events (they would be buffered), images, and
         // bodies of a few bytes.
         .layer(CompressionLayer::new())
-        .layer(TimeoutLayer::with_status_code(
-            StatusCode::REQUEST_TIMEOUT,
-            Duration::from_secs(30),
-        ))
+        .layer(axum::middleware::from_fn(time_limit))
         // Method and path only: query strings can carry one-time codes (SSO callbacks, links).
         .layer(
             TraceLayer::new_for_http().make_span_with(|req: &axum::http::Request<_>| {
@@ -481,5 +477,20 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
+    }
+}
+
+/// How long one request may take: 30 seconds, and for the ones that wait for a language model on
+/// a small CPU (a whole rule as JSON) three minutes, like the model client itself.
+async fn time_limit(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let slow = req.uri().path().ends_with("/ai/automation");
+    let limit = Duration::from_secs(if slow { 190 } else { 30 });
+    match tokio::time::timeout(limit, next.run(req)).await {
+        Ok(r) => r,
+        Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
     }
 }
