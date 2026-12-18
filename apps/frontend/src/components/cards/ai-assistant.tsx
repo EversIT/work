@@ -277,7 +277,7 @@ export function AiAssistant({
       ) : (
         <Dropdown>
           <Dropdown.Trigger
-            className={buttonVariants({ variant: 'tertiary', size: 'sm' })}
+            className={`${buttonVariants({ variant: 'tertiary', size: 'sm' })} inline-flex items-center gap-1.5 whitespace-nowrap`}
             aria-label={t('menu')}
             data-testid="ai-menu"
             isDisabled={busy}

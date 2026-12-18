@@ -73,6 +73,7 @@ export function ListPage({
   const te = useTranslations('errors');
   const qc = useQueryClient();
   const router = useRouter();
+  const canWrite = useCanEdit();
   const pathname = usePathname();
   const params = useSearchParams();
   const ctx = useWorkspaceCtx();
@@ -251,7 +252,6 @@ export function ListPage({
     }
   };
 
-  const canWrite = useCanEdit();
   const saveQuery = async (text: string) => {
     if (!canWrite || text.trim() === saved.trim()) return;
     try {
