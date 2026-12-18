@@ -63,7 +63,7 @@ ed25519-dalek = "3"
 semver = "1"
 tar = { version = "0.4", default-features = false }
 # Apps that run inside the instance (runtime "wasm"): compiled ahead of time, no WASI, no cache on disk.
-wasmtime = { version = "51.0.1", default-features = false, features = ["cranelift", "runtime", "component-model", "std"] }
+wasmtime = { version = "51.0.2", default-features = false, features = ["cranelift", "runtime", "component-model", "std"] }
 
 [dev-dependencies]
 # Test components are written as text (WAT) and turned into binaries while the test runs.
