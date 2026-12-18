@@ -426,6 +426,15 @@
       "internal": "Internal",
       "reply": "Shared with customer",
       "customer": "Customer"
+    },
+    "sla": {
+      "firstResponse": "Time to first response",
+      "resolution": "Time to resolution",
+      "left": "{time} left",
+      "over": "{time} overdue",
+      "met": "Met",
+      "metLate": "Met late",
+      "target": "Target: {time}"
     }
   },
   "auth": {
@@ -3097,7 +3106,13 @@
     "customerRole": "Portal customer",
     "addCustomer": "Add a customer by e-mail",
     "customerAdded": "Customer added",
-    "removeCustomer": "Remove customer role"
+    "removeCustomer": "Remove customer role",
+    "sla": "Service level targets",
+    "slaHelp": "How quickly agents should answer and resolve requests. Every request shows how far along it is; leave a field empty for no target.",
+    "slaFirst": "First response within",
+    "slaResolution": "Resolution within",
+    "slaPlaceholder": "e.g. 4h or 2d",
+    "slaInvalid": "Use a duration like 30m, 4h or 2d."
   },
   "query": {
     "label": "Query",
@@ -3436,7 +3451,13 @@
     "remaining": "Left",
     "ideal": "Ideal",
     "noActive": "No sprint is active.",
-    "note": "An issue counts while it sits in a completed column. Sprint figures use the issues that are in the sprint now; issues carried over when a sprint closed no longer count."
+    "note": "An issue counts while it sits in a completed column. Sprint figures use the issues that are in the sprint now; issues carried over when a sprint closed no longer count.",
+    "cumulative": "Cumulative flow",
+    "cumulativeHelp": "Issues per status over time. A band that widens means work piles up there.",
+    "createdResolved": "Created vs resolved",
+    "createdResolvedHelp": "Issues created and finished, added up over the window. When the lines drift apart, the backlog grows.",
+    "created": "Created",
+    "resolved": "Resolved"
   },
   "archive": {
     "title": "Archive",
@@ -3646,5 +3667,25 @@
     "delete": "Delete worklog",
     "showAll": "Show all {n}",
     "showLess": "Show fewer"
+  },
+  "approvals": {
+    "title": "Approvals",
+    "none": "Nobody has been asked to approve this yet.",
+    "ask": "Ask",
+    "askTitle": "Ask for approval",
+    "search": "Search people",
+    "nobody": "Nobody to ask.",
+    "withdraw": "Take back",
+    "status": {
+      "pending": "Waiting",
+      "approved": "Approved",
+      "declined": "Declined"
+    },
+    "askedBy": "Asked by {name}",
+    "decidedOn": "Decided {date}",
+    "yourDecision": "Your decision",
+    "commentPlaceholder": "Add a note (optional)",
+    "approve": "Approve",
+    "decline": "Decline"
   }
 }

@@ -10,7 +10,7 @@ import { body } from '../../lib/api';
 import { Panel } from '../ui/settings';
 import { GlowPage } from '../ui/page';
 import { SimpleSelect } from '../ui/inputs';
-import { Lines, Scatter, TimeBars } from './charts';
+import { Lines, Scatter, StackedAreas, TimeBars } from './charts';
 
 const WINDOWS = ['30', '90', '180'] as const;
 
@@ -238,6 +238,51 @@ function Body({
 
           <div className="grid gap-6 md:grid-cols-2">
             <Card
+              title={t('cumulative')}
+              help={t('cumulativeHelp')}
+              testId="chart-cumulative"
+            >
+              <StackedAreas
+                label={t('cumulative')}
+                labels={flowDays}
+                names={m.statuses}
+                rows={m.cfd.map((d) => d.counts)}
+              />
+            </Card>
+            <Card
+              title={t('createdResolved')}
+              help={t('createdResolvedHelp')}
+              testId="chart-created-resolved"
+            >
+              <Lines
+                label={t('createdResolved')}
+                labels={flowDays}
+                series={[
+                  {
+                    name: t('created'),
+                    values: running(m.flow.map((f) => f.created)),
+                  },
+                  {
+                    name: t('resolved'),
+                    values: running(m.flow.map((f) => f.done)),
+                  },
+                ]}
+              />
+              <p className="mt-2 flex gap-4 text-xs text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <i className="inline-block h-0.5 w-4 bg-accent" />
+                  {t('created')}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <i className="inline-block h-0.5 w-4 bg-muted" />
+                  {t('resolved')}
+                </span>
+              </p>
+            </Card>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <Card
               title={t('sprints')}
               help={t('sprintsHelp')}
               testId="chart-sprints"
@@ -294,6 +339,12 @@ function Body({
     </>
   );
 }
+
+/** Running totals: 1, 0, 2 becomes 1, 1, 3. */
+const running = (v: number[]) => {
+  let sum = 0;
+  return v.map((x) => (sum += x));
+};
 
 /** Sprint bars: names instead of dates on the hover. */
 function TimeBarsByName({

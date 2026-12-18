@@ -44,6 +44,8 @@ export function deskRoutes(on: On, db: Deps) {
       email_address: 'it@support.acme.example',
       mail_enabled: true,
       mailboxes_available: true,
+      sla_first_response_minutes: 240,
+      sla_resolution_minutes: 960,
     };
     settings.set(list, found);
     return found;
@@ -157,16 +159,46 @@ export function deskRoutes(on: On, db: Deps) {
   });
   on('GET', '/cards/{id}/service-request', ({ p }) => {
     const c = find(p[0]);
-    return ok(
-      c
-        ? {
-            channel: 'portal',
-            reporter_id: null,
-            reporter_name: requester(c).name,
-            reporter_email: requester(c).email,
-          }
-        : null,
-    );
+    if (!c) return ok(null);
+    const desk = settingsOf((deskOf(c) as ListRow).id);
+    const stage = db.stages().find((s) => s.id === c.lists[0]?.list_stage_id);
+    const answered = db
+      .activities()
+      .filter(
+        (a) =>
+          a.card_id === c.id &&
+          a.type === 'comment' &&
+          (a.content as Json).public === true &&
+          !(a.content as Json).via,
+      )
+      .map((a) => a.created_at)
+      .sort()[0];
+    // The seeded requests are weeks old; for the demo they came in a little while ago, so one
+    // target is still running and another is already overdue.
+    const index = requests().findIndex((x) => x.id === c.id);
+    const created = new Date(Date.now() - [90, 300][index % 2] * 60_000);
+    const iso = (min: number) =>
+      new Date(created.getTime() + min * 60_000).toISOString();
+    const goal = (minutes: number | null | undefined, met: string | null) =>
+      minutes
+        ? { target_minutes: minutes, due_at: iso(minutes), met_at: met }
+        : null;
+    return ok({
+      list_id: (deskOf(c) as ListRow).id,
+      channel: 'portal',
+      reporter_id: null,
+      reporter_name: requester(c).name,
+      reporter_email: requester(c).email,
+      created_at: created.toISOString(),
+      first_response: goal(
+        desk.sla_first_response_minutes,
+        answered ? iso(40) : null,
+      ),
+      resolution: goal(
+        desk.sla_resolution_minutes,
+        stage?.is_completed ? iso(120) : null,
+      ),
+    });
   });
 
   on('GET', '/lists/{id}/service-desk', ({ p }) => ok(settingsOf(p[0])));

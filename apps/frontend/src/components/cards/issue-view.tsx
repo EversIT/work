@@ -84,6 +84,7 @@ import {
   ServiceRequestPanel,
   useServiceRequest,
 } from './service-request-panel';
+import { Approvals } from './approvals';
 import { InlineTitle } from './inline-title';
 import { LinkedIssues } from './linked-issues';
 import { TimeTracking } from './time-tracking';
@@ -473,6 +474,14 @@ export function IssueView({
 
           {serviceRequest && (
             <ServiceRequestPanel request={serviceRequest} issueKey={card.key} />
+          )}
+          {serviceRequest && (
+            <Approvals
+              cardId={card.id}
+              canWrite={canWrite}
+              meId={ctx.me?.id}
+              members={ctx.members}
+            />
           )}
 
           <Panel testId="issue-details">

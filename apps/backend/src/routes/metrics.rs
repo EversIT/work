@@ -47,6 +47,13 @@ pub struct FlowDay {
     pub open: i64,
 }
 
+/// How many issues were in each status at the end of a day; in the order of `Metrics::statuses`.
+#[derive(Serialize, ToSchema, Debug, PartialEq)]
+pub struct CfdDay {
+    pub date: NaiveDate,
+    pub counts: Vec<i64>,
+}
+
 #[derive(Serialize, ToSchema, Debug, PartialEq)]
 pub struct Week {
     /// The Monday of the week.
@@ -113,6 +120,10 @@ pub struct Metrics {
     pub finished: Vec<Finished>,
     pub sprints: Vec<SprintStat>,
     pub burndown: Option<Burndown>,
+    /// The names of the board's statuses, left to right: the layers of the cumulative flow.
+    pub statuses: Vec<String>,
+    /// The cumulative flow: issues per status at the end of each day of the window.
+    pub cfd: Vec<CfdDay>,
 }
 
 // ---- input ----------------------------------------------------------------------------------
@@ -129,6 +140,7 @@ pub struct Item {
 
 pub struct Stage {
     pub id: Uuid,
+    pub name: String,
     pub completed: bool,
     /// The first column of the board: moving out of it starts the work.
     pub first: bool,
@@ -354,6 +366,40 @@ pub fn compute(
         }
     });
 
+    // Cumulative flow: where every issue stood at the end of each day. Before its first recorded
+    // move an issue was in the first status; without any move it is where it is now.
+    let order: HashMap<Uuid, usize> = stages.iter().enumerate().map(|(i, s)| (s.id, i)).collect();
+    let cfd: Vec<CfdDay> = flow
+        .iter()
+        .map(|f| {
+            let end = (f.date + Duration::days(1))
+                .and_hms_opt(0, 0, 0)
+                .unwrap()
+                .and_utc();
+            let mut counts = vec![0i64; stages.len()];
+            for it in items.iter().filter(|i| i.created < end) {
+                let at = match by_card.get(&it.id) {
+                    Some(mv) => {
+                        let n = mv.partition_point(|m| m.at < end);
+                        if n == 0 {
+                            stages.first().map(|s| s.id)
+                        } else {
+                            Some(mv[n - 1].to)
+                        }
+                    }
+                    None => Some(it.stage),
+                };
+                if let Some(i) = at.and_then(|s| order.get(&s)) {
+                    counts[*i] += 1;
+                }
+            }
+            CfdDay {
+                date: f.date,
+                counts,
+            }
+        })
+        .collect();
+
     Metrics {
         days,
         flow,
@@ -363,6 +409,8 @@ pub fn compute(
         finished,
         sprints: sprint_stats,
         burndown,
+        statuses: stages.iter().map(|s| s.name.clone()).collect(),
+        cfd,
     }
 }
 
@@ -436,8 +484,8 @@ async fn list_metrics(
         })
         .collect();
 
-    let st: Vec<(Uuid, bool)> = sqlx::query_as(
-        "SELECT id, is_completed FROM list_stages WHERE list_id = $1 ORDER BY sort_order, name",
+    let st: Vec<(Uuid, bool, String)> = sqlx::query_as(
+        "SELECT id, is_completed, name FROM list_stages WHERE list_id = $1 ORDER BY sort_order, name",
     )
     .bind(id)
     .fetch_all(&s.db)
@@ -445,8 +493,9 @@ async fn list_metrics(
     let stages: Vec<Stage> = st
         .iter()
         .enumerate()
-        .map(|(i, (sid, completed))| Stage {
+        .map(|(i, (sid, completed, name))| Stage {
             id: *sid,
+            name: name.clone(),
             completed: *completed,
             first: i == 0,
         })
@@ -516,16 +565,19 @@ mod tests {
         let stages = vec![
             Stage {
                 id: ids[0],
+                name: "To do".into(),
                 completed: false,
                 first: true,
             },
             Stage {
                 id: ids[1],
+                name: "Doing".into(),
                 completed: false,
                 first: false,
             },
             Stage {
                 id: ids[2],
+                name: "Done".into(),
                 completed: true,
                 first: false,
             },
@@ -710,5 +762,40 @@ mod tests {
         let rem: Vec<Option<f64>> = b.days.iter().map(|d| d.remaining).collect();
         assert_eq!(rem, vec![Some(8.0), Some(8.0), Some(3.0), None, None]);
         assert_eq!((b.days[0].ideal, b.days[4].ideal), (8.0, 0.0));
+    }
+
+    #[test]
+    fn the_cumulative_flow_counts_issues_per_status_at_the_end_of_each_day() {
+        let (stages, [_, doing, done]) = setup();
+        let a = item(at(1, 9), done, 1.0);
+        let b = item(at(4, 9), doing, 1.0);
+        let moves = vec![
+            Move {
+                card: a.id,
+                at: at(3, 9),
+                to: doing,
+            },
+            Move {
+                card: a.id,
+                at: at(5, 9),
+                to: done,
+            },
+        ];
+        let m = compute(&[a, b], &stages, &moves, &[], at(6, 0).date_naive(), 14);
+        assert_eq!(m.statuses, vec!["To do", "Doing", "Done"]);
+        let on = |d: u32| {
+            &m.cfd
+                .iter()
+                .find(|x| x.date == at(d, 0).date_naive())
+                .unwrap()
+                .counts
+        };
+        // Day 2: the first issue waits in the first status; day 4: one doing, one new
+        // issue is already in "Doing"; day 5: the first one is done.
+        assert_eq!(on(2), &vec![1, 0, 0]);
+        assert_eq!(on(4), &vec![0, 2, 0]);
+        assert_eq!(on(5), &vec![0, 1, 1]);
+        // Before anything existed there is nothing.
+        assert_eq!(m.cfd[0].counts.iter().sum::<i64>(), 0);
     }
 }

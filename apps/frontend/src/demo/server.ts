@@ -1507,10 +1507,23 @@ on('GET', '/lists/{id}/metrics', ({ q }) => {
         }
       : { count: 0, median: null, p85: null, average: null };
   };
+  // Where the open issues stand, layer by layer: the finished ones add up.
+  let finishedTotal = 12;
+  const cfd = flow.map((f) => {
+    finishedTotal += f.done;
+    const review = Math.round(f.open * 0.25);
+    const doing = Math.round(f.open * 0.35);
+    return {
+      date: f.date,
+      counts: [f.open - review - doing, doing, review, finishedTotal],
+    };
+  });
   const total = 28;
   const span = 14;
   return ok({
     days,
+    statuses: ['To Do', 'In Progress', 'In Review', 'Done'],
+    cfd,
     flow,
     weeks,
     lead: spread(finished.map((f) => f.lead_days)),
@@ -1803,7 +1816,7 @@ on('POST', '/cards/{id}/links', ({ p, b }) => {
       ((l.source_card_id === source && l.target_card_id === to) ||
         (l.source_card_id === to && l.target_card_id === source)),
   );
-  if (taken) return { status: 409, data: { error: 'conflict' } };
+  if (taken) return conflict();
   const l = {
     id: crypto.randomUUID(),
     source_card_id: source,
@@ -2086,6 +2099,93 @@ on('DELETE', '/worklogs/{id}', ({ p }) => {
     return ok(timeOut(id));
   }
   return notFound();
+});
+
+// Approvals on service desk requests: who was asked, and what they said.
+type Approval = {
+  id: string;
+  card_id: string;
+  approver_id: string;
+  requested_by: string | null;
+  status: 'pending' | 'approved' | 'declined';
+  comment: string;
+  created_at: string;
+  decided_at: string | null;
+};
+const approvals: Approval[] = [];
+const personName = (id: string | null) => {
+  const p = people.find((x) => x.id === id);
+  return p ? `${p.first} ${p.last}` : null;
+};
+const approvalsOut = (cardId: string) =>
+  approvals
+    .filter((a) => a.card_id === cardId)
+    .map((a) => ({
+      id: a.id,
+      approver_id: a.approver_id,
+      approver_name: personName(a.approver_id) ?? '',
+      requested_by_name: personName(a.requested_by),
+      status: a.status,
+      comment: a.comment,
+      created_at: a.created_at,
+      decided_at: a.decided_at,
+    }));
+{
+  const ask = (
+    key: string,
+    who: number,
+    by: number,
+    status: Approval['status'],
+    comment = '',
+  ) => {
+    const c = db.cards.find((x) => x.key === key);
+    if (!c) return;
+    approvals.push({
+      id: crypto.randomUUID(),
+      card_id: c.id,
+      approver_id: people[who].id,
+      requested_by: people[by].id,
+      status,
+      comment,
+      created_at: iso(-2),
+      decided_at: status === 'pending' ? null : iso(-1),
+    });
+  };
+  ask('ACME-29', 0, 1, 'pending');
+  ask('ACME-29', 2, 1, 'approved', 'Fits the budget for this quarter.');
+  ask('ACME-28', 3, 1, 'declined', 'Please try the VPN update first.');
+}
+on('GET', '/cards/{id}/approvals', ({ p }) => ok(approvalsOut(p[0])));
+on('POST', '/cards/{id}/approvals', ({ p, b }) => {
+  const who = String(b.approver_id ?? '');
+  if (approvals.some((a) => a.card_id === p[0] && a.approver_id === who))
+    return conflict();
+  approvals.push({
+    id: crypto.randomUUID(),
+    card_id: p[0],
+    approver_id: who,
+    requested_by: ME,
+    status: 'pending',
+    comment: '',
+    created_at: iso(0),
+    decided_at: null,
+  });
+  return ok(approvalsOut(p[0]));
+});
+on('POST', '/approvals/{id}/decision', ({ p, b }) => {
+  const a = approvals.find((x) => x.id === p[0]);
+  if (!a) return notFound();
+  if (a.status !== 'pending') return conflict();
+  a.status = b.approved ? 'approved' : 'declined';
+  a.comment = String(b.comment ?? '').trim();
+  a.decided_at = iso(0);
+  return ok(approvalsOut(a.card_id));
+});
+on('DELETE', '/approvals/{id}', ({ p }) => {
+  const a = approvals.find((x) => x.id === p[0]);
+  if (!a) return notFound();
+  approvals.splice(approvals.indexOf(a), 1);
+  return ok(approvalsOut(a.card_id));
 });
 
 // Checklists: on issues and one's own, with the counts on the issue kept up to date.

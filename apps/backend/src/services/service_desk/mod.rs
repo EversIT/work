@@ -11,6 +11,7 @@
 pub mod inbound;
 pub mod mailbox;
 
+use chrono::{DateTime, Utc};
 use serde_json::{json, Map, Value};
 use sqlx::types::Json as SqlJson;
 use uuid::Uuid;
@@ -45,6 +46,8 @@ pub struct Desk {
     pub portal_intro: String,
     pub email_local: Option<String>,
     pub email_open: bool,
+    pub sla_first_response_minutes: Option<i32>,
+    pub sla_resolution_minutes: Option<i32>,
 }
 
 impl Desk {
@@ -56,7 +59,7 @@ impl Desk {
     }
 }
 
-const DESK_COLS: &str = "l.id AS list_id, l.workspace_id, w.project_id, l.name, d.portal_access, d.portal_intro, d.email_local, d.email_open";
+const DESK_COLS: &str = "l.id AS list_id, l.workspace_id, w.project_id, l.name, d.portal_access, d.portal_intro, d.email_local, d.email_open, d.sla_first_response_minutes, d.sla_resolution_minutes";
 const DESK_FROM: &str = "FROM service_desks d
     JOIN lists l ON l.id = d.list_id AND l.deleted_at IS NULL AND l.type = 'service_desk'
     JOIN spaces sp ON sp.id = l.space_id AND sp.deleted_at IS NULL
@@ -273,11 +276,12 @@ pub struct RequestRow {
     pub reporter_id: Option<Uuid>,
     pub reporter_email: String,
     pub reporter_name: String,
+    pub created_at: DateTime<Utc>,
 }
 
 pub async fn request_of(s: &AppState, card_id: Uuid) -> ApiResult<Option<RequestRow>> {
     Ok(sqlx::query_as(
-        "SELECT r.list_id, r.channel, r.reporter_id, r.reporter_email::text AS reporter_email, r.reporter_name
+        "SELECT r.list_id, r.channel, r.reporter_id, r.reporter_email::text AS reporter_email, r.reporter_name, r.created_at
            FROM service_requests r JOIN cards c ON c.id = r.card_id AND c.deleted_at IS NULL
           WHERE r.card_id = $1",
     )
