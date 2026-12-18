@@ -125,7 +125,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
         {t('spaceSettings')}
       </NavItem>
       {icons ? (
-        <div className="flex flex-col items-center gap-1 pt-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-1 pt-3">
           <Button
             isIconOnly
             size="sm"
@@ -137,6 +137,7 @@ export function WikiSidebar({ onNavigate }: { onNavigate?: () => void }) {
           >
             <Plus size={16} />
           </Button>
+          <RailPages where={where} current={page?.id} onNavigate={onNavigate} />
         </div>
       ) : (
         <>
@@ -240,6 +241,40 @@ function Level({
         />
       ))}
     </ul>
+  );
+}
+
+/** The top pages of the space as bare icons (the title is the tooltip), for the narrow rail. */
+function RailPages({
+  where,
+  current,
+  onNavigate,
+}: {
+  where: Where;
+  current?: string;
+  onNavigate?: () => void;
+}) {
+  const q = useListWikiPages(where.spaceId, undefined);
+  const pages = body(q.data);
+  if (!pages) return null;
+  return (
+    <nav
+      aria-label="pages"
+      className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden"
+      data-testid="wiki-rail-pages"
+    >
+      {pages.map((p) => (
+        <NavItem
+          key={p.id}
+          href={routes.wikiPage(where.spaceKey, p.number, p.title)}
+          active={current === p.id}
+          icon={p.kind === 'folder' ? Folder : FileText}
+          onClick={onNavigate}
+        >
+          {p.title}
+        </NavItem>
+      ))}
+    </nav>
   );
 }
 
