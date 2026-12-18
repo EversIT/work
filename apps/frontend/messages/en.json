@@ -3667,5 +3667,25 @@
     "delete": "Delete worklog",
     "showAll": "Show all {n}",
     "showLess": "Show fewer"
+  },
+  "approvals": {
+    "title": "Approvals",
+    "none": "Nobody has been asked to approve this yet.",
+    "ask": "Ask",
+    "askTitle": "Ask for approval",
+    "search": "Search people",
+    "nobody": "Nobody to ask.",
+    "withdraw": "Take back",
+    "status": {
+      "pending": "Waiting",
+      "approved": "Approved",
+      "declined": "Declined"
+    },
+    "askedBy": "Asked by {name}",
+    "decidedOn": "Decided {date}",
+    "yourDecision": "Your decision",
+    "commentPlaceholder": "Add a note (optional)",
+    "approve": "Approve",
+    "decline": "Decline"
   }
 }

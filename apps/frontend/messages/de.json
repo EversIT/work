@@ -3667,5 +3667,25 @@
     "delete": "Arbeitseintrag löschen",
     "showAll": "Alle {n} anzeigen",
     "showLess": "Weniger anzeigen"
+  },
+  "approvals": {
+    "title": "Genehmigungen",
+    "none": "Noch niemand wurde um eine Genehmigung gebeten.",
+    "ask": "Anfragen",
+    "askTitle": "Genehmigung anfragen",
+    "search": "Personen suchen",
+    "nobody": "Niemand zum Anfragen.",
+    "withdraw": "Zurücknehmen",
+    "status": {
+      "pending": "Wartet",
+      "approved": "Genehmigt",
+      "declined": "Abgelehnt"
+    },
+    "askedBy": "Angefragt von {name}",
+    "decidedOn": "Entschieden {date}",
+    "yourDecision": "Deine Entscheidung",
+    "commentPlaceholder": "Notiz hinzufügen (optional)",
+    "approve": "Genehmigen",
+    "decline": "Ablehnen"
   }
 }

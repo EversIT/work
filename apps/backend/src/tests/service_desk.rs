@@ -580,3 +580,96 @@ async fn service_level_targets_run_from_the_request_to_the_first_agent_answer(db
     assert_eq!(settings["sla_first_response_minutes"], Value::Null);
     assert_eq!(settings["sla_resolution_minutes"], 480);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+#[ignore = "needs DATABASE_URL"]
+async fn an_approval_is_decided_by_the_person_asked_and_only_once(db: PgPool) {
+    let c = Client::new(db);
+    let w = world(&c).await;
+    let s = &c.state;
+    let desk = load_desk(s, Uuid::parse_str(&w.desk).unwrap())
+        .await
+        .unwrap();
+    let Outcome::Created(card) = inbound::deliver(
+        s,
+        &desk,
+        &mail("ext@customer.test", "New laptop", "For a hire.", "<ap@x>"),
+    )
+    .await
+    .unwrap() else {
+        panic!("a request");
+    };
+    let (boss, boss_id) = c
+        .join(&w.owner, &w.project, "boss@example.test", "member")
+        .await;
+    let (stranger, stranger_id) = {
+        let (t, _, id) = c.register("stranger@example.test").await;
+        (t, id)
+    };
+    let url = format!("/cards/{card}/approvals");
+
+    // Somebody without access to the issue cannot judge it.
+    let (st, _) = c
+        .api(
+            "POST",
+            &url,
+            &w.owner,
+            Some(json!({"approver_id": stranger_id})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let _ = stranger;
+
+    let list = c
+        .ok(
+            "POST",
+            &url,
+            &w.owner,
+            Some(json!({"approver_id": boss_id})),
+        )
+        .await;
+    assert_eq!(list[0]["status"], "pending");
+    assert_eq!(list[0]["approver_id"], boss_id);
+    let id = list[0]["id"].as_str().unwrap().to_owned();
+
+    // Asking the same person twice is a conflict.
+    let (st, _) = c
+        .api(
+            "POST",
+            &url,
+            &w.owner,
+            Some(json!({"approver_id": boss_id})),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+
+    // Only the approver decides.
+    let decision = format!("/approvals/{id}/decision");
+    let (st, _) = c
+        .api("POST", &decision, &w.owner, Some(json!({"approved": true})))
+        .await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+    let list = c
+        .ok(
+            "POST",
+            &decision,
+            &boss,
+            Some(json!({"approved": false, "comment": "Not in budget."})),
+        )
+        .await;
+    assert_eq!(list[0]["status"], "declined");
+    assert_eq!(list[0]["comment"], "Not in budget.");
+    assert!(list[0]["decided_at"].is_string());
+
+    // A decision is final.
+    let (st, _) = c
+        .api("POST", &decision, &boss, Some(json!({"approved": true})))
+        .await;
+    assert_eq!(st, StatusCode::CONFLICT);
+
+    // The one who asked can take the request back.
+    let list = c
+        .ok("DELETE", &format!("/approvals/{id}"), &w.owner, None)
+        .await;
+    assert_eq!(list, json!([]));
+}

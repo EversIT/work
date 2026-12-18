@@ -78,6 +78,7 @@ pub fn api(max_upload: usize) -> (Router<AppState>, utoipa::openapi::OpenApi) {
         .merge(crate::routes::wiki_extras::router())
         .merge(crate::routes::checklists::router())
         .merge(crate::routes::time_tracking::router())
+        .merge(crate::routes::approvals::router())
         .merge(crate::routes::board_import::router())
         .merge(crate::routes::card_files::router())
         .merge(crate::routes::wiki_templates::router())
