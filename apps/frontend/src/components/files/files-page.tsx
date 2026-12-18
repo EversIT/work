@@ -22,7 +22,7 @@ import { routes } from '../../lib/routes';
 import { downloadFile } from '../cards/files';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { SearchBox } from '../ui/inputs';
-import { GlowPage } from '../ui/page';
+import { GlowPage, EmptyState } from '../ui/page';
 import { Panel } from '../ui/settings';
 
 const KINDS: (FileKind | 'all')[] = ['all', 'image', 'document', 'other'];
@@ -103,13 +103,9 @@ export function FilesPage({
             <Spinner />
           </div>
         ) : files.length === 0 ? (
-          <div
-            className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-separator py-14 text-center"
-            data-testid="files-empty"
-          >
-            <Paperclip size={22} className="text-muted" />
-            <p className="text-sm text-muted">{t('empty')}</p>
-          </div>
+          <EmptyState testId="files-empty" icon={Paperclip}>
+            {t('empty')}
+          </EmptyState>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">

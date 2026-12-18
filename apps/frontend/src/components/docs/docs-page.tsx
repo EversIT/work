@@ -19,7 +19,7 @@ import { useCanEdit } from '../shell/workspace-context';
 import { AsyncPicker } from '../ui/async-picker';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect } from '../ui/inputs';
-import { GlowPage } from '../ui/page';
+import { GlowPage, EmptyState } from '../ui/page';
 import { Panel } from '../ui/settings';
 
 /**
@@ -61,12 +61,7 @@ export function DocsPage({ workspaceId }: { workspaceId: string }) {
             <Spinner />
           </div>
         ) : rows.length === 0 ? (
-          <p
-            className="rounded-xl border border-dashed border-separator py-14 text-center text-sm text-muted"
-            data-testid="docs-empty"
-          >
-            {t('empty')}
-          </p>
+          <EmptyState testId="docs-empty">{t('empty')}</EmptyState>
         ) : (
           <Panel testId="docs-list">
             <ul className="divide-y divide-separator">

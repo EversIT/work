@@ -31,7 +31,7 @@ import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { confirmAction } from '../ui/confirm-bar';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
-import { GlowPage } from '../ui/page';
+import { GlowPage, EmptyState } from '../ui/page';
 import { Panel } from '../ui/settings';
 
 /**
@@ -75,12 +75,7 @@ export function ComponentsPage({ workspaceId }: { workspaceId: string }) {
             <Spinner />
           </div>
         ) : rows.length === 0 ? (
-          <p
-            className="rounded-xl border border-dashed border-separator py-14 text-center text-sm text-muted"
-            data-testid="components-empty"
-          >
-            {t('empty')}
-          </p>
+          <EmptyState testId="components-empty">{t('empty')}</EmptyState>
         ) : (
           <Panel testId="components-list">
             <ul className="divide-y divide-separator">

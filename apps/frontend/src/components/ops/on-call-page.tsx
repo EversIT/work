@@ -90,10 +90,7 @@ export function OnCallPage() {
       )}
 
       {schedules && schedules.length === 0 && (
-        <EmptyState testId="oncall-empty">
-          <span className="block font-medium text-foreground">
-            {t('empty')}
-          </span>
+        <EmptyState testId="oncall-empty" title={t('empty')}>
           {t('emptyHint')}
         </EmptyState>
       )}

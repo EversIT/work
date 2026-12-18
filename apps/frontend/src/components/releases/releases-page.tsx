@@ -44,7 +44,7 @@ import { useWorkspaceCtx, useCanEdit } from '../shell/workspace-context';
 import { confirmAction } from '../ui/confirm-bar';
 import { FormDialog } from '../ui/form-dialog';
 import { SimpleSelect, TextInput } from '../ui/inputs';
-import { GlowPage, SectionTitle } from '../ui/page';
+import { GlowPage, SectionTitle, EmptyState } from '../ui/page';
 import Link from 'next/link';
 
 const noSubscription = () => () => {};
@@ -114,11 +114,9 @@ export function ReleasesPage({ workspaceId }: { workspaceId: string }) {
         {q.isPending ? (
           <Spinner aria-label={t('loading')} className="self-center" />
         ) : releases.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-surface/60 p-12 text-center">
-            <Rocket size={32} className="text-muted" />
-            <p className="font-semibold">{t('empty')}</p>
-            <p className="max-w-md text-sm text-muted">{t('emptyHint')}</p>
-          </div>
+          <EmptyState icon={Rocket} title={t('empty')}>
+            {t('emptyHint')}
+          </EmptyState>
         ) : (
           <>
             {today !== null && <Timeline releases={releases} today={today} />}
