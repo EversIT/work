@@ -703,6 +703,7 @@ function BuilderInner({
               }
               dragging={dragging !== null}
               onAdd={() => setSelected({ pick: draft.steps.length })}
+              plain
               onOver={(e) => {
                 if (!acceptsDrop(e)) return;
                 e.preventDefault();
@@ -1036,6 +1037,7 @@ function Connector({
   active,
   dragging,
   onAdd,
+  plain,
   onOver,
   onLeave,
   onDrop,
@@ -1044,6 +1046,8 @@ function Connector({
   active: boolean;
   dragging: boolean;
   onAdd: () => void;
+  /** The last line leads to the "Add component" button, so it has no "+" of its own. */
+  plain?: boolean;
   onOver: (e: React.DragEvent) => void;
   onLeave: () => void;
   onDrop: (e: React.DragEvent) => void;
@@ -1057,11 +1061,11 @@ function Connector({
       onDrop={onDrop}
       data-testid={`connector-${index}`}
       className={`relative flex flex-col items-center justify-center transition-all duration-150 ${
-        active ? 'h-16' : dragging ? 'h-12' : 'h-9'
+        active ? 'h-16' : dragging ? 'h-12' : 'h-10'
       }`}
     >
       <span
-        className={`absolute inset-y-0 left-1/2 w-px -translate-x-1/2 transition-colors ${active ? 'bg-accent' : 'bg-separator'}`}
+        className={`absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full transition-colors ${active ? 'bg-accent' : 'bg-border'}`}
         aria-hidden
       />
       {/* The drop hint sits on top of the button instead of replacing it, so the element the
@@ -1071,17 +1075,18 @@ function Connector({
           {t('dropHere')}
         </span>
       )}
-      <Button
-        isIconOnly
-        size="sm"
-        variant="secondary"
-        className={`relative z-10 rounded-full transition-transform hover:scale-110 ${active ? 'opacity-0' : ''}`}
-        aria-label={t('addAction')}
-        onPress={onAdd}
-        data-testid={`add-action-${index}`}
-      >
-        <Plus size={14} />
-      </Button>
+      {!plain && (
+        <button
+          type="button"
+          className={`group/add relative z-10 flex size-6 items-center justify-center rounded-full border border-separator bg-surface text-muted shadow-xs outline-none transition-all hover:size-7 hover:border-accent hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-accent/50 ${active ? 'opacity-0' : ''}`}
+          aria-label={t('addAction')}
+          title={t('addAction')}
+          onClick={onAdd}
+          data-testid={`add-action-${index}`}
+        >
+          <Plus size={14} />
+        </button>
+      )}
     </div>
   );
 }
