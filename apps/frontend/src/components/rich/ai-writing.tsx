@@ -12,7 +12,7 @@ import { Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { useAiStatus, streamAi } from '../../lib/ai';
-import { diagramFromText } from '../../api/generated/ai/ai';
+import { diagramFromText, suggestPrompts } from '../../api/generated/ai/ai';
 import type { RewriteOut } from '../../api/generated/model';
 import { drawioXml } from '../../lib/diagram';
 import { useMedia } from '../editor/media';
@@ -182,6 +182,11 @@ export function AiWriting({
   const [instruction, setInstruction] = useState('');
   const abort = useRef<AbortController | null>(null);
   const drawAbort = useRef<AbortController | null>(null);
+  // Ideas from the model for this very text, asked for when the menu opens (once per text).
+  const [ideas, setIdeas] = useState<string[]>([]);
+  const [ideasBusy, setIdeasBusy] = useState(false);
+  const ideasFor = useRef('');
+  const ideasAbort = useRef<AbortController | null>(null);
   const writer = useRef<ReturnType<typeof makeWriter> | null>(null);
   const prompt = useRef<HTMLInputElement>(null);
   const live = useRef<Controller>({ run: () => {}, ask: () => {} });
@@ -339,7 +344,41 @@ export function AiWriting({
 
   if (!status) return null;
 
+  const loadIdeas = (open: boolean) => {
+    if (!open) return;
+    const sel = editor.selection;
+    const text = (
+      sel && !editor.api.isCollapsed()
+        ? editor.api.string(sel)
+        : editor.api.string([])
+    ).trim();
+    if (text.length < 20 || text === ideasFor.current) return;
+    ideasFor.current = text;
+    ideasAbort.current?.abort();
+    const ac = new AbortController();
+    ideasAbort.current = ac;
+    setIdeas([]);
+    setIdeasBusy(true);
+    suggestPrompts({ text: text.slice(0, 6000), kind }, { signal: ac.signal })
+      .then((r) => {
+        if (!ac.signal.aborted) setIdeas(body(r)?.prompts ?? []);
+      })
+      .catch(() => {
+        // The fixed entries stay; a failed idea list is not worth an error.
+        if (!ac.signal.aborted) ideasFor.current = '';
+      })
+      .finally(() => {
+        if (!ac.signal.aborted) setIdeasBusy(false);
+      });
+  };
+
   const choose = (choice: string) => {
+    if (choice.startsWith('idea:')) {
+      const idea = ideas[Number(choice.slice(5))];
+      return idea
+        ? void run({ action: 'write', instruction: idea })
+        : undefined;
+    }
     if (choice === 'ask') {
       setAskMode('text');
       return setPhase('ask');
@@ -454,7 +493,7 @@ export function AiWriting({
       )}
       {(phase === 'idle' || phase === 'ask') && !drawing && (
         // A button, so the toolbar shows the group (it hides groups without one).
-        <Dropdown>
+        <Dropdown onOpenChange={loadIdeas}>
           <Dropdown.Trigger
             className={`${buttonVariants({ variant: 'tertiary', size: 'sm' })} inline-flex items-center gap-1.5 whitespace-nowrap`}
             aria-label={t('writing')}
@@ -471,6 +510,21 @@ export function AiWriting({
               <Dropdown.Item id="ask" textValue={t('askAi')}>
                 {t('askAi')}
               </Dropdown.Item>
+              {ideasBusy ? (
+                <Dropdown.Item
+                  id="ideas-busy"
+                  isDisabled
+                  textValue={t('thinking')}
+                >
+                  <Spinner size="sm" /> {t('thinking')}
+                </Dropdown.Item>
+              ) : null}
+              {ideas.map((idea, i) => (
+                <Dropdown.Item key={idea} id={`idea:${i}`} textValue={idea}>
+                  <Sparkles size={14} aria-hidden className="text-accent" />
+                  {idea}
+                </Dropdown.Item>
+              ))}
               {kind !== 'comment' ? (
                 <Dropdown.Item
                   id="prompt:continue"

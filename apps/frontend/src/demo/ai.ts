@@ -199,6 +199,24 @@ export function aiRoutes(on: On, db: Deps) {
       `${topic}.\n\n**Details**\n- What changes for people\n- Why it is needed\n- How to check that it works`,
     );
   };
+  // Ideas for a text: the demo has a few that fit the words of the text.
+  on('POST', '/ai/prompts', ({ b }) => {
+    const text = String(b.text ?? '').toLowerCase();
+    const prompts = /slow|lag|performance|cards/.test(text)
+      ? [
+          'Add the steps to reproduce it',
+          'Say how many cards make it slow',
+          'List what we measured so far',
+          'Suggest a first fix to try',
+        ]
+      : [
+          'List the open questions',
+          'Add a short summary at the top',
+          'Add what needs to happen next',
+          'Name who is affected',
+        ];
+    return ok({ prompts });
+  });
   // A diagram from words: the demo draws one of three fixed flows, picked by words in the text.
   on('POST', '/ai/diagram', ({ b }) => {
     const text = String(b.description ?? '').toLowerCase();

@@ -65,6 +65,7 @@ pub fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(rewrite_text))
         .routes(routes!(draft_description))
         .routes(routes!(diagram))
+        .routes(routes!(suggest_prompts))
         .routes(routes!(check_tone))
         .routes(routes!(suggest_replies))
         .routes(routes!(similar_issues))
@@ -1257,6 +1258,50 @@ async fn diagram(
         }
     }
     Err(ApiError::BadGateway("the model did not draw a diagram"))
+}
+
+#[derive(Deserialize, ToSchema)]
+pub struct PromptsBody {
+    /// The text the editor holds (up to 6000 characters are read).
+    pub text: String,
+    /// Where it is: `issue`, `page` or `comment`.
+    pub kind: Option<String>,
+    pub language: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct PromptsOut {
+    /// Up to four short instructions that fit the text; empty when the model has none.
+    pub prompts: Vec<String>,
+}
+
+/// What the AI could do with this very text: a few instructions the editor offers next to the fixed
+/// ones, each one runs through `write` as the `instruction`. Needs the language model.
+#[utoipa::path(post, operation_id = "suggestPrompts", path = "/ai/prompts", tag = "ai",
+    request_body = PromptsBody,
+    responses((status = 200, body = PromptsOut), (status = 400), (status = 429), (status = 503)),
+    security(("bearer" = [])))]
+async fn suggest_prompts(
+    State(s): State<AppState>,
+    user: AuthUser,
+    Json(b): Json<PromptsBody>,
+) -> ApiResult<Json<PromptsOut>> {
+    let lang = language(b.language.as_deref())?;
+    let text: String = b.text.trim().chars().take(6000).collect();
+    if text.chars().count() < 20 {
+        return Ok(Json(PromptsOut { prompts: vec![] }));
+    }
+    let ai = model(&s).await?;
+    throttle(&s, &user).await?;
+    let (system, msg) = crate::services::ai_templates::suggestions_prompt(
+        &text,
+        b.kind.as_deref().unwrap_or("issue"),
+        lang,
+    );
+    let answer = ai.complete(&system, &msg).await?;
+    Ok(Json(PromptsOut {
+        prompts: crate::services::ai_templates::parse_suggestions(&answer),
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]

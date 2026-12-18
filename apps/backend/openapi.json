@@ -3257,6 +3257,51 @@
         ]
       }
     },
+    "/ai/prompts": {
+      "post": {
+        "tags": [
+          "ai"
+        ],
+        "summary": "What the AI could do with this very text: a few instructions the editor offers next to the fixed\nones, each one runs through `write` as the `instruction`. Needs the language model.",
+        "operationId": "suggestPrompts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptsOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ai/similar": {
       "post": {
         "tags": [
@@ -31891,6 +31936,46 @@
           },
           "role": {
             "type": "string"
+          }
+        }
+      },
+      "PromptsBody": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it is: `issue`, `page` or `comment`."
+          },
+          "language": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "The text the editor holds (up to 6000 characters are read)."
+          }
+        }
+      },
+      "PromptsOut": {
+        "type": "object",
+        "required": [
+          "prompts"
+        ],
+        "properties": {
+          "prompts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to four short instructions that fit the text; empty when the model has none."
           }
         }
       },

@@ -2471,6 +2471,7 @@
       "meeting_actions": "Decisions and action items",
       "simple": "Explain it simply"
     },
+    "thinking": "Thinking of ideas for this text…",
     "drawing": "Drawing the diagram…",
     "drawDiagram": "Draw a diagram from text…",
     "diagramPlaceholder": "Describe the process to draw, then press Enter",

@@ -108,3 +108,65 @@ mod tests {
         assert!(Template::parse("nope").is_none());
     }
 }
+
+/// The prompt that asks the model what to do with a text: a few short instructions that fit this
+/// very text, for the "suggested" part of the writing menu.
+pub fn suggestions_prompt(text: &str, kind: &str, language: Option<&str>) -> (String, String) {
+    let lang = language.unwrap_or("the language of the TEXT");
+    let what = match kind {
+        "page" => "a wiki page",
+        "comment" => "a comment",
+        _ => "an issue description",
+    };
+    let system = format!(
+        "{}\n\nTask: the TEXT is {what}. Suggest four different things an editor could ask an AI to do with it, \
+that fit exactly this text (what is missing, unclear or could be added). One instruction per line, \
+an order such as \"List the open questions\", at most eight words, in {lang}, no numbering, no quotes, \
+no explanation. Do not repeat the TEXT.",
+        super::ai::BASE_RULES
+    );
+    (system, super::ai::fenced("TEXT", text))
+}
+
+/// The instructions in the model's answer: one per line, cleaned of bullets and numbers, short,
+/// different from each other; at most four.
+pub fn parse_suggestions(answer: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in answer.lines() {
+        let t = line
+            .trim()
+            .trim_start_matches(|c: char| {
+                c.is_ascii_digit() || matches!(c, '-' | '*' | '.' | ')' | '•' | ' ')
+            })
+            .trim_matches(|c: char| matches!(c, '"' | '\'' | '`' | '“' | '”' | ' '))
+            .trim_end_matches(|c: char| matches!(c, '.' | '"' | '“' | '”' | ' '))
+            .to_owned();
+        let words = t.split_whitespace().count();
+        if t.is_empty()
+            || t.ends_with(':')
+            || !(2..=10).contains(&words)
+            || t.chars().count() > 80
+            || out.iter().any(|o| o.eq_ignore_ascii_case(&t))
+        {
+            continue;
+        }
+        out.push(t);
+        if out.len() == 4 {
+            break;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod suggestion_tests {
+    use super::parse_suggestions;
+
+    #[test]
+    fn reads_one_instruction_per_line() {
+        let got = parse_suggestions(
+            "Here are ideas:\n1. List the open questions\n- \"Add a rollback plan\".\n* List the open questions\n\nx\nA very long line that goes on and on and on and on and on and on and on and on and on and on",
+        );
+        assert_eq!(got, vec!["List the open questions", "Add a rollback plan"]);
+    }
+}
