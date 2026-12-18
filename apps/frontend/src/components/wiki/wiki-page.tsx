@@ -13,16 +13,20 @@ import {
   Check,
   ChevronRight,
   Clock,
+  Copy,
+  Download,
+  FolderPlus,
   History,
   LayoutTemplate,
   Lock,
   MessageSquare,
   MoreHorizontal,
+  MoveRight,
   Paperclip,
   Pencil,
   Plus,
+  Printer,
   Trash2,
-  FolderPlus,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -34,6 +38,7 @@ import {
   deleteWikiPage,
   deleteWikiPageTemplate,
   discardWikiPageDraft,
+  exportWikiPageMarkdown,
   getGetWikiPageQueryKey,
   publishWikiPage,
   putWikiPageDraft,
@@ -58,6 +63,7 @@ import { UserAvatar } from '../shell/user-avatar';
 import { useWorkspaceCtx } from '../shell/workspace-context';
 import { useCreatePage } from './create-page';
 import { FolderView } from './folder-view';
+import { MoveCopyPanel } from './move-copy-panel';
 import { PagePresence } from './page-presence';
 import { PageReactions, StarButton } from './reactions';
 import { RestrictionsDialog } from './restrictions-dialog';
@@ -237,7 +243,11 @@ function PageLayout({
       <WikiSpaceProvider
         value={{ spaceId: page.space_id, spaceKey, pageId: page.id }}
       >
-        <article className="min-w-0 flex-1" data-testid="wiki-page">
+        <article
+          className="min-w-0 flex-1"
+          data-testid="wiki-page"
+          data-print-root
+        >
           <Breadcrumbs page={page} spaceName={spaceName} spaceKey={spaceKey} />
           <Header
             page={page}
@@ -399,13 +409,31 @@ function Header({
   const qc = useQueryClient();
   const router = useRouter();
   const tc = useTranslations('common');
-  const [dialog, setDialog] = useState<'restrictions' | null>(null);
+  const [dialog, setDialog] = useState<'restrictions' | 'move' | 'copy' | null>(
+    null,
+  );
   const [title, setTitle] = useState(page.title);
   const [titleError, setTitleError] = useState(false);
   const createPage = useCreatePage(page.space_id, spaceKey);
   const titleRef = useRef<HTMLInputElement>(null);
   const search = useSearchParams();
   const isNew = search.get('new') === '1';
+  const exportMarkdown = async () => {
+    try {
+      const doc = body(await exportWikiPageMarkdown(page.id));
+      if (!doc) return;
+      const url = URL.createObjectURL(
+        new Blob([doc.markdown], { type: 'text/markdown' }),
+      );
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${doc.title.replace(/[\\/:*?"<>|]+/g, '-')}.md`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      toast.danger(serverMessage(e) ?? t('failed'));
+    }
+  };
   const [publishing, setPublishing] = useState(false);
   const publish = async () => {
     setPublishing(true);
@@ -590,6 +618,9 @@ function Header({
                     void createPage.create(page.id, 'folder');
                   else if (key === 'delete') void moveToTrash();
                   else if (key === 'restrictions') setDialog('restrictions');
+                  else if (key === 'move' || key === 'copy') setDialog(key);
+                  else if (key === 'pdf') window.print();
+                  else if (key === 'markdown') void exportMarkdown();
                   else if (key === 'template') void saveAsTemplate();
                   else if (key === 'attachments' || key === 'comments')
                     onPanel(key);
@@ -643,6 +674,30 @@ function Header({
                   >
                     <History size={14} />
                     {t('history')}
+                  </Dropdown.Item>,
+                  page.can_edit && (
+                    <Dropdown.Item key="copy" id="copy" textValue={t('copy')}>
+                      <Copy size={14} />
+                      {t('copy')}
+                    </Dropdown.Item>
+                  ),
+                  page.can_edit && !isHome && (
+                    <Dropdown.Item key="move" id="move" textValue={t('move')}>
+                      <MoveRight size={14} />
+                      {t('move')}
+                    </Dropdown.Item>
+                  ),
+                  <Dropdown.Item key="pdf" id="pdf" textValue={t('exportPdf')}>
+                    <Printer size={14} />
+                    {t('exportPdf')}
+                  </Dropdown.Item>,
+                  <Dropdown.Item
+                    key="markdown"
+                    id="markdown"
+                    textValue={t('exportMarkdown')}
+                  >
+                    <Download size={14} />
+                    {t('exportMarkdown')}
                   </Dropdown.Item>,
                   page.can_edit && (
                     <Dropdown.Item
@@ -712,6 +767,14 @@ function Header({
           </span>
         )}
       </div>
+      {(dialog === 'move' || dialog === 'copy') && (
+        <MoveCopyPanel
+          page={page}
+          mode={dialog}
+          spaceKey={spaceKey}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === 'restrictions' && (
         <RestrictionsDialog page={page} onClose={() => setDialog(null)} />
       )}

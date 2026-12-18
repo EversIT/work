@@ -2689,7 +2689,20 @@
     "draftContinue": "Continue editing",
     "draftDiscard": "Discard draft",
     "draftDiscardAsk": "Discard the draft?",
-    "draftDiscardHint": "The page goes back to how it was published. This cannot be undone."
+    "draftDiscardHint": "The page goes back to how it was published. This cannot be undone.",
+    "copy": "Copy",
+    "move": "Move",
+    "moveTitle": "Move “{title}”",
+    "copyTitle": "Copy “{title}”",
+    "moveHint": "Pick the page it should go below. Everything below it moves along.",
+    "copyHint": "Pick the page the copy should go below.",
+    "findPlace": "Find a page by title",
+    "topOfSpace": "Top of the space",
+    "moved": "Page moved",
+    "copied": "Page copied",
+    "copyOf": "Copy of {title}",
+    "exportPdf": "Export as PDF",
+    "exportMarkdown": "Export as Markdown"
   },
   "version": {
     "available": "Version {latest} is available (you run {current}).",
