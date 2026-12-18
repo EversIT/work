@@ -9,6 +9,9 @@ const staticExport = process.env.STATIC_EXPORT === '1';
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // The API goes through the rewrite of the proxy, which gives up after 30 s by default; a small
+  // model on a CPU needs longer to write a rule (the backend allows it 180 s).
+  experimental: { proxyTimeout: 180_000 },
   basePath: basePath || undefined,
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
