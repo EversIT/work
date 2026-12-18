@@ -1319,7 +1319,9 @@
     "pickTriggerHint": "The trigger decides when the rule starts.",
     "searchComponents": "Search components",
     "close": "Close",
-    "pickActionHint": "Click a component to add it here, or drag it onto a line of the flow."
+    "pickActionHint": "Click a component to add it here, or drag it onto a line of the flow.",
+    "describeWithAi": "Describe with AI",
+    "inShort": "In short:"
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",

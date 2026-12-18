@@ -13,15 +13,12 @@ export type GuideTarget = 'rule' | 'trigger' | number;
 export function RuleGuide({
   problems,
   stepCount,
-  summary,
   isNew,
   dirty,
   onGo,
 }: {
   problems: Problem[];
   stepCount: number;
-  /** The rule as one sentence. */
-  summary: string;
   isNew: boolean;
   dirty: boolean;
   onGo: (to: GuideTarget) => void;
@@ -58,7 +55,7 @@ export function RuleGuide({
   return (
     <section
       aria-label={t('guide.title')}
-      className="flex flex-col gap-2 border-b border-separator bg-surface px-4 py-3 md:px-6"
+      className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-separator bg-surface px-4 py-2 md:px-6"
       data-testid="rule-guide"
     >
       <ol className="flex flex-wrap items-center gap-1.5">
@@ -119,9 +116,6 @@ export function RuleGuide({
               {t('guide.fix')}
             </button>
           )}
-        </p>
-        <p className="text-muted" data-testid="guide-summary">
-          {summary}
         </p>
       </div>
     </section>

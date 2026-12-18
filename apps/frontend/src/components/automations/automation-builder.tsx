@@ -15,6 +15,7 @@ import {
   FileX,
   Copy,
   GitBranch,
+  Lightbulb,
   Link2,
   CornerDownRight,
   Clock,
@@ -30,6 +31,7 @@ import {
   Play,
   ScrollText,
   SlidersHorizontal,
+  Sparkles,
   Plus,
   Trash2,
   UserRoundPlus,
@@ -48,6 +50,7 @@ import {
   type RuleLookups,
 } from '../../lib/automation-text';
 import type { Problem } from '../../lib/automation-check';
+import { useAiStatus } from '../../lib/ai';
 import { checkRule } from '../../lib/automation-check';
 import { RuleGuide } from './rule-guide';
 import { TEMPLATES } from '../../lib/automation-templates';
@@ -275,6 +278,8 @@ function BuilderInner({
     JSON.stringify({ d: initial, e: rule?.is_enabled ?? true }),
   );
   const [error, setError] = useState<string | null>(null);
+  const aiOn = !!useAiStatus();
+  const [aiOpen, setAiOpen] = useState(!!describe);
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
 
@@ -507,6 +512,17 @@ function BuilderInner({
           />
         </div>
         <div className="ml-auto flex items-center gap-4">
+          {aiOn && (
+            <Button
+              size="sm"
+              variant={aiOpen ? 'secondary' : 'tertiary'}
+              onPress={() => setAiOpen((o) => !o)}
+              data-testid="toggle-ai-rule"
+            >
+              <Sparkles size={14} />
+              {t('describeWithAi')}
+            </Button>
+          )}
           {rule && (
             <Button
               size="sm"
@@ -553,34 +569,35 @@ function BuilderInner({
       <RuleGuide
         problems={problems}
         stepCount={draft.steps.length}
-        summary={summary}
         isNew={!rule}
         dirty={dirty}
         onGo={(to) => setSelected(to)}
       />
-      <AiRuleBar
-        rule={{
-          trigger_type: draft.trigger_type,
-          trigger_config: draft.trigger_config,
-          steps: draft.steps,
-        }}
-        lookups={{
-          fields,
-          stages: scopeList?.stages ?? [],
-          members: members as RuleLookups['members'],
-        }}
-        initialText={describe}
-        onDraft={(r) => {
-          setDraft({
-            ...draft,
-            trigger_type: r.trigger_type,
-            trigger_config: r.trigger_config,
-            steps: r.steps,
-          });
-          setKeys(r.steps.map(() => nextKey()));
-          setSelected('trigger');
-        }}
-      />
+      {aiOpen && (
+        <AiRuleBar
+          rule={{
+            trigger_type: draft.trigger_type,
+            trigger_config: draft.trigger_config,
+            steps: draft.steps,
+          }}
+          lookups={{
+            fields,
+            stages: scopeList?.stages ?? [],
+            members: members as RuleLookups['members'],
+          }}
+          initialText={describe}
+          onDraft={(r) => {
+            setDraft({
+              ...draft,
+              trigger_type: r.trigger_type,
+              trigger_config: r.trigger_config,
+              steps: r.steps,
+            });
+            setKeys(r.steps.map(() => nextKey()));
+            setSelected('trigger');
+          }}
+        />
+      )}
       {error && (
         <p
           role="alert"
@@ -594,7 +611,17 @@ function BuilderInner({
       <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Canvas */}
         <main className="min-w-0 overflow-y-auto bg-surface-secondary px-4 py-8">
-          <div className="mx-auto flex w-full max-w-lg flex-col items-stretch">
+          <div className="mx-auto flex w-full max-w-xl flex-col items-stretch">
+            <div
+              className="mb-6 flex items-start gap-3 rounded-2xl border border-separator bg-surface px-4 py-3 text-sm shadow-xs"
+              data-testid="guide-summary"
+            >
+              <Lightbulb size={16} className="mt-0.5 shrink-0 text-accent" />
+              <p>
+                <span className="font-medium">{t('inShort')} </span>
+                <span className="text-muted">{summary}</span>
+              </p>
+            </div>
             <FlowNode
               tone="accent"
               label={t('when')}
@@ -914,12 +941,6 @@ function FlowNode({
   warn?: string;
   testId: string;
 }) {
-  const edge =
-    tone === 'accent'
-      ? 'border-l-accent'
-      : tone === 'warning'
-        ? 'border-l-warning'
-        : 'border-l-success';
   const tint =
     tone === 'accent'
       ? 'bg-accent-soft text-accent'
@@ -929,7 +950,7 @@ function FlowNode({
   return (
     <div
       data-testid={testId}
-      className={`group relative flex items-center gap-1 rounded-xl border border-l-4 bg-surface py-1 pr-2 shadow-sm transition-all duration-150 ${edge} ${
+      className={`group relative flex items-center gap-1 rounded-2xl border bg-surface py-2 pr-3 shadow-sm transition-all duration-150 ${
         selected
           ? 'border-accent ring-2 ring-accent/30'
           : 'border-separator hover:shadow-md'
@@ -967,10 +988,14 @@ function FlowNode({
           <Icon size={18} />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[0.7rem] font-semibold uppercase tracking-wide text-muted">
+          <span
+            className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[0.65rem] font-semibold uppercase tracking-wide ${tint}`}
+          >
             {label}
           </span>
-          <span className="block truncate text-sm font-medium">{title}</span>
+          <span className="block truncate text-[0.95rem] font-semibold">
+            {title}
+          </span>
           {summary && (
             <span className="block truncate text-xs text-muted">{summary}</span>
           )}
