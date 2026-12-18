@@ -847,7 +847,22 @@
     "component": "Component",
     "release": "Release",
     "allComponents": "All components",
-    "allReleases": "All releases"
+    "allReleases": "All releases",
+    "lane": {
+      "label": "Rows",
+      "none": "No rows",
+      "assignee": "Rows by assignee",
+      "epic": "Rows by parent issue",
+      "unassigned": "Unassigned",
+      "noEpic": "No parent issue"
+    },
+    "wipTitle": "Limit: {limit} issues",
+    "wipTitleFor": "Limit for “{name}”",
+    "wipEdit": "Set the limit of {name}",
+    "wipLimit": "Limit",
+    "wipNone": "No limit",
+    "wipSave": "Save",
+    "wipHint": "The column turns red when it holds more issues than this. Leave it empty for no limit."
   },
   "workspace": {
     "lists": "Boards",

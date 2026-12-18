@@ -1653,7 +1653,9 @@ on('PUT', '/stages/{id}/transitions', ({ p, b }) => {
 on('PATCH', '/stages/{id}', ({ p, b }) => {
   const s = db.stages.find((x) => x.id === p[0]);
   if (!s) return notFound();
-  Object.assign(s, b);
+  const { wip_limit: limit, ...rest } = b;
+  Object.assign(s, rest);
+  if (typeof limit === 'number') s.wip_limit = limit > 0 ? limit : null;
   return ok(s);
 });
 on('DELETE', '/stages/{id}', ({ p }) => {

@@ -38,4 +38,6 @@ export type ViewOptions = {
   sortBy?: string; // `order` | `created_at` | `updated_at` | `data.<slug>`
   sortOrder?: 'asc' | 'desc';
   columns?: string[];
+  /** Board rows: one per assignee or per parent issue. */
+  swimlanes?: 'none' | 'assignee' | 'epic';
 };

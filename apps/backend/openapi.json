@@ -33292,6 +33292,14 @@
           "sort_order": {
             "type": "integer",
             "format": "int32"
+          },
+          "wip_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The most issues the column should hold; the board warns beyond it."
           }
         }
       },
@@ -33315,6 +33323,14 @@
               "string",
               "null"
             ]
+          },
+          "wip_limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The most issues the column should hold; `0` removes the limit, left out keeps it."
           }
         }
       },
