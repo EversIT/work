@@ -11,6 +11,7 @@ import {
 } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRightLeft,
   CalendarClock,
@@ -49,7 +50,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useGetList } from '../../api/generated/lists/lists';
-import { resolveDraft, type RuleLookups } from '../../lib/automation-text';
+import {
+  explainRule,
+  resolveDraft,
+  type RuleLookups,
+} from '../../lib/automation-text';
+import type { Problem } from '../../lib/automation-check';
+import { checkRule } from '../../lib/automation-check';
+import { RuleGuide } from './rule-guide';
 import { TEMPLATES } from '../../lib/automation-templates';
 import { AiRuleBar } from './ai-rule';
 import {
@@ -103,6 +111,39 @@ const TRIGGER_ICON: Record<string, LucideIcon> = {
   manual: MousePointerClick,
   scheduled: Clock,
 };
+
+/** The palette in groups, so a person finds what they look for by what it does. */
+const TRIGGER_GROUPS: { key: string; items: string[] }[] = [
+  {
+    key: 'issues',
+    items: ['card_created', 'field_updated', 'stage_changed', 'card_deleted'],
+  },
+  {
+    key: 'comments',
+    items: [
+      'comment_created',
+      'comment_updated',
+      'comment_deleted',
+      'attachment_added',
+      'attachment_removed',
+    ],
+  },
+  { key: 'people', items: ['assignee_added', 'assignee_removed'] },
+  { key: 'time', items: ['scheduled', 'date_arrives', 'manual'] },
+  { key: 'outside', items: ['webhook'] },
+];
+const ACTION_GROUPS: { key: string; items: string[] }[] = [
+  { key: 'logic', items: ['condition', 'else_branch'] },
+  {
+    key: 'change',
+    items: ['set_field', 'set_stage', 'change_assignee', 'link_issues'],
+  },
+  { key: 'create', items: ['create_card', 'create_sub_card', 'clone_card'] },
+  {
+    key: 'tell',
+    items: ['create_comment', 'send_email', 'send_webhook', 'log_action'],
+  },
+];
 
 let keySeq = 0;
 const nextKey = () => `s${++keySeq}`;
@@ -425,6 +466,19 @@ function BuilderInner({
     }
   };
 
+  const problems = checkRule(draft);
+  const problemAt = (at: Problem['at']) =>
+    problems.find((p) => p.at === at)?.key;
+  const summary = explainRule(
+    draft,
+    {
+      fields,
+      stages: scopeList?.stages ?? [],
+      members: members as RuleLookups['members'],
+    },
+    t,
+  );
+
   return (
     // On wide screens as high as the window: palette, flow and settings scroll each on their
     // own, so an action from far down the palette can still be dragged to the top of the flow.
@@ -485,6 +539,14 @@ function BuilderInner({
           </Button>
         </div>
       </header>
+      <RuleGuide
+        problems={problems}
+        stepCount={draft.steps.length}
+        summary={summary}
+        isNew={!rule}
+        dirty={dirty}
+        onGo={(to) => setSelected(to)}
+      />
       <AiRuleBar
         rule={{
           trigger_type: draft.trigger_type,
@@ -523,79 +585,104 @@ function BuilderInner({
         <aside className="hidden flex-col gap-5 overflow-y-auto border-r border-separator bg-surface-secondary p-4 lg:flex">
           <div>
             <p className="eyebrow pb-2">{t('when')}</p>
-            <ul className="flex flex-col gap-1">
-              {TRIGGERS.map((x) => {
-                const Icon = TRIGGER_ICON[x] ?? Zap;
-                return (
-                  <li key={x}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft({
-                          ...draft,
-                          trigger_type: x,
-                          trigger_config: {},
-                        });
-                        setSelected('trigger');
-                      }}
-                      aria-pressed={draft.trigger_type === x}
-                      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
-                        draft.trigger_type === x
-                          ? 'bg-accent-soft font-medium text-accent'
-                          : 'text-foreground hover:bg-default'
-                      }`}
-                    >
-                      <Icon size={14} />
-                      {t(`trigger.${x}`)}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="flex flex-col gap-3">
+              {TRIGGER_GROUPS.map((g) => (
+                <div key={g.key}>
+                  <p className="pb-1 text-[0.7rem] font-medium text-muted">
+                    {t(`group.${g.key}`)}
+                  </p>
+                  <ul className="flex flex-col gap-0.5">
+                    {g.items
+                      .filter((x) =>
+                        (TRIGGERS as readonly string[]).includes(x),
+                      )
+                      .map((x) => {
+                        const Icon = TRIGGER_ICON[x] ?? Zap;
+                        return (
+                          <li key={x}>
+                            <button
+                              type="button"
+                              title={t(`triggerHelp.${x}`)}
+                              aria-label={t(`trigger.${x}`)}
+                              onClick={() => {
+                                setDraft({
+                                  ...draft,
+                                  trigger_type: x,
+                                  trigger_config: {},
+                                });
+                                setSelected('trigger');
+                              }}
+                              aria-pressed={draft.trigger_type === x}
+                              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
+                                draft.trigger_type === x
+                                  ? 'bg-accent-soft font-medium text-accent'
+                                  : 'text-foreground hover:bg-default'
+                              }`}
+                            >
+                              <Icon size={14} />
+                              {t(`trigger.${x}`)}
+                            </button>
+                          </li>
+                        );
+                      })}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
           <div>
             <p className="eyebrow pb-1">{t('then')}</p>
             <p className="pb-2 text-xs text-muted">{t('paletteHint')}</p>
-            <ul className="flex flex-col gap-1" data-testid="palette">
-              {ACTIONS.map((x) => {
-                const Icon = ACTION_ICON[x] ?? Play;
-                return (
-                  <li key={x}>
-                    <div
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData(NEW_ACTION, x);
-                        e.dataTransfer.effectAllowed = 'copy';
-                      }}
-                      onDragEnd={() => setOver(null)}
-                      data-testid={`palette-${x}`}
-                      className="group relative flex cursor-grab items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-sm text-foreground transition-all hover:border-separator hover:bg-surface active:cursor-grabbing"
-                    >
-                      <GripVertical
-                        size={12}
-                        className="text-muted"
-                        aria-hidden
-                      />
-                      <span className="flex size-6 items-center justify-center rounded-md bg-success/10 text-success">
-                        <Icon size={13} />
-                      </span>
-                      <span className="flex-1">{t(`action.${x}`)}</span>
-                      <Button
-                        isIconOnly
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`${t('addAction')}: ${t(`action.${x}`)}`}
-                        onPress={() => insertStep(draft.steps.length, x)}
-                        data-testid={`palette-add-${x}`}
-                        className="absolute right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                      >
-                        <Plus size={14} />
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <div className="flex flex-col gap-3" data-testid="palette">
+              {ACTION_GROUPS.map((g) => (
+                <div key={g.key}>
+                  <p className="pb-1 text-[0.7rem] font-medium text-muted">
+                    {t(`group.${g.key}`)}
+                  </p>
+                  <ul className="flex flex-col gap-0.5">
+                    {g.items.map((x) => {
+                      const Icon = ACTION_ICON[x] ?? Play;
+                      return (
+                        <li key={x}>
+                          <div
+                            draggable
+                            title={t(`actionHelp.${x}`)}
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData(NEW_ACTION, x);
+                              e.dataTransfer.effectAllowed = 'copy';
+                            }}
+                            onDragEnd={() => setOver(null)}
+                            data-testid={`palette-${x}`}
+                            className="group relative flex cursor-grab items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-sm text-foreground transition-all hover:border-separator hover:bg-surface active:cursor-grabbing"
+                          >
+                            <GripVertical
+                              size={12}
+                              className="text-muted"
+                              aria-hidden
+                            />
+                            <span className="flex size-6 items-center justify-center rounded-md bg-success/10 text-success">
+                              <Icon size={13} />
+                            </span>
+                            <span className="flex-1">{t(`action.${x}`)}</span>
+                            <Button
+                              isIconOnly
+                              size="sm"
+                              variant="ghost"
+                              aria-label={`${t('addAction')}: ${t(`action.${x}`)}`}
+                              onPress={() => insertStep(draft.steps.length, x)}
+                              data-testid={`palette-add-${x}`}
+                              className="absolute right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                            >
+                              <Plus size={14} />
+                            </Button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
           </div>
         </aside>
 
@@ -609,6 +696,7 @@ function BuilderInner({
               title={t(`trigger.${draft.trigger_type}`)}
               summary={listName ? `${listName.name}` : t('allLists')}
               selected={sel === 'trigger'}
+              warn={problemAt('trigger') ? t('needsSetup') : undefined}
               onSelect={() => setSelected('trigger')}
               testId="node-trigger"
             />
@@ -653,6 +741,7 @@ function BuilderInner({
                   title={t(`action.${s.action_type}`)}
                   summary={summarise(s)}
                   selected={sel === i}
+                  warn={problemAt(i) ? t('needsSetup') : undefined}
                   onSelect={() => setSelected(i)}
                   draggable
                   isDragging={dragging === i}
@@ -734,6 +823,9 @@ function BuilderInner({
                   icon={TRIGGER_ICON[draft.trigger_type] ?? Zap}
                   title={t('when')}
                 />
+                <p className="text-sm text-muted" data-testid="trigger-help">
+                  {t(`triggerHelp.${draft.trigger_type}`)}
+                </p>
                 <SimpleSelect
                   label={t('triggerLabel')}
                   value={draft.trigger_type}
@@ -764,6 +856,17 @@ function BuilderInner({
                   icon={ACTION_ICON[draft.steps[sel].action_type] ?? Play}
                   title={`${t('then')} · ${t('step', { n: sel + 1 })}`}
                 />
+                <p className="text-sm text-muted" data-testid="action-help">
+                  {t(`actionHelp.${draft.steps[sel].action_type}`)}
+                </p>
+                {problemAt(sel) && (
+                  <p
+                    className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning"
+                    data-testid="step-problem"
+                  >
+                    {t(`problem.${problemAt(sel)}`)}
+                  </p>
+                )}
                 <SimpleSelect
                   label={t('actionLabel')}
                   value={draft.steps[sel].action_type}
@@ -865,6 +968,7 @@ function FlowNode({
   onDragEnd,
   onRemove,
   removeLabel,
+  warn,
   testId,
 }: {
   tone: 'accent' | 'success' | 'warning';
@@ -880,6 +984,8 @@ function FlowNode({
   onDragEnd?: () => void;
   onRemove?: () => void;
   removeLabel?: string;
+  /** What is still missing in this box. */
+  warn?: string;
   testId: string;
 }) {
   const edge =
@@ -944,6 +1050,16 @@ function FlowNode({
           )}
         </span>
       </button>
+      {warn && (
+        <span
+          className="flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning"
+          data-testid={`${testId}-warn`}
+          title={warn}
+        >
+          <AlertTriangle size={12} aria-hidden />
+          {warn}
+        </span>
+      )}
       {onRemove && (
         <Button
           isIconOnly
