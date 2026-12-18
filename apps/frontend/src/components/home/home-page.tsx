@@ -533,6 +533,8 @@ function Membership({
                     name={p.name}
                     slug={p.slug}
                     className="size-5 text-[9px]"
+                    workspaceId={workspace.id}
+                    listId={p.id}
                   />
                   <span className="truncate">{p.name}</span>
                 </Link>
