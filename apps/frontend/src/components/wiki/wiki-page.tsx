@@ -647,9 +647,6 @@ function Header({
         >
           {t('updated', { when: relativeTime(page.updated_at, locale) })}
         </span>
-        <span className="rounded-full bg-default px-2 py-0.5 text-xs font-medium">
-          {t('version', { version: page.version })}
-        </span>
         <span className="flex items-center gap-1 text-xs">
           <Clock size={12} />
           {t('readTime', { minutes: readMinutes(page.body) })}
