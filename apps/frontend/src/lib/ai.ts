@@ -116,6 +116,26 @@ async function demoStream<T>(
     sources?: unknown;
   };
   if (data.sources) onEvent?.('sources', data.sources);
+  // A rule from a sentence arrives piece by piece: the trigger, then every step.
+  const rule = data as unknown as {
+    name?: string;
+    trigger_type?: string;
+    trigger_config?: unknown;
+    steps?: unknown[];
+  };
+  if (rule.trigger_type) {
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    onEvent?.('trigger', {
+      type: rule.trigger_type,
+      config: rule.trigger_config,
+      name: rule.name,
+    });
+    for (const [index, step] of (rule.steps ?? []).entries()) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      onEvent?.('step', { index, step });
+    }
+  }
   let text = '';
   for (const piece of (data.text ?? '').split(/(?<=\s)/)) {
     await new Promise((resolve) => setTimeout(resolve, 35));

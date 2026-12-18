@@ -452,13 +452,32 @@ export function parseRuleText(text: string, lk: RuleLookups): DraftRule | null {
 }
 
 /** A webhook that sends the whole issue as JSON, and a text next to it. */
-function webhookConfig(url: string, text: string) {
-  const extra = text.trim() ? `, "text": ${JSON.stringify(text.trim())}` : '';
+function webhookConfig(
+  url: string,
+  text: string,
+  more: {
+    withIssue?: boolean;
+    method?: string;
+    headers?: unknown;
+    wait?: boolean;
+  } = {},
+) {
+  const t = text.trim();
+  const parts = [
+    ...(more.withIssue === false ? [] : ['"issue": {{issue}}']),
+    ...(t ? [`"text": ${JSON.stringify(t)}`] : []),
+  ];
   return {
     url,
-    method: 'POST',
-    mode: 'custom',
-    body: `{"issue": {{issue}}${extra}}`,
+    method: more.method ?? 'POST',
+    // Only the issue: Jira's "Issue data"; otherwise text of one's own that holds it.
+    ...(parts.length === 1 && !t && more.withIssue !== false
+      ? { mode: 'issue' }
+      : { mode: 'custom', body: `{${parts.join(', ')}}` }),
+    ...(Array.isArray(more.headers) && more.headers.length
+      ? { headers: more.headers }
+      : {}),
+    ...(more.wait === false ? { wait: false } : {}),
   };
 }
 
@@ -667,7 +686,12 @@ export function resolveDraft(
       case 'send_webhook':
         step = {
           action_type: 'send_webhook',
-          config: webhookConfig(String(c.url ?? ''), String(c.text ?? '')),
+          config: webhookConfig(String(c.url ?? ''), String(c.text ?? ''), {
+            withIssue: c.with_issue !== false,
+            method: typeof c.method === 'string' ? c.method : undefined,
+            headers: c.headers,
+            wait: c.wait === false ? false : undefined,
+          }),
         };
         break;
       case 'log_action':

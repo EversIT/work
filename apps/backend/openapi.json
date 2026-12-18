@@ -27185,6 +27185,13 @@
           "steps"
         ],
         "properties": {
+          "left_out": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the sentence names that the draft does not do (after the model's second look)."
+          },
           "name": {
             "type": "string"
           },

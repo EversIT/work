@@ -423,6 +423,28 @@ impl Ai {
         user: &str,
         tx: &mpsc::Sender<String>,
     ) -> Result<String, &'static str> {
+        self.stream_up_to(system, user, tx, self.output_limit(user))
+            .await
+    }
+
+    /// `stream` for an answer that needs room: a rule of several steps as JSON.
+    pub async fn stream_long(
+        &self,
+        system: &str,
+        user: &str,
+        tx: &mpsc::Sender<String>,
+    ) -> Result<String, &'static str> {
+        self.stream_up_to(system, user, tx, 1024.min(self.cfg.max_output_tokens))
+            .await
+    }
+
+    async fn stream_up_to(
+        &self,
+        system: &str,
+        user: &str,
+        tx: &mpsc::Sender<String>,
+        max_tokens: u32,
+    ) -> Result<String, &'static str> {
         let started = std::time::Instant::now();
         let fail = |what: &str| {
             self.record_failure();
@@ -434,7 +456,7 @@ impl Ai {
             .post(format!("{}/v1/chat/completions", self.cfg.model_url))
             .json(&json!({
                 "model": self.cfg.model_name,
-                "max_tokens": self.output_limit(user),
+                "max_tokens": max_tokens,
                 "temperature": 0.2,
                 "frequency_penalty": 0.3,
                 "stream": true,

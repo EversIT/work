@@ -1399,8 +1399,9 @@ pub struct AutomationTextBody {
 async fn automation_from_text(
     State(s): State<AppState>,
     user: AuthUser,
+    headers: HeaderMap,
     Json(b): Json<AutomationTextBody>,
-) -> ApiResult<Json<crate::services::ai_automation::DraftRule>> {
+) -> ApiResult<Response> {
     let lang = language(b.language.as_deref())?;
     let text = b.description.trim();
     if text.is_empty() || text.chars().count() > 1000 {
@@ -1409,9 +1410,13 @@ async fn automation_from_text(
     let ai = model(&s).await?;
     throttle(&s, &user).await?;
     let (system, msg) = crate::services::ai_automation::prompt(text, &b.known, lang);
+    if wants_stream(&headers) {
+        return Ok(stream_rule(ai, system, msg, text.to_owned(), b.known));
+    }
     // Up to three tries. When a draft leaves out something the sentence names, the model is told
     // what and tries again; the draft with the least left out is the one returned.
     let mut best: Option<(usize, crate::services::ai_automation::DraftRule)> = None;
+    let sk = crate::services::ai_automation::skeleton(text, &b.known);
     let mut ask = msg.clone();
     let mut last_error = None;
     for _ in 0..3 {
@@ -1425,12 +1430,19 @@ async fn automation_from_text(
             }
         };
         let answer = crate::services::ai_automation::mend_umlauts(&answer, text);
-        let Some(d) = crate::services::ai_automation::parse(&answer) else {
+        let Some(d) = crate::services::ai_automation::parse_with(&answer, &sk) else {
             continue;
         };
-        let missing = crate::services::ai_automation::left_out(text, &b.known, &d);
+        let d = crate::services::ai_automation::reconcile(d, &sk);
+        let mut d = crate::services::ai_automation::refine(d, text, &b.known, &sk);
+        let missing = {
+            let mut m = std::mem::take(&mut d.left_out);
+            m.extend(crate::services::ai_automation::left_out(text, &b.known, &d));
+            m.dedup();
+            m
+        };
         if missing.is_empty() {
-            return Ok(Json(d));
+            return Ok(Json(d).into_response());
         }
         ask = format!(
             "{msg}\n\nYour last answer left out: {}. Write the whole rule again, with a step for each.",
@@ -1441,9 +1453,124 @@ async fn automation_from_text(
         }
     }
     match best {
-        Some((_, d)) => Ok(Json(d)),
+        Some((_, d)) => Ok(Json(d).into_response()),
         None => Err(last_error.unwrap_or(ApiError::BadGateway("the model did not write a rule"))),
     }
+}
+
+/// The rule as the model writes it: events `plan` (the items it thinks are needed), `trigger`, and
+/// one `step` after the other as each is finished, so the editor can show what is already known and
+/// what is still to come. When the draft leaves out something the sentence names, a `retry` event
+/// says what and the model writes again (the editor starts over); `done` has the final draft.
+fn stream_rule(
+    ai: Arc<ai::Ai>,
+    system: String,
+    msg: String,
+    description: String,
+    known: crate::services::ai_automation::Known,
+) -> Response {
+    use crate::services::ai_automation as rules;
+    let (out, rx) = mpsc::channel::<Result<Event, Infallible>>(64);
+    tokio::spawn(async move {
+        let send = |name: &'static str, v: Value| {
+            let out = out.clone();
+            async move {
+                out.send(Ok(Event::default().event(name).data(v.to_string())))
+                    .await
+                    .is_ok()
+            }
+        };
+        if !send("start", json!({})).await {
+            return;
+        }
+        let sk = rules::skeleton(&description, &known);
+        let mut best: Option<(usize, rules::DraftRule, Vec<String>)> = None;
+        let mut ask = msg.clone();
+        let mut failed = false;
+        for pass in 0..2 {
+            let (tx, mut deltas) = mpsc::channel::<String>(64);
+            let forward = {
+                let out = out.clone();
+                let desc = description.clone();
+                tokio::spawn(async move {
+                    let (mut text, mut plan, mut trigger, mut steps) =
+                        (String::new(), 0usize, false, 0usize);
+                    while let Some(piece) = deltas.recv().await {
+                        text.push_str(&piece);
+                        let p = rules::progress(&rules::mend_umlauts(&text, &desc));
+                        let mut events: Vec<(&'static str, Value)> = Vec::new();
+                        if p.plan.len() > plan {
+                            plan = p.plan.len();
+                            events.push(("plan", json!({"items": p.plan})));
+                        }
+                        if let (false, Some((t, c))) = (trigger, p.trigger.as_ref()) {
+                            trigger = true;
+                            events
+                                .push(("trigger", json!({"type": t, "config": c, "name": p.name})));
+                        }
+                        for (i, st) in p.steps.iter().enumerate().skip(steps) {
+                            events.push(("step", json!({"index": i, "step": st})));
+                        }
+                        steps = p.steps.len().max(steps);
+                        for (n, v) in events {
+                            let ev = Event::default().event(n).data(v.to_string());
+                            if out.send(Ok(ev)).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                })
+            };
+            let result = ai.stream_long(&system, &ask, &tx).await;
+            drop(tx);
+            let _ = forward.await;
+            let Ok(answer) = result else {
+                failed = true;
+                continue;
+            };
+            let answer = rules::mend_umlauts(&answer, &description);
+            let Some(d) = rules::parse_with(&answer, &sk) else {
+                continue;
+            };
+            let d = rules::reconcile(d, &sk);
+            let mut d = rules::refine(d, &description, &known, &sk);
+            let missing = {
+                let mut m = std::mem::take(&mut d.left_out);
+                m.extend(rules::left_out(&description, &known, &d));
+                m.dedup();
+                m
+            };
+            let n = missing.len();
+            let retry = n > 0 && pass == 0;
+            if best.as_ref().is_none_or(|(b, _, _)| n < *b) {
+                best = Some((n, d, missing.clone()));
+            }
+            if !retry {
+                break;
+            }
+            ask = format!(
+                "{msg}\n\nYour last answer left out: {}. Write the whole rule again, with a step for each.",
+                missing.join(", ")
+            );
+            if !send("retry", json!({"left_out": missing})).await {
+                return;
+            }
+        }
+        let ev = match best {
+            Some((_, mut d, missing)) => {
+                d.left_out = missing;
+                Event::default()
+                    .event("done")
+                    .data(serde_json::to_string(&d).unwrap_or_default())
+            }
+            None => Event::default().event("error").data(
+                json!({"error": if failed { "the local model could not answer" } else { "the model did not write a rule" }})
+                    .to_string(),
+            ),
+        };
+        let _ = out.send(Ok(ev)).await;
+    });
+    sse_response(rx)
 }
 
 #[derive(Deserialize, ToSchema)]

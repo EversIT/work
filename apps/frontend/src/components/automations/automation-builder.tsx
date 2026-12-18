@@ -591,6 +591,23 @@ function BuilderInner({
             members: members as RuleLookups['members'],
           }}
           initialText={describe}
+          onProgress={(r) => {
+            // The steps appear as the model writes them; the selection stays where it is.
+            setDraft((d) => ({
+              ...d,
+              list:
+                d.list ??
+                (JSON.stringify([r.trigger_config, r.steps]).includes(
+                  'stage_id',
+                )
+                  ? (aiListId ?? null)
+                  : null),
+              trigger_type: r.trigger_type,
+              trigger_config: r.trigger_config,
+              steps: r.steps,
+            }));
+            setKeys(r.steps.map(() => nextKey()));
+          }}
           onDraft={(r) => {
             const usesStage = JSON.stringify([
               r.trigger_config,
