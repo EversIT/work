@@ -1307,7 +1307,19 @@
       "message": "Schreibe die Zeile fürs Protokoll.",
       "endsOnCondition": "Füge danach eine Aktion hinzu: Eine Bedingung allein bewirkt nichts."
     },
-    "needsSetup": "Noch einrichten"
+    "needsSetup": "Noch einrichten",
+    "addComponent": "Komponente hinzufügen",
+    "changeTrigger": "Auslöser ändern",
+    "auditLog": "Protokoll",
+    "ruleDetails": "Regeldetails",
+    "updateRule": "Regel aktualisieren",
+    "saveRule": "Regel speichern",
+    "pickTrigger": "Auslöser wählen",
+    "pickAction": "Komponente hinzufügen",
+    "pickTriggerHint": "Der Auslöser entscheidet, wann die Regel startet.",
+    "searchComponents": "Komponenten suchen",
+    "close": "Schließen",
+    "pickActionHint": "Klicke eine Komponente an, um sie hier einzufügen, oder ziehe sie auf eine Linie des Ablaufs."
   },
   "backlog": {
     "alreadyActive": "In diesem Board läuft bereits ein Sprint. Schließe ihn zuerst ab.",

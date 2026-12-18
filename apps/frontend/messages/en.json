@@ -1307,7 +1307,19 @@
       "message": "Write the line for the log.",
       "endsOnCondition": "Add an action after this: a condition alone does nothing."
     },
-    "needsSetup": "Needs setup"
+    "needsSetup": "Needs setup",
+    "addComponent": "Add component",
+    "changeTrigger": "Change trigger",
+    "auditLog": "Audit log",
+    "ruleDetails": "Rule details",
+    "updateRule": "Update rule",
+    "saveRule": "Save rule",
+    "pickTrigger": "Choose a trigger",
+    "pickAction": "Add a component",
+    "pickTriggerHint": "The trigger decides when the rule starts.",
+    "searchComponents": "Search components",
+    "close": "Close",
+    "pickActionHint": "Click a component to add it here, or drag it onto a line of the flow."
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",

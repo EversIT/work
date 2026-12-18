@@ -1,14 +1,7 @@
 'use client';
 
 import { routes } from '../../lib/routes';
-import {
-  Button,
-  Dropdown,
-  Switch,
-  buttonVariants,
-  toast,
-  Label,
-} from '@heroui/react';
+import { Button, Switch, toast, Label } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -20,7 +13,6 @@ import {
   Columns3,
   FilePlus2,
   FileX,
-  Flag,
   Copy,
   GitBranch,
   Link2,
@@ -45,7 +37,7 @@ import {
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -73,6 +65,7 @@ import { SimpleSelect, TextInput } from '../ui/inputs';
 import { SettingsSkeleton } from '../ui/settings';
 import {
   ACTIONS,
+  Runs,
   StepConfig,
   TRIGGERS,
   TriggerConfig,
@@ -163,7 +156,13 @@ const blankStep = (action: string) => ({
           : {},
 });
 
-type Selection = 'trigger' | 'rule' | number;
+type Selection =
+  | 'trigger'
+  | 'rule'
+  | 'log'
+  | number
+  /** The component picker: for the trigger, or for a new step at this place. */
+  | { pick: 'trigger' | number };
 
 /**
  * The page where an automation is built: the rule as a flow on a canvas (a trigger, then actions
@@ -221,6 +220,7 @@ function BuilderInner({
   template?: string;
 }) {
   const t = useTranslations('automations');
+  const locale = useLocale();
   const te = useTranslations('errors');
   const router = useRouter();
   const qc = useQueryClient();
@@ -507,6 +507,17 @@ function BuilderInner({
           />
         </div>
         <div className="ml-auto flex items-center gap-4">
+          {rule && (
+            <Button
+              size="sm"
+              variant={sel === 'log' ? 'secondary' : 'tertiary'}
+              onPress={() => setSelected('log')}
+              data-testid="rule-audit-log"
+            >
+              <ScrollText size={14} />
+              {t('auditLog')}
+            </Button>
+          )}
           <Button
             size="sm"
             variant={sel === 'rule' ? 'secondary' : 'tertiary'}
@@ -514,7 +525,7 @@ function BuilderInner({
             data-testid="rule-settings"
           >
             <SlidersHorizontal size={14} />
-            {t('ruleSettings')}
+            {t('ruleDetails')}
           </Button>
           {dirty && (
             <span className="text-xs text-muted" data-testid="builder-dirty">
@@ -535,7 +546,7 @@ function BuilderInner({
             isDisabled={!dirty && !!rule}
             data-testid="builder-save"
           >
-            {t('save')}
+            {rule ? t('updateRule') : t('saveRule')}
           </Button>
         </div>
       </header>
@@ -580,114 +591,9 @@ function BuilderInner({
         </p>
       )}
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[16rem_minmax(0,1fr)_22rem]">
-        {/* Palette */}
-        <aside className="hidden flex-col gap-5 overflow-y-auto border-r border-separator bg-surface-secondary p-4 lg:flex">
-          <div>
-            <p className="eyebrow pb-2">{t('when')}</p>
-            <div className="flex flex-col gap-3">
-              {TRIGGER_GROUPS.map((g) => (
-                <div key={g.key}>
-                  <p className="pb-1 text-[0.7rem] font-medium text-muted">
-                    {t(`group.${g.key}`)}
-                  </p>
-                  <ul className="flex flex-col gap-0.5">
-                    {g.items
-                      .filter((x) =>
-                        (TRIGGERS as readonly string[]).includes(x),
-                      )
-                      .map((x) => {
-                        const Icon = TRIGGER_ICON[x] ?? Zap;
-                        return (
-                          <li key={x}>
-                            <button
-                              type="button"
-                              title={t(`triggerHelp.${x}`)}
-                              aria-label={t(`trigger.${x}`)}
-                              onClick={() => {
-                                setDraft({
-                                  ...draft,
-                                  trigger_type: x,
-                                  trigger_config: {},
-                                });
-                                setSelected('trigger');
-                              }}
-                              aria-pressed={draft.trigger_type === x}
-                              className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors ${
-                                draft.trigger_type === x
-                                  ? 'bg-accent-soft font-medium text-accent'
-                                  : 'text-foreground hover:bg-default'
-                              }`}
-                            >
-                              <Icon size={14} />
-                              {t(`trigger.${x}`)}
-                            </button>
-                          </li>
-                        );
-                      })}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="eyebrow pb-1">{t('then')}</p>
-            <p className="pb-2 text-xs text-muted">{t('paletteHint')}</p>
-            <div className="flex flex-col gap-3" data-testid="palette">
-              {ACTION_GROUPS.map((g) => (
-                <div key={g.key}>
-                  <p className="pb-1 text-[0.7rem] font-medium text-muted">
-                    {t(`group.${g.key}`)}
-                  </p>
-                  <ul className="flex flex-col gap-0.5">
-                    {g.items.map((x) => {
-                      const Icon = ACTION_ICON[x] ?? Play;
-                      return (
-                        <li key={x}>
-                          <div
-                            draggable
-                            title={t(`actionHelp.${x}`)}
-                            onDragStart={(e) => {
-                              e.dataTransfer.setData(NEW_ACTION, x);
-                              e.dataTransfer.effectAllowed = 'copy';
-                            }}
-                            onDragEnd={() => setOver(null)}
-                            data-testid={`palette-${x}`}
-                            className="group relative flex cursor-grab items-center gap-2 rounded-md border border-transparent px-2 py-1.5 text-sm text-foreground transition-all hover:border-separator hover:bg-surface active:cursor-grabbing"
-                          >
-                            <GripVertical
-                              size={12}
-                              className="text-muted"
-                              aria-hidden
-                            />
-                            <span className="flex size-6 items-center justify-center rounded-md bg-success/10 text-success">
-                              <Icon size={13} />
-                            </span>
-                            <span className="flex-1">{t(`action.${x}`)}</span>
-                            <Button
-                              isIconOnly
-                              size="sm"
-                              variant="ghost"
-                              aria-label={`${t('addAction')}: ${t(`action.${x}`)}`}
-                              onPress={() => insertStep(draft.steps.length, x)}
-                              data-testid={`palette-add-${x}`}
-                              className="absolute right-1 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
-                            >
-                              <Plus size={14} />
-                            </Button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </div>
-        </aside>
-
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Canvas */}
-        <main className="min-w-0 overflow-y-auto bg-surface-secondary px-4 py-8 [background-image:radial-gradient(var(--separator)_1px,transparent_1px)] [background-size:18px_18px]">
+        <main className="min-w-0 overflow-y-auto bg-surface-secondary px-4 py-8">
           <div className="mx-auto flex w-full max-w-lg flex-col items-stretch">
             <FlowNode
               tone="accent"
@@ -706,7 +612,7 @@ function BuilderInner({
                   index={i}
                   active={over === i && dragging !== i && dragging !== i - 1}
                   dragging={dragging !== null}
-                  onAdd={(a) => insertStep(i, a)}
+                  onAdd={() => setSelected({ pick: i })}
                   onOver={(e) => {
                     if (!acceptsDrop(e)) return;
                     e.preventDefault();
@@ -769,7 +675,7 @@ function BuilderInner({
                 dragging !== draft.steps.length - 1
               }
               dragging={dragging !== null}
-              onAdd={(a) => insertStep(draft.steps.length, a)}
+              onAdd={() => setSelected({ pick: draft.steps.length })}
               onOver={(e) => {
                 if (!acceptsDrop(e)) return;
                 e.preventDefault();
@@ -780,12 +686,15 @@ function BuilderInner({
               }
               onDrop={(e) => dropAt(draft.steps.length, e)}
             />
-            <div className="flex items-center justify-center">
-              <span className="flex items-center gap-1.5 rounded-full border border-separator bg-surface px-3 py-1 text-xs text-muted">
-                <Flag size={12} />
-                {t('end')}
-              </span>
-            </div>
+            <Button
+              variant="secondary"
+              onPress={() => setSelected({ pick: draft.steps.length })}
+              data-testid="add-component"
+              className="self-center"
+            >
+              <Plus size={14} />
+              {t('addComponent')}
+            </Button>
           </div>
         </main>
 
@@ -794,7 +703,29 @@ function BuilderInner({
           className="overflow-y-auto border-l border-separator bg-surface p-4"
           data-testid="builder-panel"
         >
-          <div key={String(sel)} className="flex flex-col gap-4">
+          <div key={JSON.stringify(sel)} className="flex flex-col gap-4">
+            {typeof sel === 'object' && (
+              <ComponentPicker
+                mode={sel.pick === 'trigger' ? 'trigger' : 'action'}
+                current={draft.trigger_type}
+                onClose={() =>
+                  setSelected(sel.pick === 'trigger' ? 'trigger' : 'rule')
+                }
+                onPick={(x) => {
+                  if (sel.pick === 'trigger') {
+                    setDraft({ ...draft, trigger_type: x, trigger_config: {} });
+                    setSelected('trigger');
+                  } else insertStep(sel.pick, x);
+                }}
+                onDragEnd={() => setOver(null)}
+              />
+            )}
+            {sel === 'log' && rule && (
+              <>
+                <PanelTitle icon={ScrollText} title={t('auditLog')} />
+                <Runs id={rule.id} locale={locale} />
+              </>
+            )}
             {sel === 'rule' && (
               <>
                 <PanelTitle icon={Zap} title={t('ruleSettings')} />
@@ -826,19 +757,14 @@ function BuilderInner({
                 <p className="text-sm text-muted" data-testid="trigger-help">
                   {t(`triggerHelp.${draft.trigger_type}`)}
                 </p>
-                <SimpleSelect
-                  label={t('triggerLabel')}
-                  value={draft.trigger_type}
-                  onChange={(v) =>
-                    v &&
-                    setDraft({ ...draft, trigger_type: v, trigger_config: {} })
-                  }
-                  options={TRIGGERS.map((x) => ({
-                    value: x,
-                    label: t(`trigger.${x}`),
-                  }))}
-                  testId="trigger-type"
-                />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onPress={() => setSelected({ pick: 'trigger' })}
+                  data-testid="change-trigger"
+                >
+                  {t('changeTrigger')}
+                </Button>
                 <TriggerConfig
                   draft={draft}
                   fields={fields}
@@ -1092,7 +1018,7 @@ function Connector({
   index: number;
   active: boolean;
   dragging: boolean;
-  onAdd: (action: string) => void;
+  onAdd: () => void;
   onOver: (e: React.DragEvent) => void;
   onLeave: () => void;
   onDrop: (e: React.DragEvent) => void;
@@ -1120,36 +1046,131 @@ function Connector({
           {t('dropHere')}
         </span>
       )}
-      <Dropdown>
-        <Dropdown.Trigger
-          className={`${buttonVariants({
-            variant: 'secondary',
-            isIconOnly: true,
-            size: 'sm',
-          })} relative z-10 transition-transform hover:scale-110 ${active ? 'opacity-0' : ''}`}
-          aria-label={t('addAction')}
-          data-testid={`add-action-${index}`}
-        >
-          <Plus size={14} />
-        </Dropdown.Trigger>
-        <Dropdown.Popover>
-          <Dropdown.Menu
-            aria-label={t('addAction')}
-            onAction={(k) => onAdd(String(k))}
-          >
-            {ACTIONS.map((x) => (
-              <Dropdown.Item
-                key={x}
-                id={x}
-                textValue={t(`action.${x}`)}
-                data-testid={`add-${x}-${index}`}
-              >
-                {t(`action.${x}`)}
-              </Dropdown.Item>
-            ))}
-          </Dropdown.Menu>
-        </Dropdown.Popover>
-      </Dropdown>
+      <Button
+        isIconOnly
+        size="sm"
+        variant="secondary"
+        className={`relative z-10 rounded-full transition-transform hover:scale-110 ${active ? 'opacity-0' : ''}`}
+        aria-label={t('addAction')}
+        onPress={onAdd}
+        data-testid={`add-action-${index}`}
+      >
+        <Plus size={14} />
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Jira's "add a component" panel: a search box and the triggers or actions in groups with what each
+ * one does. Actions can be clicked or dragged onto a line of the flow.
+ */
+function ComponentPicker({
+  mode,
+  current,
+  onPick,
+  onClose,
+  onDragEnd,
+}: {
+  mode: 'trigger' | 'action';
+  current: string;
+  onPick: (x: string) => void;
+  onClose: () => void;
+  onDragEnd: () => void;
+}) {
+  const t = useTranslations('automations');
+  const [q, setQ] = useState('');
+  const groups = mode === 'trigger' ? TRIGGER_GROUPS : ACTION_GROUPS;
+  const known: readonly string[] = mode === 'trigger' ? TRIGGERS : ACTIONS;
+  const kind = mode === 'trigger' ? 'trigger' : 'action';
+  const help = mode === 'trigger' ? 'triggerHelp' : 'actionHelp';
+  const needle = q.trim().toLowerCase();
+  return (
+    <div className="flex flex-col gap-3" data-testid="component-picker">
+      <div className="flex items-center justify-between gap-2 border-b border-separator pb-3">
+        <h2 className="text-sm font-semibold">
+          {mode === 'trigger' ? t('pickTrigger') : t('pickAction')}
+        </h2>
+        <Button size="sm" variant="ghost" onPress={onClose}>
+          {t('close')}
+        </Button>
+      </div>
+      <TextInput
+        label={t('searchComponents')}
+        value={q}
+        onChange={setQ}
+        placeholder={t('searchComponents')}
+      />
+      <p className="text-xs text-muted">
+        {mode === 'trigger' ? t('pickTriggerHint') : t('pickActionHint')}
+      </p>
+      <div className="flex flex-col gap-4" data-testid="palette">
+        {groups.map((g) => {
+          const items = g.items
+            .filter((x) => known.includes(x))
+            .filter(
+              (x) =>
+                !needle ||
+                t(`${kind}.${x}`).toLowerCase().includes(needle) ||
+                t(`${help}.${x}`).toLowerCase().includes(needle),
+            );
+          if (items.length === 0) return null;
+          const Icon0 = mode === 'trigger' ? TRIGGER_ICON : ACTION_ICON;
+          return (
+            <div key={g.key}>
+              <p className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                {t(`group.${g.key}`)}
+              </p>
+              <ul className="flex flex-col gap-1">
+                {items.map((x) => {
+                  const Icon = Icon0[x] ?? Zap;
+                  return (
+                    <li key={x}>
+                      <button
+                        type="button"
+                        draggable={mode === 'action'}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData(NEW_ACTION, x);
+                          e.dataTransfer.effectAllowed = 'copy';
+                        }}
+                        onDragEnd={onDragEnd}
+                        onClick={() => onPick(x)}
+                        aria-pressed={mode === 'trigger' && current === x}
+                        data-testid={`palette-${x}`}
+                        className={`flex w-full items-start gap-3 rounded-lg border px-3 py-2 text-left transition-colors hover:border-accent hover:bg-accent-soft ${
+                          mode === 'trigger' && current === x
+                            ? 'border-accent bg-accent-soft'
+                            : 'border-separator bg-surface'
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md ${
+                            mode === 'trigger'
+                              ? 'bg-accent-soft text-accent'
+                              : x === 'condition' || x === 'else_branch'
+                                ? 'bg-warning/10 text-warning'
+                                : 'bg-success/10 text-success'
+                          }`}
+                        >
+                          <Icon size={15} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-sm font-medium">
+                            {t(`${kind}.${x}`)}
+                          </span>
+                          <span className="block text-xs text-muted">
+                            {t(`${help}.${x}`)}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -83,10 +83,9 @@ test('rules are built on their own page: drag actions in, re-order them, scope t
     .getByLabel('Comment', { exact: true })
     .fill('Welcome aboard');
 
-  // Drag an action from the palette onto the line before it: it lands first.
-  await page
-    .getByTestId('palette-create_sub_card')
-    .dragTo(page.getByTestId('connector-0'));
+  // Add an action on the line before it, from the component panel: it lands first.
+  await page.getByTestId('add-action-0').click();
+  await page.getByTestId('palette-create_sub_card').click();
   await expect(page.getByTestId('node-step-0')).toContainText(
     'Create a sub-task',
   );
