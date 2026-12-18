@@ -100,12 +100,12 @@ export function PageLabels({ page }: { page: PageOut }) {
   if (!labels.length && !page.can_edit) return null;
   return (
     <div
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-center gap-1.5 sm:border-l sm:border-separator sm:pl-4"
       data-testid="wiki-labels"
     >
-      <Tag size={16} className="text-muted" aria-label={t('labels')} />
+      <Tag size={14} className="text-muted" aria-label={t('labels')} />
       {labels.map((l) => (
-        <Chip key={l} variant="soft" color="accent">
+        <Chip key={l} size="md" variant="soft" color="accent">
           <Chip.Label>
             <Link
               href={`${routes.wiki()}?label=${encodeURIComponent(l)}`}
@@ -135,7 +135,12 @@ export function PageLabels({ page }: { page: PageOut }) {
             setError(null);
           }}
         >
-          <Button size="sm" variant="tertiary" data-testid="wiki-add-label">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 rounded-full border border-dashed border-separator px-2 text-xs text-muted hover:border-accent/50 hover:text-accent"
+            data-testid="wiki-add-label"
+          >
             <Plus size={14} />
             {t('addLabel')}
           </Button>

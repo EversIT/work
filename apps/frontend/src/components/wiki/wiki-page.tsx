@@ -266,7 +266,7 @@ function PageLayout({
           )}
           {/* What belongs to the page as a whole sits below it, with the comments. */}
           {!editing && (
-            <footer className="mt-8 flex flex-col gap-3">
+            <footer className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
               <PageReactions pageId={page.id} />
               <PageLabels page={page} />
             </footer>
