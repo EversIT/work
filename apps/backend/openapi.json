@@ -34854,7 +34854,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly` or `translate`."
+            "description": "`improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `translate`, or\n`write`: do what `instruction` says, with the text (if any) as material."
           },
           "document": {
             "type": [
@@ -34865,6 +34865,13 @@
               "type": "object"
             },
             "description": "A document from the editor."
+          },
+          "instruction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What to write, for `write`: 1 to 500 characters."
           },
           "language": {
             "type": [
@@ -34877,7 +34884,7 @@
               "string",
               "null"
             ],
-            "description": "Markdown. Send this or `document`."
+            "description": "Markdown. Send this or `document` (with `write` both may be left out)."
           }
         }
       },

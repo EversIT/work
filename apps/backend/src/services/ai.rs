@@ -152,6 +152,23 @@ Keep the language of the comment."
     (system, fenced("COMMENT", text))
 }
 
+/// Free writing: do what the person typed (the `/ai` command of the editor), with the text around it
+/// as material when there is any.
+pub fn write_prompt(instruction: &str, language: Option<&str>, context: &str) -> (String, String) {
+    let lang = language.unwrap_or("the language of the instruction or of the text");
+    let system = format!(
+        "{BASE_RULES}\n\nTask: carry out the INSTRUCTION and write the result, nothing else. Write in {lang}. \
+If there is a TEXT, it is the material the instruction refers to (the description or comment being written): use it, \
+and where the instruction asks for a revision, return the whole revised text. Write for a work-management tool: \
+short, concrete, in Markdown (lists for steps and criteria). Do not invent facts that neither the instruction nor the TEXT give."
+    );
+    let mut user = fenced("INSTRUCTION", instruction);
+    if !context.trim().is_empty() {
+        user = format!("{}\n\n{}", fenced("TEXT", context), user);
+    }
+    (system, user)
+}
+
 /// A question about the work, answered from the issues the search found for it.
 pub fn ask_prompt(question: &str, language: Option<&str>, issues: &str) -> (String, String) {
     let lang = language.unwrap_or("the language of the question");
@@ -439,6 +456,16 @@ impl FenceFilter {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_free_instruction_carries_the_text_around_it_as_material() {
+        let (system, user) =
+            write_prompt("write acceptance criteria", Some("German"), "Login page");
+        assert!(system.contains("German"));
+        assert!(user.contains("Login page") && user.contains("write acceptance criteria"));
+        let (_, alone) = write_prompt("write a poem", None, "  ");
+        assert!(!alone.contains("TEXT"));
+    }
+
     use super::*;
     use axum::{extract::State, routing::post, Json, Router};
     use std::sync::{Arc, Mutex};

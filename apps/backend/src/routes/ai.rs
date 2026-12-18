@@ -1042,10 +1042,13 @@ fn answer(text: String) -> ApiResult<Response> {
 
 #[derive(Deserialize, ToSchema)]
 pub struct TextBody {
-    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly` or `translate`.
+    /// `improve`, `fix_spelling`, `shorten`, `expand`, `professional`, `friendly`, `translate`, or
+    /// `write`: do what `instruction` says, with the text (if any) as material.
     pub action: String,
+    /// What to write, for `write`: 1 to 500 characters.
+    pub instruction: Option<String>,
     pub language: Option<String>,
-    /// Markdown. Send this or `document`.
+    /// Markdown. Send this or `document` (with `write` both may be left out).
     pub text: Option<String>,
     /// A document from the editor.
     #[schema(value_type = Option<Vec<Object>>)]
@@ -1064,15 +1067,32 @@ async fn rewrite_text(
     headers: HeaderMap,
     Json(b): Json<TextBody>,
 ) -> ApiResult<Response> {
-    let action = Rewrite::parse(&b.action).ok_or_else(|| bad("unknown action"))?;
     let lang = language(b.language.as_deref())?;
-    if action == Rewrite::Translate && lang.is_none() {
-        return Err(bad("translate needs a language"));
+    let (system, msg);
+    if b.action == "write" {
+        let instruction = b.instruction.as_deref().unwrap_or_default().trim();
+        if instruction.is_empty() || instruction.chars().count() > 500 {
+            return Err(bad("the instruction must be 1-500 characters"));
+        }
+        let context = if b.text.is_none() && b.document.is_none() {
+            String::new()
+        } else {
+            input_markdown(b.text, b.document)?
+        };
+        model(&s).await?;
+        throttle(&s, &user).await?;
+        (system, msg) = ai::write_prompt(instruction, lang, &context);
+    } else {
+        let action = Rewrite::parse(&b.action).ok_or_else(|| bad("unknown action"))?;
+        if action == Rewrite::Translate && lang.is_none() {
+            return Err(bad("translate needs a language"));
+        }
+        let md = input_markdown(b.text, b.document)?;
+        model(&s).await?;
+        throttle(&s, &user).await?;
+        (system, msg) = ai::rewrite_prompt(action, lang, &md);
     }
-    let md = input_markdown(b.text, b.document)?;
     let ai = model(&s).await?;
-    throttle(&s, &user).await?;
-    let (system, msg) = ai::rewrite_prompt(action, lang, &md);
     if wants_stream(&headers) {
         return Ok(stream_answer(ai, system, msg, |t| answer_value(&t)));
     }

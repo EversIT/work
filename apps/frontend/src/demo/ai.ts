@@ -10,9 +10,34 @@ type Deps = {
   stages: () => StageOut[];
 };
 
-const paragraphs = (text: string) =>
-  text.split('\n').map((t) => ({ type: 'p', children: [{ text: t }] }));
-const written = (text: string) => ({ document: paragraphs(text), text });
+/** A little Markdown as an editor document: `**bold**` lines, `- ` and `1. ` lists, paragraphs. */
+function markdownDoc(text: string) {
+  const runs = (line: string) =>
+    line
+      .split(/(\*\*[^*]+\*\*)/)
+      .filter(Boolean)
+      .map((part) =>
+        part.startsWith('**') && part.endsWith('**')
+          ? { text: part.slice(2, -2), bold: true }
+          : { text: part },
+      );
+  return text
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((line) => {
+      const bullet = /^\s*[-*] (.*)$/.exec(line);
+      const number = /^\s*\d+[.)] (.*)$/.exec(line);
+      return bullet || number
+        ? {
+            type: 'p',
+            listStyleType: bullet ? 'disc' : 'decimal',
+            indent: 1,
+            children: runs((bullet ?? number)![1]),
+          }
+        : { type: 'p', children: runs(line) };
+    });
+}
+const written = (text: string) => ({ document: markdownDoc(text), text });
 
 export function aiRoutes(on: On, db: Deps) {
   let settings = {
@@ -101,7 +126,41 @@ export function aiRoutes(on: On, db: Deps) {
       ),
     ),
   );
-  on('POST', '/ai/text', ({ b }) => ok(rewritten(b)));
+  // `write`: the editor's /ai command. The demo answers from the text around it.
+  const wrote = (b: Json) => {
+    const about = plainText(b.document ?? b.text)
+      .trim()
+      .split('\n')[0]
+      .slice(0, 90);
+    const topic = about || 'this change';
+    const ask = String(b.instruction ?? '').toLowerCase();
+    if (/akzeptanz|acceptance/.test(ask))
+      return written(
+        `**Acceptance criteria**\n- ${topic} works for a signed-in person\n- A wrong entry shows a clear message and keeps what was typed\n- The change is covered by an automated test`,
+      );
+    if (/user story/.test(ask))
+      return written(
+        `**User story**\nAs a team member, I want ${topic.toLowerCase()}, so that I do not have to work around it.`,
+      );
+    if (/subtask|unteraufgabe/.test(ask))
+      return written(
+        `- Agree on the expected behaviour\n- Implement ${topic.toLowerCase()}\n- Write the failing test first\n- Update the documentation`,
+      );
+    if (/edge|rand/.test(ask))
+      return written(
+        `**Edge cases**\n- Empty input\n- Very long input\n- Two people changing it at the same time\n- No permission`,
+      );
+    if (/simple|einfach/.test(ask))
+      return written(
+        `In short: ${topic}. Today it takes extra steps; after the change it just works.`,
+      );
+    return written(
+      `${topic}.\n\n**Details**\n- What changes for people\n- Why it is needed\n- How to check that it works`,
+    );
+  };
+  on('POST', '/ai/text', ({ b }) =>
+    ok(b.action === 'write' ? wrote(b) : rewritten(b)),
+  );
   on('POST', '/ai/tone', () =>
     ok({ ok: true, document: null, suggestion: null }),
   );

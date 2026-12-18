@@ -26,6 +26,7 @@ import {
   Tag,
   Quote,
   Shapes,
+  Sparkles,
   Square,
   Table,
 } from 'lucide-react';
@@ -40,6 +41,8 @@ import {
   insertInlineElement,
 } from '@/components/editor/transforms';
 import { useMedia } from '@/components/editor/media';
+import { aiEditor, PROMPTS } from '@/components/rich/ai-writing';
+import { useAiStatus } from '@/lib/ai';
 import { useWikiSpace } from '@/components/wiki/properties-report';
 
 import { CALLOUT_VARIANTS, calloutStyle } from './callout-node';
@@ -66,9 +69,45 @@ function useGroups(): { group: string; items: Item[] }[] {
   const t = useTranslations('editor');
   const media = useMedia();
   const wiki = useWikiSpace();
+  const ta = useTranslations('ai');
+  const ai = useAiStatus();
   const block = (value: string) => (editor: PlateEditor) =>
     insertBlock(editor, value, { upsert: true });
+  // `/ai`: the AI writes into the text itself, as in Atlassian's editor. Only while a model is set.
+  const later = (fn: () => void) => setTimeout(fn, 0);
+  const aiGroup = ai
+    ? [
+        {
+          group: ta('writing'),
+          items: [
+            {
+              icon: <Sparkles />,
+              value: 'ai_ask',
+              label: ta('askAi'),
+              description: ta('askPlaceholder'),
+              keywords: ['ai', 'ki', 'rovo', 'ask', 'write', 'schreiben'],
+              onSelect: (editor: PlateEditor) =>
+                later(() => aiEditor.ask(editor)),
+            },
+            ...PROMPTS.map((p) => ({
+              icon: <Sparkles />,
+              value: `ai_${p}`,
+              label: ta(`prompt.${p}`),
+              keywords: ['ai', 'ki', 'rovo', p],
+              onSelect: (editor: PlateEditor) =>
+                later(() =>
+                  aiEditor.run(editor, {
+                    action: 'write',
+                    instruction: ta(`promptText.${p}`),
+                  }),
+                ),
+            })),
+          ],
+        },
+      ]
+    : [];
   return [
+    ...aiGroup,
     {
       group: t('slash.basic'),
       items: [

@@ -1,16 +1,21 @@
 'use client';
 
 import type { PlateEditor } from 'platejs/react';
-import type { Range } from 'platejs';
-import { Button, toast } from '@heroui/react';
+import {
+  Button,
+  Dropdown,
+  Spinner,
+  buttonVariants,
+  toast,
+} from '@heroui/react';
+import { Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAiStatus, streamAi } from '../../lib/ai';
 import type { RewriteOut } from '../../api/generated/model';
 import { errorKind, serverMessage } from '../../lib/api';
 import { cleanDoc, isEmptyDoc, toDoc, type Doc } from '../../lib/rich';
-import { PanelDialog } from '../ui/panel-dialog';
-import { RichView } from './rich-view';
+import { markdownToDoc } from '../editor/markdown';
 
 const ACTIONS = [
   'improve',
@@ -21,38 +26,100 @@ const ACTIONS = [
   'professional',
 ] as const;
 
-type Proposal = {
-  /** The answer once it is complete; until then `live` shows what has been written so far. */
-  result: RewriteOut | null;
-  live: string;
-  /** The selection the proposal is for, or `null` for the whole text. */
-  range: Range | null;
-  /** What was sent: a selection's text, or the whole document. */
-  before: string | Doc;
+/** Suggested prompts, as Atlassian offers them: each has an instruction in `ai.promptText.<id>`. */
+export const PROMPTS = [
+  'continue',
+  'summarize',
+  'userStory',
+  'acceptance',
+  'subtasks',
+  'edgeCases',
+  'simple',
+] as const;
+
+export type AiCommand = {
+  /** `improve`, `translate` ... or `write` (do what `instruction` says). */
+  action: string;
+  language?: string;
+  instruction?: string;
+};
+
+type Controller = { run: (cmd: AiCommand) => void; ask: () => void };
+const controllers = new WeakMap<object, Controller>();
+
+/** Starts an AI command in an editor from outside its toolbar (the `/` menu). */
+export const aiEditor = {
+  run: (editor: PlateEditor, cmd: AiCommand) =>
+    controllers.get(editor)?.run(cmd),
+  ask: (editor: PlateEditor) => controllers.get(editor)?.ask(),
 };
 
 /**
- * "Write with AI" for the editor bar: improve, shorten, fix, change the tone or translate the selection
- * (or the whole text when nothing is selected). The result is shown next to the original with Accept and
- * Discard; nothing is replaced until the person accepts.
+ * Writes into the editor itself while the model answers, and can take it all back. Three places:
+ * the whole text (nothing selected: it is rewritten), the blocks of the selection (they are replaced)
+ * or after the caret's block (new text is added; an empty block is used up). Every new piece swaps the
+ * blocks written so far for the new ones, counted by index, so nothing is left behind.
+ */
+function makeWriter(editor: PlateEditor, mode: 'whole' | 'range' | 'cursor') {
+  const original = cleanDoc(editor.children as Doc);
+  const sel = editor.selection;
+  const first = sel ? Math.min(sel.anchor.path[0], sel.focus.path[0]) : 0;
+  const last = sel
+    ? Math.max(sel.anchor.path[0], sel.focus.path[0])
+    : editor.children.length - 1;
+  let from = 0;
+  let replaced: unknown[] = [];
+  if (mode === 'range') {
+    from = first;
+    replaced = editor.children.slice(first, last + 1);
+  } else if (mode === 'cursor') {
+    const idx = sel ? last : editor.children.length - 1;
+    const block = editor.children[idx];
+    const empty = !!block && editor.api.string([idx]).length === 0;
+    from = empty ? idx : idx + 1;
+    replaced = empty ? [block] : [];
+  }
+  let count = replaced.length;
+
+  const swap = (nodes: unknown[]) => {
+    // Insert first, remove after: the editor is never without a block.
+    if (nodes.length) editor.tf.insertNodes(nodes as never, { at: [from] });
+    for (let i = 0; i < count; i++)
+      editor.tf.removeNodes({ at: [from + nodes.length] });
+    count = nodes.length;
+  };
+
+  return {
+    write(nodes: Doc) {
+      if (mode === 'whole') editor.tf.setValue(nodes as never);
+      else swap(nodes);
+    },
+    undo() {
+      if (mode === 'whole') editor.tf.setValue(original as never);
+      else swap(replaced);
+    },
+    done() {},
+  };
+}
+
+type Phase = 'idle' | 'ask' | 'writing' | 'review';
+
+/**
+ * "Write with AI" in the editor bar, as in Atlassian's editor: pick an action (or a suggested prompt, or
+ * type your own, also with `/` in the text), and the answer is written into the text itself, word by word,
+ * in the place it belongs. Then Keep it or Undo it; Stop ends the writing early. There is no extra
+ * window: the text is the preview.
  */
 export function AiWriting({ editor }: { editor: PlateEditor }) {
   const t = useTranslations('ai');
   const te = useTranslations('errors');
   const status = useAiStatus();
-  const [busy, setBusy] = useState(false);
-  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [instruction, setInstruction] = useState('');
   const abort = useRef<AbortController | null>(null);
-  if (!status) return null;
-
-  const close = () => {
-    abort.current?.abort();
-    abort.current = null;
-    setProposal(null);
-    setBusy(false);
-  };
-
-  const translate = status.languages;
+  const writer = useRef<ReturnType<typeof makeWriter> | null>(null);
+  const prompt = useRef<HTMLInputElement>(null);
+  const live = useRef({ run: (_: AiCommand) => {}, ask: () => {} });
 
   const fail = (e: unknown) => {
     const kind = errorKind(e);
@@ -61,175 +128,240 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
     );
   };
 
-  const run = async (choice: string) => {
-    const [action, language] = choice.split(':');
+  const run = async (cmd: AiCommand) => {
+    if (phase === 'writing') return;
+    if (phase === 'review') writer.current?.done();
     const selection = editor.selection;
     const partial = !!selection && !editor.api.isCollapsed();
     const text = partial ? editor.api.string(selection) : '';
     const doc = cleanDoc(editor.children as Doc);
-    if (partial ? !text.trim() : isEmptyDoc(doc)) {
+    const writing = cmd.action === 'write';
+    // Rewriting needs something to work on; writing may start from nothing.
+    if (!writing && (partial ? !text.trim() : isEmptyDoc(doc))) {
       toast.warning(t('nothingToWrite'));
       return;
     }
-    setBusy(true);
-    // The proposal opens at once and fills up while the model writes.
+    const material = partial
+      ? { text }
+      : isEmptyDoc(doc)
+        ? {}
+        : { document: doc };
+    const mode = partial ? 'range' : writing ? 'cursor' : 'whole';
+    const w = makeWriter(editor, mode);
+    writer.current = w;
     const ac = new AbortController();
     abort.current = ac;
-    setProposal({
-      result: null,
-      live: '',
-      range: partial ? selection : null,
-      before: partial ? text : doc,
-    });
+    setPhase('writing');
+    let received = false;
     try {
       const res = await streamAi<RewriteOut>(
         '/ai/text',
-        { action, language, ...(partial ? { text } : { document: doc }) },
+        { ...cmd, ...material },
         {
           signal: ac.signal,
-          onText: (live) =>
-            setProposal((p) =>
-              p && abort.current === ac ? { ...p, live } : p,
-            ),
+          onText: (soFar) => {
+            const nodes = markdownToDoc(soFar);
+            if (!nodes || abort.current !== ac) return;
+            received = true;
+            w.write(cleanDoc(nodes as Doc));
+          },
         },
       );
-      if (abort.current === ac)
-        setProposal((p) => (p ? { ...p, result: res } : p));
+      if (abort.current !== ac) return;
+      // The server's own, checked version replaces what was shown while writing.
+      w.write(toDoc(res.document));
+      setPhase('review');
     } catch (e) {
       if (ac.signal.aborted) return;
-      setProposal(null);
+      // A failure takes back what was written so far.
+      if (received) w.undo();
+      else w.done();
+      writer.current = null;
+      setPhase('idle');
       fail(e);
     } finally {
-      if (abort.current === ac) {
-        abort.current = null;
-        setBusy(false);
-      }
+      editor.tf.focus();
     }
   };
 
-  const accept = () => {
-    if (!proposal?.result) return;
-    const { range, before, result } = proposal;
-    const nodes = toDoc(result.document);
-    // The text may have been edited while the proposal was open: then it no longer fits.
-    let unchanged = false;
-    try {
-      unchanged = range
-        ? editor.api.string(range) === before
-        : JSON.stringify(cleanDoc(editor.children as Doc)) ===
-          JSON.stringify(before);
-    } catch {
-      unchanged = false; // the selected text is gone
-    }
-    if (!unchanged) {
-      toast.warning(t('changed'));
-    } else if (range) {
-      editor.tf.select(range);
-      editor.tf.focus();
-      // One paragraph replacing a selection inside a paragraph stays inline.
-      if (nodes.length === 1 && nodes[0].type === 'p')
-        editor.tf.insertFragment(nodes[0].children as never);
-      else editor.tf.insertFragment(nodes as never);
-    } else {
-      editor.tf.setValue(nodes as never);
-      editor.tf.focus();
-    }
-    setProposal(null);
+  const stop = () => {
+    abort.current?.abort();
+    abort.current = null;
+    setPhase(writer.current ? 'review' : 'idle');
+  };
+  const keep = () => {
+    writer.current?.done();
+    writer.current = null;
+    setPhase('idle');
+    editor.tf.focus();
+  };
+  const undo = () => {
+    writer.current?.undo();
+    writer.current = null;
+    setPhase('idle');
+    editor.tf.focus();
+  };
+  const send = () => {
+    const text = instruction.trim();
+    if (!text) return;
+    setInstruction('');
+    setPhase('idle');
+    void run({ action: 'write', instruction: text.slice(0, 500) });
+  };
+
+  // Lets the `/` menu start the same commands.
+  live.current = {
+    run,
+    ask: () => setPhase((p) => (p === 'writing' ? p : 'ask')),
+  };
+  useEffect(() => {
+    controllers.set(editor, {
+      run: (cmd) => live.current.run(cmd),
+      ask: () => live.current.ask(),
+    });
+    return () => {
+      controllers.delete(editor);
+      abort.current?.abort();
+    };
+  }, [editor]);
+  useEffect(() => {
+    if (phase === 'ask') prompt.current?.focus();
+  }, [phase]);
+
+  if (!status) return null;
+
+  const choose = (choice: string) => {
+    if (choice === 'ask') return setPhase('ask');
+    if (choice.startsWith('prompt:'))
+      return void run({
+        action: 'write',
+        instruction: t(`promptText.${choice.slice(7)}`),
+      });
+    const [action, language] = choice.split(':');
+    void run({ action, language });
   };
 
   return (
-    // The dialog is rendered through a portal but its events still bubble through here to the toolbar,
-    // which cancels `mousedown` to keep the editor's focus: stop them before they get there.
+    // The bar cancels `mousedown` to keep the editor's focus: the controls here must not reach it.
     <span
       role="presentation"
-      onMouseDown={(e) => e.stopPropagation()}
+      onMouseDown={(e) => {
+        if (!(e.target instanceof HTMLInputElement)) e.stopPropagation();
+      }}
       className="contents"
     >
-      <select
-        aria-label={t('writing')}
-        data-testid="ai-writing"
-        value=""
-        disabled={busy}
-        onMouseDown={(e) => e.stopPropagation()}
-        onChange={(e) => e.target.value && run(e.target.value)}
-        className="h-8 w-28 rounded-sm bg-transparent px-2 text-sm text-foreground hover:bg-default-hover focus:outline-none"
-      >
-        <option value="">{busy ? '…' : `✦ ${t('writing')}`}</option>
-        {ACTIONS.map((a) => (
-          <option key={a} value={a}>
-            {t(`rewrite.${a}`)}
-          </option>
-        ))}
-        {translate.map((l) => (
-          <option key={l.code} value={`translate:${l.code}`}>
-            {t('translateTo', { language: l.name })}
-          </option>
-        ))}
-      </select>
-      <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-      {proposal && (
-        <PanelDialog
-          isOpen
-          onClose={close}
-          title={t('rewriteTitle')}
-          size="md"
-          testId="ai-writing-dialog"
-          footer={
-            <>
-              <Button
-                variant="primary"
-                onPress={accept}
-                isDisabled={!proposal.result}
-                data-testid="ai-accept"
-              >
-                {t('accept')}
-              </Button>
-              <Button variant="tertiary" onPress={close}>
-                {proposal.result ? t('discard') : t('stop')}
-              </Button>
-            </>
-          }
+      {phase === 'writing' && (
+        <span
+          className="flex items-center gap-2 px-1 text-sm text-muted"
+          data-testid="ai-writing-status"
+          aria-live="polite"
         >
-          <div className="flex flex-col gap-4 pb-2">
-            <div>
-              <p className="mb-1 text-xs font-medium text-muted">
-                {t('before')}
-              </p>
-              <div className="rounded-md border border-separator p-3">
-                {typeof proposal.before === 'string' ? (
-                  <p className="whitespace-pre-wrap text-sm">
-                    {proposal.before}
-                  </p>
-                ) : (
-                  <RichView value={proposal.before} />
-                )}
-              </div>
-            </div>
-            <div>
-              <p className="mb-1 text-xs font-medium text-muted">
-                {t('after')}
-              </p>
-              <div className="rounded-md border border-accent p-3">
-                {proposal.result ? (
-                  <RichView value={proposal.result.document} />
-                ) : (
-                  <p
-                    className="whitespace-pre-wrap text-sm"
-                    data-testid="ai-live"
-                    aria-live="polite"
-                  >
-                    {proposal.live}
-                    <span aria-hidden className="animate-pulse">
-                      ▍
-                    </span>
-                  </p>
-                )}
-              </div>
-            </div>
-            <p className="text-xs text-muted">{t('reviewHint')}</p>
-          </div>
-        </PanelDialog>
+          <Spinner size="sm" />
+          {t('writingNow')}
+          <Button
+            size="sm"
+            variant="tertiary"
+            onPress={stop}
+            data-testid="ai-stop"
+          >
+            {t('stop')}
+          </Button>
+        </span>
       )}
+      {phase === 'review' && (
+        <span className="flex items-center gap-1 px-1" data-testid="ai-review">
+          <Sparkles size={14} aria-hidden className="text-accent" />
+          <Button
+            size="sm"
+            variant="primary"
+            onPress={keep}
+            data-testid="ai-keep"
+          >
+            {t('keep')}
+          </Button>
+          <Button
+            size="sm"
+            variant="tertiary"
+            onPress={undo}
+            data-testid="ai-undo"
+          >
+            {t('undo')}
+          </Button>
+        </span>
+      )}
+      {phase === 'ask' && (
+        <span className="flex items-center gap-1 px-1">
+          <Sparkles size={14} aria-hidden className="text-accent" />
+          <input
+            ref={prompt}
+            value={instruction}
+            maxLength={500}
+            aria-label={t('askPlaceholder')}
+            placeholder={t('askPlaceholder')}
+            data-testid="ai-prompt"
+            onChange={(e) => setInstruction(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                send();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setPhase('idle');
+                editor.tf.focus();
+              }
+            }}
+            className="h-8 w-64 rounded-sm bg-transparent px-2 text-sm text-foreground placeholder:text-muted focus:outline-none"
+          />
+        </span>
+      )}
+      {(phase === 'idle' || phase === 'ask') && (
+        // A button, so the toolbar shows the group (it hides groups without one).
+        <Dropdown>
+          <Dropdown.Trigger
+            className={`${buttonVariants({ variant: 'tertiary', size: 'sm' })} inline-flex items-center gap-1.5 whitespace-nowrap`}
+            aria-label={t('writing')}
+            data-testid="ai-writing"
+          >
+            <Sparkles size={14} aria-hidden />
+            {t('writing')}
+          </Dropdown.Trigger>
+          <Dropdown.Popover>
+            <Dropdown.Menu
+              aria-label={t('writing')}
+              onAction={(k) => choose(String(k))}
+            >
+              <Dropdown.Item id="ask" textValue={t('askAi')}>
+                {t('askAi')}
+              </Dropdown.Item>
+              {PROMPTS.map((p) => (
+                <Dropdown.Item
+                  key={p}
+                  id={`prompt:${p}`}
+                  textValue={t(`prompt.${p}`)}
+                >
+                  {t(`prompt.${p}`)}
+                </Dropdown.Item>
+              ))}
+              {ACTIONS.map((a) => (
+                <Dropdown.Item key={a} id={a} textValue={t(`rewrite.${a}`)}>
+                  {t(`rewrite.${a}`)}
+                </Dropdown.Item>
+              ))}
+              {status.languages.map((l) => (
+                <Dropdown.Item
+                  key={l.code}
+                  id={`translate:${l.code}`}
+                  textValue={t('translateTo', { language: l.name })}
+                >
+                  {t('translateTo', { language: l.name })}
+                </Dropdown.Item>
+              ))}
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown>
+      )}
+      <span aria-hidden className="mx-1 h-5 w-px bg-border" />
     </span>
   );
 }
