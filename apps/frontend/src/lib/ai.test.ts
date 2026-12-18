@@ -21,7 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('streamAi', () => {
   it('hands over the text as it grows and resolves with the done event', async () => {
     const fetchMock = vi
-      .fn()
+      .fn<typeof fetch>()
       .mockResolvedValue(
         sse([
           'event: sources\ndata: [{"key":"A-1"}]\n\nevent: delta\ndata: {"text":"Der "}\n\nevent: de',

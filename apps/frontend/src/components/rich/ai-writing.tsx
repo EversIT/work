@@ -134,7 +134,7 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
   const abort = useRef<AbortController | null>(null);
   const writer = useRef<ReturnType<typeof makeWriter> | null>(null);
   const prompt = useRef<HTMLInputElement>(null);
-  const live = useRef({ run: (_: AiCommand) => {}, ask: () => {} });
+  const live = useRef<Controller>({ run: () => {}, ask: () => {} });
 
   const fail = (e: unknown) => {
     const kind = errorKind(e);
@@ -225,10 +225,12 @@ export function AiWriting({ editor }: { editor: PlateEditor }) {
   };
 
   // Lets the `/` menu start the same commands.
-  live.current = {
-    run,
-    ask: () => setPhase((p) => (p === 'writing' ? p : 'ask')),
-  };
+  useEffect(() => {
+    live.current = {
+      run,
+      ask: () => setPhase((p) => (p === 'writing' ? p : 'ask')),
+    };
+  });
   useEffect(() => {
     controllers.set(editor, {
       run: (cmd) => live.current.run(cmd),
