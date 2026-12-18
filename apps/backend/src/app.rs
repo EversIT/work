@@ -304,6 +304,21 @@ async fn shutdown_signal() {
     tracing::info!("shutting down: finishing the requests that are running");
 }
 
+/// How long one request may take: 30 seconds, and for the ones that wait for a language model on
+/// a small CPU (a whole rule as JSON) three minutes, like the model client itself.
+async fn time_limit(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let slow = req.uri().path().ends_with("/ai/automation");
+    let limit = Duration::from_secs(if slow { 190 } else { 30 });
+    match tokio::time::timeout(limit, next.run(req)).await {
+        Ok(r) => r,
+        Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -477,20 +492,5 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
-    }
-}
-
-/// How long one request may take: 30 seconds, and for the ones that wait for a language model on
-/// a small CPU (a whole rule as JSON) three minutes, like the model client itself.
-async fn time_limit(
-    req: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
-    use axum::response::IntoResponse;
-    let slow = req.uri().path().ends_with("/ai/automation");
-    let limit = Duration::from_secs(if slow { 190 } else { 30 });
-    match tokio::time::timeout(limit, next.run(req)).await {
-        Ok(r) => r,
-        Err(_) => StatusCode::REQUEST_TIMEOUT.into_response(),
     }
 }

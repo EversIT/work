@@ -1513,8 +1513,7 @@ fn pairs(rest: &str) -> Map<String, Value> {
             continue;
         }
         i += 1;
-        let value: String;
-        if i < b.len() && (b[i] == '"' || b[i] == '\u{201c}' || b[i] == '\'') {
+        let value: String = if i < b.len() && (b[i] == '"' || b[i] == '\u{201c}' || b[i] == '\'') {
             let quote = b[i];
             i += 1;
             let mut v = String::new();
@@ -1543,14 +1542,14 @@ fn pairs(rest: &str) -> Map<String, Value> {
                 v.push(c);
                 i += 1;
             }
-            value = v;
+            v
         } else {
             let v0 = i;
             while i < b.len() && !b[i].is_whitespace() {
                 i += 1;
             }
-            value = b[v0..i].iter().collect();
-        }
+            b[v0..i].iter().collect()
+        };
         if key == "header" {
             if let Some((n, v)) = value.split_once(':') {
                 headers.push(json!({"name": n.trim(), "value": v.trim()}));
@@ -1681,6 +1680,7 @@ fn is_lines(answer: &str) -> bool {
 }
 
 /// Reads the model's answer into a draft. `None` when there is no usable trigger or no step.
+#[cfg(test)]
 pub fn parse(answer: &str) -> Option<DraftRule> {
     parse_with(answer, &Skeleton::default())
 }

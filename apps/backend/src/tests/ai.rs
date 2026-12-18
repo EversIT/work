@@ -1280,7 +1280,15 @@ async fn streaming_model(pieces: &'static [&'static str]) -> String {
     let app = Router::new().route(
         "/v1/chat/completions",
         post(move |Json(b): Json<Value>| async move {
-            assert_eq!(b["stream"], true);
+            // An answer without the event-stream header is asked for in one piece.
+            if b["stream"] != true {
+                return axum::response::Response::builder()
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({"choices": [{"message": {"content": pieces.concat()}}]}).to_string(),
+                    ))
+                    .unwrap();
+            }
             let mut raw = String::new();
             for p in pieces {
                 raw += &format!(

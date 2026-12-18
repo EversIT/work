@@ -139,7 +139,7 @@ pub fn parse_suggestions(answer: &str) -> Vec<String> {
                 c.is_ascii_digit() || matches!(c, '-' | '*' | '.' | ')' | '•' | ' ')
             })
             .trim_matches(|c: char| matches!(c, '"' | '\'' | '`' | '“' | '”' | ' '))
-            .trim_end_matches(|c: char| matches!(c, '.' | '"' | '“' | '”' | ' '))
+            .trim_end_matches(['.', '"', '“', '”', ' '])
             .to_owned();
         let words = t.split_whitespace().count();
         if t.is_empty()
