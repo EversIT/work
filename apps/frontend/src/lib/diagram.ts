@@ -27,8 +27,18 @@ const SHAPE: Record<string, string> = {
   circle: 'ellipse;',
 };
 
+/** `aws:<icon>:<colour>` (an AWS service from the server): draw.io's resource icon of that service. */
+function awsStyle(shape: string): string | null {
+  const m = /^aws:([a-z0-9_]+):([0-9A-Fa-f]{6})$/.exec(shape);
+  if (!m) return null;
+  return `sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#${m[2]};strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.${m[1]};`;
+}
+
 /** The size of a node from its text: wide enough for short labels, wrapped (and taller) for long ones. */
 function sizeOf(n: DiagramNode): { w: number; h: number; style: string } {
+  const aws = awsStyle(n.shape);
+  // An icon is a square; its name stands below it.
+  if (aws) return { w: 64, h: 64, style: aws };
   const shape = SHAPE[n.shape] ? n.shape : 'process';
   const text = n.label.length * 8;
   let w = Math.min(200, Math.max(120, text + 40));

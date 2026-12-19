@@ -30792,7 +30792,7 @@
           },
           "shape": {
             "type": "string",
-            "description": "`process`, `decision`, `terminal` (start and end) or `circle`."
+            "description": "`process`, `decision`, `terminal` (start and end), `circle`, or `aws:<icon>:<colour>` for an AWS\nservice (the icon name of draw.io's AWS library and its category colour)."
           }
         }
       },

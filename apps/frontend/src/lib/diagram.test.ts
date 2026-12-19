@@ -44,4 +44,18 @@ describe('diagram', () => {
     const xs = [...xml.matchAll(/x="(\d+)"/g)].map((m) => Number(m[1]));
     expect(Math.max(...xs)).toBeGreaterThan(300);
   });
+
+  it('draws an AWS service with its icon', () => {
+    const xml = drawioXml({
+      direction: 'LR',
+      nodes: [
+        { id: 'A', label: 'Users', shape: 'terminal' },
+        { id: 'B', label: 'Lambda', shape: 'aws:lambda:ED7100' },
+      ],
+      edges: [{ from: 'A', to: 'B' }],
+    });
+    expect(xml).toContain('shape=mxgraph.aws4.resourceIcon');
+    expect(xml).toContain('resIcon=mxgraph.aws4.lambda;');
+    expect(xml).toContain('fillColor=#ED7100');
+  });
 });
