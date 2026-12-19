@@ -590,7 +590,12 @@ pub fn skeleton(description: &str, known: &Known) -> Skeleton {
     let cond_words = ["wenn", "if ", "falls", "nur", "und ", "and ", "when"];
     let mut cond_at: Vec<usize> = Vec::new();
     let mut cond_end: Vec<(usize, usize)> = Vec::new();
-    for (st, _) in &fields {
+    // The status is compared like a field, though no project lists it as one.
+    let status = [("status".to_owned(), "status".to_owned())];
+    let status = status
+        .iter()
+        .filter(|_| !fields.iter().any(|(st, _)| st == "status"));
+    for (st, _) in fields.iter().chain(status) {
         for i in find_all(tail, &[st.as_str()]) {
             let after = &tail[i..];
             let upto: String = after.chars().take(40).collect();
@@ -1081,7 +1086,28 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
             .any(|s| s.eq_ignore_ascii_case(v.trim()))
     };
     // A condition the model forgot or left empty: the field and the value the sentence compares.
+    // "If the status is Done": the status the sentence compares, and where it stands.
+    let compared_status = tail.find("status").and_then(|at| {
+        let (from, name) = mentions(&tail[at..], &known.stages).into_iter().next()?;
+        let between = &tail[at..at + from];
+        let after = tail[at + from + name.len()..].trim_start();
+        let compares = [" ist", " is", "=", " gleich", " equals"]
+            .iter()
+            .any(|w| between.contains(w))
+            || after.starts_with("ist")
+            || after.starts_with("is ");
+        compares.then_some((at + from, name))
+    });
+    let mut status_used = None;
     for st in d.steps.iter_mut().filter(|s| s.action_type == "condition") {
+        let about_status = st.config["field"]
+            .as_str()
+            .is_none_or(|f| f.eq_ignore_ascii_case("status") || f.eq_ignore_ascii_case("stage"));
+        if let (true, Some((at, name))) = (about_status, &compared_status) {
+            st.config = json!({"field": "stage", "operator": "equals", "value": name});
+            status_used = Some(*at);
+            continue;
+        }
         // A field the sentence never names was made up by the model: the condition is left to fill in.
         if let Some(f) = st.config["field"].as_str() {
             if !tail.contains(&stem(f)) {
@@ -1108,7 +1134,11 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
         }
     }
     // 2. Statuses: the n-th status the sentence names for the n-th status step.
-    let stage_hits = mentions(if scheduled { &low } else { tail }, &known.stages);
+    let mut stage_hits = mentions(if scheduled { &low } else { tail }, &known.stages);
+    // The status a condition asks about is not one to move to.
+    if !scheduled {
+        stage_hits.retain(|(at, _)| Some(*at) != status_used);
+    }
     let mut next_stage = 0;
     for st in d.steps.iter_mut().filter(|s| s.action_type == "set_stage") {
         let ok = st.config["stage"].as_str().is_some_and(stage_known);
@@ -1116,7 +1146,10 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
         next_stage += 1;
         if let (false, Some(h)) = (ok, hit) {
             st.config["stage"] = json!(h);
-        } else if ok && stage_hits.len() > 1 && stage_hits.len() == d_stage_steps(&sk.steps) {
+        } else if ok
+            && (stage_hits.len() > 1 || status_used.is_some())
+            && stage_hits.len() == d_stage_steps(&sk.steps)
+        {
             // Several status steps: the order of the sentence decides.
             if let Some((_, h)) = stage_hits.get(next_stage - 1) {
                 st.config["stage"] = json!(h);
@@ -1426,7 +1459,9 @@ pub fn left_out(description: &str, known: &Known, draft: &DraftRule) -> Vec<Stri
         }
     }
     for st in known.stages.iter().filter(|s| s.chars().count() >= 3) {
-        if d.contains(&st.to_lowercase()) && !all.contains(&st.to_lowercase()) {
+        // Whole words only: "to Done" does not name "To do".
+        let named = !mentions(&d, std::slice::from_ref(st)).is_empty();
+        if named && !all.contains(&st.to_lowercase()) {
             out.push(format!("the status \"{st}\""));
         }
     }
@@ -2235,6 +2270,32 @@ mod tests {
         let sk = skeleton(sentence, &known);
         let d = parse_with(answer, &sk).unwrap();
         refine(reconcile(d, &sk), sentence, &known, &sk)
+    }
+
+    #[test]
+    fn a_condition_on_the_status_splits_the_rule() {
+        let sentence = "Wenn ein Kommentar hinzugefügt wird: falls der Status Done ist, schiebe das Issue zurück nach In Progress und kommentiere \"Wieder geöffnet\", andernfalls kommentiere \"Danke für die Rückmeldung\"";
+        let sk = skeleton(sentence, &demo_known());
+        assert_eq!(
+            sk.steps,
+            [
+                "condition",
+                "set_stage",
+                "create_comment",
+                "else_branch",
+                "create_comment"
+            ]
+        );
+        // What the small model answers to it: no condition, the first status it read.
+        let d = pipeline(
+            sentence,
+            "WHEN: comment_created\nTHEN: set_stage stage=\"Done\"\nTHEN: create_comment content=\"Wieder geöffnet\"\nTHEN: create_comment content=\"Danke für die Rückmeldung\"",
+        );
+        let types: Vec<&str> = d.steps.iter().map(|s| s.action_type.as_str()).collect();
+        assert_eq!(types, sk.steps);
+        assert_eq!(d.steps[0].config["field"], "stage");
+        assert_eq!(d.steps[0].config["value"], "Done");
+        assert_eq!(d.steps[1].config["stage"], "In Progress");
     }
 
     #[test]
