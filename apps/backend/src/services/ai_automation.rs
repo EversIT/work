@@ -1940,7 +1940,23 @@ fn step_from(raw: &Value) -> Option<DraftStep> {
             Value::Object(c)
         }
         "log_action" => pick(raw, &["message"]),
-        "manage_watchers" => pick(raw, &["add", "remove"]),
+        "manage_watchers" => {
+            let mut c = pick(raw, &["add", "remove"]);
+            for key in ["add", "remove"] {
+                // A small model writes "the reporter" as a placeholder: `{{issue.reporter}}`.
+                let role = c[key].as_str().and_then(|v| {
+                    let v = v.trim_matches(|x| matches!(x, '{' | '}' | '$' | ' '));
+                    let word = v.rsplit('.').next()?.to_lowercase();
+                    ["reporter", "assignee", "initiator"]
+                        .contains(&word.as_str())
+                        .then_some(word)
+                });
+                if let Some(word) = role {
+                    c[key] = json!(word);
+                }
+            }
+            c
+        }
         "log_work" => {
             let mut c = pick(raw, &["comment"]);
             let number = |v: &Value| {
@@ -2531,6 +2547,11 @@ mod tests {
         );
         assert_eq!(kinds(&d), ["manage_watchers", "log_work", "delete_issue"]);
         assert_eq!(d.steps[1].config["minutes"], 30);
+        let d = pipeline(
+            "wenn ein issue erstellt wird, füge die meldende person als beobachter hinzu",
+            "WHEN: card_created\nTHEN: manage_watchers add=\"{{issue.reporter}}\"",
+        );
+        assert_eq!(d.steps[0].config["add"], "reporter");
         // Deleting that nobody asked for is dropped.
         let d = pipeline(
             "when an issue is created log work of one hour",
