@@ -41,7 +41,10 @@ import {
 } from './seed';
 import { demoAttachment, demoStoreFile } from './files';
 import {
+  demoAddLibrary,
+  demoDeleteLibrary,
   demoDeleteLogo,
+  demoLibraries,
   demoListLogos,
   demoPutLogo,
   seedDemoLogo,
@@ -680,6 +683,12 @@ on('GET', '/workspaces/{id}/logos', () => {
   // The first board has one from the start.
   if (db.lists[0]) seedDemoLogo('list', db.lists[0].id);
   return ok(demoListLogos());
+});
+on('GET', '/avatars', () => ok(demoListLogos(true)));
+on('GET', '/shape-libraries', () => ok(demoLibraries()));
+on('DELETE', '/admin/shape-libraries/{id}', ({ p }) => {
+  demoDeleteLibrary(p[0]);
+  return ok({ ok: true });
 });
 on('DELETE', '/logos/{kind}/{id}', ({ p }) => {
   demoDeleteLogo(p[0], p[1]);
@@ -2986,7 +2995,10 @@ export const demoAnswers = (method: string, path: string) =>
   routes.some(([m, re]) => m === method && re.test(path));
 
 /** Answers an API request from the in-memory data. Unknown writes succeed without effect. */
-export function demoRequest(url: string, options: RequestInit = {}): Result {
+export function demoRequest(
+  url: string,
+  options: RequestInit = {},
+): Result | Promise<Result> {
   const [rawPath, query = ''] = url.split('?');
   const path = rawPath.replace(/^\/api\/v1/, '');
   const method = (options.method ?? 'GET').toUpperCase();
@@ -3002,6 +3014,18 @@ export function demoRequest(url: string, options: RequestInit = {}): Result {
   const logo = /^\/logos\/([^/]+)\/([^/]+)$/.exec(path);
   if (method === 'PUT' && logo && options.body instanceof Blob)
     return ok(demoPutLogo(logo[1], logo[2], options.body));
+  // A shape library of the diagram editor is added from a file.
+  if (
+    method === 'POST' &&
+    path === '/admin/shape-libraries' &&
+    options.body instanceof Blob
+  ) {
+    const name = new URLSearchParams(query).get('name') ?? 'Shapes';
+    const body = options.body;
+    return demoAddLibrary(name, body).then((lib): Result =>
+      lib ? ok(lib) : { status: 400, data: { error: 'not a library' } },
+    );
+  }
   let b: Json = {};
   if (typeof options.body === 'string') {
     try {

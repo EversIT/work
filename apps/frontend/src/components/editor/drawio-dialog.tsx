@@ -5,7 +5,9 @@ import { Shapes, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { apiFetchBlob } from '../../api/blob';
 import { DRAWIO_LIBRARIES, drawioUrl } from '../../lib/drawio';
+import { libraryParam, useShapeLibraries } from '../../lib/shape-libraries';
 
 /** A PNG data URI that carries its diagram (draw.io's `xmlpng`), as a file to upload. */
 export function pngFromDataUri(uri: string): Blob | null {
@@ -20,6 +22,12 @@ type Message =
   | { event: 'save'; exit?: boolean }
   | { event: 'export'; data: string }
   | { event: 'exit' }
+  | {
+      event: 'remoteInvoke';
+      funtionName?: string;
+      functionArgs?: unknown[];
+      msgMarkers?: unknown;
+    }
   | { event: string };
 
 /**
@@ -47,26 +55,33 @@ export function DrawioDialog({
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { libraries, ready: librariesReady } = useShapeLibraries();
   const base = drawioUrl();
   const origin = base ? new URL(base).origin : null;
   const dark =
     typeof document !== 'undefined' &&
     (document.documentElement.classList.contains('dark') ||
       document.documentElement.dataset.theme === 'dark');
-  const src = base
-    ? `${base}?${new URLSearchParams({
-        embed: '1',
-        proto: 'json',
-        spin: '1',
-        saveAndExit: '1',
-        noSaveBtn: '1',
-        // "More shapes" opens every library of draw.io; these are in the sidebar from the start.
-        libraries: '1',
-        libs: DRAWIO_LIBRARIES.join(';'),
-        lang: locale,
-        ui: dark ? 'dark' : 'kennedy',
-      })}`
-    : null;
+  // The editor opens once the admin's libraries are known: they are part of its address.
+  const src =
+    base && librariesReady
+      ? `${base}?${new URLSearchParams({
+          embed: '1',
+          proto: 'json',
+          spin: '1',
+          saveAndExit: '1',
+          noSaveBtn: '1',
+          // "More shapes" opens every library of draw.io; these are in the sidebar from the start.
+          libraries: '1',
+          libs: DRAWIO_LIBRARIES.join(';'),
+          lang: locale,
+          ui: dark ? 'dark' : 'kennedy',
+        })}${
+          // The admin's own libraries: the editor asks this page for their content (below). The
+          // editor reads its address as it stands, so this value is encoded once and added as is.
+          libraries.length ? `&clibs=${libraryParam(libraries)}` : ''
+        }`
+      : null;
 
   // The latest callbacks, for the one message listener.
   const latest = useRef({ png, xml, onSave, onClose });
@@ -92,6 +107,8 @@ export function DrawioDialog({
       }
       if (msg.event === 'init') {
         setReady(true);
+        // The editor may ask this page for what it cannot fetch itself: the admin's libraries.
+        post({ action: 'remoteInvokeReady' });
         const current = latest.current.png;
         post({
           action: 'load',
@@ -126,6 +143,31 @@ export function DrawioDialog({
           post({ action: 'spinner', show: false });
         } finally {
           setSaving(false);
+        }
+      } else if (msg.event === 'remoteInvoke') {
+        // Library content, sent with this page's own token, never through a public link.
+        const call = msg as Extract<Message, { event: 'remoteInvoke' }>;
+        const url = String(call.functionArgs?.[0] ?? '');
+        const reply = (extra: object) =>
+          post({
+            action: 'remoteInvokeResponse',
+            msgMarkers: call.msgMarkers,
+            ...extra,
+          });
+        if (
+          call.funtionName !== 'getFileContent' ||
+          !/^\/api\/v1\/shape-libraries\/[0-9a-f-]{36}\/content(\?v=\d+)?$/.test(
+            url,
+          )
+        ) {
+          reply({ error: { errResp: 'not allowed' } });
+        } else {
+          try {
+            const text = await (await apiFetchBlob(url)).text();
+            reply({ resp: [text] });
+          } catch {
+            reply({ error: { errResp: 'not found' } });
+          }
         }
       } else if (msg.event === 'exit') {
         latest.current.onClose();

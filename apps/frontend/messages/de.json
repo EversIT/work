@@ -724,7 +724,9 @@
     "workspaceSettings": "Projekteinstellungen",
     "wrongPassword": "Das Passwort ist falsch.",
     "languageHelp": "Die Sprache der App. Sie wird in diesem Browser gespeichert.",
-    "appearanceHelp": "Hell, dunkel oder dem Gerät folgen."
+    "appearanceHelp": "Hell, dunkel oder dem Gerät folgen.",
+    "picture": "Profilbild",
+    "pictureHelp": "Dein eigenes Bild, das statt deiner Initialen steht. PNG, JPEG, WebP oder SVG."
   },
   "cards": {
     "activity": "Aktivität",
@@ -1996,7 +1998,8 @@
       "backups": "Backups",
       "apps": "Apps",
       "marketplace": "Marketplace",
-      "repositories": "Repositories"
+      "repositories": "Repositories",
+      "diagrams": "Diagramme"
     },
     "on": "An",
     "off": "Aus",
@@ -2221,7 +2224,8 @@
       "audit": "Was Administratoren geändert haben, neueste zuerst.",
       "apps": "Installierte Apps: was sie dürfen, ausschalten, entfernen.",
       "marketplace": "Apps aus Ihren Repositories finden und installieren.",
-      "repositories": "Woher Apps kommen und welchen Schlüsseln Sie vertrauen."
+      "repositories": "Woher Apps kommen und welchen Schlüsseln Sie vertrauen.",
+      "diagrams": "Shape-Bibliotheken für den Diagramm-Editor: eigene neben den AWS-Icons und den anderen."
     },
     "insights": {
       "title": "Aktivität",
@@ -2317,6 +2321,19 @@
           "warn": ""
         }
       }
+    },
+    "diagrams": {
+      "builtIn": "Eingebaut",
+      "builtInHelp": "Der Editor startet mit AWS (alle Dienste), Azure, Google Cloud, Kubernetes, Cisco, Netzwerk, Rack, Mockups, ArchiMate, SysML, iOS und Android. Jede weitere draw.io-Bibliothek steht unter „More Shapes“.",
+      "own": "Eigene Bibliotheken",
+      "ownHelp": "Füge draw.io-Bibliotheken hinzu (Datei > Exportieren als > Bibliothek, oder eine beliebige .xml-Bibliotheksdatei). Alle, die ein Diagramm zeichnen, sehen sie in der Seitenleiste.",
+      "add": "Bibliothek hinzufügen",
+      "empty": "Noch keine eigenen Bibliotheken.",
+      "shapes": "{count, plural, one {# Shape} other {# Shapes}}",
+      "remove": "Bibliothek entfernen",
+      "added": "Bibliothek hinzugefügt",
+      "removed": "Bibliothek entfernt",
+      "tooBig": "Eine Bibliothek darf höchstens 2 MB groß sein."
     }
   },
   "settingsui": {
@@ -2962,7 +2979,8 @@
     "presence": {
       "editing": "bearbeitet",
       "viewing": "liest mit",
-      "onThisPage": "{count, plural, one {# weitere Person ist} other {# weitere Personen sind}} auf dieser Seite"
+      "onThisPage": "{count, plural, one {# weitere Person ist} other {# weitere Personen sind}} auf dieser Seite",
+      "you": "Du ({name})"
     },
     "compareWithCurrent": "Mit aktueller Version vergleichen",
     "openHomePage": "Startseite öffnen",

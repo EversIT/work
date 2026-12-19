@@ -6,6 +6,7 @@ import { ImagePlus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useRef } from 'react';
 import {
+  getListAvatarsQueryKey,
   getListLogosQueryKey,
   useDeleteLogo,
   usePutLogo,
@@ -24,8 +25,9 @@ export function LogoField({
   fallback,
   canEdit,
 }: {
-  workspaceId: string;
-  kind: 'list' | 'space' | 'wiki_space';
+  /** Not for a profile picture. */
+  workspaceId?: string;
+  kind: 'list' | 'space' | 'wiki_space' | 'user';
   id: string;
   /** What is shown while there is no logo: the initials mark the thing has anyway. */
   fallback: React.ReactNode;
@@ -39,7 +41,12 @@ export function LogoField({
   const put = usePutLogo();
   const del = useDeleteLogo();
   const refresh = () =>
-    qc.invalidateQueries({ queryKey: getListLogosQueryKey(workspaceId) });
+    qc.invalidateQueries({
+      queryKey:
+        kind === 'user'
+          ? getListAvatarsQueryKey()
+          : getListLogosQueryKey(workspaceId ?? ''),
+    });
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
 

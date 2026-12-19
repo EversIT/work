@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { apiFetchBlob } from '../api/blob';
-import { useListLogos } from '../api/generated/logos/logos';
+import { useListAvatars, useListLogos } from '../api/generated/logos/logos';
 import { body } from './api';
 
 /** The pictures already fetched, by what they belong to and their version. */
@@ -42,13 +42,23 @@ export function useLogoVersions(workspaceId: string | undefined) {
   return map;
 }
 
+/** Who has a profile picture of their own, and its version. */
+export function useAvatarVersions(enabled = true) {
+  const q = useListAvatars({ query: { enabled, staleTime: 60_000 } });
+  const map = new Map<string, number>();
+  for (const l of body(q.data) ?? []) map.set(`${l.kind}/${l.id}`, l.version);
+  return map;
+}
+
 /** The address of a logo to show in an `<img>`, or `null` while there is none. */
 export function useLogo(
   workspaceId: string | undefined,
-  kind: 'list' | 'space' | 'wiki_space',
+  kind: 'list' | 'space' | 'wiki_space' | 'user',
   id: string | undefined,
 ): string | null {
-  const version = useLogoVersions(workspaceId).get(`${kind}/${id}`);
+  const logos = useLogoVersions(kind === 'user' ? undefined : workspaceId);
+  const avatars = useAvatarVersions(kind === 'user' && !!id);
+  const version = (kind === 'user' ? avatars : logos).get(`${kind}/${id}`);
   const wanted =
     id && version !== undefined ? `${kind}/${id}?v=${version}` : '';
   const [loaded, setLoaded] = useState<{ key: string; url: string | null }>();

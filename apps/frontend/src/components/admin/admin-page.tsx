@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Library,
   Puzzle,
+  Shapes,
   Store,
   Palette,
   ScrollText,
@@ -29,6 +30,7 @@ import { AiSettings } from './ai-settings';
 import { Appearance } from './appearance';
 import { AuditLog } from './audit-log';
 import { Backups } from './backups';
+import { DiagramSettings } from './diagram-settings';
 import { Apps } from './extensions/apps';
 import { Marketplace } from './extensions/marketplace';
 import { Repositories } from './extensions/repositories';
@@ -47,6 +49,7 @@ const ICON = {
   permissions: ShieldCheck,
   projects: Building2,
   ai: Bot,
+  diagrams: Shapes,
   appearance: Palette,
   system: Server,
   backups: ArchiveRestore,
@@ -103,7 +106,10 @@ export function AdminPage({ segment }: { segment?: string }) {
       label: t('group.people'),
       items: [item('users'), item('permissions'), item('projects')],
     },
-    { label: t('group.setup'), items: [item('appearance'), item('ai')] },
+    {
+      label: t('group.setup'),
+      items: [item('appearance'), item('ai'), item('diagrams')],
+    },
     {
       label: t('group.apps'),
       items: [
@@ -173,6 +179,7 @@ export function AdminPage({ segment }: { segment?: string }) {
         {!appPage && section === 'permissions' && <Permissions />}
         {!appPage && section === 'projects' && <Projects />}
         {!appPage && section === 'ai' && <AiSettings />}
+        {!appPage && section === 'diagrams' && <DiagramSettings />}
         {!appPage && section === 'appearance' && <Appearance />}
         {!appPage && section === 'system' && <System />}
         {!appPage && section === 'backups' && <Backups />}

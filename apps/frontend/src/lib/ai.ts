@@ -109,7 +109,10 @@ async function demoStream<T>(
   { onText, onEvent, signal }: Parameters<typeof streamAi>[2] & object,
 ): Promise<T> {
   const { demoRequest } = await import('../demo/server');
-  const r = demoRequest(`/api/v1${path}`, { method: 'POST', body: json });
+  const r = await demoRequest(`/api/v1${path}`, {
+    method: 'POST',
+    body: json,
+  });
   if (r.status >= 400) throw new ApiError(r.status, r.data);
   const data = structuredClone(r.data) as {
     text?: string;

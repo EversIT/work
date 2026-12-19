@@ -724,7 +724,9 @@
     "workspaceSettings": "Project settings",
     "wrongPassword": "The password is incorrect.",
     "languageHelp": "The language of the app. It is kept in this browser.",
-    "appearanceHelp": "Light, dark, or follow your device."
+    "appearanceHelp": "Light, dark, or follow your device.",
+    "picture": "Profile picture",
+    "pictureHelp": "Your own picture, shown instead of your initials. PNG, JPEG, WebP or SVG."
   },
   "cards": {
     "activity": "Activity",
@@ -1996,7 +1998,8 @@
       "backups": "Backups",
       "apps": "Apps",
       "marketplace": "Marketplace",
-      "repositories": "Repositories"
+      "repositories": "Repositories",
+      "diagrams": "Diagrams"
     },
     "on": "On",
     "off": "Off",
@@ -2221,7 +2224,8 @@
       "audit": "What administrators changed, newest first.",
       "apps": "Installed apps: what they may do, switch off, remove.",
       "marketplace": "Find and install apps from your repositories.",
-      "repositories": "Where apps come from, and the keys you trust."
+      "repositories": "Where apps come from, and the keys you trust.",
+      "diagrams": "Shape libraries for the diagram editor: add your own next to the AWS icons and the others."
     },
     "insights": {
       "title": "Activity",
@@ -2317,6 +2321,19 @@
           "warn": ""
         }
       }
+    },
+    "diagrams": {
+      "builtIn": "Built in",
+      "builtInHelp": "The editor starts with AWS (all services), Azure, Google Cloud, Kubernetes, Cisco, network, rack, mockups, ArchiMate, SysML, iOS and Android. Every other draw.io library is under More Shapes.",
+      "own": "Your own libraries",
+      "ownHelp": "Add draw.io libraries (File > Export as > Library, or any .xml library file). Everybody who draws a diagram sees them in the sidebar.",
+      "add": "Add a library",
+      "empty": "No libraries of your own yet.",
+      "shapes": "{count, plural, one {# shape} other {# shapes}}",
+      "remove": "Remove the library",
+      "added": "Library added",
+      "removed": "Library removed",
+      "tooBig": "A library may be at most 2 MB."
     }
   },
   "settingsui": {
@@ -2962,7 +2979,8 @@
     "presence": {
       "editing": "editing",
       "viewing": "viewing",
-      "onThisPage": "{count, plural, one {# other person is} other {# other people are}} on this page"
+      "onThisPage": "{count, plural, one {# other person is} other {# other people are}} on this page",
+      "you": "You ({name})"
     },
     "compareWithCurrent": "Compare with current version",
     "openHomePage": "Open home page",
