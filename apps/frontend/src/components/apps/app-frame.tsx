@@ -208,7 +208,6 @@ export function AppFrame({
           sandbox="allow-scripts"
           allow=""
           referrerPolicy="no-referrer"
-          // No border of its own: an app's page reads as part of the panel it sits in.
           className="block w-full bg-surface"
           style={{ height, display: state === 'ended' ? 'none' : undefined }}
         />
