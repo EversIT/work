@@ -5,7 +5,7 @@ import { Shapes, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { drawioUrl } from '../../lib/drawio';
+import { DRAWIO_LIBRARIES, drawioUrl } from '../../lib/drawio';
 
 /** A PNG data URI that carries its diagram (draw.io's `xmlpng`), as a file to upload. */
 export function pngFromDataUri(uri: string): Blob | null {
@@ -60,7 +60,9 @@ export function DrawioDialog({
         spin: '1',
         saveAndExit: '1',
         noSaveBtn: '1',
+        // "More shapes" opens every library of draw.io; these are in the sidebar from the start.
         libraries: '1',
+        libs: DRAWIO_LIBRARIES.join(';'),
         lang: locale,
         ui: dark ? 'dark' : 'kennedy',
       })}`
