@@ -48,7 +48,7 @@ Write the labels in the language of the DESCRIPTION: German text gets German lab
 A step is an action (a verb and what it acts on); only a decision ends with a question mark, and every decision has two links. \
 The first node is the first step of the process, never its result; the last node is the end. \
 Put the steps in the order they happen; a step that repeats links back to the earlier step. \
-When the DESCRIPTION is about AWS or names AWS services, make every service its own node and write its name as AWS does (Lambda, S3, API Gateway, DynamoDB, RDS, SQS, CloudFront ...): the editor draws it with its AWS icon. \
+When the DESCRIPTION is about AWS or names AWS services, make every service its own node and write its name as AWS does (Lambda, S3, API Gateway, DynamoDB, RDS, SQS, CloudFront ...): the editor draws it with its AWS icon. A node is never an action (\"save orders\", \"process the queue\"): write what a service does as the label of the link to it. \
 Show only the steps the DESCRIPTION names or clearly implies. No explanation, no code fence.\n\n\
 Example for \"customer orders, we check the payment, ship if paid, otherwise cancel\":\n\
 flowchart TD\n\
@@ -536,6 +536,96 @@ fn architecture(d: &mut Diagram) {
     d.nodes.retain(|n| !gone.contains(&n.id));
     d.edges
         .retain(|e| !gone.contains(&e.from) && !gone.contains(&e.to));
+    actions_become_link_labels(d);
+}
+
+/// Small models also draw what a service does as a box of its own ("save orders" after the
+/// database). Such a box goes; its words stay as the label of the link.
+fn actions_become_link_labels(d: &mut Diagram) {
+    const VERBS: [&str; 22] = [
+        "speichern",
+        "speichert",
+        "verarbeiten",
+        "verarbeitet",
+        "senden",
+        "sendet",
+        "schicken",
+        "schickt",
+        "lesen",
+        "liest",
+        "schreiben",
+        "schreibt",
+        "store",
+        "stores",
+        "save",
+        "saves",
+        "process",
+        "processes",
+        "send",
+        "sends",
+        "read",
+        "write",
+    ];
+    let actions: Vec<(String, String)> = d
+        .nodes
+        .iter()
+        .filter(|n| n.shape != "decision" && !n.shape.starts_with("aws:"))
+        .filter(|n| {
+            let label = n.label.to_lowercase();
+            label
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|w| VERBS.contains(&w))
+        })
+        .map(|n| (n.id.clone(), n.label.clone()))
+        .collect();
+    for (id, label) in actions {
+        let before: Vec<String> = d
+            .edges
+            .iter()
+            .filter(|e| e.to == id)
+            .map(|e| e.from.clone())
+            .collect();
+        // Only where nothing is lost: services lead there, over links without words of their own.
+        let service = |from: &str| {
+            d.nodes
+                .iter()
+                .any(|n| n.id == from && n.shape.starts_with("aws:"))
+        };
+        let plain = d
+            .edges
+            .iter()
+            .filter(|e| e.to == id)
+            .all(|e| e.label.is_none());
+        if before.is_empty() || !plain || !before.iter().all(|from| service(from)) {
+            continue;
+        }
+        let after: Vec<String> = d
+            .edges
+            .iter()
+            .filter(|e| e.from == id)
+            .map(|e| e.to.clone())
+            .collect();
+        d.edges.retain(|e| e.from != id && e.to != id);
+        d.nodes.retain(|n| n.id != id);
+        if after.is_empty() {
+            // The action of the last service: said on the way into it.
+            for e in &mut d.edges {
+                if before.contains(&e.to) && e.label.is_none() {
+                    e.label = Some(label.clone());
+                }
+            }
+        } else {
+            for from in &before {
+                for to in &after {
+                    d.edges.push(Edge {
+                        from: from.clone(),
+                        to: to.clone(),
+                        label: Some(label.clone()),
+                    });
+                }
+            }
+        }
+    }
 }
 
 fn tidy(d: &mut Diagram) {
@@ -673,6 +763,27 @@ mod tests {
         assert_eq!(d.nodes.len(), 3);
         assert_eq!(d.edges.len(), 2);
         assert_eq!(d.nodes[0].shape, "aws:users:232F3E");
+    }
+
+    #[test]
+    fn an_action_box_becomes_the_label_of_a_link() {
+        let d = parse(
+            "flowchart LR\nA[Lambda] --> B[DynamoDB]\nB --> C[Bestellungen speichern]\nA --> D[SQS]\nD --> E[Warteschlange verarbeiten]\nE --> F[SES]",
+        )
+        .unwrap();
+        let ids: Vec<&str> = d.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert_eq!(ids, ["A", "B", "D", "F"]);
+        let label = |from: &str, to: &str| {
+            d.edges
+                .iter()
+                .find(|e| e.from == from && e.to == to)
+                .and_then(|e| e.label.clone())
+        };
+        assert_eq!(label("A", "B").as_deref(), Some("Bestellungen speichern"));
+        assert_eq!(
+            label("D", "F").as_deref(),
+            Some("Warteschlange verarbeiten")
+        );
     }
 
     #[test]

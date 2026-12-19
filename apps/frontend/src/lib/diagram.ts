@@ -230,11 +230,14 @@ export function drawioXml(spec: DiagramSpec): string {
   const left = Math.min(
     ...spec.nodes.map((n) => (centre.get(n.id) ?? 0) - along(n) / 2),
   );
+  // Across, a link's words stand between two nodes and need the room.
+  const longest = Math.max(0, ...spec.edges.map((e) => e.label?.length ?? 0));
+  const gap = across ? Math.max(GAP_Y, longest * 7 + 30) : GAP_Y;
   const depthOf = new Map<number, number>();
   let top = 0;
   for (const l of sortedLevels) {
     depthOf.set(l, top);
-    top += Math.max(...(rows.get(l) ?? []).map(thick), 0) + GAP_Y;
+    top += Math.max(...(rows.get(l) ?? []).map(thick), 0) + gap;
   }
   const cells: string[] = [];
   const boxes: Box[] = [];
