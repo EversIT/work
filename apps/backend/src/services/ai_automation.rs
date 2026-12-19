@@ -139,6 +139,9 @@ link_issues link_type="blocks" issue_key="WORK-12"    link_type = blocks|duplica
 send_email to="<person>" subject="..." body="..."
 send_webhook url="https://..." text="..."    calls a web address with the whole issue as JSON plus the text; url="" when the DESCRIPTION gives none; optional method="PUT" (default POST)
 log_action message="..."                     a line in the log of the run
+delete_issue                                 delete the issue; ONLY when the DESCRIPTION asks to delete it
+manage_watchers add="<person>"               add a watcher (remove="<person>" takes off); reporter, assignee, initiator work too
+log_work hours="0.5" comment="..."           book working time on the issue (30 minutes = 0.5)
 
 In texts you write you may use {{issue.key}} {{issue.summary}} {{issue.status.name}} {{issue.url}} {{trigger.comment.text}}. When the DESCRIPTION leaves a text to you ("think of something good"), write a short fitting one yourself; never leave a text empty.
 
@@ -525,6 +528,40 @@ pub fn skeleton(description: &str, known: &Known) -> Skeleton {
         ),
         (&["kopier", "klon", "clone", "duplizier"][..], "clone_card"),
         (
+            &[
+                "lösche den",
+                "lösche das",
+                "lösche die aufgabe",
+                "lösche ihn",
+                "lösche es",
+                "vorgang lösch",
+                "issue lösch",
+                "ticket lösch",
+                "aufgabe lösch",
+                "delete the issue",
+                "delete the ticket",
+                "delete the task",
+                "delete issue",
+                "delete it",
+            ][..],
+            "delete_issue",
+        ),
+        (&["beobacht", "watcher"][..], "manage_watchers"),
+        (
+            &[
+                "arbeitszeit",
+                "zeit erfass",
+                "stunden erfass",
+                "minuten erfass",
+                "erfasse ",
+                "zeit buch",
+                "log work",
+                "log time",
+                "book time",
+            ][..],
+            "log_work",
+        ),
+        (
             &["verlink", "verknüpf", "blockiert", "blocked by", "link "][..],
             "link_issues",
         ),
@@ -559,6 +596,17 @@ pub fn skeleton(description: &str, known: &Known) -> Skeleton {
             found.push((split + i, "create_card"));
         }
     }
+    // "Log work", "log 30 minutes" book time; they are no line in the log.
+    found.retain(|(i, k)| {
+        !(*k == "log_action"
+            && d.get(*i..)
+                .and_then(|r| r.strip_prefix("log "))
+                .is_some_and(|r| {
+                    r.starts_with("work")
+                        || r.starts_with("time")
+                        || r.starts_with(|c: char| c.is_ascii_digit())
+                }))
+    });
     // "Assignee removed" written inside a text (a log line, a comment) is no step.
     found.retain(|(i, k)| {
         !(*k == "change_assignee"
@@ -755,6 +803,8 @@ fn template_line(kind: &str) -> String {
         "send_email" => "send_email to=\"<person>\" subject=\"<subject>\" body=\"<text>\"".into(),
         "send_webhook" => "send_webhook url=\"<address, or empty>\" text=\"<text>\"".into(),
         "log_action" => "log_action message=\"<text>\"".into(),
+        "manage_watchers" => "manage_watchers add=\"<person>\"".into(),
+        "log_work" => "log_work hours=\"<hours>\" comment=\"<text>\"".into(),
         other => other.into(),
     }
 }
@@ -1189,9 +1239,21 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
                 }
             }
             "send_email" => "to",
+            "manage_watchers" => {
+                if st.config.get("remove").is_some() {
+                    "remove"
+                } else {
+                    "add"
+                }
+            }
             _ => continue,
         };
-        let ok = st.config[key].as_str().is_some_and(person_known);
+        // "reporter" and the like stand for whoever that is on the issue.
+        let ok = st.config[key].as_str().is_some_and(|v| {
+            person_known(v)
+                || ["reporter", "assignee", "initiator"]
+                    .contains(&v.trim_start_matches('$').to_lowercase().as_str())
+        });
         let hit = person_hits.get(next_person).map(|(_, n)| n.clone());
         next_person += 1;
         if let (false, Some(h)) = (ok, hit) {
@@ -1321,6 +1383,10 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
             d.trigger_config["offset_minutes"] = json!(0);
         }
     }
+    // Deleting is never the model's idea.
+    if !any_of(&description.to_lowercase(), &["lösch", "delet"]) {
+        d.steps.retain(|s| s.action_type != "delete_issue");
+    }
     // 6. Web requests and links.
     let url = url_in(description);
     let method = method_in(description);
@@ -1429,6 +1495,14 @@ pub fn left_out(description: &str, known: &Known, draft: &DraftRule) -> Vec<Stri
     want(
         d.contains("mail") && !has("send_email"),
         "a send_email step",
+    );
+    want(
+        (d.contains("beobacht") || d.contains("watcher")) && !has("manage_watchers"),
+        "a manage_watchers step",
+    );
+    want(
+        (d.contains("arbeitszeit") || d.contains("log work")) && !has("log_work"),
+        "a log_work step",
     );
     want(
         (d.contains("assign") || d.contains("zuweis")) && !on_people && !has("change_assignee"),
@@ -1662,7 +1736,7 @@ const TRIGGER_WORDS: [&str; 9] = [
     "scheduled",
     "manual",
 ];
-const ACTION_WORDS: [&str; 12] = [
+const ACTION_WORDS: [&str; 15] = [
     "condition",
     "else_branch",
     "set_stage",
@@ -1675,6 +1749,9 @@ const ACTION_WORDS: [&str; 12] = [
     "send_email",
     "send_webhook",
     "log_action",
+    "delete_issue",
+    "manage_watchers",
+    "log_work",
 ];
 
 /// The rule in the line form, from the lines that are finished (`whole`: the last line too).
@@ -1863,11 +1940,32 @@ fn step_from(raw: &Value) -> Option<DraftStep> {
             Value::Object(c)
         }
         "log_action" => pick(raw, &["message"]),
+        "manage_watchers" => pick(raw, &["add", "remove"]),
+        "log_work" => {
+            let mut c = pick(raw, &["comment"]);
+            let number = |v: &Value| {
+                v.as_f64()
+                    .or_else(|| v.as_str()?.trim().replace(',', ".").parse().ok())
+            };
+            let minutes = number(&raw["hours"])
+                .map(|h| h * 60.0)
+                .or_else(|| number(&raw["minutes"]))
+                .map(|m| m.round() as i64)
+                .filter(|m| (1..=10080).contains(m));
+            if let Some(m) = minutes {
+                c["minutes"] = json!(m);
+            }
+            c
+        }
         "link_issues" => pick(raw, &["link_type", "issue_key"]),
-        "else_branch" | "clone_card" => json!({}),
+        "else_branch" | "clone_card" | "delete_issue" => json!({}),
         _ => return None,
     };
-    let bare = matches!(t, "else_branch" | "clone_card");
+    // Time without a number is kept: the builder asks for the hours.
+    let bare = matches!(
+        t,
+        "else_branch" | "clone_card" | "delete_issue" | "log_work"
+    );
     if !bare && config.as_object().is_none_or(|o| o.is_empty()) {
         return None;
     }
@@ -2420,6 +2518,28 @@ mod tests {
     }
 
     #[test]
+    fn deleting_watching_and_logging_work_are_understood() {
+        let kinds = |d: &DraftRule| {
+            d.steps
+                .iter()
+                .map(|s| s.action_type.clone())
+                .collect::<Vec<_>>()
+        };
+        let d = pipeline(
+            "wenn ein issue erstellt wird, füge anna als beobachter hinzu, erfasse 30 minuten arbeitszeit und lösche den vorgang",
+            "WHEN: card_created\nTHEN: manage_watchers add=\"Anna\"\nTHEN: log_work hours=\"0,5\"\nTHEN: delete_issue",
+        );
+        assert_eq!(kinds(&d), ["manage_watchers", "log_work", "delete_issue"]);
+        assert_eq!(d.steps[1].config["minutes"], 30);
+        // Deleting that nobody asked for is dropped.
+        let d = pipeline(
+            "when an issue is created log work of one hour",
+            "WHEN: card_created\nTHEN: log_work hours=\"1\"\nTHEN: delete_issue",
+        );
+        assert_eq!(kinds(&d), ["log_work"]);
+    }
+
+    #[test]
     fn the_reference_names_every_trigger_and_action() {
         let (system, _) = prompt("x", &Known::default(), None);
         for t in [
@@ -2444,6 +2564,9 @@ mod tests {
             "send_email",
             "send_webhook",
             "log_action",
+            "delete_issue",
+            "manage_watchers",
+            "log_work",
         ] {
             assert!(system.contains(t), "{t} missing from the reference");
         }

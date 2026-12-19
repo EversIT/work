@@ -736,6 +736,36 @@ export function resolveDraft(
           }),
         };
         break;
+      case 'manage_watchers': {
+        const who = (n: unknown) => {
+          const word = String(n ?? '')
+            .replace('$', '')
+            .toLowerCase();
+          if (['reporter', 'assignee', 'initiator'].includes(word))
+            return `$${word}`;
+          return n ? member(n)?.user_id : undefined;
+        };
+        const add = who(c.add);
+        const remove = who(c.remove);
+        if (add || remove)
+          step = {
+            action_type: 'manage_watchers',
+            config: {
+              ...(add ? { add: [add] } : {}),
+              ...(remove ? { remove: [remove] } : {}),
+            },
+          };
+        break;
+      }
+      case 'log_work':
+        step = {
+          action_type: 'log_work',
+          config: {
+            ...(c.minutes ? { minutes: Number(c.minutes) } : {}),
+            comment: String(c.comment ?? ''),
+          },
+        };
+        break;
       case 'log_action':
         step = {
           action_type: 'log_action',
@@ -744,6 +774,7 @@ export function resolveDraft(
         break;
       case 'else_branch':
       case 'clone_card':
+      case 'delete_issue':
         step = { action_type: s.action_type, config: {} };
         break;
       case 'link_issues':
