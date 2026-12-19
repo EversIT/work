@@ -501,8 +501,7 @@ fn architecture(d: &mut Diagram) {
     let incoming: Vec<String> = d.edges.iter().map(|e| e.to.clone()).collect();
     for n in &mut d.nodes {
         if n.shape != "decision" && !n.shape.starts_with("aws:") && !incoming.contains(&n.id) {
-            let label = n.label.to_lowercase();
-            let people = label.split(|c: char| !c.is_alphanumeric()).any(|w| {
+            let people = n.label.split(|c: char| !c.is_alphanumeric()).find(|w| {
                 [
                     "user",
                     "users",
@@ -518,9 +517,11 @@ fn architecture(d: &mut Diagram) {
                     "kunden",
                     "besucher",
                 ]
-                .contains(&w)
+                .contains(&w.to_lowercase().as_str())
             });
-            if people {
+            if let Some(word) = people {
+                // "Users open the page" is who, not what they do.
+                n.label = word.to_owned();
                 n.shape = "aws:users:232F3E".into();
             }
         }
@@ -529,7 +530,19 @@ fn architecture(d: &mut Diagram) {
         .nodes
         .iter()
         .filter(|n| {
-            ["start", "end", "ende", "stop", "fertig"].contains(&n.label.to_lowercase().as_str())
+            [
+                "start",
+                "end",
+                "ende",
+                "stop",
+                "fertig",
+                "done",
+                "finished",
+                "erledigt",
+                "beendet",
+                "abgeschlossen",
+            ]
+            .contains(&n.label.to_lowercase().as_str())
         })
         .map(|n| n.id.clone())
         .collect();
@@ -537,6 +550,13 @@ fn architecture(d: &mut Diagram) {
     d.edges
         .retain(|e| !gone.contains(&e.from) && !gone.contains(&e.to));
     actions_become_link_labels(d);
+    // An answer is not drawn as a way back: between two parts one link says they talk.
+    let mut seen: Vec<(String, String)> = Vec::new();
+    d.edges.retain(|e| {
+        let back = seen.contains(&(e.to.clone(), e.from.clone()));
+        seen.push((e.from.clone(), e.to.clone()));
+        !back
+    });
 }
 
 /// Small models also draw what a service does as a box of its own ("save orders" after the
@@ -763,6 +783,14 @@ mod tests {
         assert_eq!(d.nodes.len(), 3);
         assert_eq!(d.edges.len(), 2);
         assert_eq!(d.nodes[0].shape, "aws:users:232F3E");
+
+        let d = parse(
+            "flowchart LR\nA([Benutzer rufen Seite]) --> B[Lambda]\nB --> C[DynamoDB]\nC --> B\nC --> D([Done])",
+        )
+        .unwrap();
+        assert_eq!(d.nodes[0].label, "Benutzer");
+        assert_eq!(d.nodes.len(), 3);
+        assert_eq!(d.edges.len(), 2);
     }
 
     #[test]
