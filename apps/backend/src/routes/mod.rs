@@ -46,6 +46,7 @@ pub mod query;
 pub mod releases;
 pub mod service_desk;
 pub mod sessions;
+pub mod shape_libraries;
 pub mod shortcuts;
 pub mod spaces;
 pub mod sprints;

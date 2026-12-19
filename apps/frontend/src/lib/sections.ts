@@ -20,6 +20,7 @@ export const ADMIN_SECTIONS = [
   'permissions',
   'projects',
   'ai',
+  'diagrams',
   'appearance',
   'system',
   'backups',

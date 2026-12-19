@@ -724,7 +724,9 @@
     "workspaceSettings": "Project settings",
     "wrongPassword": "The password is incorrect.",
     "languageHelp": "The language of the app. It is kept in this browser.",
-    "appearanceHelp": "Light, dark, or follow your device."
+    "appearanceHelp": "Light, dark, or follow your device.",
+    "picture": "Profile picture",
+    "pictureHelp": "Your own picture, shown instead of your initials. PNG, JPEG, WebP or SVG."
   },
   "cards": {
     "activity": "Activity",
@@ -1000,7 +1002,10 @@
       "log_action": "Log action",
       "else_branch": "Otherwise",
       "clone_card": "Clone the issue",
-      "link_issues": "Link issues"
+      "link_issues": "Link issues",
+      "delete_issue": "Delete the issue",
+      "manage_watchers": "Manage watchers",
+      "log_work": "Log work"
     },
     "actionLabel": "Action",
     "add": "Add",
@@ -1153,7 +1158,13 @@
       "scheduled_month": "Every month at {at}",
       "else_branch": "Otherwise, when the condition above is not met:",
       "clone_card": "Clone the issue",
-      "link_issues": "Link the issue to {key}"
+      "link_issues": "Link the issue to {key}",
+      "otherwise": "; otherwise {actions}",
+      "unassign": "unassign the issue",
+      "or": " or ",
+      "delete_issue": "delete the issue",
+      "manage_watchers": "change who watches the issue",
+      "log_work": "log {hours} h of work"
     },
     "fail": {
       "https": "Webhook addresses must start with https://. Change the address in the action.",
@@ -1188,7 +1199,9 @@
       "is_empty": "is empty",
       "is_not_empty": "is not empty",
       "greater": "is greater than",
-      "less": "is less than"
+      "less": "is less than",
+      "one_of": "is one of",
+      "not_one_of": "is none of"
     },
     "elseHint": "The steps after this one run only when the condition before it is not met. When it is met, the rule ends here.",
     "clonePrefix": "Text before the summary",
@@ -1252,7 +1265,7 @@
       "webhook": "Runs when another system calls the address of this rule. The issue to work on comes with the call."
     },
     "actionHelp": {
-      "condition": "Checks something about the issue. If it is not true, the rule stops here, or goes on after \"Otherwise\".",
+      "condition": "One block with two branches: the steps under Then run when the condition is true, those under Else when it is not.",
       "else_branch": "Splits the rule: the steps after it run only when the condition before it was not met.",
       "set_field": "Sets a field of the issue to a value.",
       "set_stage": "Moves the issue to a status.",
@@ -1264,7 +1277,10 @@
       "create_comment": "Writes a comment on the issue.",
       "send_email": "Sends an e-mail to a person.",
       "send_webhook": "Calls the address of another system with the data of the issue.",
-      "log_action": "Writes a line into the log of the run. Good to follow what a rule did."
+      "log_action": "Writes a line into the log of the run. Good to follow what a rule did.",
+      "delete_issue": "Deletes the issue and its sub-issues.",
+      "manage_watchers": "Adds or removes who is told about changes to the issue.",
+      "log_work": "Books time on the issue, in your name as the owner of the rule."
     },
     "group": {
       "issues": "Issues",
@@ -1305,7 +1321,8 @@
       "oneElse": "A rule has one \"Otherwise\".",
       "issueKey": "Enter the key of the issue, such as ACME-12.",
       "message": "Write the line for the log.",
-      "endsOnCondition": "Add an action after this: a condition alone does nothing."
+      "endsOnCondition": "Add an action after this: a condition alone does nothing.",
+      "hours": "Enter the hours, up to 168."
     },
     "needsSetup": "Needs setup",
     "addComponent": "Add component",
@@ -1323,11 +1340,9 @@
     "describeWithAi": "Describe with AI",
     "inShort": "In short:",
     "stillMissing": "Still to fill in:",
-    "thinking": "Reading your sentence and working out the steps…",
     "writingNext": "Writing the next step…",
     "secondLook": "Second look: something was left out",
     "notCovered": "Not covered yet:",
-    "stepDone": "created",
     "webhookUrlHelp": "Must be a public https address. Placeholders do not work in the address.",
     "httpMethod": "HTTP method",
     "requestBody": "Web request body",
@@ -1350,7 +1365,37 @@
     "removeHeader": "Remove header",
     "hideHeaderValues": "Hide the values",
     "waitForResponse": "Wait for the response before the next action",
-    "waitForResponseHelp": "On: the next actions run after the target answered, a failure (not 2xx) stops the rule, and the answer is there as {example}. Off: the rule goes on at once and the answer is ignored."
+    "waitForResponseHelp": "On: the next actions run after the target answered, a failure (not 2xx) stops the rule, and the answer is there as {example}. Off: the rule goes on at once and the answer is ignored.",
+    "ifElse": "If / Else",
+    "elseEmpty": "Nothing: the rule ends here when the condition is not met.",
+    "removeIfElse": "Remove this branch and what is in it?",
+    "match": "Which conditions have to be true",
+    "matchAll": "All of them",
+    "matchAny": "At least one of them",
+    "elseIf": "Else if",
+    "addElseIf": "Add else if",
+    "issueType": "Issue type",
+    "changeMode": "What happens to the value",
+    "changeModes": {
+      "set": "Replace it",
+      "add": "Add to it",
+      "remove": "Remove from it"
+    },
+    "valueList": "Values, separated by commas",
+    "people": {
+      "assignee": "the assignee",
+      "reporter": "the reporter",
+      "initiator": "the person who triggered the rule",
+      "nobody": "Nobody (unassign)"
+    },
+    "tooLong": "This text has {n} characters; one rule takes up to {max}. Nothing was drafted. Describe one rule at a time: one trigger and up to 8 steps.",
+    "allowRuleTrigger": "Allow other rules to start this one",
+    "allowRuleTriggerHelp": "Off: this rule ignores what rules do, so it cannot set itself off again and again. On: an action of another rule, or of this one, can start it.",
+    "deleteHint": "The issue is gone after this step. Steps after it cannot work on it.",
+    "watchAdd": "Add as watcher",
+    "watchRemove": "Remove from watchers",
+    "workHours": "Hours",
+    "workComment": "What was done (optional)"
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",
@@ -1996,7 +2041,8 @@
       "backups": "Backups",
       "apps": "Apps",
       "marketplace": "Marketplace",
-      "repositories": "Repositories"
+      "repositories": "Repositories",
+      "diagrams": "Diagrams"
     },
     "on": "On",
     "off": "Off",
@@ -2221,7 +2267,8 @@
       "audit": "What administrators changed, newest first.",
       "apps": "Installed apps: what they may do, switch off, remove.",
       "marketplace": "Find and install apps from your repositories.",
-      "repositories": "Where apps come from, and the keys you trust."
+      "repositories": "Where apps come from, and the keys you trust.",
+      "diagrams": "Shape libraries for the diagram editor: add your own next to the AWS icons and the others."
     },
     "insights": {
       "title": "Activity",
@@ -2317,6 +2364,19 @@
           "warn": ""
         }
       }
+    },
+    "diagrams": {
+      "builtIn": "Built in",
+      "builtInHelp": "The editor starts with AWS (all services), Azure, Google Cloud, Kubernetes, Cisco, network, rack, mockups, ArchiMate, SysML, iOS and Android. Every other draw.io library is under More Shapes.",
+      "own": "Your own libraries",
+      "ownHelp": "Add draw.io libraries (File > Export as > Library, or any .xml library file). Everybody who draws a diagram sees them in the sidebar.",
+      "add": "Add a library",
+      "empty": "No libraries of your own yet.",
+      "shapes": "{count, plural, one {# shape} other {# shapes}}",
+      "remove": "Remove the library",
+      "added": "Library added",
+      "removed": "Library removed",
+      "tooBig": "A library may be at most 2 MB."
     }
   },
   "settingsui": {
@@ -2962,7 +3022,8 @@
     "presence": {
       "editing": "editing",
       "viewing": "viewing",
-      "onThisPage": "{count, plural, one {# other person is} other {# other people are}} on this page"
+      "onThisPage": "{count, plural, one {# other person is} other {# other people are}} on this page",
+      "you": "You ({name})"
     },
     "compareWithCurrent": "Compare with current version",
     "openHomePage": "Open home page",
@@ -3979,6 +4040,14 @@
     "saved": "Logo saved",
     "removed": "Logo removed",
     "tooBig": "The logo may be at most 256 KB.",
-    "hint": "PNG, JPEG, WebP or SVG, at most 256 KB. It is shown instead of the initials."
+    "hint": "PNG, JPEG, WebP or SVG, at most 256 KB. It is shown instead of the initials.",
+    "picture": {
+      "current": "Current picture",
+      "upload": "Upload a picture",
+      "replace": "Replace the picture",
+      "saved": "Picture saved",
+      "removed": "Picture removed",
+      "tooBig": "The picture may be at most 256 KB."
+    }
   }
 }

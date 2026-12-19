@@ -6,7 +6,8 @@
 //! * A run only happens while the automation's creator is still a member (member role or higher)
 //!   of the project; otherwise the run fails and says so.
 //! * Placeholders (`{{trigger.path}}`) are plain path lookups into the event, never evaluated.
-//! * Events caused by automations carry an incremented depth and stop at `MAX_DEPTH`.
+//! * Events caused by automations carry an incremented depth. A rule reacts to them only with
+//!   `trigger_config.allow_rule_trigger`, and nothing runs beyond `MAX_DEPTH`.
 
 mod context;
 mod engine;
@@ -49,6 +50,9 @@ const ACTIONS: &[&str] = &[
     "else_branch",
     "clone_card",
     "link_issues",
+    "delete_issue",
+    "manage_watchers",
+    "log_work",
 ];
 
 fn bad(m: impl Into<String>) -> ApiError {

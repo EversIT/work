@@ -31,7 +31,7 @@ function stepProblem(
       return text(c.stage_id) ? null : 'stage';
     case 'change_assignee': {
       const any = (k: unknown) => Array.isArray(k) && k.length > 0;
-      return any(c.add) || any(c.remove) ? null : 'person';
+      return any(c.add) || any(c.remove) || c.clear ? null : 'person';
     }
     case 'create_comment':
       return text(c.content) ? null : 'comment';
@@ -52,15 +52,30 @@ function stepProblem(
         ? 'compare'
         : null;
     case 'else_branch':
-      return before.some((x) => x.action_type === 'condition')
-        ? before.some((x) => x.action_type === 'else_branch')
-          ? 'oneElse'
-          : null
-        : 'elseNeedsCondition';
+      if (!before.some((x) => x.action_type === 'condition'))
+        return 'elseNeedsCondition';
+      // Only an "else if" may be followed by another branch.
+      return before.some(
+        (x, i) =>
+          x.action_type === 'else_branch' &&
+          before[i + 1]?.action_type !== 'condition',
+      )
+        ? 'oneElse'
+        : null;
     case 'link_issues':
       return /^[A-Za-z0-9]+-\d+$/.test(String(c.issue_key ?? '').trim())
         ? null
         : 'issueKey';
+    case 'log_work': {
+      const m = Number(c.minutes);
+      return m >= 1 && m <= 10080 ? null : 'hours';
+    }
+    case 'manage_watchers': {
+      const any = (k: unknown) => Array.isArray(k) && k.length > 0;
+      return any(c.add) || any(c.remove) ? null : 'person';
+    }
+    case 'delete_issue':
+      return null;
     case 'log_action':
       return text(c.message) ? null : 'message';
     default:

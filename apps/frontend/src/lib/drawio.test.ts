@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_DRAWIO_URL, parseDrawioUrl } from './drawio';
+import { DEFAULT_DRAWIO_URL, DRAWIO_LIBRARIES, parseDrawioUrl } from './drawio';
 import { buildCsp } from './csp';
+
+describe('draw.io libraries', () => {
+  it('puts the AWS icons in the sidebar from the start', () => {
+    expect(DRAWIO_LIBRARIES).toContain('aws4');
+    expect(DRAWIO_LIBRARIES).toContain('aws3d');
+  });
+});
 
 describe('draw.io address', () => {
   it('defaults to the public embed and can be turned off', () => {

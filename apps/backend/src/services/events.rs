@@ -46,13 +46,15 @@ pub enum Event {
     },
     /// A smaller change automations react to: a comment edited or deleted, the issue deleted, a
     /// file attached or taken off. `kind` is the trigger's name; `detail` adds to its payload
-    /// (`activityId`, the deleted comment's `content`, the `file`). Always made by a person.
+    /// (`activityId`, the deleted comment's `content`, the `file`). `depth` is 0 for a person, more
+    /// when a rule did it.
     CardChanged {
         card_id: Uuid,
         workspace_id: Uuid,
         kind: &'static str,
         detail: Value,
         actor: Option<Uuid>,
+        depth: u8,
     },
 }
 

@@ -320,6 +320,7 @@ async fn update_activity(
                 // What it says now: the comment may be edited or gone again before the run.
                 detail: serde_json::json!({"activityId": id, "content": row.content.clone()}),
                 actor: Some(user.id),
+                depth: 0,
             },
         );
     }
@@ -349,6 +350,7 @@ async fn delete_activity(
                 kind: "comment_deleted",
                 detail: serde_json::json!({"activityId": id, "content": content}),
                 actor: Some(user.id),
+                depth: 0,
             },
         );
     }

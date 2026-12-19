@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, Chip, Label, Switch } from '@heroui/react';
+import { Button, Checkbox, Chip, Label, Switch } from '@heroui/react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
@@ -45,6 +45,9 @@ export const ACTIONS = [
   'clone_card',
   'link_issues',
   'log_action',
+  'delete_issue',
+  'manage_watchers',
+  'log_work',
 ] as const;
 
 /** What a condition can compare: the id is what the server understands. */
@@ -57,7 +60,12 @@ export const OPERATORS = [
   'is_not_empty',
   'greater',
   'less',
+  'one_of',
+  'not_one_of',
 ] as const;
+
+/** People a step can name that are only known when the rule runs. */
+export const DYNAMIC_PEOPLE = ['$assignee', '$reporter', '$initiator'] as const;
 
 /** A rule as the builder edits it. */
 export type Draft = {
@@ -364,9 +372,12 @@ export function StepConfig({
   members,
   lists,
   defaultList,
+  types = [],
   onChange,
 }: {
   step: StepIo;
+  /** The issue types of the project, for conditions and new issues. */
+  types?: { id: string; name: string }[];
   fields: FieldOut[];
   members: Member[];
   lists: { id: string; name: string }[];
@@ -392,6 +403,8 @@ export function StepConfig({
       onChange({ ...c, list_id: targetList });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.action_type, targetList]);
+  const dynamic = (keys: readonly string[]) =>
+    keys.map((k) => ({ value: k, label: t(`people.${k.slice(1)}`) }));
   switch (step.action_type) {
     case 'set_field': {
       const f = fields.find((x) => x.slug === c.field);
@@ -420,6 +433,20 @@ export function StepConfig({
               .filter((x) => !['rich', 'card'].includes(x.type))
               .map((x) => ({ value: x.slug, label: x.name }))}
           />
+          {!!f?.multiple && (
+            <SimpleSelect
+              label={t('changeMode')}
+              value={(c.mode as string) ?? 'set'}
+              onChange={(v) =>
+                v && onChange({ ...c, mode: v === 'set' ? undefined : v })
+              }
+              options={['set', 'add', 'remove'].map((m) => ({
+                value: m,
+                label: t(`changeModes.${m}`),
+              }))}
+              testId="set-mode"
+            />
+          )}
           {opts.length > 0 ? (
             <SimpleSelect
               label={t('value')}
@@ -464,20 +491,35 @@ export function StepConfig({
           />
         </div>
       );
-    case 'change_assignee':
+    case 'change_assignee': {
+      const people = members.map((m) => ({
+        value: m.user_id,
+        label: fullName(m),
+      }));
       return (
         <div className="grid gap-3">
           <SimpleSelect
             label={t('add')}
-            value={((c.add as string[]) ?? [])[0] ?? null}
+            value={
+              c.clear && !((c.add as string[]) ?? []).length
+                ? '$nobody'
+                : (((c.add as string[]) ?? [])[0] ?? null)
+            }
             allowEmpty
             onChange={(v) =>
-              onChange({ ...c, add: v && v !== '__none' ? [v] : [] })
+              onChange({
+                ...c,
+                add: v && v !== '__none' && v !== '$nobody' ? [v] : [],
+                // "Unassigned" takes everyone off.
+                clear: v === '$nobody' ? true : undefined,
+              })
             }
-            options={members.map((m) => ({
-              value: m.user_id,
-              label: fullName(m),
-            }))}
+            options={[
+              { value: '$nobody', label: t('people.nobody') },
+              ...dynamic(['$reporter', '$initiator']),
+              ...people,
+            ]}
+            testId="assign-add"
           />
           <SimpleSelect
             label={t('remove')}
@@ -486,25 +528,37 @@ export function StepConfig({
             onChange={(v) =>
               onChange({ ...c, remove: v && v !== '__none' ? [v] : [] })
             }
-            options={members.map((m) => ({
-              value: m.user_id,
-              label: fullName(m),
-            }))}
+            options={[...dynamic(['$reporter', '$initiator']), ...people]}
           />
         </div>
       );
+    }
     case 'condition': {
       const isStage = c.field === 'stage';
       const f = fields.find((x) => x.slug === c.field);
-      const noValue = ['is_empty', 'is_not_empty'].includes(
-        String(c.operator ?? 'equals'),
-      );
+      const op = String(c.operator ?? 'equals');
+      const noValue = ['is_empty', 'is_not_empty'].includes(op);
+      const several = ['one_of', 'not_one_of'].includes(op);
+      const people = members.map((m) => ({
+        value: m.user_id,
+        label: fullName(m),
+      }));
       const opts = isStage
         ? (list?.stages ?? []).map((s) => ({ value: s.id, label: s.name }))
-        : f
-          ? f.type === 'user'
-            ? members.map((m) => ({ value: m.user_id, label: fullName(m) }))
-            : itemsOf(f).map((o) => ({ value: o, label: o }))
+        : c.field === '$type'
+          ? types.map((x) => ({ value: x.id, label: x.name }))
+          : c.field === '$initiator'
+            ? people
+            : f
+              ? f.type === 'user'
+                ? people
+                : itemsOf(f).map((o) => ({ value: o, label: o }))
+              : [];
+      // "Is one of" holds a list, every other operator one value.
+      const picked = Array.isArray(c.value)
+        ? (c.value as string[])
+        : c.value
+          ? [String(c.value)]
           : [];
       return (
         <div className="grid gap-3" data-testid="condition-config">
@@ -512,10 +566,17 @@ export function StepConfig({
             label={t('field')}
             value={(c.field as string) ?? null}
             onChange={(v) =>
-              v && onChange({ field: v, operator: c.operator ?? 'equals' })
+              v &&
+              onChange({
+                field: v,
+                operator: c.operator ?? 'equals',
+                match: c.match,
+              })
             }
             options={[
               { value: 'stage', label: t('stage') },
+              { value: '$type', label: t('issueType') },
+              { value: '$initiator', label: t('people.initiator') },
               ...fields
                 .filter((x) => !['rich', 'card'].includes(x.type))
                 .map((x) => ({ value: x.slug, label: x.name })),
@@ -524,34 +585,68 @@ export function StepConfig({
           />
           <SimpleSelect
             label={t('operator')}
-            value={(c.operator as string) ?? 'equals'}
-            onChange={(v) => v && onChange({ ...c, operator: v })}
+            value={op}
+            onChange={(v) =>
+              v &&
+              onChange({
+                ...c,
+                operator: v,
+                value: ['one_of', 'not_one_of'].includes(v)
+                  ? picked
+                  : (picked[0] ?? c.value),
+              })
+            }
             options={OPERATORS.map((o) => ({
               value: o,
               label: t(`operators.${o}`),
             }))}
             testId="condition-operator"
           />
-          {!noValue &&
-            (opts.length > 0 ? (
-              <SimpleSelect
-                label={t('value')}
-                value={(c.value as string) ?? null}
-                onChange={(v) => v && onChange({ ...c, value: v })}
-                options={opts}
-                testId="condition-value"
-              />
-            ) : (
-              <TextInput
-                label={t('value')}
-                value={
-                  c.value === undefined || c.value === null
-                    ? ''
-                    : String(c.value)
-                }
-                onChange={(v) => onChange({ ...c, value: v })}
-              />
-            ))}
+          {noValue ? null : several && opts.length > 0 ? (
+            <fieldset className="grid gap-2" data-testid="condition-values">
+              <legend className="pb-1 text-sm font-medium">{t('value')}</legend>
+              {opts.map((o) => (
+                <Checkbox
+                  key={o.value}
+                  isSelected={picked.includes(o.value)}
+                  onChange={(on) =>
+                    onChange({
+                      ...c,
+                      value: on
+                        ? [...picked, o.value]
+                        : picked.filter((x) => x !== o.value),
+                    })
+                  }
+                >
+                  <Checkbox.Content>
+                    <Checkbox.Control>
+                      <Checkbox.Indicator />
+                    </Checkbox.Control>
+                    <Label>{o.label}</Label>
+                  </Checkbox.Content>
+                </Checkbox>
+              ))}
+            </fieldset>
+          ) : opts.length > 0 ? (
+            <SimpleSelect
+              label={t('value')}
+              value={picked[0] ?? null}
+              onChange={(v) => v && onChange({ ...c, value: v })}
+              options={opts}
+              testId="condition-value"
+            />
+          ) : (
+            <TextInput
+              label={several ? t('valueList') : t('value')}
+              value={picked.join(', ')}
+              onChange={(v) =>
+                onChange({
+                  ...c,
+                  value: several ? v.split(',').map((x) => x.trimStart()) : v,
+                })
+              }
+            />
+          )}
           <p className="text-xs text-muted">{t('conditionHint')}</p>
         </div>
       );
@@ -568,6 +663,53 @@ export function StepConfig({
             maxLength={40}
           />
           <p className="text-xs text-muted">{t('cloneHint')}</p>
+        </div>
+      );
+    case 'delete_issue':
+      return <p className="text-sm text-danger">{t('deleteHint')}</p>;
+    case 'manage_watchers': {
+      const options = [
+        ...dynamic(DYNAMIC_PEOPLE),
+        ...members.map((m) => ({ value: m.user_id, label: fullName(m) })),
+      ];
+      return (
+        <div className="grid gap-3">
+          {(['add', 'remove'] as const).map((key) => (
+            <SimpleSelect
+              key={key}
+              label={t(key === 'add' ? 'watchAdd' : 'watchRemove')}
+              value={((c[key] as string[]) ?? [])[0] ?? null}
+              allowEmpty
+              onChange={(v) =>
+                onChange({ ...c, [key]: v && v !== '__none' ? [v] : [] })
+              }
+              options={options}
+              testId={`watch-${key}`}
+            />
+          ))}
+        </div>
+      );
+    }
+    case 'log_work':
+      return (
+        <div className="grid gap-3">
+          <TextInput
+            label={t('workHours')}
+            type="number"
+            value={c.minutes ? String(Number(c.minutes) / 60) : ''}
+            onChange={(v) =>
+              onChange({
+                ...c,
+                minutes: v ? Math.round(Number(v) * 60) : undefined,
+              })
+            }
+          />
+          <TextInput
+            label={t('workComment')}
+            value={(c.comment as string) ?? ''}
+            onChange={(v) => onChange({ ...c, comment: v })}
+            maxLength={1000}
+          />
         </div>
       );
     case 'link_issues':
@@ -637,9 +779,53 @@ export function StepConfig({
             value={String(
               ((c.data as Record<string, unknown>) ?? {}).title ?? '',
             )}
-            onChange={(v) => onChange({ ...c, data: { title: v } })}
+            onChange={(v) =>
+              onChange({
+                ...c,
+                data: { ...(c.data as object | undefined), title: v },
+              })
+            }
             maxLength={500}
           />
+          <SimpleSelect
+            label={t('issueType')}
+            value={(c.card_type_id as string) ?? null}
+            allowEmpty
+            onChange={(v) =>
+              onChange({
+                ...c,
+                card_type_id: v && v !== '__none' ? v : undefined,
+              })
+            }
+            options={types.map((x) => ({ value: x.id, label: x.name }))}
+            testId="new-type"
+          />
+          {fields
+            .filter(
+              (x) =>
+                x.type === 'dropdown' && !x.multiple && itemsOf(x).length > 0,
+            )
+            .map((x) => {
+              const data = (c.data as Record<string, unknown>) ?? {};
+              return (
+                <SimpleSelect
+                  key={x.slug}
+                  label={x.name}
+                  value={(data[x.slug] as string) ?? null}
+                  allowEmpty
+                  onChange={(v) =>
+                    onChange({
+                      ...c,
+                      data: {
+                        ...data,
+                        [x.slug]: v && v !== '__none' ? v : undefined,
+                      },
+                    })
+                  }
+                  options={itemsOf(x).map((o) => ({ value: o, label: o }))}
+                />
+              );
+            })}
         </div>
       );
     case 'send_webhook':
@@ -651,10 +837,13 @@ export function StepConfig({
             label={t('to')}
             value={(c.to as string) ?? null}
             onChange={(v) => v && onChange({ ...c, to: v })}
-            options={members.map((m) => ({
-              value: m.user_id,
-              label: fullName(m),
-            }))}
+            options={[
+              ...dynamic(DYNAMIC_PEOPLE),
+              ...members.map((m) => ({
+                value: m.user_id,
+                label: fullName(m),
+              })),
+            ]}
             testId="email-to"
           />
           <TextInput
@@ -674,14 +863,60 @@ export function StepConfig({
       );
     case 'create_sub_card':
       return (
-        <TextInput
-          label={t('cardTitle')}
-          value={String(
-            ((c.data as Record<string, unknown>) ?? {}).title ?? '',
-          )}
-          onChange={(v) => onChange({ ...c, data: { title: v } })}
-          maxLength={500}
-        />
+        <div className="grid gap-3">
+          <TextInput
+            label={t('cardTitle')}
+            value={String(
+              ((c.data as Record<string, unknown>) ?? {}).title ?? '',
+            )}
+            onChange={(v) =>
+              onChange({
+                ...c,
+                data: { ...(c.data as object | undefined), title: v },
+              })
+            }
+            maxLength={500}
+          />
+          <SimpleSelect
+            label={t('issueType')}
+            value={(c.card_type_id as string) ?? null}
+            allowEmpty
+            onChange={(v) =>
+              onChange({
+                ...c,
+                card_type_id: v && v !== '__none' ? v : undefined,
+              })
+            }
+            options={types.map((x) => ({ value: x.id, label: x.name }))}
+            testId="new-type"
+          />
+          {fields
+            .filter(
+              (x) =>
+                x.type === 'dropdown' && !x.multiple && itemsOf(x).length > 0,
+            )
+            .map((x) => {
+              const data = (c.data as Record<string, unknown>) ?? {};
+              return (
+                <SimpleSelect
+                  key={x.slug}
+                  label={x.name}
+                  value={(data[x.slug] as string) ?? null}
+                  allowEmpty
+                  onChange={(v) =>
+                    onChange({
+                      ...c,
+                      data: {
+                        ...data,
+                        [x.slug]: v && v !== '__none' ? v : undefined,
+                      },
+                    })
+                  }
+                  options={itemsOf(x).map((o) => ({ value: o, label: o }))}
+                />
+              );
+            })}
+        </div>
       );
     default:
       return null;

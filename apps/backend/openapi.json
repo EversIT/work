@@ -2851,6 +2851,97 @@
         ]
       }
     },
+    "/admin/shape-libraries": {
+      "post": {
+        "tags": [
+          "diagrams"
+        ],
+        "operationId": "addShapeLibrary",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "a draw.io library file (<mxlibrary>), at most 2 MB",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShapeLibraryOut"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/shape-libraries/{id}": {
+      "delete": {
+        "tags": [
+          "diagrams"
+        ],
+        "operationId": "deleteShapeLibrary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/system": {
       "get": {
         "tags": [
@@ -5888,6 +5979,35 @@
           },
           "404": {
             "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/avatars": {
+      "get": {
+        "tags": [
+          "logos"
+        ],
+        "summary": "Who has a profile picture of their own, and its version.",
+        "operationId": "listAvatars",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LogoOut"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11527,7 +11647,7 @@
           {
             "name": "kind",
             "in": "path",
-            "description": "list, space or wiki_space",
+            "description": "list, space, wiki_space or user",
             "required": true,
             "schema": {
               "type": "string"
@@ -18186,6 +18306,70 @@
           },
           "403": {
             "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/shape-libraries": {
+      "get": {
+        "tags": [
+          "diagrams"
+        ],
+        "summary": "Every signed-in person gets the libraries for the editor.",
+        "operationId": "listShapeLibraries",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShapeLibraryOut"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/shape-libraries/{id}/content": {
+      "get": {
+        "tags": [
+          "diagrams"
+        ],
+        "operationId": "getShapeLibrary",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "the library file",
+            "content": {
+              "text/plain": {}
+            }
           },
           "404": {
             "description": "Not Found"
@@ -30792,7 +30976,7 @@
           },
           "shape": {
             "type": "string",
-            "description": "`process`, `decision`, `terminal` (start and end) or `circle`."
+            "description": "`process`, `decision`, `terminal` (start and end), `circle`, or `aws:<icon>:<colour>` for an AWS\nservice (the icon name of draw.io's AWS library and its category colour)."
           }
         }
       },
@@ -34227,6 +34411,33 @@
               "null"
             ],
             "description": "Browser / device, as reported when the session was last used."
+          }
+        }
+      },
+      "ShapeLibraryOut": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "shapes",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "shapes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Changes when the library does."
           }
         }
       },

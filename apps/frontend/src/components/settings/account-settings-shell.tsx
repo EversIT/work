@@ -25,6 +25,7 @@ import { McpSettings } from './mcp-settings';
 import { SessionSettings } from './session-settings';
 import { SettingsShell, type NavGroup } from './settings-shell';
 import { ACCOUNT_SECTIONS } from '../../lib/sections';
+import { UserAvatar } from '../shell/user-avatar';
 
 const SECTIONS = ACCOUNT_SECTIONS;
 export type AccountSection = (typeof SECTIONS)[number];
@@ -85,6 +86,7 @@ export function AccountSettingsShell({ segment }: { segment?: string }) {
           : '··',
         name: me ? fullName(me) : '…',
         caption: t('title'),
+        avatar: me && <UserAvatar user={me} size="md" />,
       }}
       groups={groups}
       activeId={section}

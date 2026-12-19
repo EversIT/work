@@ -15,6 +15,8 @@ import type { Me } from '../../api/generated/model';
 import { body, errorKind, serverMessage } from '../../lib/api';
 import { FormDialog } from '../ui/form-dialog';
 import { TextInput } from '../ui/inputs';
+import { LogoField } from '../ui/logo-field';
+import { UserAvatar } from '../shell/user-avatar';
 import { Panel, SettingsRow } from '../ui/settings';
 
 /** Your name and e-mail address, a copy of your data, and deleting the account. */
@@ -50,6 +52,14 @@ export function AccountProfile({ me }: { me: Me }) {
             }
           }}
         >
+          <SettingsRow label={t('picture')} help={t('pictureHelp')}>
+            <LogoField
+              kind="user"
+              id={me.id}
+              canEdit
+              fallback={<UserAvatar user={me} size="lg" />}
+            />
+          </SettingsRow>
           <SettingsRow label={t('firstName')}>
             <TextInput
               label={t('firstName')}
