@@ -1380,7 +1380,9 @@
       "initiator": "wer die Regel ausgelöst hat",
       "nobody": "Niemand (Zuweisung entfernen)"
     },
-    "tooLong": "Dieser Text hat {n} Zeichen; für eine Regel gehen höchstens {max}. Es wurde nichts entworfen. Beschreibe eine Regel nach der anderen: ein Auslöser und bis zu 8 Schritte."
+    "tooLong": "Dieser Text hat {n} Zeichen; für eine Regel gehen höchstens {max}. Es wurde nichts entworfen. Beschreibe eine Regel nach der anderen: ein Auslöser und bis zu 8 Schritte.",
+    "allowRuleTrigger": "Andere Regeln dürfen diese Regel auslösen",
+    "allowRuleTriggerHelp": "Aus: Die Regel ignoriert, was Regeln tun, und kann sich so nicht immer wieder selbst auslösen. Ein: Eine Aktion einer anderen Regel oder dieser Regel kann sie starten."
   },
   "backlog": {
     "alreadyActive": "In diesem Board läuft bereits ein Sprint. Schließe ihn zuerst ab.",

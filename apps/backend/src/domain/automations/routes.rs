@@ -89,7 +89,7 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
             h(
                 "comment_created",
                 "Comment created",
-                "A comment is added to a card.",
+                "A comment is added to a card. Like every event trigger it ignores what other rules did, unless `trigger_config.allow_rule_trigger` is true.",
                 &[],
             ),
             h(

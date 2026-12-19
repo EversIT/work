@@ -137,6 +137,12 @@ fn ids_of(v: &Value) -> Vec<String> {
 }
 
 /// Does the event satisfy the trigger configuration?
+/// As in Jira, a rule does not react to what a rule did, unless it says `allow_rule_trigger`.
+/// Without this, a rule that comments on new comments runs until the depth limit stops it.
+fn may_start(cfg: &Value, depth: u8) -> bool {
+    depth == 0 || cfg["allow_rule_trigger"] == json!(true)
+}
+
 fn trigger_matches(kind: &str, cfg: &Value, ev: &Value) -> bool {
     let want = |k: &str| {
         cfg.get(k)
@@ -295,7 +301,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
     .fetch_all(&s.db)
     .await?;
     for (id, kind, SqlJson(cfg), creator) in autos {
-        if !trigger_matches(&kind, &cfg, &payload) {
+        if !may_start(&cfg, depth) || !trigger_matches(&kind, &cfg, &payload) {
             continue;
         }
         // One automation failing must not keep the others that match this event from running.
@@ -1233,6 +1239,13 @@ mod tests {
             substitute(&json!("id {{webhookResponse.json.id}}"), &ctx),
             json!("id 7")
         );
+    }
+
+    #[test]
+    fn rules_react_to_rules_only_when_allowed() {
+        assert!(may_start(&json!({}), 0));
+        assert!(!may_start(&json!({}), 1));
+        assert!(may_start(&json!({"allow_rule_trigger": true}), 2));
     }
 
     #[test]

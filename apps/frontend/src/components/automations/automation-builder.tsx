@@ -332,6 +332,11 @@ function BuilderInner({
     }
   }
 
+  /** A new trigger or its settings, keeping what belongs to the rule: may rules start it. */
+  const triggerConfig = (cfg: Record<string, unknown>) =>
+    draft.trigger_config.allow_rule_trigger
+      ? { ...cfg, allow_rule_trigger: true }
+      : cfg;
   const dirty = JSON.stringify({ d: draft, e: enabled }) !== saved;
   useEffect(() => {
     if (!dirty) return;
@@ -803,7 +808,9 @@ function BuilderInner({
               ...d,
               list: d.list ?? (usesStatus(r) ? (aiListId ?? null) : null),
               trigger_type: r.trigger_type,
-              trigger_config: r.trigger_config,
+              trigger_config: d.trigger_config.allow_rule_trigger
+                ? { ...r.trigger_config, allow_rule_trigger: true }
+                : r.trigger_config,
               steps: r.steps,
             }));
             setKeys(r.steps.map(() => nextKey()));
@@ -815,7 +822,7 @@ function BuilderInner({
               // A status belongs to one board, so the rule is limited to the board it was read from.
               list: draft.list ?? (usesStage ? (aiListId ?? null) : null),
               trigger_type: r.trigger_type,
-              trigger_config: r.trigger_config,
+              trigger_config: triggerConfig(r.trigger_config),
               steps: r.steps,
             });
             setKeys(r.steps.map(() => nextKey()));
@@ -1047,7 +1054,11 @@ function BuilderInner({
                 }
                 onPick={(x) => {
                   if (sel.pick === 'trigger') {
-                    setDraft({ ...draft, trigger_type: x, trigger_config: {} });
+                    setDraft({
+                      ...draft,
+                      trigger_type: x,
+                      trigger_config: triggerConfig({}),
+                    });
                     setSelected('trigger');
                   } else insertStep(sel.pick, x, sel.otherwise);
                 }}
@@ -1075,6 +1086,35 @@ function BuilderInner({
                   testId="rule-scope"
                 />
                 <p className="text-xs text-muted">{t('scopeHelp')}</p>
+                {!['manual', 'webhook', 'scheduled', 'date_arrives'].includes(
+                  draft.trigger_type,
+                ) && (
+                  <>
+                    <Switch
+                      isSelected={!!draft.trigger_config.allow_rule_trigger}
+                      onChange={(on) =>
+                        setDraft({
+                          ...draft,
+                          trigger_config: {
+                            ...draft.trigger_config,
+                            allow_rule_trigger: on || undefined,
+                          },
+                        })
+                      }
+                      data-testid="allow-rule-trigger"
+                    >
+                      <Switch.Content>
+                        <Switch.Control>
+                          <Switch.Thumb />
+                        </Switch.Control>
+                        <Label>{t('allowRuleTrigger')}</Label>
+                      </Switch.Content>
+                    </Switch>
+                    <p className="text-xs text-muted">
+                      {t('allowRuleTriggerHelp')}
+                    </p>
+                  </>
+                )}
                 <p className="text-xs text-muted">
                   {t('placeholderHint', {
                     example: '{{trigger.card.data.title}}',
@@ -1105,7 +1145,7 @@ function BuilderInner({
                   members={members}
                   listId={draft.list ?? lists[0]?.id}
                   onChange={(cfg) =>
-                    setDraft({ ...draft, trigger_config: cfg })
+                    setDraft({ ...draft, trigger_config: triggerConfig(cfg) })
                   }
                 />
               </>
