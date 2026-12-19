@@ -310,6 +310,7 @@ pub fn parse(text: &str) -> Option<Diagram> {
         };
         icons(&mut d);
         tidy(&mut d);
+        architecture(&mut d);
         d
     })
 }
@@ -490,6 +491,53 @@ fn icons(d: &mut Diagram) {
 /// flow, not from what the model called it. A decision has two ways out (and ends with a question
 /// mark), a step has one and does not; only the start and the end are rounded terminals; a link
 /// that leaves a step carries no label; a step nothing follows is an end.
+/// A diagram of cloud services is an architecture, not a flow: it reads left to right, whoever uses
+/// it is drawn as people, and the "start" and "end" boxes of a flowchart go away.
+fn architecture(d: &mut Diagram) {
+    if !d.nodes.iter().any(|n| n.shape.starts_with("aws:")) {
+        return;
+    }
+    d.direction = "LR".into();
+    let incoming: Vec<String> = d.edges.iter().map(|e| e.to.clone()).collect();
+    for n in &mut d.nodes {
+        if n.shape != "decision" && !n.shape.starts_with("aws:") && !incoming.contains(&n.id) {
+            let label = n.label.to_lowercase();
+            let people = label.split(|c: char| !c.is_alphanumeric()).any(|w| {
+                [
+                    "user",
+                    "users",
+                    "client",
+                    "clients",
+                    "customer",
+                    "customers",
+                    "visitor",
+                    "visitors",
+                    "benutzer",
+                    "nutzer",
+                    "kunde",
+                    "kunden",
+                    "besucher",
+                ]
+                .contains(&w)
+            });
+            if people {
+                n.shape = "aws:users:232F3E".into();
+            }
+        }
+    }
+    let gone: Vec<String> = d
+        .nodes
+        .iter()
+        .filter(|n| {
+            ["start", "end", "ende", "stop", "fertig"].contains(&n.label.to_lowercase().as_str())
+        })
+        .map(|n| n.id.clone())
+        .collect();
+    d.nodes.retain(|n| !gone.contains(&n.id));
+    d.edges
+        .retain(|e| !gone.contains(&e.from) && !gone.contains(&e.to));
+}
+
 fn tidy(d: &mut Diagram) {
     let outs = |d: &Diagram, id: &str| d.edges.iter().filter(|e| e.from == id).count();
     let ins = |d: &Diagram, id: &str| d.edges.iter().filter(|e| e.to == id).count();
@@ -606,7 +654,7 @@ mod tests {
         )
         .unwrap();
         let shape = |id: &str| d.nodes.iter().find(|n| n.id == id).unwrap().shape.clone();
-        assert_eq!(shape("A"), "terminal");
+        assert_eq!(shape("A"), "aws:users:232F3E");
         assert_eq!(shape("B"), "aws:api_gateway:E7157B");
         assert_eq!(shape("C"), "aws:lambda:ED7100");
         assert_eq!(shape("D"), "aws:dynamodb:C925D1");
@@ -614,6 +662,17 @@ mod tests {
         assert_eq!(shape("F"), "decision");
         assert_eq!(shape("G"), "aws:simple_email_service:DD344C");
         assert_eq!(shape("H"), "terminal");
+    }
+
+    #[test]
+    fn an_architecture_reads_across_and_needs_no_start_or_end() {
+        let d =
+            parse("flowchart TD\nA([Benutzer]) --> B[CloudFront]\nB --> C[S3]\nC --> D([Ende])")
+                .unwrap();
+        assert_eq!(d.direction, "LR");
+        assert_eq!(d.nodes.len(), 3);
+        assert_eq!(d.edges.len(), 2);
+        assert_eq!(d.nodes[0].shape, "aws:users:232F3E");
     }
 
     #[test]
