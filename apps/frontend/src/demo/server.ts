@@ -41,7 +41,10 @@ import {
 } from './seed';
 import { demoAttachment, demoStoreFile } from './files';
 import {
+  demoAddLibrary,
+  demoDeleteLibrary,
   demoDeleteLogo,
+  demoLibraries,
   demoListLogos,
   demoPutLogo,
   seedDemoLogo,
@@ -188,6 +191,55 @@ const db = {
             body: 'Nice work.',
           },
         },
+      ],
+    },
+    {
+      id: uid(7002),
+      workspace_id: WORKSPACE,
+      name: 'Triage by priority',
+      trigger_type: 'card_created',
+      trigger_config: {},
+      is_enabled: true,
+      has_webhook: false,
+      created_by: ME,
+      created_at: iso(-3),
+      updated_at: iso(-3),
+      locations: [{ location_type: 'list', location_id: uid(40) }],
+      steps: [
+        {
+          action_type: 'condition',
+          config: {
+            field: 'priority',
+            operator: 'one_of',
+            value: ['Highest', 'High'],
+            match: 'any',
+          },
+        },
+        {
+          action_type: 'condition',
+          config: { field: '$initiator', operator: 'equals', value: uid(2) },
+        },
+        { action_type: 'change_assignee', config: { add: ['$initiator'] } },
+        { action_type: 'else_branch', config: {} },
+        {
+          action_type: 'condition',
+          config: { field: 'priority', operator: 'equals', value: 'Low' },
+        },
+        {
+          action_type: 'create_comment',
+          config: { content: 'Added to the backlog.' },
+        },
+        { action_type: 'else_branch', config: {} },
+        {
+          action_type: 'send_email',
+          config: {
+            to: '$reporter',
+            subject: 'We got your issue',
+            body: 'Thanks.',
+          },
+        },
+        { action_type: 'manage_watchers', config: { add: ['$reporter'] } },
+        { action_type: 'log_work', config: { minutes: 30, comment: 'Triage' } },
       ],
     },
   ] as AutomationOut[],
@@ -680,6 +732,12 @@ on('GET', '/workspaces/{id}/logos', () => {
   // The first board has one from the start.
   if (db.lists[0]) seedDemoLogo('list', db.lists[0].id);
   return ok(demoListLogos());
+});
+on('GET', '/avatars', () => ok(demoListLogos(true)));
+on('GET', '/shape-libraries', () => ok(demoLibraries()));
+on('DELETE', '/admin/shape-libraries/{id}', ({ p }) => {
+  demoDeleteLibrary(p[0]);
+  return ok({ ok: true });
 });
 on('DELETE', '/logos/{kind}/{id}', ({ p }) => {
   demoDeleteLogo(p[0], p[1]);
@@ -2986,7 +3044,10 @@ export const demoAnswers = (method: string, path: string) =>
   routes.some(([m, re]) => m === method && re.test(path));
 
 /** Answers an API request from the in-memory data. Unknown writes succeed without effect. */
-export function demoRequest(url: string, options: RequestInit = {}): Result {
+export function demoRequest(
+  url: string,
+  options: RequestInit = {},
+): Result | Promise<Result> {
   const [rawPath, query = ''] = url.split('?');
   const path = rawPath.replace(/^\/api\/v1/, '');
   const method = (options.method ?? 'GET').toUpperCase();
@@ -3002,6 +3063,18 @@ export function demoRequest(url: string, options: RequestInit = {}): Result {
   const logo = /^\/logos\/([^/]+)\/([^/]+)$/.exec(path);
   if (method === 'PUT' && logo && options.body instanceof Blob)
     return ok(demoPutLogo(logo[1], logo[2], options.body));
+  // A shape library of the diagram editor is added from a file.
+  if (
+    method === 'POST' &&
+    path === '/admin/shape-libraries' &&
+    options.body instanceof Blob
+  ) {
+    const name = new URLSearchParams(query).get('name') ?? 'Shapes';
+    const body = options.body;
+    return demoAddLibrary(name, body).then((lib): Result =>
+      lib ? ok(lib) : { status: 400, data: { error: 'not a library' } },
+    );
+  }
   let b: Json = {};
   if (typeof options.body === 'string') {
     try {

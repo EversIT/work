@@ -6,6 +6,34 @@
  */
 export const DEFAULT_DRAWIO_URL = 'https://embed.diagrams.net/';
 
+/**
+ * The shape libraries open in the editor's sidebar, as draw.io names them (`libs`). With these the
+ * AWS icons (and Azure, Google Cloud, Kubernetes, network, rack, mockups, ...) are one click away;
+ * every other library of draw.io stays reachable through "More shapes".
+ */
+export const DRAWIO_LIBRARIES = [
+  'general',
+  'basic',
+  'arrows2',
+  'flowchart',
+  'uml',
+  'er',
+  'bpmn',
+  'aws4',
+  'aws3d',
+  'azure',
+  'gcp2',
+  'kubernetes',
+  'cisco19',
+  'network',
+  'rack',
+  'mockups',
+  'archimate3',
+  'sysml',
+  'ios',
+  'android',
+] as const;
+
 /** A usable editor address (https, or http on this machine), without query; null when off. */
 export function parseDrawioUrl(raw: string | undefined): string | null {
   const value = (raw ?? '').trim() || DEFAULT_DRAWIO_URL;

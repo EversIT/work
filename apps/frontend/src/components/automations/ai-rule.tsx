@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@heroui/react';
-import { Check, Loader2, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { type ComponentProps, useState } from 'react';
 import {
@@ -55,20 +55,18 @@ function AiRuleBarPanel({
   const [explained, setExplained] = useState<string | null>(null);
   const [auto, setAuto] = useState(false);
   const [busy, setBusy] = useState(false);
-  /** What the model has written so far: the trigger and the steps, as they arrive. */
-  const [live, setLive] = useState<{
-    trigger: string | null;
-    steps: string[];
-    again: string[] | null;
-  } | null>(null);
+  /** Set when the model writes a second time: what its first draft left out. */
+  const [again, setAgain] = useState<string[] | null>(null);
 
   /** The model writes the rule; where it fails or has no answer, the rules of thumb try the sentence. */
   const draft = async (sentence: string) => {
+    // Never cut a text: half of it would give a rule nobody asked for.
+    if (sentence.trim().length > MAX_SENTENCE) return;
     setBusy(true);
     onWriting?.(true);
     setExplained(null);
     setResult(null);
-    setLive({ trigger: null, steps: [], again: null });
+    setAgain(null);
     let d: DraftRule | null = null;
     let leftOut: string[] = [];
     const partial: ModelDraft = {
@@ -110,27 +108,12 @@ function AiRuleBarPanel({
                 unknown
               >;
               partial.name = String(v.name ?? '');
-              setLive((l) => l && { ...l, trigger: partial.trigger_type });
             } else if (name === 'step') {
               const st = v.step as ModelDraft['steps'][number];
               partial.steps[Number(v.index)] = st;
-              setLive(
-                (l) =>
-                  l && {
-                    ...l,
-                    steps: partial.steps.map((s) => s.action_type),
-                  },
-              );
             } else if (name === 'retry') {
               partial.steps = [];
-              setLive(
-                (l) =>
-                  l && {
-                    ...l,
-                    steps: [],
-                    again: (v.left_out ?? []) as string[],
-                  },
-              );
+              setAgain((v.left_out ?? []) as string[]);
             } else return;
             show();
           },
@@ -144,7 +127,7 @@ function AiRuleBarPanel({
     d ??= parseRuleText(sentence, lookups);
     setBusy(false);
     onWriting?.(false);
-    setLive(null);
+    setAgain(null);
     if (!d) return setResult({ understood: [], unknown: [], none: true });
     onDraft(d.rule);
     // What the sentence did not say (an address, a status) is asked for, not left to a failing save.
@@ -176,6 +159,8 @@ function AiRuleBarPanel({
     void draft(initialText);
   }
 
+  const tooLong = text.trim().length > MAX_SENTENCE;
+
   return (
     <div
       className="flex flex-col gap-2 border-b border-separator bg-surface-secondary px-4 py-3 md:px-6"
@@ -194,14 +179,13 @@ function AiRuleBarPanel({
             placeholder={t('describePlaceholder')}
             value={text}
             onChange={setText}
-            maxLength={500}
           />
         </div>
         <Button
           type="submit"
           size="sm"
           variant="secondary"
-          isDisabled={!text.trim()}
+          isDisabled={!text.trim() || tooLong}
           isPending={busy}
           data-testid="draft-rule"
         >
@@ -217,37 +201,24 @@ function AiRuleBarPanel({
           {t('explainRule')}
         </Button>
       </form>
-      {live && (
-        <ol
-          className="flex flex-col gap-1 text-sm"
-          aria-live="polite"
-          data-testid="rule-progress"
+      {tooLong && (
+        <p
+          role="alert"
+          className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning"
+          data-testid="rule-too-long"
         >
-          {live.again && (
-            <li className="text-warning">
-              {t('secondLook')}
-              {live.again.length > 0 && `: ${live.again.join(', ')}`}
-            </li>
-          )}
-          {live.trigger ? (
-            <li className="flex items-center gap-2">
-              <Check size={14} className="text-success" />
-              {t(`trigger.${live.trigger}`)}
-            </li>
-          ) : (
-            <li className="flex items-center gap-2 text-muted">
-              <Loader2 size={14} className="animate-spin" />
-              {t('thinking')}
-            </li>
-          )}
-          {live.steps.map((s, i) => (
-            <li key={i} className="flex items-center gap-2">
-              <Check size={14} className="text-success" />
-              {t(`action.${s}`)}
-              <span className="text-xs text-muted">{t('stepDone')}</span>
-            </li>
-          ))}
-        </ol>
+          {t('tooLong', { n: text.trim().length, max: MAX_SENTENCE })}
+        </p>
+      )}
+      {again && (
+        <p
+          className="text-sm text-warning"
+          aria-live="polite"
+          data-testid="rule-second-look"
+        >
+          {t('secondLook')}
+          {again.length > 0 && `: ${again.join(', ')}`}
+        </p>
       )}
       {explained && (
         <p className="text-sm" data-testid="rule-explained">
@@ -289,6 +260,9 @@ function AiRuleBarPanel({
 }
 
 /** Describing a rule in a sentence is an AI feature: the bar appears only while a model is set up. */
+/** What the server takes for one rule. */
+const MAX_SENTENCE = 1000;
+
 export function AiRuleBar(props: ComponentProps<typeof AiRuleBarPanel>) {
   return useAiStatus() ? <AiRuleBarPanel {...props} /> : null;
 }

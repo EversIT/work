@@ -36,6 +36,7 @@ const MAX_LOGO: usize = 256 * 1024;
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
         .routes(routes!(list_logos))
+        .routes(routes!(list_avatars))
         .routes(routes!(get_logo))
         .routes(routes!(put_logo).layer(DefaultBodyLimit::max(MAX_LOGO + 1024)))
         .routes(routes!(delete_logo))
@@ -46,6 +47,7 @@ fn kind_of(kind: &str) -> ApiResult<&'static str> {
         "list" => Ok("list"),
         "space" => Ok("space"),
         "wiki_space" => Ok("wiki_space"),
+        "user" => Ok("user"),
         _ => Err(ApiError::NotFound),
     }
 }
@@ -64,6 +66,12 @@ async fn require_owner(
         }
         "space" => {
             require_space_role(&s.db, user.id, id, min).await?;
+        }
+        // A profile picture is everybody's to see and its owner's to change.
+        "user" => {
+            if min >= Role::Admin && id != user.id {
+                return Err(ApiError::Forbidden);
+            }
         }
         _ => {
             require_wiki_space_role(&s.db, user.id, id, min).await?;
@@ -103,8 +111,21 @@ async fn list_logos(
     Ok(Json(rows))
 }
 
+/// Who has a profile picture of their own, and its version.
+#[utoipa::path(get, operation_id = "listAvatars", path = "/avatars", tag = "logos",
+    responses((status = 200, body = Vec<LogoOut>)), security(("bearer" = [])))]
+async fn list_avatars(State(s): State<AppState>, _user: AuthUser) -> ApiResult<Json<Vec<LogoOut>>> {
+    let rows = sqlx::query_as(
+        "SELECT owner_kind AS kind, owner_id AS id, (extract(epoch FROM updated_at) * 1000)::bigint AS version
+           FROM logos WHERE owner_kind = 'user'",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(rows))
+}
+
 #[utoipa::path(get, operation_id = "getLogo", path = "/logos/{kind}/{id}", tag = "logos",
-    params(("kind" = String, Path, description = "list, space or wiki_space"), ("id" = Uuid, Path)),
+    params(("kind" = String, Path, description = "list, space, wiki_space or user"), ("id" = Uuid, Path)),
     responses((status = 200, description = "the image bytes"), (status = 404)), security(("bearer" = [])))]
 async fn get_logo(
     State(s): State<AppState>,

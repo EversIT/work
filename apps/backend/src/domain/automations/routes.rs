@@ -89,7 +89,7 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
             h(
                 "comment_created",
                 "Comment created",
-                "A comment is added to a card.",
+                "A comment is added to a card. Like every event trigger it ignores what other rules did, unless `trigger_config.allow_rule_trigger` is true.",
                 &[],
             ),
             h(
@@ -157,13 +157,13 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
             h(
                 "condition",
                 "Condition",
-                "Go on only if `field` (a slug, or `stage`) `operator` (equals, not_equals, contains, not_contains, is_empty, is_not_empty, greater, less) `value`; otherwise the rule stops here.",
-                &["field", "operator", "value"],
+                "Go on only if `field` (a slug, or `stage`) `operator` (equals, not_equals, contains, not_contains, is_empty, is_not_empty, greater, less, one_of, not_one_of) `value`; otherwise the rule stops here. `field` may also be `$type` (issue type id) or `$initiator` (user id). Conditions in a row must all hold; with `match: any` on the first, one of them.",
+                &["field", "operator", "value", "match"],
             ),
             h(
                 "else_branch",
                 "Otherwise",
-                "Splits the rule: when a condition before it fails, the steps after it run; when it passes, the rule ends here.",
+                "Splits the rule: when a condition before it fails, the steps after it run; when it passes, the rule ends here. Followed by conditions it is an \"else if\".",
                 &[],
             ),
             h(
@@ -179,6 +179,24 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
                 &["link_type", "issue_key"],
             ),
             h(
+                "delete_issue",
+                "Delete the issue",
+                "Deletes the issue with its sub-issues. Nothing after it in the same branch can work on it.",
+                &[],
+            ),
+            h(
+                "manage_watchers",
+                "Manage watchers",
+                "`add` / `remove` lists of user ids, or `$reporter` / `$assignee` / `$initiator`.",
+                &["add", "remove"],
+            ),
+            h(
+                "log_work",
+                "Log work",
+                "Books `minutes` on the issue with an optional `comment`, in the name of the rule's owner.",
+                &["minutes", "comment"],
+            ),
+            h(
                 "log_action",
                 "Log action",
                 "Writes `message` into the log of the run.",
@@ -187,8 +205,8 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
             h(
                 "set_field",
                 "Set a field",
-                "Set `field` (slug) to `value`.",
-                &["field", "value"],
+                "Set `field` (slug) to `value`. `mode` add or remove changes a list field instead of replacing it.",
+                &["field", "value", "mode"],
             ),
             h(
                 "set_stage",
@@ -199,8 +217,8 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
             h(
                 "change_assignee",
                 "Change assignee",
-                "`add` / `remove` lists of user ids.",
-                &["add", "remove"],
+                "`add` / `remove` lists of user ids, or `$reporter` / `$initiator`. `clear` true unassigns first.",
+                &["add", "remove", "clear"],
             ),
             h(
                 "create_comment",
@@ -211,8 +229,8 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
             h(
                 "create_card",
                 "Create a card",
-                "Create in `list_id` with `data` and optional `stage_id`.",
-                &["list_id", "stage_id", "data"],
+                "Create in `list_id` with `data` and optional `stage_id` and `card_type_id`.",
+                &["list_id", "stage_id", "card_type_id", "data"],
             ),
             h(
                 "create_sub_card",
@@ -349,6 +367,8 @@ fn check_def(
                     "is_not_empty",
                     "greater",
                     "less",
+                    "one_of",
+                    "not_one_of",
                 ];
                 let field_ok = st
                     .config
@@ -380,6 +400,15 @@ fn check_def(
                         "link_issues needs an `issue_key` like WORK-12 and a known `link_type`",
                     ));
                 }
+            }
+            if st.action_type == "log_work"
+                && !st
+                    .config
+                    .get("minutes")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|m| (1..=10080).contains(&m))
+            {
+                return Err(bad("log_work needs `minutes` between 1 and 10080"));
             }
             if st.action_type == "log_action"
                 && st

@@ -137,6 +137,12 @@ fn ids_of(v: &Value) -> Vec<String> {
 }
 
 /// Does the event satisfy the trigger configuration?
+/// As in Jira, a rule does not react to what a rule did, unless it says `allow_rule_trigger`.
+/// Without this, a rule that comments on new comments runs until the depth limit stops it.
+fn may_start(cfg: &Value, depth: u8) -> bool {
+    depth == 0 || cfg["allow_rule_trigger"] == json!(true)
+}
+
 fn trigger_matches(kind: &str, cfg: &Value, ev: &Value) -> bool {
     let want = |k: &str| {
         cfg.get(k)
@@ -273,12 +279,13 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
             kind,
             detail,
             actor,
+            depth,
         } => {
             let mut p = json!({"type": kind, "actorId": actor});
             if let (Some(p), Some(d)) = (p.as_object_mut(), detail.as_object()) {
                 p.extend(d.clone());
             }
-            (*card_id, *workspace_id, 0, None, vec![*kind], p)
+            (*card_id, *workspace_id, *depth, None, vec![*kind], p)
         }
     };
     if depth >= MAX_DEPTH {
@@ -295,7 +302,7 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
     .fetch_all(&s.db)
     .await?;
     for (id, kind, SqlJson(cfg), creator) in autos {
-        if !trigger_matches(&kind, &cfg, &payload) {
+        if !may_start(&cfg, depth) || !trigger_matches(&kind, &cfg, &payload) {
             continue;
         }
         // One automation failing must not keep the others that match this event from running.
@@ -497,24 +504,40 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
         card_id.ok_or_else(|| bad("this action needs a card: send `card_id` in the webhook body"))
     };
     let next = depth + 1;
-    // An `else_branch` step splits the rule: when a condition fails, the run goes on after it; when
-    // the steps before it were all run, the rule ends there.
-    let else_at = steps.iter().position(|(a, _)| a == "else_branch");
-    let mut skipping = false;
-    for (at, (action, SqlJson(raw))) in steps.into_iter().enumerate() {
+    // An `else_branch` step splits the rule: when a condition fails, the run goes on after the next
+    // one (where more conditions make it an "else if"); when a branch was run, the rule ends there.
+    let mut skip_to = 0;
+    for (at, (action, SqlJson(raw))) in steps.iter().enumerate() {
+        if at < skip_to {
+            continue;
+        }
         if action == "else_branch" {
-            if skipping {
-                skipping = false;
+            if at == skip_to && skip_to > 0 {
                 continue;
             }
             return Ok(None);
         }
-        if skipping {
-            continue;
-        }
-        let cfg = substitute(&raw, &ctx);
+        let cfg = substitute(raw, &ctx);
         match action.as_str() {
+            // Conditions in a row are one "if", answered at its first step.
+            "condition" if at > 0 && steps[at - 1].0 == "condition" => {}
             "condition" => {
+                let run: Vec<Value> = steps[at..]
+                    .iter()
+                    .take_while(|(a, _)| a == "condition")
+                    .map(|(_, SqlJson(c))| substitute(c, &ctx))
+                    .collect();
+                // What a condition can ask about besides the fields.
+                let mut data = ctx["card"]["data"].as_object().cloned().unwrap_or_default();
+                if let Some(c) = card_id {
+                    let kind: Option<(String,)> =
+                        sqlx::query_as("SELECT card_type_id::text FROM cards WHERE id = $1")
+                            .bind(c)
+                            .fetch_optional(&s.db)
+                            .await?;
+                    data.insert("$type".into(), json!(kind.map(|k| k.0)));
+                }
+                data.insert("$initiator".into(), ctx["actor"]["id"].clone());
                 let stage: Option<(String,)> = match card_id {
                     Some(c) => {
                         sqlx::query_as(
@@ -526,19 +549,20 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                     }
                     None => None,
                 };
-                if !condition_met(
-                    &cfg,
-                    &ctx["card"]["data"],
+                if let Some(unmet) = unmet_condition(
+                    &run,
+                    &Value::Object(data),
                     stage.as_ref().map(|x| x.0.as_str()),
                 ) {
-                    if else_at.is_some_and(|e| e > at) {
-                        skipping = true;
-                        continue;
+                    match steps[at..].iter().position(|(a, _)| a == "else_branch") {
+                        Some(e) => skip_to = at + e,
+                        None => {
+                            return Ok(Some(format!(
+                                "condition not met: {}",
+                                describe_condition(unmet)
+                            )))
+                        }
                     }
-                    return Ok(Some(format!(
-                        "condition not met: {}",
-                        describe_condition(&cfg)
-                    )));
                 }
             }
             "clone_card" => {
@@ -652,11 +676,18 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                 let field = cfg["field"]
                     .as_str()
                     .ok_or_else(|| bad("set_field needs `field`"))?;
+                let mut value = cfg.get("value").cloned().unwrap_or(Value::Null);
+                // "Add" and "remove" change a list (labels, people) instead of replacing it.
+                if let Some(mode @ ("add" | "remove")) = cfg["mode"].as_str() {
+                    let (cur,): (SqlJson<Value>,) =
+                        sqlx::query_as("SELECT data FROM cards WHERE id = $1")
+                            .bind(card_id)
+                            .fetch_one(&s.db)
+                            .await?;
+                    value = changed_list(cur.0.get(field), &value, mode == "add");
+                }
                 let mut patch = Map::new();
-                patch.insert(
-                    field.to_owned(),
-                    cfg.get("value").cloned().unwrap_or(Value::Null),
-                );
+                patch.insert(field.to_owned(), value);
                 update_card_data(s, card_id, &scope, patch, None, true, next).await?;
             }
             "set_stage" => {
@@ -693,9 +724,13 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                         .fetch_one(&s.db)
                         .await?;
                 let mut users = ids_of(cur.0.get(&slug).unwrap_or(&Value::Null));
-                let remove = ids_of(cfg.get("remove").unwrap_or(&Value::Null));
+                // "Unassigned": everyone is taken off before anyone is added.
+                if cfg["clear"] == json!(true) {
+                    users.clear();
+                }
+                let remove = people(s, card_id, &ctx, &slug, &cfg["remove"]).await?;
                 users.retain(|u| !remove.contains(u));
-                for a in ids_of(cfg.get("add").unwrap_or(&Value::Null)) {
+                for a in people(s, card_id, &ctx, &slug, &cfg["add"]).await? {
                     if !users.contains(&a) {
                         users.push(a);
                     }
@@ -740,6 +775,10 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                     .and_then(Value::as_object)
                     .cloned()
                     .unwrap_or_default();
+                let card_type_id = cfg
+                    .get("card_type_id")
+                    .and_then(Value::as_str)
+                    .and_then(|x| Uuid::parse_str(x).ok());
                 let stage_id = cfg
                     .get("stage_id")
                     .and_then(Value::as_str)
@@ -775,7 +814,7 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                     list,
                     &scope,
                     CreateCardBody {
-                        card_type_id: None,
+                        card_type_id,
                         data,
                         stage_id,
                         parent_id: parent,
@@ -931,25 +970,40 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                     .map(str::trim)
                     .filter(|t| !t.is_empty())
                     .ok_or_else(|| bad("send_email needs `to`"))?;
-                // Recipients: a member of this project (by id or e-mail), or anyone if the operator allows it.
-                let member: Option<(String,)> = sqlx::query_as(
-                    "SELECT u.email::text FROM users u JOIN project_members m ON m.user_id = u.id AND m.project_id = $1
-                     WHERE u.deleted_at IS NULL AND (u.id::text = $2 OR u.email = $2)",
-                )
-                .bind(project.0)
-                .bind(to)
-                .fetch_optional(&s.db)
-                .await?;
-                let address = match member {
-                    Some((email,)) => email,
-                    None if s.config.allow_external_email
-                        && to.contains('@')
-                        && !to.contains(char::is_whitespace) =>
-                    {
-                        to.to_owned()
-                    }
-                    None => return Err(bad("recipient is not a member of this project")),
+                // "The assignee", "the reporter" and "whoever did it" are looked up for this run.
+                let recipients = if to.starts_with('$') {
+                    let card_id = need_card()?;
+                    let f: Option<(String,)> = sqlx::query_as("SELECT f.slug FROM fields f JOIN cards c ON c.id = $1 AND (f.card_type_id = c.card_type_id OR f.card_type_id IS NULL) WHERE f.workspace_id = $2 AND f.is_assignee AND f.deleted_at IS NULL LIMIT 1").bind(card_id).bind(workspace_id).fetch_optional(&s.db).await?;
+                    let slug = f.map(|x| x.0).unwrap_or_default();
+                    people(s, card_id, &ctx, &slug, &json!(to)).await?
+                } else {
+                    vec![to.to_owned()]
                 };
+                if recipients.is_empty() {
+                    return Err(bad("send_email: there is nobody to send it to"));
+                }
+                let mut addresses = Vec::new();
+                for to in &recipients {
+                    // Recipients: a member of this project (by id or e-mail), or anyone if the operator allows it.
+                    let member: Option<(String,)> = sqlx::query_as(
+                        "SELECT u.email::text FROM users u JOIN project_members m ON m.user_id = u.id AND m.project_id = $1
+                         WHERE u.deleted_at IS NULL AND (u.id::text = $2 OR u.email = $2)",
+                    )
+                    .bind(project.0)
+                    .bind(to)
+                    .fetch_optional(&s.db)
+                    .await?;
+                    addresses.push(match member {
+                        Some((email,)) => email,
+                        None if s.config.allow_external_email
+                            && to.contains('@')
+                            && !to.contains(char::is_whitespace) =>
+                        {
+                            to.to_owned()
+                        }
+                        None => return Err(bad("recipient is not a member of this project")),
+                    });
+                }
                 let subject: String = cfg["subject"]
                     .as_str()
                     .unwrap_or("Notification from work")
@@ -969,12 +1023,150 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                         crate::services::mailer::escape_html(&url)
                     ));
                 }
-                crate::services::mailer::send(s, address, subject, html);
+                for address in addresses {
+                    crate::services::mailer::send(s, address, subject.clone(), html.clone());
+                }
+            }
+            "delete_issue" => {
+                let card_id = need_card()?;
+                if crate::routes::cards::delete_card_tree(s, card_id).await? {
+                    emit(
+                        s,
+                        Event::CardChanged {
+                            card_id,
+                            workspace_id,
+                            kind: "card_deleted",
+                            detail: Value::Null,
+                            actor: Some(creator),
+                            depth: next,
+                        },
+                    );
+                }
+            }
+            "manage_watchers" => {
+                let card_id = need_card()?;
+                let f: Option<(String,)> = sqlx::query_as("SELECT f.slug FROM fields f JOIN cards c ON c.id = $1 AND (f.card_type_id = c.card_type_id OR f.card_type_id IS NULL) WHERE f.workspace_id = $2 AND f.is_assignee AND f.deleted_at IS NULL LIMIT 1").bind(card_id).bind(workspace_id).fetch_optional(&s.db).await?;
+                let slug = f.map(|x| x.0).unwrap_or_default();
+                for who in people(s, card_id, &ctx, &slug, &cfg["remove"]).await? {
+                    sqlx::query("DELETE FROM watchers WHERE resource_type = 'card' AND resource_id = $1 AND user_id::text = $2")
+                        .bind(card_id)
+                        .bind(who)
+                        .execute(&s.db)
+                        .await?;
+                }
+                for who in people(s, card_id, &ctx, &slug, &cfg["add"]).await? {
+                    // Only a member of the project can watch: a watcher is told about the issue.
+                    let member: Option<(Uuid,)> = sqlx::query_as("SELECT user_id FROM project_members WHERE project_id = $1 AND user_id::text = $2")
+                        .bind(project.0)
+                        .bind(&who)
+                        .fetch_optional(&s.db)
+                        .await?;
+                    let (user,) =
+                        member.ok_or_else(|| bad("watcher is not a member of this project"))?;
+                    sqlx::query("INSERT INTO watchers (id, user_id, resource_type, resource_id) VALUES ($1,$2,'card',$3) ON CONFLICT DO NOTHING")
+                        .bind(Uuid::new_v4())
+                        .bind(user)
+                        .bind(card_id)
+                        .execute(&s.db)
+                        .await?;
+                }
+            }
+            "log_work" => {
+                let card_id = need_card()?;
+                let minutes = cfg["minutes"]
+                    .as_i64()
+                    .and_then(|m| i32::try_from(m).ok())
+                    .ok_or_else(|| bad("log_work needs `minutes`"))?;
+                let comment = cfg["comment"].as_str().unwrap_or_default();
+                crate::routes::time_tracking::log_work(
+                    s,
+                    card_id,
+                    creator,
+                    minutes,
+                    chrono::Utc::now().date_naive(),
+                    &comment.chars().take(1000).collect::<String>(),
+                    None,
+                )
+                .await?;
+                crate::routes::activities::publish_changed(s, card_id);
             }
             other => return Err(bad(format!("unknown action {other}"))),
         }
     }
     Ok(None)
+}
+
+/// The people a step names: ids, and `$reporter`, `$assignee` or `$initiator`, looked up now.
+async fn people(
+    s: &AppState,
+    card: Uuid,
+    ctx: &Value,
+    assignee_slug: &str,
+    named: &Value,
+) -> Result<Vec<String>, sqlx::Error> {
+    let mut out = Vec::new();
+    for who in ids_of(named) {
+        match who.as_str() {
+            "$initiator" => out.extend(ctx["actor"]["id"].as_str().map(str::to_owned)),
+            "$reporter" => {
+                let r: Option<(Option<String>,)> =
+                    sqlx::query_as("SELECT created_by::text FROM cards WHERE id = $1")
+                        .bind(card)
+                        .fetch_optional(&s.db)
+                        .await?;
+                out.extend(r.and_then(|x| x.0));
+            }
+            "$assignee" => {
+                let r: Option<(SqlJson<Value>,)> =
+                    sqlx::query_as("SELECT data FROM cards WHERE id = $1")
+                        .bind(card)
+                        .fetch_optional(&s.db)
+                        .await?;
+                if let Some((SqlJson(d),)) = r {
+                    out.extend(ids_of(d.get(assignee_slug).unwrap_or(&Value::Null)));
+                }
+            }
+            _ => out.push(who),
+        }
+    }
+    Ok(out)
+}
+
+/// A list field with `value` added to it or taken out of it.
+fn changed_list(current: Option<&Value>, value: &Value, add: bool) -> Value {
+    let list = |v: &Value| match v {
+        Value::Null => vec![],
+        Value::Array(a) => a.clone(),
+        other => vec![other.clone()],
+    };
+    let mut out = list(current.unwrap_or(&Value::Null));
+    for v in list(value) {
+        if !add {
+            out.retain(|x| x != &v);
+        } else if !out.contains(&v) {
+            out.push(v);
+        }
+    }
+    if out.is_empty() {
+        Value::Null
+    } else {
+        Value::Array(out)
+    }
+}
+
+/// The condition that keeps a run of conditions from passing, if any. All of them have to hold,
+/// or, when the first says `match: "any"`, one of them.
+fn unmet_condition<'a>(run: &'a [Value], data: &Value, stage: Option<&str>) -> Option<&'a Value> {
+    let met = |c: &&Value| condition_met(c, data, stage);
+    if run.first().is_some_and(|c| c["match"] == "any") {
+        if run.iter().any(|c| met(&c)) {
+            None
+        } else {
+            run.first()
+        }
+    } else {
+        run.iter().find(|c| !met(c))
+    }
 }
 
 /// The text of a value, as a comparison sees it: strings as they are, numbers and booleans written
@@ -1003,7 +1195,16 @@ pub(crate) fn condition_met(cfg: &Value, data: &Value, stage: Option<&str>) -> b
     let (a, w) = (actual.to_lowercase(), wanted.to_lowercase());
     // A list matches when it holds the wanted entry.
     let holds = |x: &str| a.split(',').any(|p| p.trim() == x.trim()) || a.contains(x);
+    // "Is one of" compares whole entries: "end" is not in "frontend".
+    let listed = || {
+        a.split(',').any(|x| {
+            w.split(',')
+                .any(|y| !x.trim().is_empty() && x.trim() == y.trim())
+        })
+    };
     match cfg["operator"].as_str().unwrap_or("equals") {
+        "one_of" => listed(),
+        "not_one_of" => !listed(),
         "equals" => a == w || (a.contains(',') && holds(&w)),
         "not_equals" => !(a == w || (a.contains(',') && holds(&w))),
         "contains" => !w.is_empty() && a.contains(&w),
@@ -1102,6 +1303,47 @@ mod tests {
             substitute(&json!("id {{webhookResponse.json.id}}"), &ctx),
             json!("id 7")
         );
+    }
+
+    #[test]
+    fn rules_react_to_rules_only_when_allowed() {
+        assert!(may_start(&json!({}), 0));
+        assert!(!may_start(&json!({}), 1));
+        assert!(may_start(&json!({"allow_rule_trigger": true}), 2));
+    }
+
+    #[test]
+    fn one_of_any_of_and_list_changes() {
+        let data = json!({"labels": ["frontend", "urgent"], "p": "Low"});
+        let c = |f: &str, op: &str, v: Value| json!({"field": f, "operator": op, "value": v});
+        assert!(condition_met(
+            &c("p", "one_of", json!(["High", "low"])),
+            &data,
+            None
+        ));
+        assert!(!condition_met(
+            &c("labels", "one_of", json!(["end"])),
+            &data,
+            None
+        ));
+        assert!(condition_met(
+            &c("p", "not_one_of", json!(["High"])),
+            &data,
+            None
+        ));
+
+        let mut first = c("p", "equals", json!("High"));
+        let second = c("p", "equals", json!("Low"));
+        assert!(unmet_condition(&[first.clone(), second.clone()], &data, None).is_some());
+        first["match"] = json!("any");
+        assert!(unmet_condition(&[first, second], &data, None).is_none());
+
+        let have = json!(["a"]);
+        assert_eq!(
+            changed_list(Some(&have), &json!("b"), true),
+            json!(["a", "b"])
+        );
+        assert_eq!(changed_list(Some(&have), &json!(["a"]), false), Value::Null);
     }
 
     #[test]

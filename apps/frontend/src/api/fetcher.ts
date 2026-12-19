@@ -104,7 +104,7 @@ export async function apiFetch<T>(
   if (isDemo()) {
     // Loaded on demand, so the real app never loads the made-up data.
     const { demoRequest } = await import('../demo/server');
-    const r = demoRequest(url, options);
+    const r = await demoRequest(url, options);
     // A copy, so later edits to the demo data are seen as changes by the query cache.
     const data = r.data === undefined ? undefined : structuredClone(r.data);
     if (r.status >= 400) throw new ApiError(r.status, data);

@@ -139,6 +139,9 @@ link_issues link_type="blocks" issue_key="WORK-12"    link_type = blocks|duplica
 send_email to="<person>" subject="..." body="..."
 send_webhook url="https://..." text="..."    calls a web address with the whole issue as JSON plus the text; url="" when the DESCRIPTION gives none; optional method="PUT" (default POST)
 log_action message="..."                     a line in the log of the run
+delete_issue                                 delete the issue; ONLY when the DESCRIPTION asks to delete it
+manage_watchers add="<person>"               add a watcher (remove="<person>" takes off); reporter, assignee, initiator work too
+log_work hours="0.5" comment="..."           book working time on the issue (30 minutes = 0.5)
 
 In texts you write you may use {{issue.key}} {{issue.summary}} {{issue.status.name}} {{issue.url}} {{trigger.comment.text}}. When the DESCRIPTION leaves a text to you ("think of something good"), write a short fitting one yourself; never leave a text empty.
 
@@ -255,6 +258,9 @@ fn back(t: &str, i: usize, n: usize) -> usize {
 }
 
 pub fn skeleton(description: &str, known: &Known) -> Skeleton {
+    if is_long(description) {
+        return Skeleton::default();
+    }
     let d = description.to_lowercase();
     let any = |t: &str, words: &[&str]| words.iter().any(|w| t.contains(w));
     let fields: Vec<(String, String)> = known
@@ -525,6 +531,40 @@ pub fn skeleton(description: &str, known: &Known) -> Skeleton {
         ),
         (&["kopier", "klon", "clone", "duplizier"][..], "clone_card"),
         (
+            &[
+                "lösche den",
+                "lösche das",
+                "lösche die aufgabe",
+                "lösche ihn",
+                "lösche es",
+                "vorgang lösch",
+                "issue lösch",
+                "ticket lösch",
+                "aufgabe lösch",
+                "delete the issue",
+                "delete the ticket",
+                "delete the task",
+                "delete issue",
+                "delete it",
+            ][..],
+            "delete_issue",
+        ),
+        (&["beobacht", "watcher"][..], "manage_watchers"),
+        (
+            &[
+                "arbeitszeit",
+                "zeit erfass",
+                "stunden erfass",
+                "minuten erfass",
+                "erfasse ",
+                "zeit buch",
+                "log work",
+                "log time",
+                "book time",
+            ][..],
+            "log_work",
+        ),
+        (
             &["verlink", "verknüpf", "blockiert", "blocked by", "link "][..],
             "link_issues",
         ),
@@ -559,6 +599,17 @@ pub fn skeleton(description: &str, known: &Known) -> Skeleton {
             found.push((split + i, "create_card"));
         }
     }
+    // "Log work", "log 30 minutes" book time; they are no line in the log.
+    found.retain(|(i, k)| {
+        !(*k == "log_action"
+            && d.get(*i..)
+                .and_then(|r| r.strip_prefix("log "))
+                .is_some_and(|r| {
+                    r.starts_with("work")
+                        || r.starts_with("time")
+                        || r.starts_with(|c: char| c.is_ascii_digit())
+                }))
+    });
     // "Assignee removed" written inside a text (a log line, a comment) is no step.
     found.retain(|(i, k)| {
         !(*k == "change_assignee"
@@ -590,7 +641,12 @@ pub fn skeleton(description: &str, known: &Known) -> Skeleton {
     let cond_words = ["wenn", "if ", "falls", "nur", "und ", "and ", "when"];
     let mut cond_at: Vec<usize> = Vec::new();
     let mut cond_end: Vec<(usize, usize)> = Vec::new();
-    for (st, _) in &fields {
+    // The status is compared like a field, though no project lists it as one.
+    let status = [("status".to_owned(), "status".to_owned())];
+    let status = status
+        .iter()
+        .filter(|_| !fields.iter().any(|(st, _)| st == "status"));
+    for (st, _) in fields.iter().chain(status) {
         for i in find_all(tail, &[st.as_str()]) {
             let after = &tail[i..];
             let upto: String = after.chars().take(40).collect();
@@ -750,6 +806,8 @@ fn template_line(kind: &str) -> String {
         "send_email" => "send_email to=\"<person>\" subject=\"<subject>\" body=\"<text>\"".into(),
         "send_webhook" => "send_webhook url=\"<address, or empty>\" text=\"<text>\"".into(),
         "log_action" => "log_action message=\"<text>\"".into(),
+        "manage_watchers" => "manage_watchers add=\"<person>\"".into(),
+        "log_work" => "log_work hours=\"<hours>\" comment=\"<text>\"".into(),
         other => other.into(),
     }
 }
@@ -771,6 +829,14 @@ pub fn hint(sk: &Skeleton) -> Option<String> {
         s.push_str(&format!("THEN: {}\n", template_line(step)));
     }
     Some(s)
+}
+
+/// A description of several sentences. The cue words only read one sentence reliably: in a long
+/// one "E-Mail tickets" or "monitoring webhooks" name no action, and bringing the draft into line
+/// with such cues would throw away what the model understood. So its draft is kept as written.
+fn is_long(description: &str) -> bool {
+    // One long sentence listing what to do is still read by its cues.
+    description.chars().count() > 300 && description.matches(". ").count() >= 2
 }
 
 /// The draft brought into line with what the sentence plainly asks for: the trigger it names, and
@@ -1081,7 +1147,28 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
             .any(|s| s.eq_ignore_ascii_case(v.trim()))
     };
     // A condition the model forgot or left empty: the field and the value the sentence compares.
+    // "If the status is Done": the status the sentence compares, and where it stands.
+    let compared_status = tail.find("status").and_then(|at| {
+        let (from, name) = mentions(&tail[at..], &known.stages).into_iter().next()?;
+        let between = &tail[at..at + from];
+        let after = tail[at + from + name.len()..].trim_start();
+        let compares = [" ist", " is", "=", " gleich", " equals"]
+            .iter()
+            .any(|w| between.contains(w))
+            || after.starts_with("ist")
+            || after.starts_with("is ");
+        compares.then_some((at + from, name))
+    });
+    let mut status_used = None;
     for st in d.steps.iter_mut().filter(|s| s.action_type == "condition") {
+        let about_status = st.config["field"]
+            .as_str()
+            .is_none_or(|f| f.eq_ignore_ascii_case("status") || f.eq_ignore_ascii_case("stage"));
+        if let (true, Some((at, name))) = (about_status, &compared_status) {
+            st.config = json!({"field": "stage", "operator": "equals", "value": name});
+            status_used = Some(*at);
+            continue;
+        }
         // A field the sentence never names was made up by the model: the condition is left to fill in.
         if let Some(f) = st.config["field"].as_str() {
             if !tail.contains(&stem(f)) {
@@ -1108,7 +1195,11 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
         }
     }
     // 2. Statuses: the n-th status the sentence names for the n-th status step.
-    let stage_hits = mentions(if scheduled { &low } else { tail }, &known.stages);
+    let mut stage_hits = mentions(if scheduled { &low } else { tail }, &known.stages);
+    // The status a condition asks about is not one to move to.
+    if !scheduled {
+        stage_hits.retain(|(at, _)| Some(*at) != status_used);
+    }
     let mut next_stage = 0;
     for st in d.steps.iter_mut().filter(|s| s.action_type == "set_stage") {
         let ok = st.config["stage"].as_str().is_some_and(stage_known);
@@ -1116,7 +1207,10 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
         next_stage += 1;
         if let (false, Some(h)) = (ok, hit) {
             st.config["stage"] = json!(h);
-        } else if ok && stage_hits.len() > 1 && stage_hits.len() == d_stage_steps(&sk.steps) {
+        } else if ok
+            && (stage_hits.len() > 1 || status_used.is_some())
+            && stage_hits.len() == d_stage_steps(&sk.steps)
+        {
             // Several status steps: the order of the sentence decides.
             if let Some((_, h)) = stage_hits.get(next_stage - 1) {
                 st.config["stage"] = json!(h);
@@ -1156,9 +1250,21 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
                 }
             }
             "send_email" => "to",
+            "manage_watchers" => {
+                if st.config.get("remove").is_some() {
+                    "remove"
+                } else {
+                    "add"
+                }
+            }
             _ => continue,
         };
-        let ok = st.config[key].as_str().is_some_and(person_known);
+        // "reporter" and the like stand for whoever that is on the issue.
+        let ok = st.config[key].as_str().is_some_and(|v| {
+            person_known(v)
+                || ["reporter", "assignee", "initiator"]
+                    .contains(&v.trim_start_matches('$').to_lowercase().as_str())
+        });
         let hit = person_hits.get(next_person).map(|(_, n)| n.clone());
         next_person += 1;
         if let (false, Some(h)) = (ok, hit) {
@@ -1288,6 +1394,10 @@ pub fn refine(mut d: DraftRule, description: &str, known: &Known, sk: &Skeleton)
             d.trigger_config["offset_minutes"] = json!(0);
         }
     }
+    // Deleting is never the model's idea.
+    if !any_of(&description.to_lowercase(), &["lösch", "delet"]) {
+        d.steps.retain(|s| s.action_type != "delete_issue");
+    }
     // 6. Web requests and links.
     let url = url_in(description);
     let method = method_in(description);
@@ -1377,6 +1487,9 @@ fn d_stage_steps(steps: &[&'static str]) -> usize {
 /// sentence or copies an example. The names are the cues the sentence gives for sure (a webhook, a
 /// mail, a status or person of the project), so what is left out can be told back to the model.
 pub fn left_out(description: &str, known: &Known, draft: &DraftRule) -> Vec<String> {
+    if is_long(description) {
+        return Vec::new();
+    }
     let d = description.to_lowercase();
     let all = serde_json::to_string(draft)
         .unwrap_or_default()
@@ -1396,6 +1509,14 @@ pub fn left_out(description: &str, known: &Known, draft: &DraftRule) -> Vec<Stri
     want(
         d.contains("mail") && !has("send_email"),
         "a send_email step",
+    );
+    want(
+        (d.contains("beobacht") || d.contains("watcher")) && !has("manage_watchers"),
+        "a manage_watchers step",
+    );
+    want(
+        (d.contains("arbeitszeit") || d.contains("log work")) && !has("log_work"),
+        "a log_work step",
     );
     want(
         (d.contains("assign") || d.contains("zuweis")) && !on_people && !has("change_assignee"),
@@ -1426,7 +1547,9 @@ pub fn left_out(description: &str, known: &Known, draft: &DraftRule) -> Vec<Stri
         }
     }
     for st in known.stages.iter().filter(|s| s.chars().count() >= 3) {
-        if d.contains(&st.to_lowercase()) && !all.contains(&st.to_lowercase()) {
+        // Whole words only: "to Done" does not name "To do".
+        let named = !mentions(&d, std::slice::from_ref(st)).is_empty();
+        if named && !all.contains(&st.to_lowercase()) {
             out.push(format!("the status \"{st}\""));
         }
     }
@@ -1627,7 +1750,7 @@ const TRIGGER_WORDS: [&str; 9] = [
     "scheduled",
     "manual",
 ];
-const ACTION_WORDS: [&str; 12] = [
+const ACTION_WORDS: [&str; 15] = [
     "condition",
     "else_branch",
     "set_stage",
@@ -1640,6 +1763,9 @@ const ACTION_WORDS: [&str; 12] = [
     "send_email",
     "send_webhook",
     "log_action",
+    "delete_issue",
+    "manage_watchers",
+    "log_work",
 ];
 
 /// The rule in the line form, from the lines that are finished (`whole`: the last line too).
@@ -1828,11 +1954,48 @@ fn step_from(raw: &Value) -> Option<DraftStep> {
             Value::Object(c)
         }
         "log_action" => pick(raw, &["message"]),
+        "manage_watchers" => {
+            let mut c = pick(raw, &["add", "remove"]);
+            for key in ["add", "remove"] {
+                // A small model writes "the reporter" as a placeholder: `{{issue.reporter}}`.
+                let role = c[key].as_str().and_then(|v| {
+                    let v = v.trim_matches(|x| matches!(x, '{' | '}' | '$' | ' '));
+                    let word = v.rsplit('.').next()?.to_lowercase();
+                    ["reporter", "assignee", "initiator"]
+                        .contains(&word.as_str())
+                        .then_some(word)
+                });
+                if let Some(word) = role {
+                    c[key] = json!(word);
+                }
+            }
+            c
+        }
+        "log_work" => {
+            let mut c = pick(raw, &["comment"]);
+            let number = |v: &Value| {
+                v.as_f64()
+                    .or_else(|| v.as_str()?.trim().replace(',', ".").parse().ok())
+            };
+            let minutes = number(&raw["hours"])
+                .map(|h| h * 60.0)
+                .or_else(|| number(&raw["minutes"]))
+                .map(|m| m.round() as i64)
+                .filter(|m| (1..=10080).contains(m));
+            if let Some(m) = minutes {
+                c["minutes"] = json!(m);
+            }
+            c
+        }
         "link_issues" => pick(raw, &["link_type", "issue_key"]),
-        "else_branch" | "clone_card" => json!({}),
+        "else_branch" | "clone_card" | "delete_issue" => json!({}),
         _ => return None,
     };
-    let bare = matches!(t, "else_branch" | "clone_card");
+    // Time without a number is kept: the builder asks for the hours.
+    let bare = matches!(
+        t,
+        "else_branch" | "clone_card" | "delete_issue" | "log_work"
+    );
     if !bare && config.as_object().is_none_or(|o| o.is_empty()) {
         return None;
     }
@@ -2238,6 +2401,32 @@ mod tests {
     }
 
     #[test]
+    fn a_condition_on_the_status_splits_the_rule() {
+        let sentence = "Wenn ein Kommentar hinzugefügt wird: falls der Status Done ist, schiebe das Issue zurück nach In Progress und kommentiere \"Wieder geöffnet\", andernfalls kommentiere \"Danke für die Rückmeldung\"";
+        let sk = skeleton(sentence, &demo_known());
+        assert_eq!(
+            sk.steps,
+            [
+                "condition",
+                "set_stage",
+                "create_comment",
+                "else_branch",
+                "create_comment"
+            ]
+        );
+        // What the small model answers to it: no condition, the first status it read.
+        let d = pipeline(
+            sentence,
+            "WHEN: comment_created\nTHEN: set_stage stage=\"Done\"\nTHEN: create_comment content=\"Wieder geöffnet\"\nTHEN: create_comment content=\"Danke für die Rückmeldung\"",
+        );
+        let types: Vec<&str> = d.steps.iter().map(|s| s.action_type.as_str()).collect();
+        assert_eq!(types, sk.steps);
+        assert_eq!(d.steps[0].config["field"], "stage");
+        assert_eq!(d.steps[0].config["value"], "Done");
+        assert_eq!(d.steps[1].config["stage"], "In Progress");
+    }
+
+    #[test]
     fn values_the_sentence_states_are_put_in() {
         // a weekday and a time
         let d = pipeline(
@@ -2359,6 +2548,45 @@ mod tests {
     }
 
     #[test]
+    fn deleting_watching_and_logging_work_are_understood() {
+        let kinds = |d: &DraftRule| {
+            d.steps
+                .iter()
+                .map(|s| s.action_type.clone())
+                .collect::<Vec<_>>()
+        };
+        let d = pipeline(
+            "wenn ein issue erstellt wird, füge anna als beobachter hinzu, erfasse 30 minuten arbeitszeit und lösche den vorgang",
+            "WHEN: card_created\nTHEN: manage_watchers add=\"Anna\"\nTHEN: log_work hours=\"0,5\"\nTHEN: delete_issue",
+        );
+        assert_eq!(kinds(&d), ["manage_watchers", "log_work", "delete_issue"]);
+        assert_eq!(d.steps[1].config["minutes"], 30);
+        let d = pipeline(
+            "wenn ein issue erstellt wird, füge die meldende person als beobachter hinzu",
+            "WHEN: card_created\nTHEN: manage_watchers add=\"{{issue.reporter}}\"",
+        );
+        assert_eq!(d.steps[0].config["add"], "reporter");
+        // Deleting that nobody asked for is dropped.
+        let d = pipeline(
+            "when an issue is created log work of one hour",
+            "WHEN: card_created\nTHEN: log_work hours=\"1\"\nTHEN: delete_issue",
+        );
+        assert_eq!(kinds(&d), ["log_work"]);
+    }
+
+    #[test]
+    fn a_long_description_keeps_what_the_model_wrote() {
+        let text = "Die Hauptregel startet beim Trigger Issue created, gefiltert auf die Issue-Typen Story, Task und Bug. Zuerst prüft eine Bedingung, ob das Feld Labels das Label auto-triaged noch nicht enthält. Danach klassifiziert ein If/Else-Block den Quellkanal: Portal-Tickets erhalten das Label channel-portal, E-Mail-Tickets channel-email und Monitoring-Webhooks channel-alert.";
+        let d = pipeline(
+            text,
+            "WHEN: card_created\nTHEN: condition field=\"Labels\" operator=\"not_contains\" value=\"auto-triaged\"\nTHEN: set_field field=\"Labels\" value=\"channel-portal\"",
+        );
+        let kinds: Vec<_> = d.steps.iter().map(|s| s.action_type.as_str()).collect();
+        assert_eq!(kinds, ["condition", "set_field"]);
+        assert!(left_out(text, &Known::default(), &d).is_empty());
+    }
+
+    #[test]
     fn the_reference_names_every_trigger_and_action() {
         let (system, _) = prompt("x", &Known::default(), None);
         for t in [
@@ -2383,6 +2611,9 @@ mod tests {
             "send_email",
             "send_webhook",
             "log_action",
+            "delete_issue",
+            "manage_watchers",
+            "log_work",
         ] {
             assert!(system.contains(t), "{t} missing from the reference");
         }

@@ -27,8 +27,21 @@ const SHAPE: Record<string, string> = {
   circle: 'ellipse;',
 };
 
+/** `aws:<icon>:<colour>` (an AWS service from the server): draw.io's resource icon of that service. */
+function awsStyle(shape: string): string | null {
+  const m = /^aws:([a-z0-9_]+):([0-9A-Fa-f]{6})$/.exec(shape);
+  if (!m) return null;
+  // People are not a service: draw.io has a shape of their own for them.
+  if (m[1] === 'users')
+    return `sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#${m[2]};strokeColor=none;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;aspect=fixed;shape=mxgraph.aws4.users;`;
+  return `sketch=0;outlineConnect=0;fontColor=#232F3E;fillColor=#${m[2]};strokeColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.${m[1]};`;
+}
+
 /** The size of a node from its text: wide enough for short labels, wrapped (and taller) for long ones. */
 function sizeOf(n: DiagramNode): { w: number; h: number; style: string } {
+  const aws = awsStyle(n.shape);
+  // An icon is a square; its name stands below it.
+  if (aws) return { w: 64, h: 64, style: aws };
   const shape = SHAPE[n.shape] ? n.shape : 'process';
   const text = n.label.length * 8;
   let w = Math.min(200, Math.max(120, text + 40));
@@ -116,6 +129,34 @@ function order(
   }
 }
 
+type Box = { x: number; y: number; w: number; h: number; service: boolean };
+
+const isService = (shape: string) =>
+  shape.startsWith('aws:') && !shape.startsWith('aws:users:');
+
+/** The "AWS Cloud" frame around the services, unless something else would end up inside it. */
+function cloudFrame(boxes: Box[]): string | null {
+  const inside = boxes.filter((b) => b.service);
+  if (inside.length < 2) return null;
+  // Room for the frame's title above and for the names under the icons below.
+  const x = Math.min(...inside.map((b) => b.x)) - 36;
+  const y = Math.min(...inside.map((b) => b.y)) - 48;
+  const right = Math.max(...inside.map((b) => b.x + b.w)) + 36;
+  const bottom = Math.max(...inside.map((b) => b.y + b.h)) + 44;
+  const stranger = boxes.some(
+    (b) =>
+      !b.service &&
+      b.x < right &&
+      b.x + b.w > x &&
+      b.y < bottom &&
+      b.y + b.h > y,
+  );
+  if (stranger) return null;
+  const style =
+    'sketch=0;outlineConnect=0;html=1;fontSize=13;fontStyle=1;fontColor=#232F3E;strokeColor=#232F3E;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;container=0;dashed=0;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_aws_cloud_alt;';
+  return `<mxCell id="cloud" value="AWS Cloud" style="${style}" vertex="1" parent="1"><mxGeometry x="${Math.round(x)}" y="${Math.round(y)}" width="${Math.round(right - x)}" height="${Math.round(bottom - y)}" as="geometry"/></mxCell>`;
+}
+
 /** The draw.io XML (`mxGraphModel`) of the diagram. */
 export function drawioXml(spec: DiagramSpec): string {
   const level = levels(spec);
@@ -189,13 +230,17 @@ export function drawioXml(spec: DiagramSpec): string {
   const left = Math.min(
     ...spec.nodes.map((n) => (centre.get(n.id) ?? 0) - along(n) / 2),
   );
+  // Across, a link's words stand between two nodes and need the room.
+  const longest = Math.max(0, ...spec.edges.map((e) => e.label?.length ?? 0));
+  const gap = across ? Math.max(GAP_Y, longest * 7 + 30) : GAP_Y;
   const depthOf = new Map<number, number>();
   let top = 0;
   for (const l of sortedLevels) {
     depthOf.set(l, top);
-    top += Math.max(...(rows.get(l) ?? []).map(thick), 0) + GAP_Y;
+    top += Math.max(...(rows.get(l) ?? []).map(thick), 0) + gap;
   }
   const cells: string[] = [];
+  const boxes: Box[] = [];
   const key = (id: string) => `n-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
   for (const l of sortedLevels) {
     const rowThick = Math.max(...(rows.get(l) ?? []).map(thick), 0);
@@ -206,6 +251,7 @@ export function drawioXml(spec: DiagramSpec): string {
       const d = (depthOf.get(l) ?? 0) + (rowThick - thick(n)) / 2 + 40;
       const x = across ? d : a;
       const y = across ? a : d;
+      boxes.push({ x, y, w: z.w, h: z.h, service: isService(n.shape) });
       cells.push(
         `<mxCell id="${key(n.id)}" value="${escapeXml(n.label)}" style="${z.style}" vertex="1" parent="1"><mxGeometry x="${Math.round(x)}" y="${Math.round(y)}" width="${z.w}" height="${z.h}" as="geometry"/></mxCell>`,
       );
@@ -225,5 +271,8 @@ export function drawioXml(spec: DiagramSpec): string {
       `<mxCell id="e-${i}" value="${escapeXml(e.label ?? '')}" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;fontSize=12;labelBackgroundColor=#ffffff;strokeWidth=1.5;endArrow=block;endFill=1;${goesBack ? back : forward}" edge="1" parent="1" source="${key(e.from)}" target="${key(e.to)}"><mxGeometry relative="1" as="geometry"/></mxCell>`,
     );
   });
+  const cloud = cloudFrame(boxes);
+  // First in the list, so it lies behind everything else.
+  if (cloud) cells.unshift(cloud);
   return `<mxGraphModel grid="1" gridSize="10" page="0"><root><mxCell id="0"/><mxCell id="1" parent="0"/>${cells.join('')}</root></mxGraphModel>`;
 }

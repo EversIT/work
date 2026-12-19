@@ -6,6 +6,7 @@ import {
   parseRuleText,
   resolveDraft,
   summarizeRuns,
+  usesStatus,
   type RuleLookups,
   type T,
 } from './automation-text';
@@ -311,5 +312,24 @@ describe('resolveDraft', () => {
         lk,
       ),
     ).toBeNull();
+  });
+});
+
+describe('usesStatus', () => {
+  const rule = (trigger_type: string, trigger_config = {}, config = {}) => ({
+    trigger_type,
+    trigger_config,
+    steps: [{ config }],
+  });
+  it('sees a status in the trigger, a condition and a step', () => {
+    expect(usesStatus(rule('stage_changed', { to: ['s1'] }))).toBe(true);
+    expect(
+      usesStatus(rule('comment_created', {}, { field: 'stage', value: 's1' })),
+    ).toBe(true);
+    expect(usesStatus(rule('card_created', {}, { stage_id: 's1' }))).toBe(true);
+    expect(usesStatus(rule('stage_changed'))).toBe(false);
+    expect(usesStatus(rule('card_created', {}, { field: 'priority' }))).toBe(
+      false,
+    );
   });
 });
