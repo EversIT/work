@@ -1156,7 +1156,9 @@
       "else_branch": "Sonst, wenn die Bedingung davor nicht erfüllt ist:",
       "clone_card": "Das Issue klonen",
       "link_issues": "Das Issue mit {key} verknüpfen",
-      "otherwise": "; andernfalls {actions}"
+      "otherwise": "; andernfalls {actions}",
+      "unassign": "die Zuweisung entfernen",
+      "or": " oder "
     },
     "fail": {
       "https": "Webhook-Adressen müssen mit https:// beginnen. Ändere die Adresse in der Aktion.",
@@ -1191,7 +1193,9 @@
       "is_empty": "ist leer",
       "is_not_empty": "ist nicht leer",
       "greater": "ist größer als",
-      "less": "ist kleiner als"
+      "less": "ist kleiner als",
+      "one_of": "ist eines von",
+      "not_one_of": "ist keines von"
     },
     "elseHint": "Die Schritte danach laufen nur, wenn die Bedingung davor nicht erfüllt ist. Ist sie erfüllt, endet die Regel hier.",
     "clonePrefix": "Text vor der Zusammenfassung",
@@ -1356,7 +1360,27 @@
     "waitForResponseHelp": "An: die nächsten Aktionen laufen, nachdem das Ziel geantwortet hat, ein Fehler (nicht 2xx) stoppt die Regel, und die Antwort steht als {example} bereit. Aus: die Regel läuft sofort weiter und die Antwort wird ignoriert.",
     "ifElse": "If / Else",
     "elseEmpty": "Nichts: Ist die Bedingung nicht erfüllt, endet die Regel hier.",
-    "removeIfElse": "Mit der Bedingung werden auch die Schritte unter „Sonst“ entfernt."
+    "removeIfElse": "Diesen Zweig und seinen Inhalt entfernen?",
+    "match": "Welche Bedingungen zutreffen müssen",
+    "matchAll": "Alle",
+    "matchAny": "Mindestens eine",
+    "elseIf": "Sonst wenn",
+    "addElseIf": "„Sonst wenn“ hinzufügen",
+    "issueType": "Vorgangstyp",
+    "changeMode": "Was mit dem Wert passiert",
+    "changeModes": {
+      "set": "Ersetzen",
+      "add": "Hinzufügen",
+      "remove": "Entfernen"
+    },
+    "valueList": "Werte, durch Kommas getrennt",
+    "people": {
+      "assignee": "die zugewiesene Person",
+      "reporter": "die meldende Person",
+      "initiator": "wer die Regel ausgelöst hat",
+      "nobody": "Niemand (Zuweisung entfernen)"
+    },
+    "tooLong": "Dieser Text hat {n} Zeichen; für eine Regel gehen höchstens {max}. Es wurde nichts entworfen. Beschreibe eine Regel nach der anderen: ein Auslöser und bis zu 8 Schritte."
   },
   "backlog": {
     "alreadyActive": "In diesem Board läuft bereits ein Sprint. Schließe ihn zuerst ab.",

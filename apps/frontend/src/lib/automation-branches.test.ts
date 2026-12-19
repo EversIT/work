@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branches, emptyElse } from './automation-branches';
+import { branches, elseArm, emptyElse } from './automation-branches';
 
 const rule = (...types: string[]) =>
   types.map((action_type) => ({ action_type }));
@@ -9,30 +9,32 @@ describe('branches', () => {
     expect(branches(rule('set_stage', 'create_comment'))).toBeNull();
   });
 
-  it('puts conditions, then and else into one block', () => {
+  it('puts if, else if and else into one block', () => {
     const steps = rule(
       'create_comment',
       'condition',
       'condition',
       'set_stage',
       'else_branch',
+      'condition',
+      'set_stage',
+      'else_branch',
       'create_comment',
     );
-    expect(branches(steps)).toEqual({
+    const block = branches(steps);
+    expect(block).toEqual({
       at: 1,
-      conditions: [1, 2],
-      yes: [3],
-      elseAt: 4,
-      otherwise: [5],
+      arms: [
+        { marker: -1, conditions: [1, 2], steps: [3] },
+        { marker: 4, conditions: [5], steps: [6] },
+        { marker: 7, conditions: [], steps: [8] },
+      ],
     });
+    expect(elseArm(block)?.marker).toBe(7);
   });
 
-  it('has an open else while there is no marker', () => {
-    expect(branches(rule('condition', 'set_stage'))).toMatchObject({
-      yes: [1],
-      elseAt: -1,
-      otherwise: [],
-    });
+  it('has no else while there is no marker', () => {
+    expect(elseArm(branches(rule('condition', 'set_stage')))).toBeUndefined();
   });
 
   it('knows a marker with nothing after it', () => {

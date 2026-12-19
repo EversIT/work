@@ -1156,7 +1156,9 @@
       "else_branch": "Otherwise, when the condition above is not met:",
       "clone_card": "Clone the issue",
       "link_issues": "Link the issue to {key}",
-      "otherwise": "; otherwise {actions}"
+      "otherwise": "; otherwise {actions}",
+      "unassign": "unassign the issue",
+      "or": " or "
     },
     "fail": {
       "https": "Webhook addresses must start with https://. Change the address in the action.",
@@ -1191,7 +1193,9 @@
       "is_empty": "is empty",
       "is_not_empty": "is not empty",
       "greater": "is greater than",
-      "less": "is less than"
+      "less": "is less than",
+      "one_of": "is one of",
+      "not_one_of": "is none of"
     },
     "elseHint": "The steps after this one run only when the condition before it is not met. When it is met, the rule ends here.",
     "clonePrefix": "Text before the summary",
@@ -1356,7 +1360,27 @@
     "waitForResponseHelp": "On: the next actions run after the target answered, a failure (not 2xx) stops the rule, and the answer is there as {example}. Off: the rule goes on at once and the answer is ignored.",
     "ifElse": "If / Else",
     "elseEmpty": "Nothing: the rule ends here when the condition is not met.",
-    "removeIfElse": "Removing the condition also removes the steps under Else."
+    "removeIfElse": "Remove this branch and what is in it?",
+    "match": "Which conditions have to be true",
+    "matchAll": "All of them",
+    "matchAny": "At least one of them",
+    "elseIf": "Else if",
+    "addElseIf": "Add else if",
+    "issueType": "Issue type",
+    "changeMode": "What happens to the value",
+    "changeModes": {
+      "set": "Replace it",
+      "add": "Add to it",
+      "remove": "Remove from it"
+    },
+    "valueList": "Values, separated by commas",
+    "people": {
+      "assignee": "the assignee",
+      "reporter": "the reporter",
+      "initiator": "the person who triggered the rule",
+      "nobody": "Nobody (unassign)"
+    },
+    "tooLong": "This text has {n} characters; one rule takes up to {max}. Nothing was drafted. Describe one rule at a time: one trigger and up to 8 steps."
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",

@@ -1,7 +1,7 @@
 'use client';
 
 import { routes } from '../../lib/routes';
-import { branches, emptyElse } from '../../lib/automation-branches';
+import { branches, elseArm, emptyElse } from '../../lib/automation-branches';
 import { confirmAction } from '../ui/confirm-bar';
 import { Button, Switch, toast, Label } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -359,7 +359,7 @@ function BuilderInner({
   const block = branches(draft.steps);
   const insertStep = (at: number, action: string, otherwise = false) => {
     // The first step of "Else" brings the marker that opens it.
-    const open = otherwise && !!block && block.elseAt < 0;
+    const open = otherwise && !!block && !elseArm(block);
     const added = [
       ...(open ? [{ action_type: 'else_branch', config: {} }] : []),
       blankStep(action),
@@ -376,7 +376,7 @@ function BuilderInner({
     setSelected(place + added.length - 1);
   };
   const moveStep = (from: number, to: number, otherwise = false) => {
-    const open = otherwise && !!block && block.elseAt < 0;
+    const open = otherwise && !!block && !elseArm(block);
     const steps = open
       ? [...draft.steps, { action_type: 'else_branch', config: {} }]
       : draft.steps;
@@ -395,21 +395,66 @@ function BuilderInner({
     setSelected(Math.min(target, steps.length - 1));
   };
   const removeStep = async (i: number) => {
-    // Without its "If" there is no "Else": its steps go too, after asking.
-    const last =
-      block?.conditions.length === 1 &&
-      block.conditions[0] === i &&
-      block.elseAt >= 0;
+    // An arm without its condition goes with its steps (and, for the "If", every "Else"), after
+    // asking when that takes anything along.
+    const arm = block?.arms.find(
+      (a) => a.conditions.length === 1 && a.conditions[0] === i,
+    );
+    // What goes besides the condition itself: [from, to).
+    let from = i;
+    let to = i + 1;
+    let also = 0;
+    if (arm && block) {
+      const next = block.arms[block.arms.indexOf(arm) + 1];
+      if (arm.marker < 0 && next) {
+        // Without the "If" there is no "Else": the other arms go; "Then" stays.
+        from = next.marker;
+        to = draft.steps.length;
+        also = to - from;
+      } else if (arm.marker >= 0) {
+        from = arm.marker;
+        to = next?.marker ?? draft.steps.length;
+        also = to - from - 2;
+      }
+    }
     if (
-      last &&
+      also > 0 &&
       !(await confirmAction(t('removeIfElse'), { action: t('removeStep') }))
     )
       return;
-    const keep = (_: unknown, j: number) =>
-      j !== i && !(last && block && j >= block.elseAt);
+    const keep = (_: unknown, j: number) => j !== i && (j < from || j >= to);
     putSteps(draft.steps.filter(keep), keys.filter(keep));
     setSelected('trigger');
   };
+  /** A new "Else if", before the "Else". */
+  const addElseIf = () => {
+    const at = elseArm(block)?.marker ?? draft.steps.length;
+    const added = [
+      { action_type: 'else_branch', config: {} },
+      blankStep('condition'),
+    ];
+    putSteps(
+      [...draft.steps.slice(0, at), ...added, ...draft.steps.slice(at)],
+      [...keys.slice(0, at), nextKey(), nextKey(), ...keys.slice(at)],
+    );
+    setSelected(at + 1);
+  };
+  /** "All of the conditions" or "one of them", for one arm. */
+  const setMatch = (conditions: number[], any: boolean) =>
+    setDraft((d) => ({
+      ...d,
+      steps: d.steps.map((x, j) =>
+        conditions.includes(j)
+          ? {
+              ...x,
+              config: {
+                ...(x.config as Record<string, unknown>),
+                match: any ? 'any' : undefined,
+              },
+            }
+          : x,
+      ),
+    }));
   const setStep = (i: number, step: Draft['steps'][number]) =>
     setDraft((d) => ({
       ...d,
@@ -474,11 +519,33 @@ function BuilderInner({
   const sel = selected;
   const stageName = (id: unknown) =>
     scopeList?.stages.find((s) => s.id === id)?.name ?? '';
+  /** What a stored value is called: a status, an issue type, a person, or itself. */
+  const valueName = (v: unknown): string => {
+    const id = String(v ?? '');
+    if (id.startsWith('$')) return t(`people.${id.slice(1)}`);
+    const m = (members as RuleLookups['members']).find((x) => x.user_id === id);
+    return (
+      stageName(id) ||
+      types.find((x) => x.id === id)?.name ||
+      (m ? `${m.first_name} ${m.last_name}` : id)
+    );
+  };
   const summarise = (s: Draft['steps'][number]): string => {
     const c = s.config as Record<string, unknown>;
     switch (s.action_type) {
       case 'set_stage':
         return stageName(c.stage_id);
+      case 'change_assignee': {
+        const add = ((c.add as string[] | undefined) ?? []).map(valueName);
+        const out = ((c.remove as string[] | undefined) ?? []).map(valueName);
+        return [
+          c.clear && !add.length ? t('people.nobody') : '',
+          add.length ? `+ ${add.join(', ')}` : '',
+          out.length ? `− ${out.join(', ')}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+      }
       case 'set_field':
         return c.field ? `${String(c.field)} = ${String(c.value ?? '')}` : '';
       case 'create_comment':
@@ -493,7 +560,9 @@ function BuilderInner({
           return '';
         }
       case 'send_email':
-        return String(c.subject ?? '');
+        return [c.to ? valueName(c.to) : '', String(c.subject ?? '')]
+          .filter(Boolean)
+          .join(': ');
       case 'log_action':
         return String(c.message ?? '').slice(0, 80);
       case 'link_issues':
@@ -505,14 +574,18 @@ function BuilderInner({
           ? [
               c.field === 'stage'
                 ? t('stage')
-                : (fields.find((f) => f.slug === c.field)?.name ??
-                  String(c.field)),
+                : c.field === '$type'
+                  ? t('issueType')
+                  : c.field === '$initiator'
+                    ? t('people.initiator')
+                    : (fields.find((f) => f.slug === c.field)?.name ??
+                      String(c.field)),
               t(`operators.${String(c.operator ?? 'equals')}`),
               ['is_empty', 'is_not_empty'].includes(String(c.operator))
                 ? ''
-                : c.field === 'stage'
-                  ? stageName(c.value)
-                  : String(c.value ?? ''),
+                : ((Array.isArray(c.value) ? c.value : [c.value]) as unknown[])
+                    .map(valueName)
+                    .join(', '),
             ]
               .filter(Boolean)
               .join(' ')
@@ -530,6 +603,7 @@ function BuilderInner({
     {
       fields,
       stages: scopeList?.stages ?? [],
+      types,
       members: members as RuleLookups['members'],
     },
     t,
@@ -544,8 +618,14 @@ function BuilderInner({
         tone={s.action_type === 'condition' ? 'warning' : 'success'}
         label={
           s.action_type === 'condition'
-            ? `${t('ifLabel')} · ${t('conditionLabel')}`
-            : `${block?.otherwise.includes(i) ? t('elseLabel') : t('then')} · ${t('step', { n: draft.steps.slice(0, i + 1).filter(plain).length })}`
+            ? `${
+                block?.arms.some(
+                  (a) => a.marker >= 0 && a.conditions.includes(i),
+                )
+                  ? t('elseIf')
+                  : t('ifLabel')
+              } · ${t('conditionLabel')}`
+            : `${elseArm(block)?.steps.includes(i) ? t('elseLabel') : t('then')} · ${t('step', { n: draft.steps.slice(0, i + 1).filter(plain).length })}`
         }
         icon={ACTION_ICON[s.action_type] ?? Play}
         title={t(`action.${s.action_type}`)}
@@ -586,10 +666,10 @@ function BuilderInner({
     />
   );
   /** The end of a branch: a place to drop onto, and a button to add to it. */
-  const branchEnd = (at: number, otherwise: boolean) => {
+  const branchEnd = (at: number, otherwise: boolean, arm = 0) => {
     // Its own mark, so that only this end lights up (the end of "Then" shares its place).
-    const mark = otherwise ? -2 : -1;
-    const id = otherwise ? 'add-else' : 'add-then';
+    const mark = otherwise ? -1 : -2 - arm;
+    const id = otherwise ? 'add-else' : arm ? `add-then-${arm}` : 'add-then';
     return (
       <div
         onDragOver={(e) => {
@@ -803,33 +883,82 @@ function BuilderInner({
                     <GitBranch size={16} className="text-warning" aria-hidden />
                     {t('ifElse')}
                   </h3>
-                  {block.conditions.map((i, n) => (
-                    <div key={keys[i]} className="flex flex-col items-stretch">
-                      {n > 0 && connector(i)}
-                      {stepNode(i)}
-                    </div>
-                  ))}
-                  <div
-                    className="mt-3 border-l-2 border-success/50 pl-3"
-                    data-testid="branch-then"
-                  >
-                    <p className="text-xs font-semibold uppercase tracking-wide text-success">
-                      {t('then')}
-                    </p>
-                    {block.yes.map((i) => (
+                  {block.arms
+                    .filter((a) => a.conditions.length > 0)
+                    .map((arm, n) => (
                       <div
-                        key={keys[i]}
-                        className="flex flex-col items-stretch"
+                        key={keys[arm.conditions[0]]}
+                        className={n > 0 ? 'mt-4' : ''}
+                        data-testid={n > 0 ? `branch-elseif-${n}` : undefined}
                       >
-                        {connector(i)}
-                        {stepNode(i)}
+                        {arm.conditions.length > 1 && (
+                          <div className="pb-2">
+                            <SimpleSelect
+                              label={t('match')}
+                              value={
+                                (
+                                  draft.steps[arm.conditions[0]]
+                                    .config as Record<string, unknown>
+                                ).match === 'any'
+                                  ? 'any'
+                                  : 'all'
+                              }
+                              onChange={(v) =>
+                                v && setMatch(arm.conditions, v === 'any')
+                              }
+                              options={[
+                                { value: 'all', label: t('matchAll') },
+                                { value: 'any', label: t('matchAny') },
+                              ]}
+                              testId={`match-${n}`}
+                            />
+                          </div>
+                        )}
+                        {arm.conditions.map((i, k) => (
+                          <div
+                            key={keys[i]}
+                            className="flex flex-col items-stretch"
+                          >
+                            {k > 0 && connector(i)}
+                            {stepNode(i)}
+                          </div>
+                        ))}
+                        <div
+                          className="mt-3 border-l-2 border-success/50 pl-3"
+                          data-testid={n === 0 ? 'branch-then' : undefined}
+                        >
+                          <p className="text-xs font-semibold uppercase tracking-wide text-success">
+                            {t('then')}
+                          </p>
+                          {arm.steps.map((i) => (
+                            <div
+                              key={keys[i]}
+                              className="flex flex-col items-stretch"
+                            >
+                              {connector(i)}
+                              {stepNode(i)}
+                            </div>
+                          ))}
+                          {branchEnd(
+                            arm.conditions[arm.conditions.length - 1] +
+                              arm.steps.length +
+                              1,
+                            false,
+                            n,
+                          )}
+                        </div>
                       </div>
                     ))}
-                    {branchEnd(
-                      block.elseAt < 0 ? draft.steps.length : block.elseAt,
-                      false,
-                    )}
-                  </div>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-3"
+                    onPress={addElseIf}
+                    data-testid="add-else-if"
+                  >
+                    <Plus size={14} />
+                    {t('addElseIf')}
+                  </Button>
                   <div
                     className="mt-3 border-l-2 border-separator pl-3"
                     data-testid="branch-else"
@@ -837,12 +966,12 @@ function BuilderInner({
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted">
                       {t('elseLabel')}
                     </p>
-                    {block.otherwise.length === 0 && (
+                    {!elseArm(block) && (
                       <p className="pt-1 text-xs text-muted">
                         {t('elseEmpty')}
                       </p>
                     )}
-                    {block.otherwise.map((i) => (
+                    {elseArm(block)?.steps.map((i) => (
                       <div
                         key={keys[i]}
                         className="flex flex-col items-stretch"
@@ -985,7 +1114,19 @@ function BuilderInner({
               <>
                 <PanelTitle
                   icon={ACTION_ICON[draft.steps[sel].action_type] ?? Play}
-                  title={`${t('then')} · ${t('step', { n: sel + 1 })}`}
+                  title={
+                    draft.steps[sel].action_type === 'condition'
+                      ? t('conditionLabel')
+                      : `${t('then')} · ${t('step', {
+                          n: draft.steps
+                            .slice(0, sel + 1)
+                            .filter(
+                              (x) =>
+                                x.action_type !== 'condition' &&
+                                x.action_type !== 'else_branch',
+                            ).length,
+                        })}`
+                  }
                 />
                 <p className="text-sm text-muted" data-testid="action-help">
                   {t(`actionHelp.${draft.steps[sel].action_type}`)}
@@ -1015,6 +1156,7 @@ function BuilderInner({
                   fields={fields}
                   members={members}
                   lists={lists}
+                  types={types}
                   defaultList={draft.list ?? lists[0]?.id}
                   onChange={(config) =>
                     setStep(sel, { ...draft.steps[sel], config })

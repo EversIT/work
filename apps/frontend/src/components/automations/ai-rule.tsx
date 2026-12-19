@@ -64,6 +64,8 @@ function AiRuleBarPanel({
 
   /** The model writes the rule; where it fails or has no answer, the rules of thumb try the sentence. */
   const draft = async (sentence: string) => {
+    // Never cut a text: half of it would give a rule nobody asked for.
+    if (sentence.trim().length > MAX_SENTENCE) return;
     setBusy(true);
     onWriting?.(true);
     setExplained(null);
@@ -176,6 +178,8 @@ function AiRuleBarPanel({
     void draft(initialText);
   }
 
+  const tooLong = text.trim().length > MAX_SENTENCE;
+
   return (
     <div
       className="flex flex-col gap-2 border-b border-separator bg-surface-secondary px-4 py-3 md:px-6"
@@ -194,14 +198,13 @@ function AiRuleBarPanel({
             placeholder={t('describePlaceholder')}
             value={text}
             onChange={setText}
-            maxLength={500}
           />
         </div>
         <Button
           type="submit"
           size="sm"
           variant="secondary"
-          isDisabled={!text.trim()}
+          isDisabled={!text.trim() || tooLong}
           isPending={busy}
           data-testid="draft-rule"
         >
@@ -217,6 +220,15 @@ function AiRuleBarPanel({
           {t('explainRule')}
         </Button>
       </form>
+      {tooLong && (
+        <p
+          role="alert"
+          className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning"
+          data-testid="rule-too-long"
+        >
+          {t('tooLong', { n: text.trim().length, max: MAX_SENTENCE })}
+        </p>
+      )}
       {live && (
         <ol
           className="flex flex-col gap-1 text-sm"
@@ -289,6 +301,9 @@ function AiRuleBarPanel({
 }
 
 /** Describing a rule in a sentence is an AI feature: the bar appears only while a model is set up. */
+/** What the server takes for one rule. */
+const MAX_SENTENCE = 1000;
+
 export function AiRuleBar(props: ComponentProps<typeof AiRuleBarPanel>) {
   return useAiStatus() ? <AiRuleBarPanel {...props} /> : null;
 }

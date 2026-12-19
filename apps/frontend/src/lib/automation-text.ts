@@ -10,6 +10,7 @@ export type RuleLike = {
 export type RuleLookups = {
   fields: FieldOut[];
   stages: { id: string; name: string }[];
+  types?: { id: string; name: string }[];
   members: { user_id: string; first_name: string; last_name: string }[];
 };
 
@@ -110,6 +111,11 @@ function host(url: unknown): string {
 
 function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
   const c = step.config;
+  // A person, or what stands for one until the rule runs ("the reporter").
+  const who = (id: unknown) =>
+    typeof id === 'string' && id.startsWith('$')
+      ? t(`people.${id.slice(1)}`)
+      : person(lk, id);
   switch (step.action_type) {
     case 'set_field':
       return t('explain.set_field', {
@@ -121,10 +127,11 @@ function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
         stage: stageName(lk, c.stage_id) || '?',
       });
     case 'change_assignee': {
-      const add = Array.isArray(c.add) ? person(lk, c.add[0]) : '';
-      const remove = Array.isArray(c.remove) ? person(lk, c.remove[0]) : '';
+      const add = Array.isArray(c.add) ? who(c.add[0]) : '';
+      const remove = Array.isArray(c.remove) ? who(c.remove[0]) : '';
       if (add && remove) return t('explain.swap_assignee', { add, remove });
       if (add) return t('explain.add_assignee', { user: add });
+      if (c.clear) return t('explain.unassign');
       if (remove) return t('explain.remove_assignee', { user: remove });
       return t('explain.change_assignee');
     }
@@ -136,12 +143,21 @@ function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
     }
     case 'condition': {
       const field =
-        c.field === 'stage' ? t('explain.stageWord') : fieldName(lk, c.field);
-      const op = String(c.operator ?? 'equals');
-      const value =
         c.field === 'stage'
-          ? stageName(lk, c.value)
-          : person(lk, c.value) || show(c.value);
+          ? t('explain.stageWord')
+          : c.field === '$type'
+            ? t('issueType')
+            : c.field === '$initiator'
+              ? t('people.initiator')
+              : fieldName(lk, c.field);
+      const op = String(c.operator ?? 'equals');
+      const name = (v: unknown) =>
+        c.field === 'stage'
+          ? stageName(lk, v)
+          : lk.types?.find((x) => x.id === v)?.name || who(v) || show(v);
+      const value = (Array.isArray(c.value) ? c.value : [c.value])
+        .map(name)
+        .join(', ');
       return t('explain.condition', {
         field: field || '?',
         operator: t(`operators.${op}`),
@@ -164,7 +180,7 @@ function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
       return t('explain.send_webhook', { host: host(c.url) || '?' });
     case 'send_email':
       return t('explain.send_email', {
-        to: person(lk, c.to) || show(c.to) || '?',
+        to: who(c.to) || show(c.to) || '?',
       });
     default:
       return t('explain.unknown_action');
@@ -173,15 +189,28 @@ function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
 
 /** The rule as one plain sentence: "When …, set … and move …." */
 export function explainRule(rule: RuleLike, lk: RuleLookups, t: T): string {
-  const at = rule.steps.findIndex((s) => s.action_type === 'else_branch');
   const join = (steps: RuleLike['steps']) =>
-    steps.map((s) => then(s, lk, t)).join(t('explain.and'));
+    steps.reduce((text, s, i) => {
+      // "One of them" reads as "or" between the conditions of that "if".
+      const or =
+        s.action_type === 'condition' &&
+        steps[i - 1]?.action_type === 'condition' &&
+        steps[i - 1].config.match === 'any';
+      const glue = i === 0 ? '' : t(or ? 'explain.or' : 'explain.and');
+      return text + glue + then(s, lk, t);
+    }, '');
   // "Otherwise" is a turn in the sentence, not one more thing that happens.
-  const actions =
-    at < 0
-      ? join(rule.steps)
-      : join(rule.steps.slice(0, at)) +
-        t('explain.otherwise', { actions: join(rule.steps.slice(at + 1)) });
+  const parts: RuleLike['steps'][] = [[]];
+  for (const s of rule.steps) {
+    if (s.action_type === 'else_branch') parts.push([]);
+    else parts[parts.length - 1].push(s);
+  }
+  const actions = parts
+    .slice(1)
+    .reduce(
+      (text, part) => text + t('explain.otherwise', { actions: join(part) }),
+      join(parts[0]),
+    );
   return t('explain.sentence', {
     when: when(rule, lk, t),
     actions: actions || t('explain.nothing'),

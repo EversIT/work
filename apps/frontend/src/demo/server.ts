@@ -193,6 +193,53 @@ const db = {
         },
       ],
     },
+    {
+      id: uid(7002),
+      workspace_id: WORKSPACE,
+      name: 'Triage by priority',
+      trigger_type: 'card_created',
+      trigger_config: {},
+      is_enabled: true,
+      has_webhook: false,
+      created_by: ME,
+      created_at: iso(-3),
+      updated_at: iso(-3),
+      locations: [{ location_type: 'list', location_id: uid(40) }],
+      steps: [
+        {
+          action_type: 'condition',
+          config: {
+            field: 'priority',
+            operator: 'one_of',
+            value: ['Highest', 'High'],
+            match: 'any',
+          },
+        },
+        {
+          action_type: 'condition',
+          config: { field: '$initiator', operator: 'equals', value: uid(2) },
+        },
+        { action_type: 'change_assignee', config: { add: ['$initiator'] } },
+        { action_type: 'else_branch', config: {} },
+        {
+          action_type: 'condition',
+          config: { field: 'priority', operator: 'equals', value: 'Low' },
+        },
+        {
+          action_type: 'create_comment',
+          config: { content: 'Added to the backlog.' },
+        },
+        { action_type: 'else_branch', config: {} },
+        {
+          action_type: 'send_email',
+          config: {
+            to: '$reporter',
+            subject: 'We got your issue',
+            body: 'Thanks.',
+          },
+        },
+      ],
+    },
   ] as AutomationOut[],
   nextCard: 100,
 };
