@@ -1002,7 +1002,10 @@
       "log_action": "Log action",
       "else_branch": "Otherwise",
       "clone_card": "Clone the issue",
-      "link_issues": "Link issues"
+      "link_issues": "Link issues",
+      "delete_issue": "Delete the issue",
+      "manage_watchers": "Manage watchers",
+      "log_work": "Log work"
     },
     "actionLabel": "Action",
     "add": "Add",
@@ -1158,7 +1161,10 @@
       "link_issues": "Link the issue to {key}",
       "otherwise": "; otherwise {actions}",
       "unassign": "unassign the issue",
-      "or": " or "
+      "or": " or ",
+      "delete_issue": "delete the issue",
+      "manage_watchers": "change who watches the issue",
+      "log_work": "log {hours} h of work"
     },
     "fail": {
       "https": "Webhook addresses must start with https://. Change the address in the action.",
@@ -1271,7 +1277,10 @@
       "create_comment": "Writes a comment on the issue.",
       "send_email": "Sends an e-mail to a person.",
       "send_webhook": "Calls the address of another system with the data of the issue.",
-      "log_action": "Writes a line into the log of the run. Good to follow what a rule did."
+      "log_action": "Writes a line into the log of the run. Good to follow what a rule did.",
+      "delete_issue": "Deletes the issue and its sub-issues.",
+      "manage_watchers": "Adds or removes who is told about changes to the issue.",
+      "log_work": "Books time on the issue, in your name as the owner of the rule."
     },
     "group": {
       "issues": "Issues",
@@ -1312,7 +1321,8 @@
       "oneElse": "A rule has one \"Otherwise\".",
       "issueKey": "Enter the key of the issue, such as ACME-12.",
       "message": "Write the line for the log.",
-      "endsOnCondition": "Add an action after this: a condition alone does nothing."
+      "endsOnCondition": "Add an action after this: a condition alone does nothing.",
+      "hours": "Enter the hours, up to 168."
     },
     "needsSetup": "Needs setup",
     "addComponent": "Add component",
@@ -1382,7 +1392,12 @@
     },
     "tooLong": "This text has {n} characters; one rule takes up to {max}. Nothing was drafted. Describe one rule at a time: one trigger and up to 8 steps.",
     "allowRuleTrigger": "Allow other rules to start this one",
-    "allowRuleTriggerHelp": "Off: this rule ignores what rules do, so it cannot set itself off again and again. On: an action of another rule, or of this one, can start it."
+    "allowRuleTriggerHelp": "Off: this rule ignores what rules do, so it cannot set itself off again and again. On: an action of another rule, or of this one, can start it.",
+    "deleteHint": "The issue is gone after this step. Steps after it cannot work on it.",
+    "watchAdd": "Add as watcher",
+    "watchRemove": "Remove from watchers",
+    "workHours": "Hours",
+    "workComment": "What was done (optional)"
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",

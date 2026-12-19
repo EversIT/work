@@ -143,6 +143,60 @@ pub struct WorklogBody {
     pub remaining_minutes: Option<i32>,
 }
 
+/// Books work on an issue and takes it off what remains. Shared with automations.
+pub(crate) async fn log_work(
+    s: &AppState,
+    card: Uuid,
+    author: Uuid,
+    minutes: i32,
+    day: NaiveDate,
+    comment: &str,
+    remaining: Option<i32>,
+) -> ApiResult<()> {
+    if !(1..=MAX_MINUTES).contains(&minutes) {
+        return Err(ApiError::BadRequest(
+            "minutes must be between 1 minute and a week".into(),
+        ));
+    }
+    let mut tx = s.db.begin().await?;
+    sqlx::query(
+        "INSERT INTO worklogs (id, card_id, author_id, minutes, started_on, comment)
+         VALUES ($1,$2,$3,$4,$5,$6)",
+    )
+    .bind(Uuid::new_v4())
+    .bind(card)
+    .bind(author)
+    .bind(minutes)
+    .bind(day)
+    .bind(comment)
+    .execute(&mut *tx)
+    .await?;
+    match remaining {
+        Some(left) => {
+            sqlx::query(
+                "INSERT INTO card_time (card_id, remaining_minutes) VALUES ($1,$2)
+                 ON CONFLICT (card_id) DO UPDATE SET remaining_minutes = EXCLUDED.remaining_minutes",
+            )
+            .bind(card)
+            .bind(left)
+            .execute(&mut *tx)
+            .await?;
+        }
+        None => {
+            sqlx::query(
+                "UPDATE card_time SET remaining_minutes = GREATEST(remaining_minutes - $2, 0)
+                  WHERE card_id = $1 AND remaining_minutes IS NOT NULL",
+            )
+            .bind(card)
+            .bind(minutes)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Logs work on an issue.
 #[utoipa::path(post, operation_id = "addWorklog", path = "/cards/{id}/worklogs", tag = "cards",
     params(("id" = Uuid, Path)), request_body = WorklogBody,
@@ -165,42 +219,7 @@ async fn add_worklog(
     }
     let remaining = estimate(b.remaining_minutes, "remaining_minutes")?;
     let day = b.started_on.unwrap_or_else(|| Utc::now().date_naive());
-    let mut tx = s.db.begin().await?;
-    sqlx::query(
-        "INSERT INTO worklogs (id, card_id, author_id, minutes, started_on, comment)
-         VALUES ($1,$2,$3,$4,$5,$6)",
-    )
-    .bind(Uuid::new_v4())
-    .bind(card)
-    .bind(user.id)
-    .bind(b.minutes)
-    .bind(day)
-    .bind(comment)
-    .execute(&mut *tx)
-    .await?;
-    match remaining {
-        Some(left) => {
-            sqlx::query(
-                "INSERT INTO card_time (card_id, remaining_minutes) VALUES ($1,$2)
-                 ON CONFLICT (card_id) DO UPDATE SET remaining_minutes = EXCLUDED.remaining_minutes",
-            )
-            .bind(card)
-            .bind(left)
-            .execute(&mut *tx)
-            .await?;
-        }
-        None => {
-            sqlx::query(
-                "UPDATE card_time SET remaining_minutes = GREATEST(remaining_minutes - $2, 0)
-                  WHERE card_id = $1 AND remaining_minutes IS NOT NULL",
-            )
-            .bind(card)
-            .bind(b.minutes)
-            .execute(&mut *tx)
-            .await?;
-        }
-    }
-    tx.commit().await?;
+    log_work(&s, card, user.id, b.minutes, day, comment, remaining).await?;
     Ok(Json(load(&s, card).await?))
 }
 

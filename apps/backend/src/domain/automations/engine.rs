@@ -279,12 +279,13 @@ pub async fn handle_event(s: &AppState, event: &Event) -> Result<(), sqlx::Error
             kind,
             detail,
             actor,
+            depth,
         } => {
             let mut p = json!({"type": kind, "actorId": actor});
             if let (Some(p), Some(d)) = (p.as_object_mut(), detail.as_object()) {
                 p.extend(d.clone());
             }
-            (*card_id, *workspace_id, 0, None, vec![*kind], p)
+            (*card_id, *workspace_id, *depth, None, vec![*kind], p)
         }
     };
     if depth >= MAX_DEPTH {
@@ -1025,6 +1026,69 @@ async fn execute_steps(s: &AppState, run_id: Uuid, input: &RunInput) -> ApiResul
                 for address in addresses {
                     crate::services::mailer::send(s, address, subject.clone(), html.clone());
                 }
+            }
+            "delete_issue" => {
+                let card_id = need_card()?;
+                if crate::routes::cards::delete_card_tree(s, card_id).await? {
+                    emit(
+                        s,
+                        Event::CardChanged {
+                            card_id,
+                            workspace_id,
+                            kind: "card_deleted",
+                            detail: Value::Null,
+                            actor: Some(creator),
+                            depth: next,
+                        },
+                    );
+                }
+            }
+            "manage_watchers" => {
+                let card_id = need_card()?;
+                let f: Option<(String,)> = sqlx::query_as("SELECT f.slug FROM fields f JOIN cards c ON c.id = $1 AND (f.card_type_id = c.card_type_id OR f.card_type_id IS NULL) WHERE f.workspace_id = $2 AND f.is_assignee AND f.deleted_at IS NULL LIMIT 1").bind(card_id).bind(workspace_id).fetch_optional(&s.db).await?;
+                let slug = f.map(|x| x.0).unwrap_or_default();
+                for who in people(s, card_id, &ctx, &slug, &cfg["remove"]).await? {
+                    sqlx::query("DELETE FROM watchers WHERE resource_type = 'card' AND resource_id = $1 AND user_id::text = $2")
+                        .bind(card_id)
+                        .bind(who)
+                        .execute(&s.db)
+                        .await?;
+                }
+                for who in people(s, card_id, &ctx, &slug, &cfg["add"]).await? {
+                    // Only a member of the project can watch: a watcher is told about the issue.
+                    let member: Option<(Uuid,)> = sqlx::query_as("SELECT user_id FROM project_members WHERE project_id = $1 AND user_id::text = $2")
+                        .bind(project.0)
+                        .bind(&who)
+                        .fetch_optional(&s.db)
+                        .await?;
+                    let (user,) =
+                        member.ok_or_else(|| bad("watcher is not a member of this project"))?;
+                    sqlx::query("INSERT INTO watchers (id, user_id, resource_type, resource_id) VALUES ($1,$2,'card',$3) ON CONFLICT DO NOTHING")
+                        .bind(Uuid::new_v4())
+                        .bind(user)
+                        .bind(card_id)
+                        .execute(&s.db)
+                        .await?;
+                }
+            }
+            "log_work" => {
+                let card_id = need_card()?;
+                let minutes = cfg["minutes"]
+                    .as_i64()
+                    .and_then(|m| i32::try_from(m).ok())
+                    .ok_or_else(|| bad("log_work needs `minutes`"))?;
+                let comment = cfg["comment"].as_str().unwrap_or_default();
+                crate::routes::time_tracking::log_work(
+                    s,
+                    card_id,
+                    creator,
+                    minutes,
+                    chrono::Utc::now().date_naive(),
+                    &comment.chars().take(1000).collect::<String>(),
+                    None,
+                )
+                .await?;
+                crate::routes::activities::publish_changed(s, card_id);
             }
             other => return Err(bad(format!("unknown action {other}"))),
         }

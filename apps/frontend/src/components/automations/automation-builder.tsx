@@ -41,6 +41,7 @@ import {
   Webhook,
   Zap,
   type LucideIcon,
+  Eye,
 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
@@ -92,6 +93,9 @@ const ACTION_ICON: Record<string, LucideIcon> = {
   else_branch: CornerDownRight,
   clone_card: Copy,
   link_issues: Link2,
+  delete_issue: Trash2,
+  manage_watchers: Eye,
+  log_work: Clock,
   log_action: ScrollText,
 };
 const TRIGGER_ICON: Record<string, LucideIcon> = {
@@ -136,7 +140,15 @@ const ACTION_GROUPS: { key: string; items: string[] }[] = [
   { key: 'logic', items: ['condition'] },
   {
     key: 'change',
-    items: ['set_field', 'set_stage', 'change_assignee', 'link_issues'],
+    items: [
+      'set_field',
+      'set_stage',
+      'change_assignee',
+      'link_issues',
+      'manage_watchers',
+      'log_work',
+      'delete_issue',
+    ],
   },
   { key: 'create', items: ['create_card', 'create_sub_card', 'clone_card'] },
   {
@@ -570,6 +582,20 @@ function BuilderInner({
           .join(': ');
       case 'log_action':
         return String(c.message ?? '').slice(0, 80);
+      case 'log_work': {
+        const h = Number(c.minutes ?? 0) / 60;
+        return h ? `${Math.round(h * 100) / 100} h` : '';
+      }
+      case 'manage_watchers': {
+        const add = ((c.add as string[] | undefined) ?? []).map(valueName);
+        const out = ((c.remove as string[] | undefined) ?? []).map(valueName);
+        return [
+          add.length ? `+ ${add.join(', ')}` : '',
+          out.length ? `− ${out.join(', ')}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+      }
       case 'link_issues':
         return String(c.issue_key ?? '');
       case 'clone_card':

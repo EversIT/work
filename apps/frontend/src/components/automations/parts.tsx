@@ -45,6 +45,9 @@ export const ACTIONS = [
   'clone_card',
   'link_issues',
   'log_action',
+  'delete_issue',
+  'manage_watchers',
+  'log_work',
 ] as const;
 
 /** What a condition can compare: the id is what the server understands. */
@@ -660,6 +663,53 @@ export function StepConfig({
             maxLength={40}
           />
           <p className="text-xs text-muted">{t('cloneHint')}</p>
+        </div>
+      );
+    case 'delete_issue':
+      return <p className="text-sm text-danger">{t('deleteHint')}</p>;
+    case 'manage_watchers': {
+      const options = [
+        ...dynamic(DYNAMIC_PEOPLE),
+        ...members.map((m) => ({ value: m.user_id, label: fullName(m) })),
+      ];
+      return (
+        <div className="grid gap-3">
+          {(['add', 'remove'] as const).map((key) => (
+            <SimpleSelect
+              key={key}
+              label={t(key === 'add' ? 'watchAdd' : 'watchRemove')}
+              value={((c[key] as string[]) ?? [])[0] ?? null}
+              allowEmpty
+              onChange={(v) =>
+                onChange({ ...c, [key]: v && v !== '__none' ? [v] : [] })
+              }
+              options={options}
+              testId={`watch-${key}`}
+            />
+          ))}
+        </div>
+      );
+    }
+    case 'log_work':
+      return (
+        <div className="grid gap-3">
+          <TextInput
+            label={t('workHours')}
+            type="number"
+            value={c.minutes ? String(Number(c.minutes) / 60) : ''}
+            onChange={(v) =>
+              onChange({
+                ...c,
+                minutes: v ? Math.round(Number(v) * 60) : undefined,
+              })
+            }
+          />
+          <TextInput
+            label={t('workComment')}
+            value={(c.comment as string) ?? ''}
+            onChange={(v) => onChange({ ...c, comment: v })}
+            maxLength={1000}
+          />
         </div>
       );
     case 'link_issues':

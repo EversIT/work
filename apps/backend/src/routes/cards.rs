@@ -917,6 +917,15 @@ where
     Ok(())
 }
 
+/// Deletes an issue with its sub-issues (kept in the database, gone everywhere). False when it
+/// was gone already. Shared with automations.
+pub(crate) async fn delete_card_tree(s: &AppState, id: Uuid) -> Result<bool, sqlx::Error> {
+    let done = sqlx::query(
+        "WITH RECURSIVE d AS (SELECT id FROM cards WHERE id = $1 UNION SELECT c.id FROM cards c JOIN d ON c.parent_id = d.id)
+         UPDATE cards SET deleted_at = now() WHERE id IN (SELECT id FROM d) AND deleted_at IS NULL").bind(id).execute(&s.db).await?;
+    Ok(done.rows_affected() > 0)
+}
+
 #[utoipa::path(delete, operation_id = "deleteCard", path = "/cards/{id}", tag = "cards",
     params(("id" = Uuid, Path)), responses((status = 200, body = OkOut), (status = 403), (status = 404)), security(("bearer" = [])))]
 async fn delete_card(
@@ -925,11 +934,8 @@ async fn delete_card(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<OkOut>> {
     let scope = require_card_role(&s.db, user.id, id, Role::Member).await?;
-    let done = sqlx::query(
-        "WITH RECURSIVE d AS (SELECT id FROM cards WHERE id = $1 UNION SELECT c.id FROM cards c JOIN d ON c.parent_id = d.id)
-         UPDATE cards SET deleted_at = now() WHERE id IN (SELECT id FROM d) AND deleted_at IS NULL").bind(id).execute(&s.db).await?;
     // Once, for the issue itself (not for each sub-issue, nor for a repeated request).
-    if done.rows_affected() > 0 {
+    if delete_card_tree(&s, id).await? {
         emit(
             &s,
             Event::CardChanged {
@@ -938,6 +944,7 @@ async fn delete_card(
                 kind: "card_deleted",
                 detail: Value::Null,
                 actor: Some(user.id),
+                depth: 0,
             },
         );
     }

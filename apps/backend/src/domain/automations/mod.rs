@@ -50,6 +50,9 @@ const ACTIONS: &[&str] = &[
     "else_branch",
     "clone_card",
     "link_issues",
+    "delete_issue",
+    "manage_watchers",
+    "log_work",
 ];
 
 fn bad(m: impl Into<String>) -> ApiError {

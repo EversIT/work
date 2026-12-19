@@ -108,6 +108,7 @@ async fn add_attachment(
                 kind: "attachment_added",
                 detail: serde_json::json!({"file": {"id": b.file_id, "name": row.name}}),
                 actor: Some(user.id),
+                depth: 0,
             },
         );
     }
@@ -151,6 +152,7 @@ async fn remove_attachment(
                 kind: "attachment_removed",
                 detail: serde_json::json!({"file": {"id": file, "name": name}}),
                 actor: Some(user.id),
+                depth: 0,
             },
         );
     }

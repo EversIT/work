@@ -66,6 +66,16 @@ function stepProblem(
       return /^[A-Za-z0-9]+-\d+$/.test(String(c.issue_key ?? '').trim())
         ? null
         : 'issueKey';
+    case 'log_work': {
+      const m = Number(c.minutes);
+      return m >= 1 && m <= 10080 ? null : 'hours';
+    }
+    case 'manage_watchers': {
+      const any = (k: unknown) => Array.isArray(k) && k.length > 0;
+      return any(c.add) || any(c.remove) ? null : 'person';
+    }
+    case 'delete_issue':
+      return null;
     case 'log_action':
       return text(c.message) ? null : 'message';
     default:

@@ -238,6 +238,8 @@ const db = {
             body: 'Thanks.',
           },
         },
+        { action_type: 'manage_watchers', config: { add: ['$reporter'] } },
+        { action_type: 'log_work', config: { minutes: 30, comment: 'Triage' } },
       ],
     },
   ] as AutomationOut[],

@@ -1002,7 +1002,10 @@
       "log_action": "Ins Protokoll schreiben",
       "else_branch": "Sonst",
       "clone_card": "Issue klonen",
-      "link_issues": "Issues verknüpfen"
+      "link_issues": "Issues verknüpfen",
+      "delete_issue": "Vorgang löschen",
+      "manage_watchers": "Beobachter verwalten",
+      "log_work": "Arbeitszeit erfassen"
     },
     "actionLabel": "Aktion",
     "add": "Hinzufügen",
@@ -1158,7 +1161,10 @@
       "link_issues": "Das Issue mit {key} verknüpfen",
       "otherwise": "; andernfalls {actions}",
       "unassign": "die Zuweisung entfernen",
-      "or": " oder "
+      "or": " oder ",
+      "delete_issue": "den Vorgang löschen",
+      "manage_watchers": "die Beobachter des Vorgangs ändern",
+      "log_work": "{hours} h Arbeit erfassen"
     },
     "fail": {
       "https": "Webhook-Adressen müssen mit https:// beginnen. Ändere die Adresse in der Aktion.",
@@ -1271,7 +1277,10 @@
       "create_comment": "Schreibt einen Kommentar ans Issue.",
       "send_email": "Schickt eine E-Mail an eine Person.",
       "send_webhook": "Ruft die Adresse eines anderen Systems mit den Daten des Issues auf.",
-      "log_action": "Schreibt eine Zeile ins Protokoll des Laufs. Gut, um nachzuvollziehen, was eine Regel getan hat."
+      "log_action": "Schreibt eine Zeile ins Protokoll des Laufs. Gut, um nachzuvollziehen, was eine Regel getan hat.",
+      "delete_issue": "Löscht den Vorgang und seine Unteraufgaben.",
+      "manage_watchers": "Legt fest, wer über Änderungen am Vorgang informiert wird.",
+      "log_work": "Bucht Zeit auf den Vorgang, in deinem Namen als Besitzer der Regel."
     },
     "group": {
       "issues": "Issues",
@@ -1312,7 +1321,8 @@
       "oneElse": "Eine Regel hat nur ein „Sonst\".",
       "issueKey": "Gib den Schlüssel des Issues an, etwa ACME-12.",
       "message": "Schreibe die Zeile fürs Protokoll.",
-      "endsOnCondition": "Füge danach eine Aktion hinzu: Eine Bedingung allein bewirkt nichts."
+      "endsOnCondition": "Füge danach eine Aktion hinzu: Eine Bedingung allein bewirkt nichts.",
+      "hours": "Gib die Stunden an, höchstens 168."
     },
     "needsSetup": "Noch einrichten",
     "addComponent": "Komponente hinzufügen",
@@ -1382,7 +1392,12 @@
     },
     "tooLong": "Dieser Text hat {n} Zeichen; für eine Regel gehen höchstens {max}. Es wurde nichts entworfen. Beschreibe eine Regel nach der anderen: ein Auslöser und bis zu 8 Schritte.",
     "allowRuleTrigger": "Andere Regeln dürfen diese Regel auslösen",
-    "allowRuleTriggerHelp": "Aus: Die Regel ignoriert, was Regeln tun, und kann sich so nicht immer wieder selbst auslösen. Ein: Eine Aktion einer anderen Regel oder dieser Regel kann sie starten."
+    "allowRuleTriggerHelp": "Aus: Die Regel ignoriert, was Regeln tun, und kann sich so nicht immer wieder selbst auslösen. Ein: Eine Aktion einer anderen Regel oder dieser Regel kann sie starten.",
+    "deleteHint": "Nach diesem Schritt gibt es den Vorgang nicht mehr. Spätere Schritte können nicht mehr mit ihm arbeiten.",
+    "watchAdd": "Als Beobachter hinzufügen",
+    "watchRemove": "Aus den Beobachtern entfernen",
+    "workHours": "Stunden",
+    "workComment": "Was gemacht wurde (optional)"
   },
   "backlog": {
     "alreadyActive": "In diesem Board läuft bereits ein Sprint. Schließe ihn zuerst ab.",

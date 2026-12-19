@@ -166,6 +166,14 @@ function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
     }
     case 'log_action':
       return t('explain.log_action');
+    case 'delete_issue':
+      return t('explain.delete_issue');
+    case 'manage_watchers':
+      return t('explain.manage_watchers');
+    case 'log_work':
+      return t('explain.log_work', {
+        hours: String(Math.round((Number(c.minutes ?? 0) / 60) * 100) / 100),
+      });
     case 'else_branch':
       return t('explain.else_branch');
     case 'clone_card':

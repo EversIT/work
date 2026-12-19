@@ -179,6 +179,24 @@ async fn automation_catalog(_user: AuthUser) -> Json<Catalog> {
                 &["link_type", "issue_key"],
             ),
             h(
+                "delete_issue",
+                "Delete the issue",
+                "Deletes the issue with its sub-issues. Nothing after it in the same branch can work on it.",
+                &[],
+            ),
+            h(
+                "manage_watchers",
+                "Manage watchers",
+                "`add` / `remove` lists of user ids, or `$reporter` / `$assignee` / `$initiator`.",
+                &["add", "remove"],
+            ),
+            h(
+                "log_work",
+                "Log work",
+                "Books `minutes` on the issue with an optional `comment`, in the name of the rule's owner.",
+                &["minutes", "comment"],
+            ),
+            h(
                 "log_action",
                 "Log action",
                 "Writes `message` into the log of the run.",
@@ -382,6 +400,15 @@ fn check_def(
                         "link_issues needs an `issue_key` like WORK-12 and a known `link_type`",
                     ));
                 }
+            }
+            if st.action_type == "log_work"
+                && !st
+                    .config
+                    .get("minutes")
+                    .and_then(Value::as_i64)
+                    .is_some_and(|m| (1..=10080).contains(&m))
+            {
+                return Err(bad("log_work needs `minutes` between 1 and 10080"));
             }
             if st.action_type == "log_action"
                 && st
