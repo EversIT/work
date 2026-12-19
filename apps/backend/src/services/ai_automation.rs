@@ -258,6 +258,9 @@ fn back(t: &str, i: usize, n: usize) -> usize {
 }
 
 pub fn skeleton(description: &str, known: &Known) -> Skeleton {
+    if is_long(description) {
+        return Skeleton::default();
+    }
     let d = description.to_lowercase();
     let any = |t: &str, words: &[&str]| words.iter().any(|w| t.contains(w));
     let fields: Vec<(String, String)> = known
@@ -826,6 +829,14 @@ pub fn hint(sk: &Skeleton) -> Option<String> {
         s.push_str(&format!("THEN: {}\n", template_line(step)));
     }
     Some(s)
+}
+
+/// A description of several sentences. The cue words only read one sentence reliably: in a long
+/// one "E-Mail tickets" or "monitoring webhooks" name no action, and bringing the draft into line
+/// with such cues would throw away what the model understood. So its draft is kept as written.
+fn is_long(description: &str) -> bool {
+    // One long sentence listing what to do is still read by its cues.
+    description.chars().count() > 300 && description.matches(". ").count() >= 2
 }
 
 /// The draft brought into line with what the sentence plainly asks for: the trigger it names, and
@@ -1476,6 +1487,9 @@ fn d_stage_steps(steps: &[&'static str]) -> usize {
 /// sentence or copies an example. The names are the cues the sentence gives for sure (a webhook, a
 /// mail, a status or person of the project), so what is left out can be told back to the model.
 pub fn left_out(description: &str, known: &Known, draft: &DraftRule) -> Vec<String> {
+    if is_long(description) {
+        return Vec::new();
+    }
     let d = description.to_lowercase();
     let all = serde_json::to_string(draft)
         .unwrap_or_default()
@@ -2558,6 +2572,18 @@ mod tests {
             "WHEN: card_created\nTHEN: log_work hours=\"1\"\nTHEN: delete_issue",
         );
         assert_eq!(kinds(&d), ["log_work"]);
+    }
+
+    #[test]
+    fn a_long_description_keeps_what_the_model_wrote() {
+        let text = "Die Hauptregel startet beim Trigger Issue created, gefiltert auf die Issue-Typen Story, Task und Bug. Zuerst prüft eine Bedingung, ob das Feld Labels das Label auto-triaged noch nicht enthält. Danach klassifiziert ein If/Else-Block den Quellkanal: Portal-Tickets erhalten das Label channel-portal, E-Mail-Tickets channel-email und Monitoring-Webhooks channel-alert.";
+        let d = pipeline(
+            text,
+            "WHEN: card_created\nTHEN: condition field=\"Labels\" operator=\"not_contains\" value=\"auto-triaged\"\nTHEN: set_field field=\"Labels\" value=\"channel-portal\"",
+        );
+        let kinds: Vec<_> = d.steps.iter().map(|s| s.action_type.as_str()).collect();
+        assert_eq!(kinds, ["condition", "set_field"]);
+        assert!(left_out(text, &Known::default(), &d).is_empty());
     }
 
     #[test]
