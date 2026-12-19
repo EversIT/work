@@ -208,7 +208,7 @@ export function AppFrame({
           sandbox="allow-scripts"
           allow=""
           referrerPolicy="no-referrer"
-          className="w-full rounded-lg border border-separator bg-surface"
+          className="block w-full bg-surface"
           style={{ height, display: state === 'ended' ? 'none' : undefined }}
         />
       )}
