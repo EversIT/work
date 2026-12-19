@@ -1155,7 +1155,8 @@
       "scheduled_month": "Every month at {at}",
       "else_branch": "Otherwise, when the condition above is not met:",
       "clone_card": "Clone the issue",
-      "link_issues": "Link the issue to {key}"
+      "link_issues": "Link the issue to {key}",
+      "otherwise": "; otherwise {actions}"
     },
     "fail": {
       "https": "Webhook addresses must start with https://. Change the address in the action.",
@@ -1254,7 +1255,7 @@
       "webhook": "Runs when another system calls the address of this rule. The issue to work on comes with the call."
     },
     "actionHelp": {
-      "condition": "Checks something about the issue. If it is not true, the rule stops here, or goes on after \"Otherwise\".",
+      "condition": "One block with two branches: the steps under Then run when the condition is true, those under Else when it is not.",
       "else_branch": "Splits the rule: the steps after it run only when the condition before it was not met.",
       "set_field": "Sets a field of the issue to a value.",
       "set_stage": "Moves the issue to a status.",
@@ -1352,7 +1353,10 @@
     "removeHeader": "Remove header",
     "hideHeaderValues": "Hide the values",
     "waitForResponse": "Wait for the response before the next action",
-    "waitForResponseHelp": "On: the next actions run after the target answered, a failure (not 2xx) stops the rule, and the answer is there as {example}. Off: the rule goes on at once and the answer is ignored."
+    "waitForResponseHelp": "On: the next actions run after the target answered, a failure (not 2xx) stops the rule, and the answer is there as {example}. Off: the rule goes on at once and the answer is ignored.",
+    "ifElse": "If / Else",
+    "elseEmpty": "Nothing: the rule ends here when the condition is not met.",
+    "removeIfElse": "Removing the condition also removes the steps under Else."
   },
   "backlog": {
     "alreadyActive": "Another sprint is already active in this board. Complete it first.",
@@ -3997,6 +4001,14 @@
     "saved": "Logo saved",
     "removed": "Logo removed",
     "tooBig": "The logo may be at most 256 KB.",
-    "hint": "PNG, JPEG, WebP or SVG, at most 256 KB. It is shown instead of the initials."
+    "hint": "PNG, JPEG, WebP or SVG, at most 256 KB. It is shown instead of the initials.",
+    "picture": {
+      "current": "Current picture",
+      "upload": "Upload a picture",
+      "replace": "Replace the picture",
+      "saved": "Picture saved",
+      "removed": "Picture removed",
+      "tooBig": "The picture may be at most 256 KB."
+    }
   }
 }

@@ -173,13 +173,18 @@ function then(step: RuleLike['steps'][number], lk: RuleLookups, t: T): string {
 
 /** The rule as one plain sentence: "When …, set … and move …." */
 export function explainRule(rule: RuleLike, lk: RuleLookups, t: T): string {
-  const actions = rule.steps.map((s) => then(s, lk, t));
+  const at = rule.steps.findIndex((s) => s.action_type === 'else_branch');
+  const join = (steps: RuleLike['steps']) =>
+    steps.map((s) => then(s, lk, t)).join(t('explain.and'));
+  // "Otherwise" is a turn in the sentence, not one more thing that happens.
+  const actions =
+    at < 0
+      ? join(rule.steps)
+      : join(rule.steps.slice(0, at)) +
+        t('explain.otherwise', { actions: join(rule.steps.slice(at + 1)) });
   return t('explain.sentence', {
     when: when(rule, lk, t),
-    actions:
-      actions.length > 0
-        ? actions.join(t('explain.and'))
-        : t('explain.nothing'),
+    actions: actions || t('explain.nothing'),
   });
 }
 

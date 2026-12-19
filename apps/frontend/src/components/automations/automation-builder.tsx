@@ -1,6 +1,8 @@
 'use client';
 
 import { routes } from '../../lib/routes';
+import { branches, emptyElse } from '../../lib/automation-branches';
+import { confirmAction } from '../ui/confirm-bar';
 import { Button, Switch, toast, Label } from '@heroui/react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -130,7 +132,7 @@ const TRIGGER_GROUPS: { key: string; items: string[] }[] = [
   { key: 'outside', items: ['webhook'] },
 ];
 const ACTION_GROUPS: { key: string; items: string[] }[] = [
-  { key: 'logic', items: ['condition', 'else_branch'] },
+  { key: 'logic', items: ['condition'] },
   {
     key: 'change',
     items: ['set_field', 'set_stage', 'change_assignee', 'link_issues'],
@@ -166,7 +168,8 @@ type Selection =
   | 'log'
   | number
   /** The component picker: for the trigger, or for a new step at this place. */
-  | { pick: 'trigger' | number };
+  /** `otherwise`: the step is meant for "Else", which the rule may not have yet. */
+  | { pick: 'trigger' | number; otherwise?: boolean };
 
 /**
  * The page where an automation is built: the rule as a flow on a canvas (a trigger, then actions
@@ -346,17 +349,40 @@ function BuilderInner({
   })();
 
   // ---- edits to the flow ----
-  const insertStep = (at: number, action: string) => {
-    setDraft((d) => ({
-      ...d,
-      steps: [...d.steps.slice(0, at), blankStep(action), ...d.steps.slice(at)],
-    }));
-    setKeys((k) => [...k.slice(0, at), nextKey(), ...k.slice(at)]);
-    setSelected(at);
+  /** Puts new steps and their keys in place; an "Else" left without steps goes with them. */
+  const putSteps = (steps: Draft['steps'], next: string[]) => {
+    const drop = emptyElse(steps);
+    setDraft((d) => ({ ...d, steps: drop ? steps.slice(0, -1) : steps }));
+    setKeys(drop ? next.slice(0, -1) : next);
   };
-  const moveStep = (from: number, to: number) => {
-    // `to` is a position in the list as it was; moving down shifts it by one.
-    const target = from < to ? to - 1 : to;
+  const block = branches(draft.steps);
+  const insertStep = (at: number, action: string, otherwise = false) => {
+    // The first step of "Else" brings the marker that opens it.
+    const open = otherwise && !!block && block.elseAt < 0;
+    const added = [
+      ...(open ? [{ action_type: 'else_branch', config: {} }] : []),
+      blankStep(action),
+    ];
+    const place = open ? draft.steps.length : at;
+    putSteps(
+      [...draft.steps.slice(0, place), ...added, ...draft.steps.slice(place)],
+      [
+        ...keys.slice(0, place),
+        ...added.map(() => nextKey()),
+        ...keys.slice(place),
+      ],
+    );
+    setSelected(place + added.length - 1);
+  };
+  const moveStep = (from: number, to: number, otherwise = false) => {
+    const open = otherwise && !!block && block.elseAt < 0;
+    const steps = open
+      ? [...draft.steps, { action_type: 'else_branch', config: {} }]
+      : draft.steps;
+    const ids = open ? [...keys, nextKey()] : keys;
+    const goal = open ? steps.length : to;
+    // `goal` is a position in the list as it was; moving down shifts it by one.
+    const target = from < goal ? goal - 1 : goal;
     if (target === from || target < 0) return;
     const reorder = <T,>(a: T[]) => {
       const c = [...a];
@@ -364,13 +390,23 @@ function BuilderInner({
       c.splice(target, 0, x);
       return c;
     };
-    setDraft((d) => ({ ...d, steps: reorder(d.steps) }));
-    setKeys(reorder);
-    setSelected(target);
+    putSteps(reorder(steps), reorder(ids));
+    setSelected(Math.min(target, steps.length - 1));
   };
-  const removeStep = (i: number) => {
-    setDraft((d) => ({ ...d, steps: d.steps.filter((_, j) => j !== i) }));
-    setKeys((k) => k.filter((_, j) => j !== i));
+  const removeStep = async (i: number) => {
+    // Without its "If" there is no "Else": its steps go too, after asking.
+    const last =
+      block?.conditions.length === 1 &&
+      block.conditions[0] === i &&
+      block.elseAt >= 0;
+    if (
+      last &&
+      !(await confirmAction(t('removeIfElse'), { action: t('removeStep') }))
+    )
+      return;
+    const keep = (_: unknown, j: number) =>
+      j !== i && !(last && block && j >= block.elseAt);
+    putSteps(draft.steps.filter(keep), keys.filter(keep));
     setSelected('trigger');
   };
   const setStep = (i: number, step: Draft['steps'][number]) =>
@@ -421,14 +457,14 @@ function BuilderInner({
   };
 
   // ---- drag and drop ----
-  const dropAt = (index: number, e: React.DragEvent) => {
+  const dropAt = (index: number, e: React.DragEvent, otherwise = false) => {
     e.preventDefault();
     const step = e.dataTransfer.getData(STEP);
     const action = e.dataTransfer.getData(NEW_ACTION);
     setOver(null);
     setDragging(null);
-    if (step !== '') moveStep(Number(step), index);
-    else if (action) insertStep(index, action);
+    if (step !== '') moveStep(Number(step), index, otherwise);
+    else if (action) insertStep(index, action, otherwise);
   };
   const acceptsDrop = (e: React.DragEvent) =>
     e.dataTransfer.types.includes(STEP) ||
@@ -491,6 +527,85 @@ function BuilderInner({
     },
     t,
   );
+
+  const stepNode = (i: number) => {
+    const s = draft.steps[i];
+    const plain = (x: { action_type: string }) =>
+      x.action_type !== 'condition' && x.action_type !== 'else_branch';
+    return (
+      <FlowNode
+        tone={s.action_type === 'condition' ? 'warning' : 'success'}
+        label={
+          s.action_type === 'condition'
+            ? `${t('ifLabel')} · ${t('conditionLabel')}`
+            : `${block?.otherwise.includes(i) ? t('elseLabel') : t('then')} · ${t('step', { n: draft.steps.slice(0, i + 1).filter(plain).length })}`
+        }
+        icon={ACTION_ICON[s.action_type] ?? Play}
+        title={t(`action.${s.action_type}`)}
+        summary={summarise(s)}
+        selected={sel === i}
+        warn={problemAt(i) ? t('needsSetup') : undefined}
+        onSelect={() => setSelected(i)}
+        draggable
+        isDragging={dragging === i}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(STEP, String(i));
+          e.dataTransfer.effectAllowed = 'move';
+          setDragging(i);
+        }}
+        onDragEnd={() => {
+          setDragging(null);
+          setOver(null);
+        }}
+        onRemove={draft.steps.length > 1 ? () => void removeStep(i) : undefined}
+        removeLabel={t('removeStep')}
+        testId={`node-step-${i}`}
+      />
+    );
+  };
+  const connector = (i: number) => (
+    <Connector
+      index={i}
+      active={over === i && dragging !== i && dragging !== i - 1}
+      dragging={dragging !== null}
+      onAdd={() => setSelected({ pick: i })}
+      onOver={(e) => {
+        if (!acceptsDrop(e)) return;
+        e.preventDefault();
+        setOver(i);
+      }}
+      onLeave={() => setOver((o) => (o === i ? null : o))}
+      onDrop={(e) => dropAt(i, e)}
+    />
+  );
+  /** The end of a branch: a place to drop onto, and a button to add to it. */
+  const branchEnd = (at: number, otherwise: boolean) => {
+    // Its own mark, so that only this end lights up (the end of "Then" shares its place).
+    const mark = otherwise ? -2 : -1;
+    const id = otherwise ? 'add-else' : 'add-then';
+    return (
+      <div
+        onDragOver={(e) => {
+          if (!acceptsDrop(e)) return;
+          e.preventDefault();
+          setOver(mark);
+        }}
+        onDragLeave={() => setOver((o) => (o === mark ? null : o))}
+        onDrop={(e) => dropAt(at, e, otherwise)}
+        className={`mt-2 rounded-xl ${over === mark ? 'bg-accent-soft ring-2 ring-accent/50' : ''}`}
+      >
+        <Button
+          variant="secondary"
+          size="sm"
+          onPress={() => setSelected({ pick: at, otherwise })}
+          data-testid={id}
+        >
+          <Plus size={14} />
+          {t('addAction')}
+        </Button>
+      </div>
+    );
+  };
 
   return (
     // On wide screens as high as the window: palette, flow and settings scroll each on their
@@ -672,68 +787,77 @@ function BuilderInner({
               onSelect={() => setSelected('trigger')}
               testId="node-trigger"
             />
-            {draft.steps.map((s, i) => (
+            {draft.steps.slice(0, block ? block.at : undefined).map((_, i) => (
               <div key={keys[i]} className="flex flex-col items-stretch">
-                <Connector
-                  index={i}
-                  active={over === i && dragging !== i && dragging !== i - 1}
-                  dragging={dragging !== null}
-                  onAdd={() => setSelected({ pick: i })}
-                  onOver={(e) => {
-                    if (!acceptsDrop(e)) return;
-                    e.preventDefault();
-                    setOver(i);
-                  }}
-                  onLeave={() => setOver((o) => (o === i ? null : o))}
-                  onDrop={(e) => dropAt(i, e)}
-                />
-                <FlowNode
-                  tone={
-                    s.action_type === 'condition' ||
-                    s.action_type === 'else_branch'
-                      ? 'warning'
-                      : 'success'
-                  }
-                  label={
-                    s.action_type === 'condition'
-                      ? `${t('ifLabel')} · ${t('conditionLabel')}`
-                      : s.action_type === 'else_branch'
-                        ? t('elseLabel')
-                        : `${t('then')} · ${t('step', {
-                            n: draft.steps
-                              .slice(0, i + 1)
-                              .filter(
-                                (x) =>
-                                  x.action_type !== 'condition' &&
-                                  x.action_type !== 'else_branch',
-                              ).length,
-                          })}`
-                  }
-                  icon={ACTION_ICON[s.action_type] ?? Play}
-                  title={t(`action.${s.action_type}`)}
-                  summary={summarise(s)}
-                  selected={sel === i}
-                  warn={problemAt(i) ? t('needsSetup') : undefined}
-                  onSelect={() => setSelected(i)}
-                  draggable
-                  isDragging={dragging === i}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(STEP, String(i));
-                    e.dataTransfer.effectAllowed = 'move';
-                    setDragging(i);
-                  }}
-                  onDragEnd={() => {
-                    setDragging(null);
-                    setOver(null);
-                  }}
-                  onRemove={
-                    draft.steps.length > 1 ? () => removeStep(i) : undefined
-                  }
-                  removeLabel={t('removeStep')}
-                  testId={`node-step-${i}`}
-                />
+                {connector(i)}
+                {stepNode(i)}
               </div>
             ))}
+            {block && (
+              <div className="flex flex-col items-stretch">
+                {connector(block.at)}
+                <section
+                  className="rounded-2xl border border-warning/40 bg-surface/40 p-3"
+                  aria-label={t('ifElse')}
+                  data-testid="if-block"
+                >
+                  <h3 className="flex items-center gap-2 pb-2 text-sm font-semibold">
+                    <GitBranch size={16} className="text-warning" aria-hidden />
+                    {t('ifElse')}
+                  </h3>
+                  {block.conditions.map((i, n) => (
+                    <div key={keys[i]} className="flex flex-col items-stretch">
+                      {n > 0 && connector(i)}
+                      {stepNode(i)}
+                    </div>
+                  ))}
+                  <div
+                    className="mt-3 border-l-2 border-success/50 pl-3"
+                    data-testid="branch-then"
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-wide text-success">
+                      {t('then')}
+                    </p>
+                    {block.yes.map((i) => (
+                      <div
+                        key={keys[i]}
+                        className="flex flex-col items-stretch"
+                      >
+                        {connector(i)}
+                        {stepNode(i)}
+                      </div>
+                    ))}
+                    {branchEnd(
+                      block.elseAt < 0 ? draft.steps.length : block.elseAt,
+                      false,
+                    )}
+                  </div>
+                  <div
+                    className="mt-3 border-l-2 border-separator pl-3"
+                    data-testid="branch-else"
+                  >
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                      {t('elseLabel')}
+                    </p>
+                    {block.otherwise.length === 0 && (
+                      <p className="pt-1 text-xs text-muted">
+                        {t('elseEmpty')}
+                      </p>
+                    )}
+                    {block.otherwise.map((i) => (
+                      <div
+                        key={keys[i]}
+                        className="flex flex-col items-stretch"
+                      >
+                        {connector(i)}
+                        {stepNode(i)}
+                      </div>
+                    ))}
+                    {branchEnd(draft.steps.length, true)}
+                  </div>
+                </section>
+              </div>
+            )}
             {writing && (
               <div className="flex flex-col items-stretch" aria-live="polite">
                 <div className="mx-auto h-6 w-px bg-separator" />
@@ -746,34 +870,38 @@ function BuilderInner({
                 </div>
               </div>
             )}
-            <Connector
-              index={draft.steps.length}
-              active={
-                over === draft.steps.length &&
-                dragging !== draft.steps.length - 1
-              }
-              dragging={dragging !== null}
-              onAdd={() => setSelected({ pick: draft.steps.length })}
-              plain
-              onOver={(e) => {
-                if (!acceptsDrop(e)) return;
-                e.preventDefault();
-                setOver(draft.steps.length);
-              }}
-              onLeave={() =>
-                setOver((o) => (o === draft.steps.length ? null : o))
-              }
-              onDrop={(e) => dropAt(draft.steps.length, e)}
-            />
-            <Button
-              variant="secondary"
-              onPress={() => setSelected({ pick: draft.steps.length })}
-              data-testid="add-component"
-              className="self-center"
-            >
-              <Plus size={14} />
-              {t('addComponent')}
-            </Button>
+            {!block && (
+              <>
+                <Connector
+                  index={draft.steps.length}
+                  active={
+                    over === draft.steps.length &&
+                    dragging !== draft.steps.length - 1
+                  }
+                  dragging={dragging !== null}
+                  onAdd={() => setSelected({ pick: draft.steps.length })}
+                  plain
+                  onOver={(e) => {
+                    if (!acceptsDrop(e)) return;
+                    e.preventDefault();
+                    setOver(draft.steps.length);
+                  }}
+                  onLeave={() =>
+                    setOver((o) => (o === draft.steps.length ? null : o))
+                  }
+                  onDrop={(e) => dropAt(draft.steps.length, e)}
+                />
+                <Button
+                  variant="secondary"
+                  onPress={() => setSelected({ pick: draft.steps.length })}
+                  data-testid="add-component"
+                  className="self-center"
+                >
+                  <Plus size={14} />
+                  {t('addComponent')}
+                </Button>
+              </>
+            )}
           </div>
         </main>
 
@@ -794,7 +922,7 @@ function BuilderInner({
                   if (sel.pick === 'trigger') {
                     setDraft({ ...draft, trigger_type: x, trigger_config: {} });
                     setSelected('trigger');
-                  } else insertStep(sel.pick, x);
+                  } else insertStep(sel.pick, x, sel.otherwise);
                 }}
                 onDragEnd={() => setOver(null)}
               />
@@ -1192,7 +1320,9 @@ function ComponentPicker({
             .filter(
               (x) =>
                 !needle ||
-                t(`${kind}.${x}`).toLowerCase().includes(needle) ||
+                t(x === 'condition' ? 'ifElse' : `${kind}.${x}`)
+                  .toLowerCase()
+                  .includes(needle) ||
                 t(`${help}.${x}`).toLowerCase().includes(needle),
             );
           if (items.length === 0) return null;
@@ -1237,7 +1367,7 @@ function ComponentPicker({
                         </span>
                         <span className="min-w-0">
                           <span className="block text-sm font-medium">
-                            {t(`${kind}.${x}`)}
+                            {t(x === 'condition' ? 'ifElse' : `${kind}.${x}`)}
                           </span>
                           <span className="block text-xs text-muted">
                             {t(`${help}.${x}`)}

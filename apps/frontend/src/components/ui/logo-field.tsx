@@ -47,6 +47,12 @@ export function LogoField({
           ? getListAvatarsQueryKey()
           : getListLogosQueryKey(workspaceId ?? ''),
     });
+  // A person's picture is not called a logo.
+  const word = <
+    K extends 'current' | 'upload' | 'replace' | 'saved' | 'removed' | 'tooBig',
+  >(
+    k: K,
+  ) => (kind === 'user' ? (`picture.${k}` as const) : k);
   const fail = (e: unknown) =>
     toast.danger(serverMessage(e) ?? te(errorKind(e)));
 
@@ -57,7 +63,7 @@ export function LogoField({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={logo}
-            alt={t('current')}
+            alt={t(word('current'))}
             className="size-full object-contain"
             data-testid="logo-preview"
           />
@@ -76,13 +82,13 @@ export function LogoField({
           e.target.value = '';
           if (!file) return;
           if (file.size > 256 * 1024) {
-            toast.danger(t('tooBig'));
+            toast.danger(t(word('tooBig')));
             return;
           }
           try {
             await put.mutateAsync({ kind, id, data: file });
             await refresh();
-            toast.success(t('saved'));
+            toast.success(t(word('saved')));
           } catch (err) {
             fail(err);
           }
@@ -98,7 +104,7 @@ export function LogoField({
             data-testid="logo-upload"
           >
             <ImagePlus size={14} />
-            {logo ? t('replace') : t('upload')}
+            {logo ? t(word('replace')) : t(word('upload'))}
           </Button>
           {logo && (
             <Button
@@ -108,7 +114,7 @@ export function LogoField({
                 try {
                   await del.mutateAsync({ kind, id });
                   await refresh();
-                  toast.success(t('removed'));
+                  toast.success(t(word('removed')));
                 } catch (err) {
                   fail(err);
                 }
@@ -119,7 +125,9 @@ export function LogoField({
               {t('remove')}
             </Button>
           )}
-          <p className="w-full text-xs text-muted">{t('hint')}</p>
+          {kind !== 'user' && (
+            <p className="w-full text-xs text-muted">{t('hint')}</p>
+          )}
         </div>
       )}
     </div>

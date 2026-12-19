@@ -1155,7 +1155,8 @@
       "scheduled_month": "Jeden Monat um {at}",
       "else_branch": "Sonst, wenn die Bedingung davor nicht erfüllt ist:",
       "clone_card": "Das Issue klonen",
-      "link_issues": "Das Issue mit {key} verknüpfen"
+      "link_issues": "Das Issue mit {key} verknüpfen",
+      "otherwise": "; andernfalls {actions}"
     },
     "fail": {
       "https": "Webhook-Adressen müssen mit https:// beginnen. Ändere die Adresse in der Aktion.",
@@ -1254,7 +1255,7 @@
       "webhook": "Läuft, wenn ein anderes System die Adresse dieser Regel aufruft. Das Issue kommt mit dem Aufruf mit."
     },
     "actionHelp": {
-      "condition": "Prüft etwas am Issue. Stimmt es nicht, endet die Regel hier oder geht nach „Sonst\" weiter.",
+      "condition": "Ein Block mit zwei Zweigen: Die Schritte unter „Dann“ laufen, wenn die Bedingung stimmt, die unter „Sonst“, wenn nicht.",
       "else_branch": "Teilt die Regel: Die Schritte danach laufen nur, wenn die Bedingung davor nicht erfüllt war.",
       "set_field": "Setzt ein Feld des Issues auf einen Wert.",
       "set_stage": "Verschiebt das Issue in einen Status.",
@@ -1352,7 +1353,10 @@
     "removeHeader": "Header entfernen",
     "hideHeaderValues": "Werte verbergen",
     "waitForResponse": "Auf die Antwort warten, bevor die nächste Aktion läuft",
-    "waitForResponseHelp": "An: die nächsten Aktionen laufen, nachdem das Ziel geantwortet hat, ein Fehler (nicht 2xx) stoppt die Regel, und die Antwort steht als {example} bereit. Aus: die Regel läuft sofort weiter und die Antwort wird ignoriert."
+    "waitForResponseHelp": "An: die nächsten Aktionen laufen, nachdem das Ziel geantwortet hat, ein Fehler (nicht 2xx) stoppt die Regel, und die Antwort steht als {example} bereit. Aus: die Regel läuft sofort weiter und die Antwort wird ignoriert.",
+    "ifElse": "If / Else",
+    "elseEmpty": "Nichts: Ist die Bedingung nicht erfüllt, endet die Regel hier.",
+    "removeIfElse": "Mit der Bedingung werden auch die Schritte unter „Sonst“ entfernt."
   },
   "backlog": {
     "alreadyActive": "In diesem Board läuft bereits ein Sprint. Schließe ihn zuerst ab.",
@@ -3997,6 +4001,14 @@
     "saved": "Logo gespeichert",
     "removed": "Logo entfernt",
     "tooBig": "Das Logo darf höchstens 256 KB groß sein.",
-    "hint": "PNG, JPEG, WebP oder SVG, höchstens 256 KB. Es steht statt der Initialen."
+    "hint": "PNG, JPEG, WebP oder SVG, höchstens 256 KB. Es steht statt der Initialen.",
+    "picture": {
+      "current": "Aktuelles Bild",
+      "upload": "Bild hochladen",
+      "replace": "Bild ersetzen",
+      "saved": "Bild gespeichert",
+      "removed": "Bild entfernt",
+      "tooBig": "Das Bild darf höchstens 256 KB groß sein."
+    }
   }
 }
