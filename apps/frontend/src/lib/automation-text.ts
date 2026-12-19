@@ -739,3 +739,18 @@ export function resolveDraft(
     unknown,
   };
 }
+
+/** Whether the rule names a status. A status belongs to one board, so such a rule is limited to it. */
+export function usesStatus(rule: {
+  trigger_type: string;
+  trigger_config: unknown;
+  steps: { config: unknown }[];
+}): boolean {
+  const t = (rule.trigger_config ?? {}) as Record<string, unknown>;
+  if (rule.trigger_type === 'stage_changed' && (t.to || t.from)) return true;
+  if (t.stage_id) return true;
+  return rule.steps.some((s) => {
+    const c = (s.config ?? {}) as Record<string, unknown>;
+    return Boolean(c.stage_id) || c.field === 'stage';
+  });
+}

@@ -51,6 +51,7 @@ import {
   explainRule,
   resolveDraft,
   type RuleLookups,
+  usesStatus,
 } from '../../lib/automation-text';
 import type { Problem } from '../../lib/automation-check';
 import { useAiStatus } from '../../lib/ai';
@@ -471,9 +472,13 @@ function BuilderInner({
     e.dataTransfer.types.includes(NEW_ACTION);
 
   const sel = selected;
+  const stageName = (id: unknown) =>
+    scopeList?.stages.find((s) => s.id === id)?.name ?? '';
   const summarise = (s: Draft['steps'][number]): string => {
     const c = s.config as Record<string, unknown>;
     switch (s.action_type) {
+      case 'set_stage':
+        return stageName(c.stage_id);
       case 'set_field':
         return c.field ? `${String(c.field)} = ${String(c.value ?? '')}` : '';
       case 'create_comment':
@@ -505,7 +510,9 @@ function BuilderInner({
               t(`operators.${String(c.operator ?? 'equals')}`),
               ['is_empty', 'is_not_empty'].includes(String(c.operator))
                 ? ''
-                : String(c.value ?? ''),
+                : c.field === 'stage'
+                  ? stageName(c.value)
+                  : String(c.value ?? ''),
             ]
               .filter(Boolean)
               .join(' ')
@@ -714,13 +721,7 @@ function BuilderInner({
             // The steps appear as the model writes them; the selection stays where it is.
             setDraft((d) => ({
               ...d,
-              list:
-                d.list ??
-                (JSON.stringify([r.trigger_config, r.steps]).includes(
-                  'stage_id',
-                )
-                  ? (aiListId ?? null)
-                  : null),
+              list: d.list ?? (usesStatus(r) ? (aiListId ?? null) : null),
               trigger_type: r.trigger_type,
               trigger_config: r.trigger_config,
               steps: r.steps,
@@ -728,10 +729,7 @@ function BuilderInner({
             setKeys(r.steps.map(() => nextKey()));
           }}
           onDraft={(r) => {
-            const usesStage = JSON.stringify([
-              r.trigger_config,
-              r.steps,
-            ]).includes('stage_id');
+            const usesStage = usesStatus(r);
             setDraft({
               ...draft,
               // A status belongs to one board, so the rule is limited to the board it was read from.
