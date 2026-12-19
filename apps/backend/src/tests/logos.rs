@@ -246,8 +246,9 @@ async fn everybody_has_their_own_profile_picture_and_an_admin_adds_shape_librari
     let _ = you;
 
     // shape libraries: only an admin adds one; it has to be a draw.io library
-    let lib = br#"<mxlibrary>[{"xml":"&lt;mxGraphModel/&gt;","w":80,"h":40,"title":"Box"}]</mxlibrary>"#
-        .to_vec();
+    let lib =
+        br#"<mxlibrary>[{"xml":"&lt;mxGraphModel/&gt;","w":80,"h":40,"title":"Box"}]</mxlibrary>"#
+            .to_vec();
     assert_ne!(add(&c, &other, "Mine", lib.clone()).await, StatusCode::OK);
     assert_eq!(
         add(&c, &admin, "Not", b"<mxfile/>".to_vec()).await,
