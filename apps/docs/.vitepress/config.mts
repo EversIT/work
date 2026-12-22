@@ -75,6 +75,7 @@ const run: Group[] = [
     text: 'Set up',
     items: [
       { text: 'Install with Docker', link: '/install' },
+      { text: 'Install without Docker', link: '/install-native' },
       { text: 'Run on Kubernetes', link: '/kubernetes' },
       { text: 'Configuration', link: '/CONFIGURATION' },
       { text: 'People and access', link: '/access' },

@@ -1,0 +1,70 @@
+name: bundles
+
+# Builds the release bundles for installing work without Docker (packages/deploy/native) and attaches
+# them to the GitHub release, each with a .sha256 file. The install scripts download these.
+#
+# One bundle per platform, built on that platform: the backend is native code and the frontend's image
+# library (sharp) ships native code. Linux is built on the oldest runner image so the bundle also runs
+# on Debian 12, Ubuntu 22.04 and RHEL 9 (a newer glibc at build time would not start there).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to attach the bundles to (for example v0.4.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write # upload release assets
+
+concurrency:
+  group: bundles-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, runner: ubuntu-22.04 }
+          - { name: linux-arm64, runner: ubuntu-22.04-arm }
+          - { name: macos-arm64, runner: macos-15 }
+          - { name: macos-x64, runner: macos-15-intel }
+          - { name: windows-x64, runner: windows-latest }
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Build backend and frontend
+        run: npx nx run-many -t build -p backend frontend
+
+      - name: Pack the bundle
+        shell: bash
+        run: node packages/deploy/native/build-bundle.mjs "${TAG#v}"
+
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" dist/bundles/*.tar.gz dist/bundles/*.sha256 --clobber
