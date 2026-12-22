@@ -75,7 +75,8 @@ docker compose up -d
 Open <http://127.0.0.1:3000> and register: **the first account is the instance administrator.** By default only
 administrators create workspaces; change that under **Administration → Permissions** or with
 `WORK_WORKSPACE_CREATION`. For anything beyond a trial put HTTPS in front and set `WORK_FRONTEND_URL`. Run backend
-and frontend at the same version. Details: [installation guide](apps/docs/src/install.md).
+and frontend at the same version. Details: [installation guide](apps/docs/src/install.md). No Docker? work also installs natively on Linux, NixOS, macOS and Windows Server:
+[install without Docker](apps/docs/src/install-native.md).
 
 ## Develop
 

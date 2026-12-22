@@ -10,6 +10,10 @@ From an empty server to your first sign-in in about ten minutes: four steps, all
 
 :::
 
+::: tip No Docker?
+work also runs directly on Debian, Ubuntu, NixOS, macOS and Windows Server: [Install without Docker](/install-native).
+:::
+
 ::: tip Running Kubernetes?
 There is a Helm chart for several replicas, with notes on high availability and operation: [Run on Kubernetes](/kubernetes).
 :::
