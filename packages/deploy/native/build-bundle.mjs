@@ -64,7 +64,10 @@ writeFileSync(join(stage, 'VERSION'), `${version}\n`);
 const archive = join(out, `${name}.tar.gz`);
 // Relative paths and cwd: GNU tar (Git Bash on Windows) would read `F:` of a drive path as a remote host.
 // bsdtar (Windows 10+, macOS) and GNU tar both understand the rest.
-execFileSync('tar', ['-czf', `${name}.tar.gz`, name], { cwd: out, stdio: 'inherit' });
+execFileSync('tar', ['-czf', `${name}.tar.gz`, name], {
+  cwd: out,
+  stdio: 'inherit',
+});
 rmSync(stage, { recursive: true, force: true });
 
 const sum = createHash('sha256').update(readFileSync(archive)).digest('hex');
