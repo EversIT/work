@@ -3073,6 +3073,11 @@
     "sharedGone": "This page is not shared",
     "sharedGoneHint": "The link may be wrong, or sharing was turned off."
   },
+  "moved": {
+    "text": "work is now called Saman and has moved to a new repository. This is the last release under the old name: a script moves this installation over, run it once.",
+    "migrate": "How to migrate",
+    "dismiss": "Dismiss"
+  },
   "version": {
     "available": "Version {latest} is available (you run {current}).",
     "releaseNotes": "Release notes",
