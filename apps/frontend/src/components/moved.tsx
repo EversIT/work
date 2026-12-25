@@ -7,7 +7,7 @@ import { useCurrentUser } from '../lib/hooks';
 
 /** The guide and the script that move an installation of work to Saman. */
 export const MIGRATE_URL =
-  'https://github.com/usesaman/backend/tree/main/migrate';
+  'https://github.com/EversIT/work/blob/main/MOVING.md';
 
 const DISMISSED = 'work.movedDismissed';
 
