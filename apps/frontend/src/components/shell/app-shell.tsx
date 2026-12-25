@@ -18,6 +18,7 @@ import { SideNav } from './side-nav';
 import { OpsSideNav } from '../ops/ops-side-nav';
 import { TopNav } from './top-nav';
 import { WorkspaceProvider } from './workspace-context';
+import { MovedBanner } from '../moved';
 import { UpdateBanner } from '../version';
 import { WikiSidebar } from '../wiki/wiki-sidebar';
 import { useSpaceWorkspace } from '../wiki/wiki-api';
@@ -108,6 +109,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {t('banner')}
         </p>
       )}
+      <MovedBanner />
       {!isDemo() && <UpdateBanner />}
       <TopNav onMenu={drawer.open} showMenu={hasMenu || inWikiSpace || inOps} />
       {inner}

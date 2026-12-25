@@ -1027,7 +1027,7 @@ fn vote_fields(
                         .filter(|(_, v)| v.contains(&val))
                         .map(|(h, _)| h.score)
                         .sum();
-                    (votes.len() >= 2 && total > 0.0 && w / total > 0.5).then(|| (val, w / total))
+                    (votes.len() >= 2 && total > 0.0 && w / total > 0.5).then_some((val, w / total))
                 })
                 .collect();
             if !picked.is_empty() {
