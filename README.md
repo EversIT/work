@@ -1,5 +1,7 @@
 <div align="center">
 
+> **work is now called Saman** and has moved to <https://github.com/usesaman>. 0.5.0 is the last release under the old name. [Move your installation](https://github.com/usesaman/backend/tree/main/migrate) with one script.
+
 <img src="apps/docs/src/public/logo.svg" alt="work" width="72" height="72">
 
 # work
